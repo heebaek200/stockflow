@@ -260,49 +260,35 @@ Entity를 직접 노출하면 내부 데이터 구조가 API와 강하게 결합
 - 요청값은 DTO로 받고 `@Valid`와 Bean Validation으로 형식을 검증합니다.
 - 입력 형식 검증은 Controller 경계에서, 업무 규칙 검증은 Service에서 처리합니다.
 - Entity를 직접 반환하지 않고 응답 DTO로 변환합니다.
-- 오류 응답은 프로젝트에서 정한 공통 구조를 사용합니다.
+- JSON REST 응답은 `ApiResponse<T>` 제네릭 Java `record`로 반환합니다. 필드, HTTP 상태와 적용 예외는 [공통 응답 계약](api-design.md#공통-응답)을 따릅니다.
 - 목록 조회에 페이징이 필요하면 페이지 번호, 크기, 정렬 기준을 API 설계 문서에 명시합니다.
 - 날짜와 시간의 표현 방식과 타임존은 프로젝트 전체에서 통일합니다.
 
 ## 1.6. 예외 처리
 
-**예외는 각 Controller에서 개별적으로 처리하지 않고 중앙 예외 처리기에서 공통으로 처리합니다.**
+### 패키지와 처리 책임
 
-Spring의 `@RestControllerAdvice`, `@ControllerAdvice`를 활용합니다.
+| 패키지 | 책임 |
+|---|---|
+| `_core.web` | 공통 응답 record `ApiResponse<T>`, 필드 오류 record `ApiFieldError`, 응답 생성과 요청 추적 처리 |
+| `_core.error` | `ErrorCode` enum, `BusinessException`, REST 중앙 예외 처리기 |
+| `_core.security` | Spring Security 인증·인가 실패를 공통 응답으로 쓰는 처리기 |
 
-### 예외 클래스
-예시:
+- Controller는 입력 형식을 검증하고 Service 결과를 응답 DTO로 변환합니다. 응답 생성 시 선택한 HTTP 상태를 한 곳에서 전달해 HTTP 상태와 본문을 함께 설정합니다.
+- Service는 HTTP 응답을 만들지 않습니다. 예상 가능한 업무 규칙 위반은 `BusinessException`에 `ErrorCode`를 담아 전달합니다.
+- `@RestControllerAdvice`는 업무 예외, 입력 검증 오류와 예상하지 못한 예외를 공통 응답으로 변환합니다. Spring Security의 인증·인가 실패는 보안 계층의 처리기가 같은 응답 생성 규칙을 사용합니다. SSR 오류는 화면 계약을 따릅니다.
+- `ErrorCode`는 공개 코드, HTTP 상태, 기본 공개 메시지를 보유합니다. 코드는 `UPPER_SNAKE_CASE`로 작성하고, 의미가 같은 코드를 재사용합니다. 새 코드의 상태와 발생 조건은 API 설계서에 등록합니다. 이미 공개한 코드를 다른 의미로 재사용하지 않습니다.
+- 요청 추적 ID는 보안 처리 전에 서버에서 부여합니다. MDC 또는 같은 역할의 요청 컨텍스트를 통해 응답과 오류 로그에 같은 ID를 사용하고 요청 종료 시 스레드에 남은 값을 정리합니다. 내부 SQL, 스택 트레이스, 인증 정보, 검증에서 거절된 원본 값은 응답에 포함하지 않습니다.
 
-- `ResourceNotFoundException`: 요청한 데이터가 존재하지 않음
-- `DuplicateResourceException`: 중복이 허용되지 않는 데이터
-- `BusinessException`: 업무 규칙 위반
-- `ForbiddenException`: 작업 권한 부족
+### Controller와 Service 예시
 
-Spring Security의 `AccessDeniedException`과 혼동하지 않도록 사용자 정의 예외는 다른 이름을 사용합니다.
+```java
+// Controller: 공통 성공 응답 생성기에 HTTP 상태를 한 번만 전달합니다.
+return apiResponses.success(HttpStatus.CREATED, "상품을 등록했습니다.", productService.create(request));
 
-### HTTP 상태 코드 기준
-
-| 상태 | 의미 | 사용 사례 |
-|---|---|---|
-| 400 | Bad Request | 잘못된 요청값 |
-| 401 | Unauthorized | 인증되지 않은 사용자 |
-| 403 | Forbidden | 접근 권한이 없는 사용자 |
-| 404 | Not Found | 존재하지 않는 데이터 |
-| 409 | Conflict | 중복 데이터, 현재 상태와 충돌하는 요청 |
-| 500 | Internal Server Error | 예상하지 못한 서버 오류 |
-
-모든 업무 오류를 400으로 반환하지 않습니다.
-
-예를 들어 이미 사용 중인 이메일로 회원가입을 요청했다면 409를 사용하는 정책을 채택할 수 있습니다.
-
-### 예외 처리 규칙
-
-- 예상 가능한 업무 오류는 의미 있는 예외로 표현합니다.
-- 모든 오류를 `RuntimeException` 하나로 처리하지 않습니다.
-- `catch (Exception e)`로 예외를 무조건 무시하지 않습니다.
-- 예상하지 못한 예외는 중앙 처리기에서 기록하고 500 응답으로 처리합니다.
-- 내부 SQL, 스택 트레이스, 비밀번호 등의 민감한 정보를 클라이언트에 노출하지 않습니다.
-- SSR은 오류 화면을, REST API는 정의된 오류 응답을 반환합니다.
+// Service: 처리할 수 없는 업무 상태를 중앙 예외 처리기에 전달합니다.
+throw new BusinessException(ErrorCode.CONFLICT);
+```
 
 ## 1.7. 인증과 인가
 
@@ -396,6 +382,8 @@ Service의 트랜잭션 안에서 조회한 Entity의 상태를 변경하면 JPA
 
 - LLM을 활용해 주요 업무 규칙의 단위 테스트를 작성할 수 있지만, 생성된 코드와 검증 범위를 사람이 확인하고 직접 실행합니다.
 - 화면, 사용자 흐름과 실행 환경에 의존하는 기능은 사전에 작성한 체크리스트를 기준으로 수동 테스트합니다.
+- 검증 시나리오에는 동일 재고의 동시 차감, 결제 승인 후 저장 실패, 결제 재시도, 소유 범위 밖 리소스 접근, 요청 급증을 고려합니다. 서버 간 통신·세션 전환·무중단 배포·구버전과 신버전의 공존·서버 종료는 해당 운영 구조가 채택된 경우 검증합니다.
+- AI가 작성한 구현과 테스트는 확정 계약과 대조합니다. 실패해야 할 입력에 테스트가 실제로 실패하는지 확인하고, 발견된 차이는 재현 조건과 함께 기록합니다.
 
 # 2. 프론트엔드 (Mustache·JavaScript·CSS)
 
@@ -423,6 +411,13 @@ Service의 트랜잭션 안에서 조회한 Entity의 상태를 변경하면 JPA
 - 함수와 모듈은 하나의 명확한 책임을 갖도록 작성합니다.
 - HTML에 `onclick` 등의 이벤트 처리 코드를 직접 작성하기보다 JavaScript에서 이벤트를 등록하는 방식을 권장합니다.
 - DOM 선택자는 화면 구조가 변경되어도 의도를 알 수 있는 이름을 사용합니다.
+
+### 공통 API 호출
+
+- 공통 API 클라이언트에서 HTTP 상태와 Content-Type을 확인한 뒤 해당 응답 규격으로 처리합니다. 공통 JSON 응답이면 성공 시 `data`를 반환하고, 실패 시 HTTP 상태와 공개 `code`로 분기합니다.
+- `VALIDATION_FAILED`의 `errors[].field`를 입력 요소에 연결해 오류를 표시합니다. 입력 요소에 연결할 수 없는 오류는 해당 폼의 공통 오류 영역에 표시합니다.
+- `401`·`UNAUTHENTICATED`는 다시 로그인할 수 있게 안내합니다. `403`·`ACCESS_DENIED`는 현재 요청이 거절됐음을 표시합니다.
+- 본문이 없는 응답에 JSON 파싱을 시도하지 않습니다. 네트워크 실패나 예상 형식이 아닌 응답은 안전한 공통 오류 메시지로 처리합니다. 추적 ID가 제공된 경우 문의에 사용할 수 있게 합니다.
 
 ## 2.4. CSS
 

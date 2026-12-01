@@ -320,3 +320,4 @@ build/
 # 실행 명령, GitHub 계정명, 로컬 경로 등이 기록됩니다.
 /logs/*
 !/logs/.gitkeep
+/mkdocs.yml
