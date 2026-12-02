@@ -8,7 +8,7 @@
 | 백엔드 | 요청 타입·권한·업무 제약을 검사하고 아래 필드와 상태만 공개한다. 요청 범위의 권한과 이용권을 매번 확인한다. |
 | 전송 | 화면과 API는 동일 출처다. JSON 본문 요청과 응답은 `application/json`을 사용한다. 일반 보호 API에는 `Authorization: Bearer <token>`을 사용한다. |
 | 인증 | 액세스 JWT는 메모리에 보관하며 유효 시간은 15분이다. 갱신 토큰은 `HttpOnly`, `Secure`, `SameSite` 쿠키에 두고 갱신 시 교체한다. 갱신·로그아웃은 동일 출처를 확인한다. |
-| 로그인 유효성 | 두 AWS 서버는 동일 검증 키 집합과 Redis를 사용한다. 직전 키는 기존 토큰 만료까지 검증에 사용한다. 3시간 미활동 시 만료한다. 갱신과 자동 알림 조회는 활동 시간을 갱신하지 않는다. 여러 탭의 동시 갱신은 한 번만 호출한다. 로그아웃은 해당 로그인을 무효화한다. |
+| 로그인 유효성 | 두 AWS 서버는 동일 검증 키 집합과 Redis 로그인 상태를 사용한다. 직전 키는 기존 토큰 만료까지 검증에 사용한다. 3시간 미활동 시 만료한다. 갱신과 자동 알림 조회는 활동 시간을 갱신하지 않는다. 같은 브라우저의 여러 탭은 갱신 요청을 한 번으로 합친다. 로그아웃은 해당 로그인을 무효화한다. Redis 확인에 실패하면 `500 INTERNAL_ERROR`를 반환한다. |
 
 <a id="인증과-요청-보호"></a>
 
@@ -49,9 +49,12 @@
 | 이력 정렬 | 기록 시각 내림차순, 같은 시각이면 ID 내림차순. 발주는 발주일을 사용한다. |
 | 월별 조회 | 시작 월과 종료 월을 함께 지정한다. 모두 생략하면 이번 달 포함 최근 6개월이다. 과거 월부터 반환한다. |
 
+<a id="가입인증"></a>
+
 ## 가입·인증
 
-- 점주 직접 가입은 코드 확인 후 제출한다. 확인 코드는 5분 유효, 최대 5회 입력이다. 이메일별 재발송 간격은 60초이며 재발송하면 이전 코드를 폐기한다. `429`의 `Retry-After`는 남은 초다. 확인 토큰은 이메일과 연결하고 가입 성공 시 한 번만 소모한다. 직접 가입 이메일의 중복만 `OWNER_EMAIL_DUPLICATE`를 반환한다.
+- 점주 직접 가입은 코드 확인 후 제출한다. 확인 코드는 5분 유효, 최대 5회 입력이다. 이메일별 재발송 간격은 60초이며 재발송하면 이전 코드를 폐기한다. `429`의 `Retry-After`는 남은 초다. 확인 토큰은 발급 후 10분 동안 확인된 이메일에 한 번만 사용할 수 있다. 직접 가입 이메일의 중복만 `OWNER_EMAIL_DUPLICATE`를 반환한다.
+- 새 비밀번호는 유니코드 코드 포인트 8개 이상, UTF-8 기준 72바이트 이하다. 앞뒤 공백을 포함한 입력 그대로 검사한다.
 - 로그인 실패는 일치하지 않는 자격 증명·삭제 계정에 동일한 `INVALID_CREDENTIALS`를 반환한다. 로그인·갱신 응답은 `Cache-Control: no-store`를 설정한다. `data.entitlementActive`는 현재 활성 여부이며 점주 계정의 `entitlementState`는 획득 기록 유무와 현재 활성 여부로 구분한다.
 - 소셜 시작은 제공자 인증 주소로 이동한다. 콜백은 동일 브라우저의 일회성 `state`와 `code` 또는 `error`를 처리한다. `Location`은 `/login?social=success`, `cancelled`, `failed`, `email_required` 중 하나다. 성공 시 갱신 쿠키를 사용해 액세스 JWT를 받고, 이메일 누락 시 서버의 브라우저 연결 가입 상태와 확인 토큰으로 가입을 마친다. URL에는 제공자 인증 코드·토큰·내부 오류를 포함하지 않는다.
 
@@ -81,7 +84,7 @@
 
 | 위치 | 필드 | 타입 | 반환 조건 | 값과 의미 |
 |---|---|---|---|---|
-| 응답 상태 | 202 | 정수 | 필수 | 발송 요청 접수 |
+| 응답 상태 | 202 | 정수 | 필수 | 발송기가 코드 발송을 접수함 |
 | 응답 본문 | `status` | 정수 | 필수 | 실제 HTTP 상태와 동일 |
 | 응답 본문 | `code` | 문자열 | 필수 | `SUCCESS` |
 | 응답 본문 | `message` | 문자열 | 필수 | 공개 성공 메시지 |
@@ -156,7 +159,7 @@
 | 요청 헤더 | `Content-Type` | 문자열 | 필수 | `application/json` |
 | 요청 본문 | `email` | 문자열 | 필수 | 유효한 이메일 형식 · 최대 254자 · 점주 이메일 주소 |
 | 요청 본문 | `displayName` | 문자열 | 필수 | 1~100자 · 계정 표시 이름 |
-| 요청 본문 | `password` | 문자열 | 필수 | 비어 있지 않은 비밀번호 · 입력한 비밀번호 |
+| 요청 본문 | `password` | 문자열 | 필수 | 새 비밀번호 규칙 적용 · [가입·인증](#가입인증) |
 | 요청 본문 | `verificationToken` | 문자열 | 필수 | 비어 있지 않은 토큰 · 확인한 이메일에 연결된 가입용 일회성 토큰 |
 
 #### 응답 필드
@@ -178,7 +181,7 @@
 |---|---|---|
 | 400 | `INVALID_REQUEST` | JSON이나 요청 형식을 해석할 수 없거나 입력 타입이 맞지 않음 |
 | 400 | `VALIDATION_FAILED` | 필수 필드·허용 범위·업무 입력 제약을 위반함 |
-| 400 | `EMAIL_VERIFICATION_INVALID` | 코드 또는 확인 증명이 누락·불일치·만료·사용 완료 상태이거나 시도 횟수를 초과함 |
+| 400 | `EMAIL_VERIFICATION_INVALID` | 확인 토큰이 누락·불일치·만료·사용 중·사용 완료 상태임 |
 | 409 | `OWNER_EMAIL_DUPLICATE` | 이메일을 사용하는 직접 가입 점주 계정이 이미 있음 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
 
@@ -296,7 +299,7 @@
 | 응답 본문 | `data.accountId` | 정수 | 필수 | 64비트 양의 정수 · 로그인 또는 가입 계정 식별자 |
 | 응답 본문 | `data.role` | 문자열 | 필수 | `OWNER`, `STAFF` · 로그인 계정의 역할 |
 | 응답 본문 | `data.displayName` | 문자열 | 필수 | 1~100자 · 계정 표시 이름 |
-| 응답 본문 | `data.entitlementActive` | 불리언 | 필수 | true 또는 false · 현재 유효한 이용권 여부 |
+| 응답 본문 | `data.entitlementActive` | 불리언 | 필수 | true 또는 false · 현재 유효한 이용권 여부. 배정된 점원도 만료 시 false |
 | 응답 본문 | `data.ownerContext` | 객체 | 필수 · null 허용 | 점주 문맥. 점원 로그인에서는 null |
 | 응답 본문 | `data.ownerContext.onboardingComplete` | 불리언 | 필수 · `data.ownerContext`이 있는 경우 | true 또는 false · 첫 설정 체크리스트 완료 여부 |
 | 응답 본문 | `data.ownerContext.activeStoreIds` | 정수 배열 | 필수 · `data.ownerContext`이 있는 경우 | 64비트 양의 정수 · 해당 점주의 활성 점포 식별자 목록 |
@@ -313,7 +316,7 @@
 | HTTP 상태 | 공개 코드 | 발생 조건 |
 |---|---|---|
 | 401 | `UNAUTHENTICATED` | 필요한 인증 정보가 없거나 만료·무효임 |
-| 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
+| 403 | `ACCESS_DENIED` | 점포 배정이 회수됐거나 활성 배정이 없는 점원 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
 
 ---
@@ -338,7 +341,7 @@
 | 위치 | 필드 | 타입 | 반환 조건 | 값과 의미 |
 |---|---|---|---|---|
 | 응답 상태 | 200 | 정수 | 필수 | 정상 조회 또는 처리 완료 |
-| 응답 헤더 | `Set-Cookie` | 문자열 | 조건에 따름 | 갱신 토큰 쿠키를 설정한다. 갱신 요청이면 기존 값을 교체한다. |
+| 응답 헤더 | `Set-Cookie` | 문자열 | 필수 | 기존 갱신 쿠키를 교체한다. |
 | 응답 헤더 | `Cache-Control` | 문자열 | 필수 | `no-store` |
 | 응답 본문 | `status` | 정수 | 필수 | 실제 HTTP 상태와 동일 |
 | 응답 본문 | `code` | 문자열 | 필수 | `SUCCESS` |
@@ -353,7 +356,7 @@
 
 | HTTP 상태 | 공개 코드 | 발생 조건 |
 |---|---|---|
-| 401 | `UNAUTHENTICATED` | 필요한 인증 정보가 없거나 만료·무효임 |
+| 401 | `UNAUTHENTICATED` | 갱신 쿠키 또는 로그인 상태가 없거나 만료·무효·사용 완료됨. 이 응답은 쿠키를 변경하지 않음 |
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
 
@@ -582,7 +585,7 @@
 | 요청 본문 | `storeId` | 정수 | 필수 | 64비트 양의 정수 · 대상 점포 식별자 |
 | 요청 본문 | `loginId` | 문자열 | 필수 | 1~64자 · 점원 로그인 ID |
 | 요청 본문 | `displayName` | 문자열 | 필수 | 1~100자 · 계정 표시 이름 |
-| 요청 본문 | `password` | 문자열 | 필수 | 비어 있지 않은 비밀번호 · 입력한 비밀번호 |
+| 요청 본문 | `password` | 문자열 | 필수 | 새 비밀번호 규칙 적용 · [가입·인증](#가입인증) |
 | 요청 본문 | `canViewDashboard` | 불리언 | 필수 | true 또는 false · 대시보드 조회 허용 여부 |
 | 요청 본문 | `canCorrectReceipt` | 불리언 | 필수 | true 또는 false · 실입고 정정 허용 여부 |
 
@@ -811,7 +814,7 @@
 | 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
 | 경로 | `staffId` | 정수 | 필수 | 64비트 양의 정수 · 대상 점원 식별자 |
 | 요청 헤더 | `Content-Type` | 문자열 | 필수 | `application/json` |
-| 요청 본문 | `newPassword` | 문자열 | 필수 | 비어 있지 않은 비밀번호 · 새 비밀번호 |
+| 요청 본문 | `newPassword` | 문자열 | 필수 | 새 비밀번호 규칙 적용 · [가입·인증](#가입인증) |
 
 #### 응답 필드
 
@@ -849,7 +852,7 @@
 | 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
 | 요청 헤더 | `Content-Type` | 문자열 | 필수 | `application/json` |
 | 요청 본문 | `currentPassword` | 문자열 | 필수 | 비어 있지 않은 비밀번호 · 현재 비밀번호 |
-| 요청 본문 | `newPassword` | 문자열 | 필수 | 비어 있지 않은 비밀번호 · 새 비밀번호 |
+| 요청 본문 | `newPassword` | 문자열 | 필수 | 새 비밀번호 규칙 적용 · [가입·인증](#가입인증) |
 
 #### 응답 필드
 
@@ -2224,21 +2227,10 @@
 
 ## 테스트 결제와 환불
 
-- 준비 금액을 서버가 설정한다. 승인 시 내부 주문번호·결제사·금액을 결제사 결과와 대조한다. 같은 준비 키를 재전송하면 기존 준비 결과를 반환한다. 같은 승인 요청을 재전송하면 이미 저장된 결과를 반환한다. 같은 키에 다른 결제사를 지정하거나 다른 거래를 승인 건에 연결하면 `CONFLICT`다.
-- PG가 확정 거절하면 `FAILED/PAYMENT_DECLINED`를 반환한다. 승인 시도 전 결제 화면 취소는 `FAILED/PAYMENT_CANCELLED`다. 확정 결과는 그대로 재사용한다. 승인 후 내부 저장 실패는 500과 `문의해주세요.`를 반환한다.
-- 원결제 PG에서 획득 후 24시간 이내의 최신 미환불 이용권을 전액 환불한다. 자격·순서 위반은 `REFUND_NOT_ELIGIBLE`이다. 결과 미확인은 503이며 같은 키로 조회·재전송한다. 확정 실패 뒤 재시도는 새 키를 사용한다. 성공한 환불만 이용권을 원복한다.
+- 준비 금액을 서버가 설정한다. 승인 시 내부 주문번호·결제사·금액을 결제사 결과와 대조한다. 같은 준비 키는 기존 준비 결과를 반환한다. 같은 키에 다른 결제사를 지정하거나 다른 거래를 승인 건에 연결하면 `CONFLICT`다.
+- PG가 승인을 확정 거절하면 `FAILED/PAYMENT_DECLINED`를 반환한다. 승인 후 내부 저장 실패는 500과 `문의해주세요.`를 반환한다.
+- 환불 자격은 [업무 규칙](business-rules.md#이용권-결제와-환불)을 따른다. 동일 요청은 저장된 결과를 반환하거나 `503 PAYMENT_RESULT_UNCONFIRMED`로 재확인을 안내한다. 다른 승인·환불이 진행 중이면 `409 BILLING_OPERATION_IN_PROGRESS`다. 확정 실패 후 새 환불 시도는 새 요청 키를 사용한다.
 - 결제 목록은 요청 시각과 ID 내림차순이다. `refundable`은 조회 시점의 자격이며 실제 환불 요청 시 서버가 다시 확인한다. 현재 이용권의 최종 만료 시각은 성공적으로 환불된 건을 제외한 적용 기간에서 계산한다. 유효한 이용권이 없으면 `finalExpiresAt`은 null이다.
-
-### 승인·환불 처리와 동시성
-
-- 내부 결제 상태는 `PENDING`, `APPROVING`, `APPROVED`, `FAILED`다. 공개 API의 결제 상태는 기존 `PENDING`, `APPROVED`, `FAILED`를 유지하며 내부 `APPROVING`은 `PENDING`으로 반환한다.
-- 승인 진입과 환불 진입은 점주 행을 잠근 트랜잭션에서 자격 확인과 처리 중 상태 저장을 함께 수행한다. 결제사는 트랜잭션 종료 후 호출하며 결과는 별도 트랜잭션에서 반영한다.
-- 같은 점주의 다른 승인 또는 환불이 처리 중이면 신규 승인·환불 요청은 `409 CONFLICT`를 반환한다. 기존 처리의 결과가 확정된 뒤 다시 요청할 수 있다.
-- 이미 시작된 동일 승인 또는 환불 요청은 새 처리 건을 생성하지 않는다. 확정 결과가 있으면 기존 결과를 반환하고, 결과 미확인 상태에서는 결제사 결과를 확인한다. 최초 요청이 진행 중이거나 결과를 확정할 수 없으면 `503 PAYMENT_RESULT_UNCONFIRMED`를 반환한다.
-- 승인 진입은 한 요청만 성공해야 한다. 동시 재전송은 별도의 결제사 승인 요청을 시작하지 않는다. 결과 미확인 건은 결제사별 조회 및 멱등 요청 계약에 따라 확인한다.
-- 승인 진행 중인 결제의 `checkout-cancellation` 또는 `checkout-failure` 요청은 결제 상태를 변경하지 않는다. 결과가 확정되지 않았으면 `503 PAYMENT_RESULT_UNCONFIRMED`, 확정됐으면 기존 결과를 반환한다.
-- 환불 요청 키가 이미 존재하면 소유권과 대상 결제를 확인한 뒤 기존 요청의 결과를 우선 처리한다. 신규 환불 요청에만 최신 이용권 여부와 24시간 조건을 다시 검사한다.
-- 다른 승인·환불이 처리 중인 점주의 결제 목록 및 상세 응답에서 신규 환불 가능 여부인 `refundable`은 false로 반환한다.
 
 결제사의 반환 주소는 같은 출처의 React 경로 `/billing/return/{provider}/{paymentId}/{outcome}`이다. `provider`는 `kakaopay` 또는 `toss-payments`, `paymentId`는 서버가 준비한 ID다. 이 경로는 화면 이동만 수행한다. React는 필요한 값을 메모리에 읽은 뒤 결제사 쿼리를 URL에서 제거한다. 인증을 복원한 뒤 아래 API로 결과를 제출한다. 공급자의 메시지나 거래 인증값은 화면 문구, 로그 또는 다음 이동 주소에 복사하지 않는다.
 
@@ -2249,7 +2241,9 @@
 | 토스페이먼츠 `success` | `paymentKey`, `orderId`, `amount` 필수 | `approve`에 전달한다. 서버는 주문번호와 금액을 준비 기록과 대조하고 PG 승인 `DONE`을 확인한다. |
 | 토스페이먼츠 `fail` | `code`, `message`, 선택 `orderId` | `PAY_PROCESS_CANCELED`는 `checkout-cancellation`, 이외는 `checkout-failure`를 호출한다. `orderId` 생략 시에도 서버가 준비 URL에 넣은 `paymentId`를 사용한다. [토스페이먼츠 결제창 연동](https://docs.tosspayments.com/guides/v2/payment-window/integration) |
 
-`checkout-cancellation`과 `checkout-failure`는 승인 시도가 시작되기 전 준비 건만 각각 `FAILED/PAYMENT_CANCELLED`, `FAILED/PAYMENT_DECLINED`로 갱신한다. 필수 반환 필드가 빠졌으면 오류를 표시하고 결제 상세를 조회한다. 이미 승인 또는 환불된 건은 반환 주소로 상태를 덮어쓰지 않는다. 진행 중인 요청의 결과를 확인할 수 없으면 `503 PAYMENT_RESULT_UNCONFIRMED`다.
+`checkout-cancellation`과 `checkout-failure`는 승인 시도가 시작되기 전 준비 건만 각각 `FAILED/PAYMENT_CANCELLED`, `FAILED/PAYMENT_DECLINED`로 갱신한다. 필수 반환 필드가 빠졌으면 오류를 표시하고 결제 상세를 조회한다. 승인 진행 중에는 상태를 유지하고 `503 PAYMENT_RESULT_UNCONFIRMED`를 반환한다. 이미 확정된 건은 저장된 결과를 반환한다.
+
+<a id="pg-결과-확인"></a>
 
 | PG 확인 | 성공 판정 | 결과 미확인 시 |
 |---|---|---|
@@ -2347,7 +2341,7 @@
 | 응답 본문 | `data.entitlement.startsAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 적용 시작 시각 |
 | 응답 본문 | `data.entitlement.expiresAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 만료 시각 |
 | 응답 본문 | `data.refundStatus` | 문자열 | 필수 · null 허용 | `SUCCEEDED`, `FAILED` · 마지막 확정 환불 결과. 없으면 null |
-| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 신규 전액 환불 자격. 같은 점주의 승인·환불 처리 중에는 false. 신규 요청에서 다시 검사 |
+| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 전액 환불 자격. 실제 요청에서 다시 검사 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -2360,7 +2354,8 @@
 | 401 | `UNAUTHENTICATED` | 필요한 인증 정보가 없거나 만료·무효임 |
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 404 | `RESOURCE_NOT_FOUND` | 경로 또는 리소스가 없거나 현재 계정의 소유 범위를 벗어남 |
-| 409 | `CONFLICT` | 대상 결제에 다른 거래를 연결하려고 하거나 같은 점주의 다른 결제 승인·환불이 처리 중임 |
+| 409 | `CONFLICT` | 대상 결제에 다른 거래를 연결하려고 함 |
+| 409 | `BILLING_OPERATION_IN_PROGRESS` | 이 점주 계정의 다른 승인 또는 환불 결과가 미확정임 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함. 결제사 승인 후 내부 저장 실패 시 공개 메시지는 `문의해주세요.` |
 | 503 | `PAYMENT_RESULT_UNCONFIRMED` | 결제사 결과를 확정할 수 없어 동일 요청으로 재확인이 필요함 |
 
@@ -2400,7 +2395,7 @@
 | 응답 본문 | `data.entitlement.startsAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 적용 시작 시각 |
 | 응답 본문 | `data.entitlement.expiresAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 만료 시각 |
 | 응답 본문 | `data.refundStatus` | 문자열 | 필수 · null 허용 | `SUCCEEDED`, `FAILED` · 마지막 확정 환불 결과. 없으면 null |
-| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 신규 전액 환불 자격. 같은 점주의 승인·환불 처리 중에는 false. 신규 요청에서 다시 검사 |
+| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 전액 환불 자격. 실제 요청에서 다시 검사 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -2414,7 +2409,7 @@
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 404 | `RESOURCE_NOT_FOUND` | 경로 또는 리소스가 없거나 현재 계정의 소유 범위를 벗어남 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
-| 503 | `PAYMENT_RESULT_UNCONFIRMED` | 결제사 결과를 확정할 수 없어 동일 요청으로 재확인이 필요함 |
+| 503 | `PAYMENT_RESULT_UNCONFIRMED` | 승인 처리 중임. 결제 상세를 조회하거나 기존 승인 요청으로 결과를 재확인함 |
 
 ---
 
@@ -2452,7 +2447,7 @@
 | 응답 본문 | `data.entitlement.startsAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 적용 시작 시각 |
 | 응답 본문 | `data.entitlement.expiresAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 만료 시각 |
 | 응답 본문 | `data.refundStatus` | 문자열 | 필수 · null 허용 | `SUCCEEDED`, `FAILED` · 마지막 확정 환불 결과. 없으면 null |
-| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 신규 전액 환불 자격. 같은 점주의 승인·환불 처리 중에는 false. 신규 요청에서 다시 검사 |
+| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 전액 환불 자격. 실제 요청에서 다시 검사 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -2466,7 +2461,7 @@
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 404 | `RESOURCE_NOT_FOUND` | 경로 또는 리소스가 없거나 현재 계정의 소유 범위를 벗어남 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
-| 503 | `PAYMENT_RESULT_UNCONFIRMED` | 결제사 결과를 확정할 수 없어 동일 요청으로 재확인이 필요함 |
+| 503 | `PAYMENT_RESULT_UNCONFIRMED` | 승인 처리 중임. 결제 상세를 조회하거나 기존 승인 요청으로 결과를 재확인함 |
 
 ---
 
@@ -2506,7 +2501,7 @@
 | 응답 본문 | `data.items[].entitlement.startsAt` | 문자열 | 필수 · `data.items[].entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 적용 시작 시각 |
 | 응답 본문 | `data.items[].entitlement.expiresAt` | 문자열 | 필수 · `data.items[].entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 만료 시각 |
 | 응답 본문 | `data.items[].refundStatus` | 문자열 | 필수 · null 허용 | `SUCCEEDED`, `FAILED` · 마지막 확정 환불 결과. 없으면 null |
-| 응답 본문 | `data.items[].refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 신규 전액 환불 자격. 같은 점주의 승인·환불 처리 중에는 false. 신규 요청에서 다시 검사 |
+| 응답 본문 | `data.items[].refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 전액 환불 자격. 실제 요청에서 다시 검사 |
 | 응답 본문 | `data.page` | 정수 | 필수 | 64비트 정수 · 0 이상 · 0부터 시작하는 페이지 번호 |
 | 응답 본문 | `data.size` | 정수 | 필수 | 64비트 정수 · 0 이상 · 페이지당 항목 수 |
 | 응답 본문 | `data.totalElements` | 정수 | 필수 | 64비트 정수 · 0 이상 · 조건에 해당하는 전체 건수 |
@@ -2559,7 +2554,7 @@
 | 응답 본문 | `data.entitlement.startsAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 적용 시작 시각 |
 | 응답 본문 | `data.entitlement.expiresAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 만료 시각 |
 | 응답 본문 | `data.refundStatus` | 문자열 | 필수 · null 허용 | `SUCCEEDED`, `FAILED` · 마지막 확정 환불 결과. 없으면 null |
-| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 신규 전액 환불 자격. 같은 점주의 승인·환불 처리 중에는 false. 신규 요청에서 다시 검사 |
+| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 전액 환불 자격. 실제 요청에서 다시 검사 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -2617,7 +2612,7 @@
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 404 | `RESOURCE_NOT_FOUND` | 경로 또는 리소스가 없거나 현재 계정의 소유 범위를 벗어남 |
 | 409 | `REFUND_NOT_ELIGIBLE` | 최신 이용권 전액 환불 또는 24시간 조건을 충족하지 못함 |
-| 409 | `CONFLICT` | 같은 점주의 결제 승인 또는 다른 환불이 처리 중이어서 신규 환불을 시작할 수 없음 |
+| 409 | `BILLING_OPERATION_IN_PROGRESS` | 이 점주 계정의 다른 승인 또는 환불 결과가 미확정임 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
 | 503 | `PAYMENT_RESULT_UNCONFIRMED` | 결제사 결과를 확정할 수 없어 동일 요청으로 재확인이 필요함 |
 
@@ -4198,4 +4193,5 @@
 | `STOCKTAKE_STALE` | 409 · 실사 중 재고가 변경되었습니다. 수량을 다시 확인해 주세요. |
 | `PAYMENT_RESULT_UNCONFIRMED` | 503 · 결제사 결과를 확인할 수 없습니다. 같은 요청으로 다시 확인해 주세요. |
 | `REFUND_NOT_ELIGIBLE` | 409 · 이 결제는 현재 환불 조건을 충족하지 않습니다. |
+| `BILLING_OPERATION_IN_PROGRESS` | 409 · 앞선 결제 또는 환불 결과를 먼저 확인해 주세요. |
 | `ITEM_UNIT_LOCKED` | 409 · 재고 이력이 있는 품목의 기준 단위는 변경할 수 없습니다. |
