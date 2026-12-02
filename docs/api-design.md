@@ -66,6 +66,8 @@
 
 ### `POST /api/auth/owners/email-verifications`
 
+점주 가입에 사용할 이메일로 6자리 확인 코드를 발송하도록 접수한다.
+
 기능 ACC-001 · 접근 로그인 없이 호출.
 
 #### 요청 필드
@@ -102,6 +104,8 @@
 <a id="post-api-auth-owners-email-verifications-verificationid-confirm"></a>
 
 ### `POST /api/auth/owners/email-verifications/{verificationId}/confirm`
+
+발송한 확인 코드를 검증하고 해당 이메일의 가입용 일회성 토큰을 발급한다.
 
 기능 ACC-001 · 접근 로그인 없이 호출.
 
@@ -140,6 +144,8 @@
 <a id="post-api-auth-owners-signup"></a>
 
 ### `POST /api/auth/owners/signup`
+
+확인한 이메일과 제출한 가입 정보로 점주 계정을 생성한다.
 
 기능 ACC-001 · 접근 로그인 없이 호출.
 
@@ -182,6 +188,8 @@
 
 ### `POST /api/auth/owners/login`
 
+직접 가입한 점주의 이메일과 비밀번호를 검증하고 로그인 토큰을 발급한다.
+
 기능 ACC-001 · 접근 로그인 없이 호출.
 
 #### 요청 필드
@@ -223,6 +231,8 @@
 
 ### `POST /api/auth/staff/login`
 
+점원의 로그인 ID와 비밀번호를 검증하고 로그인 토큰을 발급한다.
+
 기능 ACC-002 · 접근 로그인 없이 호출.
 
 #### 요청 필드
@@ -263,6 +273,8 @@
 <a id="get-api-auth-me"></a>
 
 ### `GET /api/auth/me`
+
+현재 계정의 역할, 점포 접근 범위, 권한과 이용권 상태를 조회한다.
 
 기능 ACC-001 · ACC-002 · 접근 유효한 액세스 JWT가 있는 점주 또는 점원.
 
@@ -310,6 +322,8 @@
 
 ### `POST /api/auth/refresh`
 
+갱신 쿠키를 검증해 새 액세스 토큰을 발급하고 갱신 쿠키를 교체한다.
+
 기능 ACC-001 · ACC-002 · 접근 갱신 쿠키를 받은 브라우저.
 
 #### 요청 필드
@@ -349,6 +363,8 @@
 
 ### `POST /api/auth/logout`
 
+현재 로그인을 무효화하고 브라우저의 갱신 쿠키를 만료시킨다.
+
 기능 ACC-001 · ACC-002 · 접근 유효한 액세스 JWT 또는 갱신 쿠키로 확인한 현재 로그인.
 
 #### 요청 필드
@@ -381,6 +397,8 @@
 
 ### `GET /api/auth/social/{provider}/start`
 
+선택한 소셜 제공자의 인증 화면으로 이동한다.
+
 기능 ACC-001 · 접근 로그인 없이 호출.
 
 #### 요청 필드
@@ -409,6 +427,8 @@
 <a id="get-api-auth-social-provider-callback"></a>
 
 ### `GET /api/auth/social/{provider}/callback`
+
+제공자의 반환값을 확인해 로그인, 취소, 실패, 이메일 확인 필요 중 해당 화면으로 이동한다.
 
 기능 ACC-001 · 접근 로그인 없이 호출.
 
@@ -445,6 +465,8 @@
 <a id="post-api-auth-social-complete"></a>
 
 ### `POST /api/auth/social/complete`
+
+제공자가 이메일을 전달하지 않은 신규 소셜 가입에서 확인된 이메일로 계정을 생성하고 로그인한다.
 
 기능 ACC-001 · 접근 일회성 소셜 가입 상태 쿠키를 받은 브라우저.
 
@@ -493,6 +515,8 @@
 <a id="get-api-staff"></a>
 
 ### `GET /api/staff`
+
+현재 점주가 생성한 점원 목록과 배정·권한 상태를 조회한다.
 
 기능 ACC-002 · 접근 계정의 소유 데이터에 접근하는 점주.
 
@@ -544,6 +568,8 @@
 <a id="post-api-staff"></a>
 
 ### `POST /api/staff`
+
+점원 계정을 생성하고 점주가 지정한 점포에 배정한다.
 
 기능 ACC-002 · 접근 유효한 이용권이 있는 소유 점주.
 
@@ -598,6 +624,8 @@
 
 ### `PUT /api/staff/{staffId}/permissions`
 
+활성 배정의 대시보드 조회 권한과 실입고 정정 권한을 변경한다.
+
 기능 STR-002 · 접근 유효한 이용권이 있는 소유 점주.
 
 #### 요청 필드
@@ -648,6 +676,8 @@
 
 ### `DELETE /api/staff/{staffId}/assignment`
 
+점원 계정을 유지한 채 점포 배정을 회수해 다음 요청부터 해당 점포 접근을 차단한다.
+
 기능 STR-002 · 접근 유효한 이용권이 있는 소유 점주.
 
 #### 요청 필드
@@ -681,6 +711,8 @@
 <a id="put-api-staff-staffid-assignment"></a>
 
 ### `PUT /api/staff/{staffId}/assignment`
+
+회수한 점원을 원래 점포에 다시 배정하고 두 개별 권한을 지정한다.
 
 기능 STR-002 · 접근 유효한 이용권이 있는 소유 점주.
 
@@ -732,6 +764,8 @@
 
 ### `DELETE /api/staff/{staffId}`
 
+점원 계정을 논리 삭제하고 기존 작업 기록은 보존한다.
+
 기능 ACC-002 · 접근 유효한 이용권이 있는 소유 점주.
 
 #### 요청 필드
@@ -765,6 +799,8 @@
 <a id="put-api-staff-staffid-password"></a>
 
 ### `PUT /api/staff/{staffId}/password`
+
+점주가 관리하는 점원의 비밀번호를 재설정하고 그 점원의 기존 로그인을 무효화한다.
 
 기능 ACC-002 · 접근 유효한 이용권이 있는 소유 점주.
 
@@ -801,6 +837,8 @@
 <a id="put-api-staff-me-password"></a>
 
 ### `PUT /api/staff/me/password`
+
+점원 본인의 현재 비밀번호를 확인한 뒤 새 비밀번호로 변경하고 기존 로그인을 무효화한다.
 
 기능 ACC-002 · 접근 로그인한 점원 본인.
 
@@ -845,6 +883,8 @@
 
 ### `GET /api/stores/{storeId}/items/{itemId}/stock`
 
+선택한 품목의 현재 수량, 기준 단위와 재고 버전을 조회한다.
+
 기능 INV-001 · 접근 소유 점주 또는 유효한 이용권의 소속 점원.
 
 #### 요청 필드
@@ -887,6 +927,8 @@
 <a id="get-api-stores-storeid-items-itemid-stock-movements"></a>
 
 ### `GET /api/stores/{storeId}/items/{itemId}/stock/movements`
+
+실사 시작 버전 이후의 변동 내역과 최신 현재고를 조회해 수량 재확인에 사용한다.
 
 기능 INV-004 · 접근 소유 점주 또는 유효한 이용권의 소속 점원.
 
@@ -939,6 +981,8 @@
 
 ### `POST /api/stores/{storeId}/items/{itemId}/initial-stock`
 
+재고 변동 이력이 없는 품목에 초기 수량을 한 번 기록한다.
+
 기능 INV-001 · STR-004 · 접근 첫 결제 전이거나 유효한 이용권이 있는 소유 점주.
 
 #### 요청 필드
@@ -987,6 +1031,8 @@
 <a id="post-api-stores-storeid-receipts"></a>
 
 ### `POST /api/stores/{storeId}/receipts`
+
+실제로 받은 여러 품목을 한 건의 입고로 기록하고 현재고를 늘린다.
 
 기능 INV-002 · 접근 유효한 이용권이 있는 소유 점주 또는 소속 점원.
 
@@ -1038,6 +1084,8 @@
 
 ### `POST /api/stores/{storeId}/sales`
 
+품목별 판매 수량과 실제 판매 금액을 기록하고 재고를 차감한다.
+
 기능 INV-003 · 접근 유효한 이용권이 있는 소유 점주 또는 소속 점원.
 
 #### 요청 필드
@@ -1087,6 +1135,8 @@
 <a id="post-api-stores-storeid-issues"></a>
 
 ### `POST /api/stores/{storeId}/issues`
+
+소비 또는 폐기·분실 수량을 출고로 기록하고 현재고를 차감한다.
 
 기능 INV-003 · 접근 유효한 이용권이 있는 소유 점주 또는 소속 점원.
 
@@ -1138,6 +1188,8 @@
 
 ### `POST /api/stores/{storeId}/stocktakes`
 
+실사 시작 이후 재고가 바뀌었는지 확인하고, 일치하면 실물 수량에 맞춰 조정한다.
+
 기능 INV-004 · 접근 유효한 이용권이 있는 소유 점주 또는 소속 점원.
 
 #### 요청 필드
@@ -1187,6 +1239,8 @@
 <a id="post-api-stores-storeid-receipts-receiptid-lines-lineid-corrections"></a>
 
 ### `POST /api/stores/{storeId}/receipts/{receiptId}/lines/{lineId}/corrections`
+
+지정한 실입고 상세의 수량을 사유와 함께 정정하고 차이만 재고에 반영한다.
 
 기능 INV-002 · 접근 유효한 이용권이 있는 소유 점주 또는 실입고 정정 권한을 받은 소속 점원.
 
@@ -1240,6 +1294,8 @@
 
 ### `POST /api/stores/{storeId}/receipts/{receiptId}/cancellations`
 
+입고 건 전체를 취소하고 아직 유효한 입고 수량을 재고에서 되돌린다.
+
 기능 INV-002 · 접근 유효한 이용권이 있는 소유 점주.
 
 #### 요청 필드
@@ -1289,6 +1345,8 @@
 <a id="post-api-stores-storeid-sales-saleid-corrections"></a>
 
 ### `POST /api/stores/{storeId}/sales/{saleId}/corrections`
+
+기존 판매의 수량과 금액을 정정하고 차이를 재고와 조정한 달의 집계에 반영한다.
 
 기능 INV-003 · 접근 유효한 이용권이 있는 소유 점주.
 
@@ -1342,6 +1400,8 @@
 
 ### `POST /api/stores/{storeId}/sales/{saleId}/cancellations`
 
+판매를 취소해 유효 판매 수량을 재고에 되돌리고 취소한 달의 집계를 조정한다.
+
 기능 INV-003 · 접근 유효한 이용권이 있는 소유 점주.
 
 #### 요청 필드
@@ -1391,6 +1451,8 @@
 <a id="get-api-stores-storeid-receipts"></a>
 
 ### `GET /api/stores/{storeId}/receipts`
+
+선택한 점포의 실입고 이력을 기간과 품목 조건으로 조회한다.
 
 기능 INV-002 · 접근 소유 점주 또는 유효한 이용권의 소속 점원.
 
@@ -1447,6 +1509,8 @@
 
 ### `GET /api/stores/{storeId}/receipts/{receiptId}`
 
+실입고 한 건의 품목별 최초 수량과 정정·취소 반영 후 수량을 조회한다.
+
 기능 INV-002 · 접근 소유 점주 또는 유효한 이용권의 소속 점원.
 
 #### 요청 필드
@@ -1493,6 +1557,8 @@
 <a id="get-api-stores-storeid-sales"></a>
 
 ### `GET /api/stores/{storeId}/sales`
+
+선택한 점포의 판매 이력을 기간과 품목 조건으로 조회한다.
 
 기능 INV-003 · 접근 계정의 소유 데이터에 접근하는 점주.
 
@@ -1549,6 +1615,8 @@
 
 ### `GET /api/stores/{storeId}/sales/{saleId}`
 
+판매 한 건의 최초 수량·금액과 정정·취소 반영 후 값을 조회한다.
+
 기능 INV-003 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -1595,6 +1663,8 @@
 <a id="get-api-stores-storeid-stocktakes"></a>
 
 ### `GET /api/stores/{storeId}/stocktakes`
+
+선택한 점포의 실사 이력을 기간과 품목 조건으로 조회한다.
 
 기능 INV-004 · 접근 계정의 소유 데이터에 접근하는 점주.
 
@@ -1652,6 +1722,8 @@
 
 ### `GET /api/notifications`
 
+점주의 헤더 알림 목록과 전체 미열람 건수를 조회한다.
+
 기능 NTF-001 · NTF-002 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -1701,6 +1773,8 @@
 
 ### `PATCH /api/notifications/{notificationId}/read`
 
+지정한 헤더 알림 하나를 읽음 처리하고 남은 미열람 건수를 조회한다.
+
 기능 NTF-001 · NTF-002 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -1739,6 +1813,8 @@
 <a id="patch-api-notifications-read-all"></a>
 
 ### `PATCH /api/notifications/read-all`
+
+페이지에 관계없이 점주의 모든 미열람 헤더 알림을 읽음 처리한다.
 
 기능 NTF-001 · NTF-002 · 접근 계정의 소유 데이터에 접근하는 점주.
 
@@ -1780,6 +1856,8 @@
 <a id="post-api-stores-storeid-recommendations"></a>
 
 ### `POST /api/stores/{storeId}/recommendations`
+
+예정 입고일을 기준으로 새 권장 추가 발주량을 계산하고, 데이터가 부족하면 산출 불가 사유를 반환한다.
 
 기능 REC-001 · 접근 유효한 이용권이 있는 소유 점주.
 
@@ -1854,6 +1932,8 @@
 <a id="get-api-stores-storeid-recommendations"></a>
 
 ### `GET /api/stores/{storeId}/recommendations`
+
+점포의 저장된 발주 추천 이력을 기간과 품목 조건으로 조회한다.
 
 기능 REC-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
@@ -1934,6 +2014,8 @@
 
 ### `GET /api/stores/{storeId}/recommendations/{recommendationId}`
 
+추천 당시의 수요, 권장 수량, 데이터 출처와 계산 근거를 조회한다.
+
 기능 REC-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -2005,6 +2087,8 @@
 
 ### `GET /api/stores/{storeId}/items/{itemId}/order-trend`
 
+선택한 품목의 실제 발주량을 한국 업무 월별로 조회한다.
+
 기능 REC-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -2051,6 +2135,8 @@
 
 ### `GET /api/stores/{storeId}/usage-days/{businessDate}/closure`
 
+지정한 업무일의 판매·소비 출고 입력 마감 여부를 조회한다.
+
 기능 REC-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -2092,6 +2178,8 @@
 <a id="put-api-stores-storeid-usage-days-businessdate-closure"></a>
 
 ### `PUT /api/stores/{storeId}/usage-days/{businessDate}/closure`
+
+지정한 업무일의 소비 입력을 마감하거나 해제해 추천 표본에 반영한다.
 
 기능 REC-001 · 접근 유효한 이용권이 있는 소유 점주.
 
@@ -2161,6 +2249,8 @@
 
 ### `POST /api/payments`
 
+선택한 결제사에서 테스트 이용권 결제를 시작할 준비 기록과 결제창 정보를 생성한다.
+
 기능 BIL-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -2210,6 +2300,8 @@
 <a id="post-api-payments-paymentid-approve"></a>
 
 ### `POST /api/payments/{paymentId}/approve`
+
+결제사의 거래와 주문 금액을 대조해 승인하고, 성공한 결제의 이용권을 부여한다.
 
 기능 BIL-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
@@ -2267,6 +2359,8 @@
 
 ### `POST /api/payments/{paymentId}/checkout-cancellation`
 
+사용자가 결제창에서 중단한 승인 전 준비 건을 결제 취소로 기록한다.
+
 기능 BIL-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -2317,6 +2411,8 @@
 
 ### `POST /api/payments/{paymentId}/checkout-failure`
 
+결제창에서 실패한 승인 전 준비 건을 결제 실패로 기록한다.
+
 기능 BIL-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -2366,6 +2462,8 @@
 <a id="get-api-payments"></a>
 
 ### `GET /api/payments`
+
+점주 본인의 결제 기록을 최신 요청 순으로 조회한다.
 
 기능 BIL-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
@@ -2420,6 +2518,8 @@
 
 ### `GET /api/payments/{paymentId}`
 
+결제 한 건의 상태, 이용권 부여 정보와 최근 환불 결과를 조회한다.
+
 기능 BIL-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -2469,6 +2569,8 @@
 
 ### `POST /api/payments/{paymentId}/refunds`
 
+환불 자격을 확인하고 원결제를 전액 환불한다. 성공하면 이용권 기간을 원복한다.
+
 기능 BIL-002 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -2513,6 +2615,8 @@
 
 ### `GET /api/entitlements/current`
 
+현재 이용권 상태와 유효한 이용권의 최종 만료 시각을 조회한다.
+
 기능 BIL-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -2553,6 +2657,8 @@
 <a id="get-api-stores-storeid-dashboard"></a>
 
 ### `GET /api/stores/{storeId}/dashboard`
+
+선택한 점포의 월별 매출과 품목별 순판매량을 조회한다.
 
 기능 ANA-002 · 접근 소유 점주 또는 유효한 이용권과 대시보드 권한이 있는 소속 점원.
 
@@ -2600,6 +2706,8 @@
 <a id="get-api-stores-storeid-items-itemid-turnover"></a>
 
 ### `GET /api/stores/{storeId}/items/{itemId}/turnover`
+
+선택 기간의 품목별 회전율과 계산에 사용한 지표를 조회한다.
 
 기능 ANA-001 · 접근 소유 점주 또는 유효한 이용권과 대시보드 권한이 있는 소속 점원.
 
@@ -2649,6 +2757,8 @@
 
 ### `GET /api/stores/{storeId}/settings/stock-alerts`
 
+점포의 재고 알림 채널 사용 여부와 일일 발송 시각을 조회한다.
+
 기능 NTF-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -2689,6 +2799,8 @@
 <a id="put-api-stores-storeid-settings-stock-alerts"></a>
 
 ### `PUT /api/stores/{storeId}/settings/stock-alerts`
+
+점포의 헤더·이메일 재고 알림 사용 여부와 일일 발송 시각을 저장한다.
 
 기능 NTF-001 · 접근 첫 결제 전이거나 유효한 이용권이 있는 소유 점주.
 
@@ -2736,6 +2848,8 @@
 
 ### `GET /api/stores/{storeId}/settings/seasons`
 
+점포에 설정된 시즌의 이름과 시작·종료 날짜를 조회한다.
+
 기능 STR-003 · REC-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -2779,6 +2893,8 @@
 <a id="put-api-stores-storeid-settings-seasons"></a>
 
 ### `PUT /api/stores/{storeId}/settings/seasons`
+
+점포의 시즌 목록 전체를 교체하고 날짜가 겹치는 설정은 거절한다.
 
 기능 STR-003 · REC-001 · 접근 유효한 이용권이 있는 소유 점주.
 
@@ -2832,6 +2948,8 @@
 
 ### `GET /api/stores/{storeId}/items/{itemId}/reorder-settings`
 
+품목의 발주 추천에 적용되는 참조 기간, 커버 기간과 수량 설정을 조회한다.
+
 기능 REC-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -2879,6 +2997,8 @@
 <a id="put-api-stores-storeid-items-itemid-reorder-settings"></a>
 
 ### `PUT /api/stores/{storeId}/items/{itemId}/reorder-settings`
+
+품목의 추천 수요 산정 기간과 발주 수량을 결정하는 기준을 저장한다.
 
 기능 REC-001 · 접근 첫 결제 전이거나 유효한 이용권이 있는 소유 점주.
 
@@ -2939,6 +3059,8 @@
 
 ### `GET /api/stores/{storeId}/items/{itemId}/turnover-settings`
 
+품목에 적용되는 회전율 템플릿과 사용자 수식을 조회한다.
+
 기능 ANA-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -2979,6 +3101,8 @@
 <a id="put-api-stores-storeid-items-itemid-turnover-settings"></a>
 
 ### `PUT /api/stores/{storeId}/items/{itemId}/turnover-settings`
+
+품목의 회전율 템플릿이나 검증된 사용자 수식을 저장한다.
 
 기능 ANA-001 · 접근 유효한 이용권이 있는 소유 점주.
 
@@ -3030,6 +3154,8 @@
 
 ### `GET /api/stores`
 
+현재 점주가 소유한 점포 목록을 조회한다.
+
 기능 STR-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -3076,6 +3202,8 @@
 <a id="post-api-stores"></a>
 
 ### `POST /api/stores`
+
+점포 기본 정보와 선택한 상권 정보를 등록한다.
 
 기능 STR-001 · 접근 첫 결제 전이거나 유효한 이용권이 있는 소유 점주.
 
@@ -3124,6 +3252,8 @@
 
 ### `GET /api/stores/{storeId}`
 
+지정한 점포의 기본 정보와 상권 분류를 조회한다.
+
 기능 STR-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -3166,6 +3296,8 @@
 <a id="put-api-stores-storeid"></a>
 
 ### `PUT /api/stores/{storeId}`
+
+지정한 점포의 기본 정보와 상권 분류를 수정한다.
 
 기능 STR-003 · 접근 첫 결제 전이거나 유효한 이용권이 있는 소유 점주.
 
@@ -3216,6 +3348,8 @@
 
 ### `GET /api/stores/{storeId}/onboarding`
 
+점포의 첫 설정 체크리스트와 단계별 진행 상태를 조회한다.
+
 기능 STR-004 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -3257,6 +3391,8 @@
 <a id="put-api-stores-storeid-onboarding-stepcode-confirmation"></a>
 
 ### `PUT /api/stores/{storeId}/onboarding/{stepCode}/confirmation`
+
+추천 또는 알림 설정을 확인한 첫 설정 단계를 완료 처리한다.
 
 기능 STR-004 · 접근 첫 결제 전이거나 유효한 이용권이 있는 소유 점주.
 
@@ -3306,6 +3442,8 @@
 <a id="get-api-stores-storeid-items"></a>
 
 ### `GET /api/stores/{storeId}/items`
+
+지정한 점포의 활성 품목 목록을 조회한다.
 
 기능 INV-001 · 접근 소유 점주 또는 유효한 이용권의 소속 점원.
 
@@ -3357,6 +3495,8 @@
 <a id="post-api-stores-storeid-items"></a>
 
 ### `POST /api/stores/{storeId}/items`
+
+점포에 품목을 등록하고 현재고 초기 행을 마련한다.
 
 기능 INV-001 · 접근 첫 결제 전이거나 유효한 이용권이 있는 소유 점주.
 
@@ -3412,6 +3552,8 @@
 
 ### `GET /api/stores/{storeId}/items/{itemId}`
 
+지정한 품목의 기준 단위, 유형, 단가와 경고 기준을 조회한다.
+
 기능 INV-001 · 접근 소유 점주 또는 유효한 이용권의 소속 점원.
 
 #### 요청 필드
@@ -3457,6 +3599,8 @@
 <a id="put-api-stores-storeid-items-itemid"></a>
 
 ### `PUT /api/stores/{storeId}/items/{itemId}`
+
+품목 기본 정보, 판매 단가와 재고 경고 기준을 수정한다.
 
 기능 INV-001 · 접근 첫 결제 전이거나 유효한 이용권이 있는 소유 점주.
 
@@ -3514,6 +3658,8 @@
 
 ### `DELETE /api/stores/{storeId}/items/{itemId}`
 
+품목을 논리 삭제해 활성 목록과 신규 입력 선택에서 제외한다.
+
 기능 INV-001 · 접근 유효한 이용권이 있는 소유 점주.
 
 #### 요청 필드
@@ -3548,6 +3694,8 @@
 <a id="get-api-suppliers"></a>
 
 ### `GET /api/suppliers`
+
+현재 점주가 관리하는 활성 거래처 목록을 조회한다.
 
 기능 PUR-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
@@ -3594,6 +3742,8 @@
 
 ### `POST /api/suppliers`
 
+현재 점주의 거래처 이름과 연락처를 등록한다.
+
 기능 PUR-001 · 접근 유효한 이용권이 있는 소유 점주.
 
 #### 요청 필드
@@ -3637,6 +3787,8 @@
 
 ### `GET /api/suppliers/{supplierId}`
 
+지정한 거래처의 이름과 연락처를 조회한다.
+
 기능 PUR-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -3677,6 +3829,8 @@
 <a id="put-api-suppliers-supplierid"></a>
 
 ### `PUT /api/suppliers/{supplierId}`
+
+지정한 거래처의 이름과 연락처를 수정한다.
 
 기능 PUR-001 · 접근 유효한 이용권이 있는 소유 점주.
 
@@ -3723,6 +3877,8 @@
 
 ### `DELETE /api/suppliers/{supplierId}`
 
+거래처를 논리 삭제해 신규 발주 선택에서 제외하고 과거 발주 참조를 보존한다.
+
 기능 PUR-001 · 접근 유효한 이용권이 있는 소유 점주.
 
 #### 요청 필드
@@ -3756,6 +3912,8 @@
 <a id="get-api-stores-storeid-orders"></a>
 
 ### `GET /api/stores/{storeId}/orders`
+
+점포의 발주 기록을 발주일과 품목 조건으로 조회한다.
 
 기능 PUR-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
@@ -3812,6 +3970,8 @@
 
 ### `GET /api/stores/{storeId}/orders/{orderId}`
 
+발주 한 건의 거래처, 발주일과 품목별 수량을 조회한다.
+
 기능 PUR-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -3858,6 +4018,8 @@
 <a id="post-api-stores-storeid-orders"></a>
 
 ### `POST /api/stores/{storeId}/orders`
+
+거래처에 요청한 발주일과 품목별 수량을 기록한다.
 
 기능 PUR-001 · 접근 유효한 이용권이 있는 소유 점주.
 
@@ -3912,6 +4074,8 @@
 
 ### `PUT /api/stores/{storeId}/orders/{orderId}`
 
+기존 발주 기록의 거래처, 발주일 또는 품목별 수량을 수정한다.
+
 기능 PUR-001 · 접근 유효한 이용권이 있는 소유 점주.
 
 #### 요청 필드
@@ -3965,6 +4129,8 @@
 <a id="delete-api-stores-storeid-orders-orderid"></a>
 
 ### `DELETE /api/stores/{storeId}/orders/{orderId}`
+
+발주 기록을 목록과 실제 발주량 집계에서 제외한다.
 
 기능 PUR-001 · 접근 유효한 이용권이 있는 소유 점주.
 
