@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>로그인 | StockFlow</title>
+  <link rel="stylesheet" href="wireframe.css">
+</head>
+<body>
+  <header class="top"><a href="login.html">StockFlow</a></header>
+  <div class="layout">
+    <nav class="nav" aria-label="화면 이동"><a href="login.html">로그인</a><a href="signup.html">점주 가입</a></nav>
+    <main>
+      <h1>로그인</h1>
+      <p class="meta"><code>/login</code> · ACC-001 · ACC-002 · 공개</p>
+      <fieldset class="login-tabs">
+        <legend class="visually-hidden">계정 유형</legend>
+        <input class="visually-hidden" type="radio" name="account" id="owner-tab" checked>
+        <input class="visually-hidden" type="radio" name="account" id="staff-tab">
+        <div class="tab-labels"><label for="owner-tab">점주</label><label for="staff-tab">점원</label></div>
+        <section class="card owner-panel">
+          <h2>점주 로그인</h2>
+          <div class="fields"><label>이메일<input type="email" autocomplete="username"></label><label>비밀번호<input type="password" autocomplete="current-password"></label></div>
+          <div class="actions"><button type="button">로그인</button><a class="button secondary" href="signup.html">직접 가입</a><button class="secondary" type="button">네이버 로그인</button><button class="secondary" type="button">Google 로그인</button></div>
+        </section>
+        <section class="card staff-panel">
+          <h2>점원 로그인</h2>
+          <div class="fields"><label>로그인 ID<input type="text" autocomplete="username"></label><label>비밀번호<input type="password" autocomplete="current-password"></label></div>
+          <div class="actions"><button type="button">로그인</button></div>
+        </section>
+      </fieldset>
+      <details><summary>소셜 취소·실패</summary><p>점주 탭으로 복귀합니다. 실패 시 다시 시도 버튼을 표시합니다.</p></details>
+    </main>
+  </div>
+</body>
+</html>

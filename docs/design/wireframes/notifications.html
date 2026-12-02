@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>헤더 알림 | StockFlow</title>
+  <link rel="stylesheet" href="wireframe.css">
+</head>
+<body>
+  <header class="top">
+    <a href="login.html">StockFlow</a>
+    <details>
+      <summary>메뉴</summary>
+      <a href="dashboard.html">대시보드</a>
+      <a href="items.html">품목·재고</a>
+      <a href="receipts.html">실입고</a>
+      <a href="sales.html">판매</a>
+      <a href="orders.html">발주</a>
+      <a href="recommendations.html">추천</a>
+      <a href="settings.html">설정</a>
+    </details>
+    <a href="notifications.html">알림 2</a>
+  </header>
+  <div class="layout">
+    <nav class="nav" aria-label="화면 이동">
+      <a href="dashboard.html">대시보드</a>
+      <a href="items.html">품목·재고</a>
+      <a href="receipts.html">실입고</a>
+      <a href="sales.html">판매</a>
+      <a href="orders.html">발주</a>
+      <a href="recommendations.html">추천</a>
+      <a href="settings.html">설정</a>
+    </nav>
+    <main>
+      <h1>헤더 알림</h1>
+      <p class="meta"><code>헤더 패널</code> · NTF-001 · NTF-002 · 점주</p>
+      <section class="card">
+        <h2>알림 · 미열람 2건</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">점포</th><th scope="col">상태</th><th scope="col">읽음</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>해운대점</td><td>우유 재고 부족</td><td>미열람</td></tr>
+              <tr><td>전체 점포</td><td>이용권 만료 7일 전</td><td>미열람</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="actions"><button type="button">전체 읽음</button><button class="secondary" type="button">선택한 알림 읽기</button></div>
+      </section>
+      <details><summary>빈 상태</summary><p>새 알림이 없습니다.</p></details>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>품목·현재고 | StockFlow</title>
+  <link rel="stylesheet" href="wireframe.css">
+</head>
+<body>
+  <header class="top">
+    <a href="login.html">StockFlow</a>
+    <details>
+      <summary>메뉴</summary>
+      <a href="dashboard.html">대시보드</a>
+      <a href="items.html">품목·재고</a>
+      <a href="receipts.html">실입고</a>
+      <a href="sales.html">판매</a>
+      <a href="orders.html">발주</a>
+      <a href="recommendations.html">추천</a>
+      <a href="settings.html">설정</a>
+    </details>
+    <a href="notifications.html">알림 2</a>
+  </header>
+  <div class="layout">
+    <nav class="nav" aria-label="화면 이동">
+      <a href="dashboard.html">대시보드</a>
+      <a href="items.html">품목·재고</a>
+      <a href="receipts.html">실입고</a>
+      <a href="sales.html">판매</a>
+      <a href="orders.html">발주</a>
+      <a href="recommendations.html">추천</a>
+      <a href="settings.html">설정</a>
+    </nav>
+    <main>
+      <h1>품목·현재고</h1>
+      <p class="meta"><code>/stores/:storeId/items</code> · INV-001 · NTF-001 · 점주·소속 점원 조회</p>
+      <section class="card">
+        <h2>품목과 현재고</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">품목</th><th scope="col">현재고</th><th scope="col">기준 단위</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>우유</td><td>8</td><td>팩</td></tr>
+              <tr><td>원두</td><td>2,500</td><td>g</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="actions"><button type="button">품목 추가</button><button class="secondary" type="button">품목 수정</button><button class="secondary" type="button">삭제</button></div>
+      </section>
+      <section class="card">
+        <h2>품목 편집</h2>
+        <div class="fields">
+          <label>품목명<input type="text"></label>
+          <label>기본 판매 단가<input type="number"></label>
+          <label>부족 기준<input type="number"></label>
+          <label>과잉 기준<input type="number"></label>
+        </div>
+        <label>기준 단위<select><option>EA</option><option>G</option><option>ML</option></select></label>
+        <label>품목 유형<select><option>판매 품목</option><option>원재료</option></select></label>
+        <div class="actions"><button type="button">저장</button></div>
+      </section>
+      <section class="card">
+        <h2>초기 재고</h2>
+        <label>품목<select><option>우유 · 팩</option><option>커피 원두 · g</option></select></label>
+        <div class="fields"><label>수량<input type="number" placeholder="0"></label></div>
+        <div class="actions"><button type="button">초기 재고 저장</button></div>
+      </section>
+      <details><summary>단위 변경 불가</summary><p>재고 이력이 있는 품목의 기준 단위는 바꿀 수 없습니다.</p></details>
+    </main>
+  </div>
+</body>
+</html>
