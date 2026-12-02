@@ -33,6 +33,93 @@
         <label><input type="checkbox"> 폐기·분실</label>
         <div class="actions"><button type="button">출고 저장</button></div>
       </section>
+      <!-- 점주 전용 출고 이력 조회 및 정정·취소 영역 -->
+      <section class="card">
+        <h2>점주 출고 이력</h2>
+
+        <div class="fields">
+          <label>기간 시작<input type="date"></label>
+          <label>기간 끝<input type="date"></label>
+        </div>
+
+        <label>품목
+          <select>
+            <option>전체 품목</option>
+            <option>우유</option>
+            <option>커피 원두</option>
+          </select>
+        </label>
+
+        <div class="actions">
+          <button type="button">조회</button>
+        </div>
+
+        <!-- 원본 출고량과 정정 후 유효 출고량을 구분한다. -->
+        <div class="table-wrap">
+          <table>
+            <thead>
+            <tr>
+              <th scope="col">출고일</th>
+              <th scope="col">품목</th>
+              <th scope="col">유형</th>
+              <th scope="col">최초 수량</th>
+              <th scope="col">유효 수량</th>
+              <th scope="col">상태</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr>
+              <td>2026-12-02</td>
+              <td>커피 원두</td>
+              <td>소비</td>
+              <td>500g</td>
+              <td>300g</td>
+              <td>정정</td>
+            </tr>
+            <tr>
+              <td>2026-12-02</td>
+              <td>우유</td>
+              <td>폐기·분실</td>
+              <td>2개</td>
+              <td>0개</td>
+              <td>취소</td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 정정·취소할 출고 기록의 입력 예시 -->
+        <details>
+          <summary>출고 정정</summary>
+          <label>정정 후 수량
+            <input type="number" min="1" value="300">
+          </label>
+          <label>정정 사유
+            <textarea maxlength="255"></textarea>
+          </label>
+          <div class="actions">
+            <button type="button">정정 저장</button>
+          </div>
+        </details>
+
+        <details>
+          <summary>출고 취소</summary>
+          <p class="notice">
+            유효 출고 수량 전체를 현재고에 되돌립니다.
+          </p>
+          <label>취소 사유
+            <textarea maxlength="255"></textarea>
+          </label>
+          <div class="actions">
+            <button class="secondary" type="button">출고 취소 확인</button>
+          </div>
+        </details>
+
+        <p class="meta">
+          이용권 만료 시에는 이력 조회만 가능합니다.
+          취소된 기록은 다시 변경할 수 없습니다.
+        </p>
+      </section>
       <details><summary>현재고 부족</summary><p>저장되지 않았음을 표시하고 입력값을 유지합니다.</p></details>
     </main>
   </div>
