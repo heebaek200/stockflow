@@ -503,3 +503,10 @@ node .\scripts\test-stage6.mjs
 | 미활동 만료 후 AT·RT 차단 | 충족 | JWT 1,250ms 잔여 상태에서 모두 401 |
 
 필수 기술 검증 조건은 기록된 PoC 범위에서 모두 충족했다. StockFlow에는 공유 Redis 세션, 원자적 RT 회전, 서버 기준 최신 권한 검사, 사용자 활동 경로 분리라는 구조를 적용할 수 있다. 실제 도입은 8절의 계정·DB 정합성·쿠키 수명·운영 장애 정책을 결정하고 서비스 환경에서 검증하는 것을 전제로 한다.
+
+### PoC 원본 저장소 및 검증 자료
+
+- 원본 저장소: https://github.com/JinwooLeeDev/redis-jwt-poc
+- 최종 검증 대상 커밋: `01fe707228d56a118fef2e8307a9d49bff357270`
+- 검증 증빙 자료: [verification-results/](https://github.com/JinwooLeeDev/redis-jwt-poc/tree/01fe707228d56a118fef2e8307a9d49bff357270/verification-results)
+- 검증 재현 스크립트: [scripts/](https://github.com/JinwooLeeDev/redis-jwt-poc/tree/01fe707228d56a118fef2e8307a9d49bff357270/scripts)
