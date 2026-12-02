@@ -12,50 +12,17 @@
 
 ## DB 환경과 스키마 관리
 
-| 환경 | DBMS | Hibernate `ddl-auto` |
-|---|---|---|
-| 개인 개발·CI | Docker MySQL 8.4 | `validate` |
-| 공용 개발 | Amazon RDS for MySQL 8.4 | `validate` |
-| 시연 | 별도 Amazon RDS for MySQL 8.4 | `validate` |
-| 운영 | 별도 Amazon RDS for MySQL 8.4 | `validate` |
+| 환경 | DBMS | Hibernate `ddl-auto` | 적용 순서 |
+|---|---|---|---|
+| 개인 개발·CI | Docker MySQL 8.4 | 폐기 가능한 DB에서만 `create` | Hibernate로 생성 → 공통 제약 SQL → 검증 |
+| 공용 개발 | Amazon RDS for MySQL 8.4 | `update` | Hibernate로 갱신 → 공통 제약 SQL → 검증 |
+| 시연·운영 | 환경별 Amazon RDS for MySQL 8.4 | `validate` | 검토한 스키마 SQL → 공통 제약 SQL → 검증 → 앱 기동 |
 
 - 공용 개발·시연·운영 DB와 접속 계정은 환경별로 분리한다. H2를 사용하지 않는다.
-- Flyway는 도입하지 않는다. 모든 환경에서 동일한 스키마 정의 SQL을 사용하고 Hibernate는 엔티티와 DB 스키마의 호환성을 검증한다.
-- Hibernate의 `create`, `create-drop`, `update`를 정규 스키마 생성 및 변경 수단으로 사용하지 않는다.
+- 공통 제약 SQL은 `src/main/resources/db/constraints/`의 버전 순서로 관리한다. 생성 컬럼과 관련 고유 제약, 외부 식별자의 콜레이션, 행 내부의 `CHECK`는 이 SQL에서 관리한다. 영속 DB에는 미적용 버전만 실행하고 적용 버전을 기록한다. Flyway는 도입하지 않는다.
+- 생성 컬럼 `owner.local_email`과 `item.active_name`은 JPA 엔티티의 쓰기 매핑에서 제외하고 필요한 조회에서만 읽기 전용으로 투영한다. Hibernate의 `create`·`update` 대상에 이 컬럼과 관련 고유 인덱스를 넣지 않는다.
+- API를 열거나 초기 데이터를 적재하기 전에 `information_schema`에서 생성식, 고유 인덱스, 콜레이션, `CHECK` 정의와 적용 여부를 대조한다. CI의 MySQL 8.4에서 정규화 이메일 및 활성 품목명 중복 거절, 외부 식별자 대소문자 구분, `CHECK` 위반 거절을 검증한다.
 - MySQL 8.0의 기존 데이터나 스키마를 보존해 이전하는 경우, 8.4 호환성 사전 점검과 복제 환경의 접속·스키마·초기 데이터 검증을 먼저 수행한다.
-
-### 스키마 SQL 관리
-
-| 파일 | 목적 |
-|---|---|
-| `src/main/resources/db/schema.sql` | 신규 DB에 적용하는 최신 전체 스키마 |
-| `src/main/resources/db/changes/*.sql` | 기존 DB에 순서대로 적용하는 스키마 변경 SQL |
-| `src/main/resources/db/data.sql` | 개발·시연용 초기 데이터 |
-
-- 전체 스키마 SQL에는 테이블, 컬럼, 기본값, 생성 컬럼, 제약조건, 인덱스 및 필요한 문자 비교 규칙을 포함한다.
-- 스키마 변경 시 엔티티, 전체 스키마 SQL, 기존 DB 변경용 SQL과 DB 설계서를 함께 수정한다.
-- 변경용 SQL의 파일명에는 적용 순서를 식별할 수 있는 일련번호와 변경 목적을 포함한다. 적용 완료된 변경용 SQL은 수정하지 않고 후속 변경용 SQL을 추가한다.
-- 기존 DB에는 아직 적용하지 않은 변경용 SQL만 순서대로 실행하고, 적용한 파일과 결과를 기록한다.
-- 개인 개발·CI에서 신규 DB를 준비할 때는 전체 스키마 SQL을 적용한다. 기존 데이터를 보존해야 하는 DB에는 변경용 SQL을 적용한다.
-- 스키마 SQL과 초기 데이터 SQL은 애플리케이션 기동 시 자동으로 실행하지 않는다. DB 준비 또는 배포 과정에서 명시적으로 실행한다.
-- 공용 개발·시연·운영 DB의 변경은 적용 전 영향 범위를 검토한다. 데이터 손실 가능성이 있는 변경은 백업과 복구 방법을 확인한 뒤 수행한다.
-
-### DB 제약조건 적용과 검증
-
-| 대상 | 적용 기준 |
-|---|---|
-| 생성 컬럼 | `owner.local_email`, `item.active_name`의 생성식을 SQL에 정의한다. |
-| 고유 제약 | 단일 및 복합 UNIQUE 제약을 DB에 정의한다. |
-| 외래키 | 참조 무결성을 보장하고 연쇄 삭제를 적용하지 않는다. |
-| CHECK 제약 | 수량·금액의 범위, 컬럼 간 관계 등 같은 행에서 검증할 수 있는 업무 제약을 DB에 정의한다. |
-| 문자 비교 | `owner_social_identity.provider_subject`, `payment.provider_payment_id` 등 대소문자 구분이 필요한 식별자의 비교 규칙을 명시한다. |
-| 인덱스 | 테이블별 제약 및 우선 검증할 조회의 인덱스를 SQL에 정의한다. |
-
-- 다른 테이블의 데이터나 여러 행의 상태를 함께 확인해야 하는 업무 규칙은 Service 계층의 검증과 트랜잭션으로 보장한다.
-- Hibernate의 `validate` 결과만으로 생성식, CHECK, UNIQUE, 인덱스 및 문자 비교 규칙까지 검증되었다고 판단하지 않는다.
-- `SHOW CREATE TABLE`, `SHOW INDEX` 및 MySQL 메타데이터 조회를 통해 실제 스키마와 설계 계약을 대조한다.
-- 개인 개발·CI에서는 제약조건을 위반하는 데이터의 저장이 실제로 거절되는지 검증한다.
-- 신규 DB에 전체 스키마 SQL을 적용한 결과와 기존 DB에 변경용 SQL을 적용한 결과가 동일한 스키마 계약을 충족해야 한다.
 
 ## DB 공통 정책
 
@@ -67,48 +34,6 @@
 | 이력 보존 | 재고 변경·결제·환불은 이력으로 보존한다. 정정·취소 시 과거 내역을 삭제하지 않고 변경분과 대상을 추적할 수 있게 한다. |
 | 감사 정보 | 일반 관리 데이터에 생성·수정 일시를 저장한다. 재고 정정·실사·권한 변경에는 변경 일시와 작업자를 기록한다. |
 | 시간 | 업무 시간대는 UTC+09:00으로 고정한다. 영업일·발주일은 `DATE`, 설정 시각은 `TIME`, 결제·알림·변경의 발생 시각은 UTC 값을 담은 `DATETIME(6)`으로 저장한다. 애플리케이션에서 UTC 변환을 적용하고 화면에는 UTC+09:00으로 표시한다. |
-
-## Redis 인증 상태 관리
-
-Redis는 로그인 상태, 갱신 토큰, 이메일 확인 및 일회성 소셜 인증 상태를 관리한다. 계정, 점포 배정, 기능 권한과 이용권의 원본은 MySQL이다.
-
-### 로그인 세션
-
-| 논리 필드 | 내용 |
-|---|---|
-| `accountId` | 계정 식별자 |
-| `role` | OWNER 또는 STAFF |
-| `createdAt` | 로그인 시각 |
-| `lastActivityAt` | 마지막 사용자 활동 시각 |
-| `absoluteExpiresAt` | 로그인 후 24시간의 절대 만료 시각 |
-| `refreshTokenHash` | 갱신 토큰의 SHA-256 해시 |
-| `refreshVersion` | 갱신 토큰 회전 버전 |
-| `credentialVersion` | 점원 로그인 당시의 인증 정보 버전. 점주 로그인에서는 사용하지 않음 |
-
-- 로그인 세션은 고유한 세션 식별자를 키로 사용하는 Redis Hash로 저장한다.
-- 초기 TTL은 미활동 시간과 절대 만료까지 남은 시간 중 작은 값으로 설정한다.
-- 토큰 회전은 갱신 토큰 해시와 회전 버전만 변경한다.
-- 사용자 활동은 마지막 활동 시각과 TTL을 변경하되 절대 만료 시각을 초과하지 않는다.
-- 생성과 최초 TTL 설정, 회전, 활동 갱신은 각각 원자적으로 처리한다.
-- 로그인 세션이 삭제되거나 만료되었으면 갱신 또는 활동 처리에서 이를 다시 생성하지 않는다.
-
-### 일회성 인증 상태
-
-| 대상 | 유효 시간 |
-|---|---|
-| 이메일 확인 코드 | 5분 |
-| 이메일 재발송 제한 | 60초 |
-| 가입용 이메일 확인 토큰 | 10분 |
-| OAuth 시작 상태 | 10분 |
-| 이메일 누락 소셜 가입 상태 | 30분 |
-
-- 이메일 확인 코드는 검증에 필요한 안전한 검증값과 실패 횟수 및 이메일 연결 정보를 보관한다.
-- 확인 코드의 검증, 횟수 변경, 토큰 발급 및 토큰 소비는 경쟁 요청에서도 일회성 정책을 위반하지 않아야 한다.
-- Redis 장애 시 인증 또는 이메일 확인을 우회하지 않는다.
-- Redis 키의 물리명과 직렬화 형식은 공통 기반 구현에서 확정한다.
-- Redis의 일회성 인증 상태는 MySQL 애플리케이션 테이블 수에 포함하지 않는다.
-
-참고: [Redis + JWT 기술 검증 결과](technical-validation/redis-jwt.md).
 
 ## 개발·시연 초기 데이터
 
@@ -173,10 +98,12 @@ erDiagram
 | `local_email` | 직접 가입 이메일 | `VARCHAR(254)` | 허용 | — | UQ · 생성 컬럼 |
 | `password_hash` | 비밀번호 해시 | `VARCHAR(255)` | 허용 | — | — |
 | `display_name` | 표시 이름 | `VARCHAR(100)` | 불가 | — | — |
+| `pending_payment_id` | 승인 처리 중인 결제 | `BIGINT` | 허용 | — | FK `payment.id` |
+| `pending_refund_id` | 처리 중인 환불 | `BIGINT` | 허용 | — | FK `refund.id` |
 | `created_at` | 생성 시각 | `DATETIME(6)` | 불가 | — | — |
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
 
-`local_email`은 직접 가입일 때 `LOWER(TRIM(email))`, 나머지는 `NULL`을 생성한다. `password_hash`는 직접 가입만 필수다.
+`local_email`은 직접 가입일 때 `LOWER(TRIM(email))`, 나머지는 `NULL`을 생성한다. `password_hash`는 직접 가입만 필수다. 처리 중 참조는 이 점주 소유 건만 허용하며 둘 중 하나만 설정한다. 갱신은 [결제 처리 트랜잭션](#결제-처리-트랜잭션)을 따른다.
 
 ### `owner_social_identity` · 점주 소셜 식별자
 
@@ -185,7 +112,7 @@ erDiagram
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
 | `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner.id` · UQ |
 | `provider_code` | 제공자 코드 | `VARCHAR(32)` | 불가 | — | — |
-| `provider_subject` | 제공자 계정 식별자 | `VARCHAR(255)` | 불가 | — | 대소문자 구분 |
+| `provider_subject` | 제공자 계정 식별자 | `VARCHAR(255)` | 불가 | — | `COLLATE utf8mb4_0900_bin` |
 | `created_at` | 생성 시각 | `DATETIME(6)` | 불가 | — | — |
 
 `UNIQUE (provider_code, provider_subject)`. `provider_code`는 점주의 `signup_method`와 같아야 한다.
@@ -198,15 +125,10 @@ erDiagram
 | `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner.id` |
 | `login_id` | 로그인 ID | `VARCHAR(64)` | 불가 | — | UQ |
 | `password_hash` | 비밀번호 해시 | `VARCHAR(255)` | 불가 | — | — |
-| `credential_version` | 인증 정보 버전 | `BIGINT` | 불가 | `0` | `≥ 0` |
 | `display_name` | 표시 이름 | `VARCHAR(100)` | 불가 | — | — |
 | `deleted_at` | 삭제 시각 | `DATETIME(6)` | 허용 | — | — |
 | `created_at` | 생성 시각 | `DATETIME(6)` | 불가 | — | — |
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
-
-점원의 비밀번호 변경·재설정 시 비밀번호 해시 변경과 `credential_version` 증가를 같은 트랜잭션에서 반영한다. 로그인 시점의 인증 정보 버전을 Redis 로그인 세션에 저장하며 보호 API 인증과 토큰 갱신 시 최신 DB 값과 비교한다.
-
-점원 계정이 삭제되었거나 인증 정보 버전이 일치하지 않으면 기존 로그인 상태를 사용할 수 없다. 점포 배정 및 개별 기능 권한의 변경에는 인증 정보 버전을 증가시키지 않는다.
 
 ### `store` · 점포
 
@@ -299,11 +221,7 @@ erDiagram
 | `created_at` | 생성 시각 | `DATETIME(6)` | 불가 | — | — |
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
 
-`UNIQUE (store_id, active_name)`. `active_name`은 활성 행일 때 `TRIM(name)`, 삭제 행일 때 `NULL`을 생성한다. 두 기준을 지정하면 부족 기준 ≤ 과잉 기준이다. 생성 컬럼과 고유 제약은 모든 환경에 적용하는 스키마 SQL에 포함한다.
-
-기준 단위와 품목 유형은 최초 재고 변동이 발생하기 전까지만 변경할 수 있다. `INITIAL_STOCK`을 포함한 재고 변동이 한 건이라도 있으면 기존 값을 유지해야 한다.
-
-기준 단위·품목 유형 변경과 최초 재고 변동은 같은 현재고 행을 잠그는 방식으로 경쟁을 제어한다. 잠금을 획득한 뒤 최신 품목 정보와 재고 변동 존재 여부를 확인한다.
+`UNIQUE (store_id, active_name)`. `active_name`은 활성 행일 때 `TRIM(name)`, 삭제 행일 때 `NULL`을 생성한다. 두 기준을 지정하면 부족 기준 ≤ 과잉 기준이다. 생성 컬럼과 고유 제약은 배포 SQL에 포함한다.
 
 ### `supplier` · 거래처
 
@@ -420,16 +338,6 @@ erDiagram
 
 `UNIQUE (stock_balance_id, balance_version)`. 변동 후 수량 = 변동 전 수량 + 수량 증감이다. `INITIAL_STOCK`은 재고 행을 잠근 상태에서 기존 변동이 없을 때만 기록하며 수량 0도 이력으로 남긴다. 정정·취소에는 원본 변동 참조와 사유가 필수다. 판매 최초 행과 판매 조정 행에는 원 단위 매출 증감액을 기록한다.
 
-판매 및 출고의 업무 식별자는 최초 재고 변동의 `id`를 사용한다. 정정·취소 행의 `revises_movement_id`는 직전 정정 행이 아니라 최초 원본 재고 변동을 참조한다.
-
-원본 변동이 `CONSUMPTION_ISSUE` 또는 `OTHER_ISSUE`인 경우 기존 출고의 유효 수량은 원본과 해당 원본을 참조하는 정정·취소 행의 `quantity_delta` 합계에 음수를 곱하여 계산한다.
-
-출고 정정에는 `CORRECTION`, 취소에는 `CANCELLATION`을 사용한다. 정정·취소의 소비 출고 여부는 원본 변동 유형으로 판단하며 출고 조정 행에는 판매 금액과 판매 단가를 저장하지 않는다.
-
-정정·취소 시 현재고 행을 잠근 뒤 원본 변동, 기존 정정·취소 내역과 유효 수량을 다시 확인한다. 이미 취소된 기록은 다시 정정하거나 취소할 수 없다. 현재고 변경, 버전 증가 및 변동 이력 저장은 같은 트랜잭션에서 반영한다.
-
-정정·취소 행의 업무일과 발생 시각은 실제 정정·취소 시점을 기록한다. 추천 소비량은 원본 업무일에 최종 유효 수량을 반영하고, 회전율은 조회 기간의 업무일에 해당하는 변동량을 합산한다.
-
 ### `item_reorder_setting` · 품목 추천 설정
 
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
@@ -523,7 +431,7 @@ erDiagram
 | `provider_code` | 결제사 코드 | `VARCHAR(32)` | 불가 | — | — |
 | `request_key` | 멱등 요청 키 | `VARCHAR(100)` | 불가 | — | — |
 | `merchant_order_id` | 상점 주문번호 | `VARCHAR(64)` | 불가 | — | UQ |
-| `provider_payment_id` | 결제사 거래 식별자 | `VARCHAR(200)` | 허용 | — | 대소문자 구분 |
+| `provider_payment_id` | 결제사 거래 식별자 | `VARCHAR(200)` | 허용 | — | `COLLATE utf8mb4_0900_bin` |
 | `checkout_redirect_url` | 결제 화면 주소 | `TEXT` | 허용 | — | — |
 | `amount` | 금액 | `BIGINT` | 불가 | — | `> 0` |
 | `status` | 처리 상태 | `VARCHAR(32)` | 불가 | — | — |
@@ -532,12 +440,6 @@ erDiagram
 | `approved_at` | 승인 시각 | `DATETIME(6)` | 허용 | — | — |
 
 `UNIQUE (owner_id, request_key)` 및 `UNIQUE (provider_code, provider_payment_id)`. `FAILED`에는 실패 코드가 필요하다. 카카오페이 결제 화면 주소는 동일 준비 요청의 응답에 재사용한다.
-
-결제 준비가 완료된 `PENDING` 상태에서만 승인 처리에 진입할 수 있다. 승인 요청의 유효성과 결제사 거래 식별자를 확인한 뒤 `APPROVING`으로 원자적으로 변경하고 커밋한 후 결제사 승인 API를 호출한다. 토스페이먼츠의 결제 거래 식별자는 승인 호출 전에 저장한다.
-
-`APPROVING` 상태에서는 결제 화면 취소·실패 요청으로 상태를 변경하지 않는다. 결제사의 확정 결과에 따라 `APPROVED` 또는 `FAILED`로 변경하며, 결과가 확인되지 않으면 `APPROVING`을 유지한다.
-
-결제 승인 상태 변경과 이용권 생성은 같은 트랜잭션에서 반영한다.
 
 ### `entitlement` · 이용권
 
@@ -551,12 +453,6 @@ erDiagram
 | `expires_at` | 만료 시각 | `DATETIME(6)` | 불가 | — | — |
 
 시작 시각 < 만료 시각이다. 이용권과 결제의 점주가 같아야 한다. 현재 유효 여부는 시간 구간과 성공한 환불로 산출한다.
-
-결제 승인 진입, 환불 진입, 승인 결과 반영 및 환불 결과 반영은 점주 행에 대한 잠금을 기준으로 직렬화한다. 모든 처리에서 점주 행을 먼저 잠근 뒤 관련 결제·환불·이용권 데이터를 조회하고 변경한다.
-
-같은 점주의 `APPROVING` 결제 또는 `PENDING` 환불이 존재하면 다른 결제의 승인과 다른 환불의 신규 처리를 시작하지 않는다. 기존 처리의 결과 확인과 동일 요청의 재전송 처리는 허용한다.
-
-결제사 API는 진입 상태를 저장하고 DB 트랜잭션을 종료한 뒤 호출한다. 결과 반영 시 새로운 트랜잭션에서 점주 행을 잠그고 상태를 다시 확인한다. 결제사 API 응답을 기다리는 동안 DB 잠금을 유지하지 않는다.
 
 ### `refund` · 환불
 
@@ -573,11 +469,14 @@ erDiagram
 
 `UNIQUE (payment_id, request_key)`. 금액은 결제 전액이다. 같은 결제의 처리 중이거나 성공한 환불은 최대 한 건이다.
 
-환불 자격 확인과 `PENDING` 환불 생성은 점주 행을 잠근 동일 트랜잭션에서 수행한다. 결제 승인 또는 다른 환불이 처리 중이면 신규 환불을 시작하지 않는다.
+#### 결제 처리 트랜잭션
 
-결제사 결과가 확인되지 않으면 `PENDING`을 유지한다. 같은 요청 키의 재전송은 기존 환불 기록과 결제사 결과를 확인하며, 신규 환불 기록을 생성하지 않는다.
-
-환불 성공 상태 반영과 이용권 유효 기간의 변경은 같은 트랜잭션에서 처리한다.
+| 시점 | 저장과 동시성 규칙 |
+|---|---|
+| PG 호출 전 | 한 트랜잭션에서 점주 → 결제 → 기존 환불 순으로 필요한 행을 잠근다. 확정된 동일 요청은 재사용한다. 신규 승인·환불은 처리 중 참조가 비어 있을 때만 진행한다. 승인은 결제사의 거래 식별자와 `pending_payment_id`를, 환불은 최신 이용권과 환불 자격을 확인한 뒤 `PENDING` 환불과 `pending_refund_id`를 기록하고 커밋한다. |
+| PG 호출·결과 조회 | DB 잠금은 해제된 상태로 호출한다. 미확정 결과나 서버 중단 시 처리 중 참조를 유지한다. 결제사 결과 확인·재전송은 [PG 확인 규칙](api-design.md#pg-결과-확인)을 따른다. |
+| 결제창 취소·실패 | 같은 잠금 순서로 결제를 확인한다. 결제가 `PENDING`이고 해당 결제가 `pending_payment_id`로 기록되기 전일 때만 실패로 확정한다. |
+| 결과 확정 | 같은 잠금 순서로 처리 중 참조를 확인한다. 결제·환불의 확정 결과와 이용권 반영을 한 트랜잭션에서 커밋하며 참조를 해제한다. 성공한 결제당 이용권을 한 번만 생성한다. |
 
 ### `notification` · 알림
 
@@ -614,7 +513,7 @@ erDiagram
 |---|---|
 | 기준 단위 | `EA`, `G`, `ML` |
 | 날짜 유형 | `WEEKDAY`, `WEEKEND`, `PUBLIC_HOLIDAY` |
-| 결제 상태 | `PENDING`, `APPROVING`, `APPROVED`, `FAILED`. `APPROVING`은 승인 처리 중이거나 결제사 결과가 확인되지 않은 내부 상태이며 공개 API에서는 `PENDING`으로 반환한다. |
+| 결제 상태 | `PENDING`, `APPROVED`, `FAILED` |
 | 결제사 | `KAKAOPAY`, `TOSS_PAYMENTS` |
 | 점주 가입 방식 | `EMAIL`, `NAVER`, `GOOGLE` |
 | 소셜 로그인 제공자 | `NAVER`, `GOOGLE` |
