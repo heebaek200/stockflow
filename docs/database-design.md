@@ -73,6 +73,8 @@ erDiagram
     item ||--o{ recommendation_snapshot : records
     item ||--o| turnover_setting : defines
     owner ||--o{ payment : makes
+    owner o|--o| payment : processing_approval
+    owner o|--o| refund : processing_refund
     payment ||--o| entitlement : grants
     payment ||--o{ refund : may_refund
     owner ||--o{ notification : receives
@@ -474,7 +476,7 @@ erDiagram
 | 시점 | 저장과 동시성 규칙 |
 |---|---|
 | PG 호출 전 | 한 트랜잭션에서 점주 → 결제 → 기존 환불 순으로 필요한 행을 잠근다. 확정된 동일 요청은 재사용한다. 신규 승인·환불은 처리 중 참조가 비어 있을 때만 진행한다. 승인은 결제사의 거래 식별자와 `pending_payment_id`를, 환불은 최신 이용권과 환불 자격을 확인한 뒤 `PENDING` 환불과 `pending_refund_id`를 기록하고 커밋한다. |
-| PG 호출·결과 조회 | DB 잠금은 해제된 상태로 호출한다. 미확정 결과나 서버 중단 시 처리 중 참조를 유지한다. 결제사 결과 확인·재전송은 [PG 확인 규칙](api-design.md#pg-결과-확인)을 따른다. |
+| PG 호출·결과 조회 | 참조를 처음 기록한 요청만 PG 호출을 시작한다. DB 잠금은 해제된 상태로 호출한다. 미확정 결과나 서버 중단 시 참조를 유지하고 동일 요청은 [PG 확인 규칙](api-design.md#pg-결과-확인)을 따른다. |
 | 결제창 취소·실패 | 같은 잠금 순서로 결제를 확인한다. 결제가 `PENDING`이고 해당 결제가 `pending_payment_id`로 기록되기 전일 때만 실패로 확정한다. |
 | 결과 확정 | 같은 잠금 순서로 처리 중 참조를 확인한다. 결제·환불의 확정 결과와 이용권 반영을 한 트랜잭션에서 커밋하며 참조를 해제한다. 성공한 결제당 이용권을 한 번만 생성한다. |
 
