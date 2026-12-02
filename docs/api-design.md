@@ -889,7 +889,7 @@
 
 ### `GET /api/stores/{storeId}/items/{itemId}/stock`
 
-지정한 점포의 활성 품목 목록과 품목별 현재고를 조회한다.
+선택한 품목의 현재 수량, 기준 단위와 재고 버전을 조회한다.
 
 기능 INV-001 · 접근 소유 점주 또는 유효한 이용권의 소속 점원.
 
@@ -934,7 +934,7 @@
 
 ### `GET /api/stores/{storeId}/items/{itemId}/stock/movements`
 
-실사 시작 버전 이후의 변동 내역과 최신 현재고를 조회해 수량 재확인에 사용한다.
+지정한 점포의 활성 품목 목록과 품목별 현재고를 조회한다.
 
 기능 INV-004 · 접근 소유 점주 또는 유효한 이용권의 소속 점원.
 
@@ -3796,8 +3796,8 @@
 | 경로 | `itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
 | 요청 헤더 | `Content-Type` | 문자열 | 필수 | `application/json` |
 | 요청 본문 | `name` | 문자열 | 필수 | 1~150자 · 화면 표시 이름 |
-| 요청 본문 | `baseUnit` | 문자열 | 필수 | `EA`, `G`, `ML` · 품목에 설정하는 기준 단위 |
-| 요청 본문 | `itemKind` | 문자열 | 필수 | `RETAIL`, `INGREDIENT` · 판매 품목 또는 원재료 구분 |
+| 요청 본문 | `baseUnit` | 문자열 | 필수 | `EA`, `G`, `ML` · 재고 변동 이력이 있으면 기존 값을 유지해야 함 |
+| 요청 본문 | `itemKind` | 문자열 | 필수 | `RETAIL`, `INGREDIENT` · 재고 변동 이력이 있으면 기존 값을 유지해야 함 |
 | 요청 본문 | `defaultSaleUnitPrice` | 정수 | 필수 · null 허용 | 64비트 정수 · 0 이상 · 기본 판매 단가(원) |
 | 요청 본문 | `shortageThreshold` | 정수 | 필수 · null 허용 | 64비트 정수 · 0 이상 · 부족 상태 판단 수량 |
 | 요청 본문 | `overstockThreshold` | 정수 | 필수 · null 허용 | 64비트 정수 · 0 이상 · 과잉 상태 판단 수량 |
@@ -3813,8 +3813,8 @@
 | 응답 본문 | `data` | 객체 | 필수 | 이 요청의 결과 |
 | 응답 본문 | `data.id` | 정수 | 필수 | 64비트 양의 정수 · 이 작업이 조회하거나 생성한 레코드 식별자 |
 | 응답 본문 | `data.name` | 문자열 | 필수 | 1~150자 · 화면 표시 이름 |
-| 요청 본문 | `baseUnit` | 문자열 | 필수 | `EA`, `G`, `ML` · 재고 변동 이력이 있으면 기존 값을 유지해야 함 |
-| 요청 본문 | `itemKind` | 문자열 | 필수 | `RETAIL`, `INGREDIENT` · 재고 변동 이력이 있으면 기존 값을 유지해야 함 |
+| 응답 본문 | `data.baseUnit` | 문자열 | 필수 | `EA`, `G`, `ML` · 품목에 설정하는 기준 단위 |
+| 응답 본문 | `data.itemKind` | 문자열 | 필수 | `RETAIL`, `INGREDIENT` · 판매 품목 또는 원재료 구분 |
 | 응답 본문 | `data.defaultSaleUnitPrice` | 정수 | 필수 · null 허용 | 64비트 정수 · 0 이상 · 기본 판매 단가(원) |
 | 응답 본문 | `data.shortageThreshold` | 정수 | 필수 · null 허용 | 64비트 정수 · 0 이상 · 부족 상태 판단 수량 |
 | 응답 본문 | `data.overstockThreshold` | 정수 | 필수 · null 허용 | 64비트 정수 · 0 이상 · 과잉 상태 판단 수량 |
@@ -4371,3 +4371,4 @@
 | `PAYMENT_RESULT_UNCONFIRMED` | 503 · 결제사 결과를 확인할 수 없습니다. 같은 요청으로 다시 확인해 주세요. |
 | `REFUND_NOT_ELIGIBLE` | 409 · 이 결제는 현재 환불 조건을 충족하지 않습니다. |
 | `ITEM_UNIT_LOCKED` | 409 · 재고 이력이 있는 품목의 기준 단위는 변경할 수 없습니다. |
+| `ITEM_KIND_LOCKED` | 409 · 재고 이력이 있는 품목의 유형은 변경할 수 없습니다. |
