@@ -18,7 +18,7 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** Applies or checks MySQL constraints that are outside Hibernate's schema management. */
+/** Hibernate가 관리하지 않는 MySQL 제약을 적용하거나, 배포 환경에 이미 적용된 제약을 확인한다. */
 @Component
 @DependsOn("entityManagerFactory")
 public class CommonSchema implements InitializingBean {
@@ -36,7 +36,7 @@ public class CommonSchema implements InitializingBean {
         this.environment = environment;
     }
 
-    /** Gates application startup on the same common constraints in every profile. */
+    /** 모든 프로파일에서 같은 공통 제약을 확인한 뒤 애플리케이션을 기동한다. */
     @Override
     public void afterPropertiesSet() throws Exception {
         List<String> statements = Arrays.stream(new ClassPathResource(SCRIPT)

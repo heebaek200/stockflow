@@ -2,9 +2,9 @@ package com.stockflow.stockflow._core.config;
 
 import com.stockflow.stockflow._core.error.ApiResponse;
 import com.stockflow.stockflow._core.error.ErrorCode;
-import com.stockflow.stockflow.account.AccessTokens;
-import com.stockflow.stockflow.account.AccountPrincipal;
-import com.stockflow.stockflow.account.LoginSessions;
+import com.stockflow.stockflow.account.security.AccessTokens;
+import com.stockflow.stockflow.account.security.AccountPrincipal;
+import com.stockflow.stockflow.account.security.LoginSessions;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,7 +28,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 
-/** Protects the API with JWT and handles authentication failures before controllers. */
+/** 컨트롤러가 실행되기 전에 JWT로 API 요청을 인증하고 인증 실패를 공통 응답으로 반환한다. */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
     @Bean

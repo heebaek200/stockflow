@@ -82,39 +82,28 @@ User user = userRepository.findById(id).orElseThrow();
 
 ## 1.2. 패키지 구조
 
-프로젝트의 패키지는 도메인(기능) 단위로 구성합니다.
-
-Controller, Service, Repository를 각각 하나의 공통 패키지에 모으기보다, 동일한 기능의 코드를 같은 패키지에 배치합니다.
-
-예시:
+최상위는 도메인별로 구성하고, 도메인 내부는 역할별로 나눕니다. Controller, Service, Repository는 같은 도메인 아래에서 찾을 수 있습니다.
 
 ```text
-com.example.project
+com.stockflow.stockflow
 ├── _core
 │   ├── config
-│   ├── error
-│   ├── interceptor
-│   └── util
-│
-├── user
-│   ├── User.java
-│   ├── UserApiController.java
-│   ├── UserService.java
-│   ├── UserRepository.java
-│   ├── UserRequest.java
-│   └── UserResponse.java
-│
-├── board
-│   ├── Board.java
-│   ├── BoardApiController.java
-│   ├── BoardService.java
-│   ├── BoardRepository.java
-│   ├── BoardRequest.java
-│   └── BoardResponse.java
-│
-└── comment
-    └── ...
+│   └── error
+├── account
+│   ├── controller   AuthApiController
+│   ├── service      AccountService, EmailVerification
+│   ├── repository   OwnerRepository, StaffRepository
+│   ├── entity       Owner, Staff, StaffAssignment
+│   ├── enums        SignupMethod, ActorType
+│   ├── security     AccessTokens, LoginSessions, AccountPrincipal
+│   └── dto          CurrentAccount, TokenResponse
+└── inventory
+    ├── entity       Item, StockBalance
+    ├── enums        InventoryUnit, BusinessDayType
+    └── repository   ItemRepository, StockBalanceRepository
 ```
+
+업무 상태나 기준 단위로 쓰는 enum은 해당 도메인의 `enums`에 둡니다. 인증 역할이나 공통 오류 코드처럼 특정 기능에 속한 enum은 해당 `security` 또는 `error` 패키지에 둡니다. 여러 클래스가 공유하는 요청·응답 타입은 `dto`에 두고, 컨트롤러 한 곳에서만 사용하는 작은 DTO는 컨트롤러 안에 둘 수 있습니다. 클래스가 있는 하위 패키지만 만듭니다.
 
 ### 공통 기능은 `_core`에 배치합니다.
 
@@ -126,8 +115,6 @@ com.example.project
 - `util`: 범용 유틸리티
 
 예를 들어 회원 등급을 계산하는 로직은 `user` 도메인에 두는 것이 적절합니다.
-
-프로젝트가 커진다면 도메인 내부에 `dto`, `controller` 등의 하위 패키지를 만들어도 됩니다. 다만 파일 수가 적은 초기 단계에서는 불필요하게 패키지를 세분화하지 않습니다.
 
 ## 1.3. 계층 구조
 

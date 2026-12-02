@@ -1,4 +1,4 @@
--- Apply to a new demo or production database before the common constraints.
+-- 시연·운영의 신규 DB에는 공통 제약 SQL보다 이 스크립트를 먼저 적용한다.
 
 CREATE TABLE owner (
     id                 BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY

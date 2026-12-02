@@ -8,9 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.stockflow.stockflow.account.TestMailbox;
-import com.stockflow.stockflow.account.AccountRole;
-import com.stockflow.stockflow.account.LoginSessions;
+import com.stockflow.stockflow.account.service.TestMailbox;
+import com.stockflow.stockflow.account.security.AccountRole;
+import com.stockflow.stockflow.account.security.LoginSessions;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import jakarta.servlet.http.Cookie;

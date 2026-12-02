@@ -15,7 +15,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(AuthSettings.class)
 public class FoundationConfiguration {
-    /** Prevents the disposable schema profiles from reaching a shared server. */
+    /** 폐기 가능한 스키마를 사용하는 프로파일이 공용 DB에 접속하지 못하도록 제한한다. */
     @Bean
     static BeanFactoryPostProcessor protectDisposableSchema(Environment environment) {
         return factory -> {
