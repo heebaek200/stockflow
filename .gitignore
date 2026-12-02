@@ -301,6 +301,7 @@ $RECYCLE.BIN/
 # 팀원이 각자 설치한 AI 도구 설정, 프로젝트 지침과 스킬은 로컬에만 둡니다.
 /AGENTS.md
 /CLAUDE.md
+/skills
 /.agents/
 /.codex/
 /.claude/
