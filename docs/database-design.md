@@ -14,14 +14,48 @@
 
 | 환경 | DBMS | Hibernate `ddl-auto` |
 |---|---|---|
-| 개인 개발·CI | Docker MySQL 8.4 | 폐기 가능한 DB에서만 `create` |
-| 공용 개발 | Amazon RDS for MySQL 8.4 | `update` |
+| 개인 개발·CI | Docker MySQL 8.4 | `validate` |
+| 공용 개발 | Amazon RDS for MySQL 8.4 | `validate` |
 | 시연 | 별도 Amazon RDS for MySQL 8.4 | `validate` |
 | 운영 | 별도 Amazon RDS for MySQL 8.4 | `validate` |
 
 - 공용 개발·시연·운영 DB와 접속 계정은 환경별로 분리한다. H2를 사용하지 않는다.
-- Flyway는 도입하지 않는다. 시연·운영의 최초 스키마와 이후 변경은 배포 전에 검토한 SQL을 적용하고, 애플리케이션은 스키마를 검증한다.
+- Flyway는 도입하지 않는다. 모든 환경에서 동일한 스키마 정의 SQL을 사용하고 Hibernate는 엔티티와 DB 스키마의 호환성을 검증한다.
+- Hibernate의 `create`, `create-drop`, `update`를 정규 스키마 생성 및 변경 수단으로 사용하지 않는다.
 - MySQL 8.0의 기존 데이터나 스키마를 보존해 이전하는 경우, 8.4 호환성 사전 점검과 복제 환경의 접속·스키마·초기 데이터 검증을 먼저 수행한다.
+
+### 스키마 SQL 관리
+
+| 파일 | 목적 |
+|---|---|
+| `src/main/resources/db/schema.sql` | 신규 DB에 적용하는 최신 전체 스키마 |
+| `src/main/resources/db/changes/*.sql` | 기존 DB에 순서대로 적용하는 스키마 변경 SQL |
+| `src/main/resources/db/data.sql` | 개발·시연용 초기 데이터 |
+
+- 전체 스키마 SQL에는 테이블, 컬럼, 기본값, 생성 컬럼, 제약조건, 인덱스 및 필요한 문자 비교 규칙을 포함한다.
+- 스키마 변경 시 엔티티, 전체 스키마 SQL, 기존 DB 변경용 SQL과 DB 설계서를 함께 수정한다.
+- 변경용 SQL의 파일명에는 적용 순서를 식별할 수 있는 일련번호와 변경 목적을 포함한다. 적용 완료된 변경용 SQL은 수정하지 않고 후속 변경용 SQL을 추가한다.
+- 기존 DB에는 아직 적용하지 않은 변경용 SQL만 순서대로 실행하고, 적용한 파일과 결과를 기록한다.
+- 개인 개발·CI에서 신규 DB를 준비할 때는 전체 스키마 SQL을 적용한다. 기존 데이터를 보존해야 하는 DB에는 변경용 SQL을 적용한다.
+- 스키마 SQL과 초기 데이터 SQL은 애플리케이션 기동 시 자동으로 실행하지 않는다. DB 준비 또는 배포 과정에서 명시적으로 실행한다.
+- 공용 개발·시연·운영 DB의 변경은 적용 전 영향 범위를 검토한다. 데이터 손실 가능성이 있는 변경은 백업과 복구 방법을 확인한 뒤 수행한다.
+
+### DB 제약조건 적용과 검증
+
+| 대상 | 적용 기준 |
+|---|---|
+| 생성 컬럼 | `owner.local_email`, `item.active_name`의 생성식을 SQL에 정의한다. |
+| 고유 제약 | 단일 및 복합 UNIQUE 제약을 DB에 정의한다. |
+| 외래키 | 참조 무결성을 보장하고 연쇄 삭제를 적용하지 않는다. |
+| CHECK 제약 | 수량·금액의 범위, 컬럼 간 관계 등 같은 행에서 검증할 수 있는 업무 제약을 DB에 정의한다. |
+| 문자 비교 | `owner_social_identity.provider_subject`, `payment.provider_payment_id` 등 대소문자 구분이 필요한 식별자의 비교 규칙을 명시한다. |
+| 인덱스 | 테이블별 제약 및 우선 검증할 조회의 인덱스를 SQL에 정의한다. |
+
+- 다른 테이블의 데이터나 여러 행의 상태를 함께 확인해야 하는 업무 규칙은 Service 계층의 검증과 트랜잭션으로 보장한다.
+- Hibernate의 `validate` 결과만으로 생성식, CHECK, UNIQUE, 인덱스 및 문자 비교 규칙까지 검증되었다고 판단하지 않는다.
+- `SHOW CREATE TABLE`, `SHOW INDEX` 및 MySQL 메타데이터 조회를 통해 실제 스키마와 설계 계약을 대조한다.
+- 개인 개발·CI에서는 제약조건을 위반하는 데이터의 저장이 실제로 거절되는지 검증한다.
+- 신규 DB에 전체 스키마 SQL을 적용한 결과와 기존 DB에 변경용 SQL을 적용한 결과가 동일한 스키마 계약을 충족해야 한다.
 
 ## DB 공통 정책
 
@@ -218,7 +252,7 @@ erDiagram
 | `created_at` | 생성 시각 | `DATETIME(6)` | 불가 | — | — |
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
 
-`UNIQUE (store_id, active_name)`. `active_name`은 활성 행일 때 `TRIM(name)`, 삭제 행일 때 `NULL`을 생성한다. 두 기준을 지정하면 부족 기준 ≤ 과잉 기준이다. 생성 컬럼과 고유 제약은 배포 SQL에 포함한다.
+`UNIQUE (store_id, active_name)`. `active_name`은 활성 행일 때 `TRIM(name)`, 삭제 행일 때 `NULL`을 생성한다. 두 기준을 지정하면 부족 기준 ≤ 과잉 기준이다. 생성 컬럼과 고유 제약은 모든 환경에 적용하는 스키마 SQL에 포함한다.
 
 ### `supplier` · 거래처
 
