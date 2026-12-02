@@ -1,3 +1,70 @@
 # 클래스 다이어그램
 
-> 프로젝트 설계 과정에서 내용을 작성합니다.
+## 인증과 매장 권한
+
+```mermaid
+classDiagram
+    AuthApiController --> AuthenticationService
+    AuthenticationService --> OwnerRepository
+    AuthenticationService --> StaffRepository
+    AuthenticationService --> JwtTokenService
+    JwtTokenService --> RedisLoginState : stores and rotates
+    RequestAuthorization --> JwtTokenService : verifies
+    RequestAuthorization --> StaffAssignment : checks
+    RequestAuthorization --> Entitlement : checks
+    Owner "1" -- "0..1" OwnerSocialIdentity
+    Owner "1" -- "0..*" Store
+    Owner "1" -- "0..*" Staff
+    Staff "1" -- "1" StaffAssignment
+    Store "1" -- "0..*" StaffAssignment
+    RestExceptionHandler ..> ApiResponse : writes errors
+    RequestAuthorization ..> ApiResponse : writes security errors
+```
+
+[인증 API 계약](api-design.md#인증과-요청-보호)
+
+## 재고와 추천
+
+```mermaid
+classDiagram
+    InventoryApiController --> InventoryService
+    InventoryService --> StockBalanceRepository
+    InventoryService --> StockMovementRepository
+    InventoryService --> StocktakeRepository
+    RecommendationApiController --> RecommendationService
+    RecommendationService --> StockBalanceRepository
+    RecommendationService --> StockMovementRepository
+    RecommendationService --> StoreUsageDayRepository : reads closed days
+    RecommendationService --> RecommendationSnapshotRepository
+    RecommendationService --> RecommendationExplanationService : explains calculated result
+    Item "1" -- "1" StockBalance
+    StockBalance "1" -- "0..*" StockMovement
+    StockBalance "1" -- "0..*" Stocktake
+    StockReceipt "1" -- "1..*" StockReceiptLine
+    PurchaseOrder "1" -- "1..*" PurchaseOrderLine
+    Item "1" -- "0..*" RecommendationSnapshot
+    Store "1" -- "0..*" StoreUsageDay
+```
+
+[재고와 추천 업무 규칙](business-rules.md)
+
+## 결제와 환불
+
+```mermaid
+classDiagram
+    PaymentApiController --> PaymentService
+    PaymentService --> PaymentProvider
+    PaymentService --> PaymentRepository
+    PaymentService --> RefundRepository
+    PaymentService --> EntitlementRepository
+    class PaymentProvider {
+        <<interface>>
+    }
+    PaymentProvider <|.. KakaoPayProvider
+    PaymentProvider <|.. TossPaymentsProvider
+    Owner "1" -- "0..*" Payment
+    Payment "1" -- "0..1" Entitlement
+    Payment "1" -- "0..*" Refund
+```
+
+[결제·환불 API 계약](api-design.md#테스트-결제와-환불)

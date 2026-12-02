@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>발주 추천 | StockFlow</title>
+  <link rel="stylesheet" href="wireframe.css">
+</head>
+<body>
+  <header class="top">
+    <a href="login.html">StockFlow</a>
+    <details>
+      <summary>메뉴</summary>
+      <a href="dashboard.html">대시보드</a>
+      <a href="items.html">품목·재고</a>
+      <a href="receipts.html">실입고</a>
+      <a href="sales.html">판매</a>
+      <a href="orders.html">발주</a>
+      <a href="recommendations.html">추천</a>
+      <a href="settings.html">설정</a>
+    </details>
+    <a href="notifications.html">알림 2</a>
+  </header>
+  <div class="layout">
+    <nav class="nav" aria-label="화면 이동">
+      <a href="dashboard.html">대시보드</a>
+      <a href="items.html">품목·재고</a>
+      <a href="receipts.html">실입고</a>
+      <a href="sales.html">판매</a>
+      <a href="orders.html">발주</a>
+      <a href="recommendations.html">추천</a>
+      <a href="settings.html">설정</a>
+    </nav>
+    <main>
+      <h1>발주 추천</h1>
+      <p class="meta"><code>/stores/:storeId/recommendations</code> · REC-001 · 점주</p>
+      <section class="card">
+        <h2>추천 요청</h2>
+        <label>품목<select><option>우유 · 팩</option><option>커피 원두 · g</option></select></label>
+        <div class="fields"><label>예정 입고일<input type="date"></label></div>
+        <div class="actions"><button type="button">추천량 확인</button></div>
+      </section>
+      <section class="card">
+        <h2>월별 매출·판매량</h2>
+        <div class="fields"><label>시작 월<input type="month"></label><label>종료 월<input type="month"></label></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">월</th><th scope="col">매출</th><th scope="col">판매량</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>11월</td><td>1,650,000원</td><td>135팩</td></tr>
+              <tr><td>12월 · 집계 중</td><td>120,000원</td><td>14팩</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="grid">
+          <figure>
+            <figcaption>매출 · 원</figcaption>
+            <div class="bar-row"><span>11월</span><meter min="0" max="1800000" value="1650000">1,650,000</meter></div>
+            <div class="bar-row"><span>12월</span><meter min="0" max="1800000" value="120000">120,000</meter></div>
+          </figure>
+          <figure>
+            <figcaption>판매량 · 팩</figcaption>
+            <div class="bar-row"><span>11월</span><meter min="0" max="150" value="135">135</meter></div>
+            <div class="bar-row"><span>12월</span><meter min="0" max="150" value="14">14</meter></div>
+          </figure>
+        </div>
+      </section>
+      <section class="card">
+        <h2>실제 발주와 권장 수량</h2>
+        <p><strong>다음 달 권장 12팩</strong> · 매장 이력 기반</p>
+        <figure>
+          <figcaption>월별 발주량 · 팩</figcaption>
+          <div class="bar-row"><span>11월 실제</span><meter min="0" max="30" value="24">24</meter><b>24</b></div>
+          <div class="bar-row"><span>12월 실제</span><meter min="0" max="30" value="0">0</meter><b>0</b></div>
+          <div class="bar-row"><span>1월 권장</span><meter min="0" max="30" value="12">12</meter><b>12</b></div>
+        </figure>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">평일</th><th scope="col">주말</th><th scope="col">공휴일</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>80팩</td><td>50팩</td><td>5팩</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="notice">입고 전 품절 위험</p>
+        <p>AI 설명 · 주말 수요가 높아 여유 재고가 필요합니다.</p>
+      </section>
+      <details><summary>산출 불가 또는 AI 설명 실패</summary><p>산출 불가 시 —와 사유를 표시합니다. 설명 생성 실패 시 수량과 기본 근거를 표시합니다.</p></details>
+    </main>
+  </div>
+</body>
+</html>

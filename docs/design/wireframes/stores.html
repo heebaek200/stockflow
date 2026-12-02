@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>점포 선택·등록 | StockFlow</title>
+  <link rel="stylesheet" href="wireframe.css">
+</head>
+<body>
+  <header class="top">
+    <a href="login.html">StockFlow</a>
+    <details>
+      <summary>메뉴</summary>
+      <a href="dashboard.html">대시보드</a>
+      <a href="items.html">품목·재고</a>
+      <a href="receipts.html">실입고</a>
+      <a href="sales.html">판매</a>
+      <a href="orders.html">발주</a>
+      <a href="recommendations.html">추천</a>
+      <a href="settings.html">설정</a>
+    </details>
+    <a href="notifications.html">알림 2</a>
+  </header>
+  <div class="layout">
+    <nav class="nav" aria-label="화면 이동">
+      <a href="dashboard.html">대시보드</a>
+      <a href="items.html">품목·재고</a>
+      <a href="receipts.html">실입고</a>
+      <a href="sales.html">판매</a>
+      <a href="orders.html">발주</a>
+      <a href="recommendations.html">추천</a>
+      <a href="settings.html">설정</a>
+    </nav>
+    <main>
+      <h1>점포 선택·등록</h1>
+      <p class="meta"><code>/stores</code> · STR-001 · 점주</p>
+      <div class="grid">
+        <section class="card">
+          <h2>3D 점포 선택 영역</h2>
+          <div class="placeholder">점포를 선택하는 Three.js 영역</div>
+          <div class="actions"><button type="button">해운대점</button><button class="secondary" type="button">광안리점</button></div>
+        </section>
+        <section class="card">
+          <h2>점포 추가</h2>
+          <div class="fields">
+            <label>점포 이름<input type="text"></label>
+            <label>상권 지역 코드<input type="text"></label>
+            <label>매출 구간<input type="text"></label>
+            <label>매장 규모<input type="text"></label>
+          </div>
+          <div class="actions"><button type="button">등록</button></div>
+        </section>
+      </div>
+      <details><summary>3D 미지원</summary><p>카드와 버튼으로 점포 선택·추가를 제공합니다.</p></details>
+    </main>
+  </div>
+</body>
+</html>
