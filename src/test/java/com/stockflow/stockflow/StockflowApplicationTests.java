@@ -1,13 +1,197 @@
 package com.stockflow.stockflow;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.stockflow.stockflow.account.TestMailbox;
+import com.stockflow.stockflow.account.AccountRole;
+import com.stockflow.stockflow.account.LoginSessions;
+import com.stockflow.stockflow._core.error.BusinessException;
+import com.stockflow.stockflow._core.error.ErrorCode;
+import jakarta.servlet.http.Cookie;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("ci")
+@EnabledIfEnvironmentVariable(named = "RUN_FOUNDATION_INTEGRATION", matches = "true")
 class StockflowApplicationTests {
+    private static final String PASSWORD = "valid-password-123";
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired TestMailbox mailbox;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PasswordEncoder passwords;
+    @Autowired LoginSessions sessions;
 
-	@Test
-	void contextLoads() {
-	}
+    @Test
+    void confirmedOwnerSignsUpOnceAndCanLogInAndRefresh() throws Exception {
+        String email = UUID.randomUUID() + "@example.test";
+        JsonNode challenge = data(postJson("/api/auth/owners/email-verifications", """
+                {"email":"%s"}
+                """.formatted(email)).andExpect(status().isAccepted()).andExpect(jsonPath("$.status").value(202)));
+        postJson("/api/auth/owners/email-verifications", json.writeValueAsString(java.util.Map.of("email", email)))
+                .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
+        String confirmPath = "/api/auth/owners/email-verifications/" + challenge.get("verificationId").asString() + "/confirm";
+        String confirm = "{\"code\":\"" + mailbox.takeCode(email).orElseThrow() + "\"}";
+        String proof = data(postJson(confirmPath, confirm).andExpect(status().isOk())).get("verificationToken").asString();
+        postJson(confirmPath, confirm).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("EMAIL_VERIFICATION_INVALID"));
+        String signup = """
+                {"email":"%s","displayName":"점주","password":"%s","verificationToken":"%s"}
+                """.formatted(email, PASSWORD, proof);
+        long ownerId = data(postJson("/api/auth/owners/signup", signup)
+                .andExpect(status().isCreated())).get("accountId").asLong();
+        postJson("/api/auth/owners/signup", signup).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("EMAIL_VERIFICATION_INVALID"));
+        String hash = jdbc.queryForObject("SELECT password_hash FROM owner WHERE id = ?", String.class, ownerId);
+        assertThat(hash).isNotEqualTo(PASSWORD);
+        assertThat(passwords.matches(PASSWORD, hash)).isTrue();
 
+        ResultActions login = postJson("/api/auth/owners/login", """
+                {"email":"%s","password":"%s"}
+                """.formatted(email, PASSWORD)).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+        String token = data(login).get("accessToken").asString();
+        Cookie cookie = login.andReturn().getResponse().getCookie("stockflow_refresh");
+        assertThat(cookie).isNotNull();
+        assertThat(cookie.isHttpOnly() && cookie.getSecure()).isTrue();
+        assertThat(cookie.getPath()).isEqualTo("/api/auth");
+        assertThat(cookie.getAttribute("SameSite")).isEqualTo("Strict");
+        mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.ownerContext.entitlementState").value("NOT_PURCHASED"));
+
+        mvc.perform(post("/api/auth/refresh").header(HttpHeaders.ORIGIN, "https://other.example").cookie(cookie))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        String origin = System.getenv("APP_ORIGIN");
+        Cookie rotated = mvc.perform(post("/api/auth/refresh").header(HttpHeaders.ORIGIN, origin).cookie(cookie))
+                .andExpect(status().isOk()).andReturn().getResponse().getCookie("stockflow_refresh");
+        assertThat(rotated).isNotNull();
+        mvc.perform(post("/api/auth/refresh").header(HttpHeaders.ORIGIN, origin).cookie(cookie))
+                .andExpect(status().isUnauthorized()).andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        mvc.perform(post("/api/auth/logout").header(HttpHeaders.ORIGIN, origin).cookie(rotated))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void commonConstraintsAreAppliedOnMysql84() {
+        assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).startsWith("8.4.");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+                """, Integer.class)).isEqualTo(27);
+        String email = UUID.randomUUID() + "@example.test";
+        String insert = """
+                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, 'EMAIL', 'test-hash', '테스트', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """;
+        jdbc.update(insert, email);
+        assertThatThrownBy(() -> jdbc.update(insert, " " + email.toUpperCase(java.util.Locale.ROOT) + " "))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(jdbc.queryForObject("""
+                SELECT COLLATION_NAME FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payment' AND COLUMN_NAME = 'provider_payment_id'
+                """, String.class)).isEqualTo("utf8mb4_0900_bin");
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO area_usage_reference
+                  (area_code, sales_band, size_band, item_key, base_unit, period_start, period_end, average_daily_usage, source_key, is_synthetic)
+                VALUES ('area', 'sales', 'size', 'coffee', 'G', '2026-03-01', '2026-03-02', -1, 'test', TRUE)
+                """)).isInstanceOf(DataAccessException.class)
+                .hasRootCauseMessage("Check constraint 'chk_area_usage_reference_2' is violated.");
+    }
+
+    @Test
+    void staffAssignmentRevocationTakesEffectWithAnExistingJwt() throws Exception {
+        String login = "staff-" + UUID.randomUUID();
+        String email = UUID.randomUUID() + "@example.test";
+        jdbc.update("""
+                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, 'EMAIL', ?, '점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, email, passwords.encode(PASSWORD));
+        Long owner = jdbc.queryForObject("SELECT id FROM owner WHERE local_email = ?", Long.class, email);
+        jdbc.update("""
+                INSERT INTO store (owner_id, name, created_at, updated_at)
+                VALUES (?, '카페', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, owner);
+        Long store = jdbc.queryForObject("SELECT id FROM store WHERE owner_id = ?", Long.class, owner);
+        jdbc.update("""
+                INSERT INTO staff (owner_id, login_id, password_hash, display_name, created_at, updated_at)
+                VALUES (?, ?, ?, '점원', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, owner, login, passwords.encode(PASSWORD));
+        Long staffId = jdbc.queryForObject("SELECT id FROM staff WHERE login_id = ?", Long.class, login);
+        jdbc.update("""
+                INSERT INTO staff_assignment
+                  (staff_id, store_id, can_view_dashboard, can_correct_receipt, created_at, updated_at)
+                VALUES (?, ?, TRUE, FALSE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, staffId, store);
+        String token = data(postJson("/api/auth/staff/login", """
+                {"loginId":"%s","password":"%s"}
+                """.formatted(login, PASSWORD)).andExpect(status().isOk())).get("accessToken").asString();
+        mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.staffContext.canViewDashboard").value(true));
+        jdbc.update("UPDATE staff_assignment SET deleted_at = UTC_TIMESTAMP(6) WHERE staff_id = ?", staffId);
+        mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    }
+
+    @Test
+    void twoConcurrentRefreshesHaveExactlyOneWinner() throws Exception {
+        LoginSessions.Login login = sessions.start(1919, AccountRole.OWNER);
+        CountDownLatch start = new CountDownLatch(1);
+        Callable<LoginSessions.Login> attempt = () -> {
+            start.await();
+            try {
+                return sessions.rotate(login.refreshCookie());
+            } catch (BusinessException error) {
+                assertThat(error.code()).isEqualTo(ErrorCode.UNAUTHENTICATED);
+                return null;
+            }
+        };
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<LoginSessions.Login> first = executor.submit(attempt);
+            Future<LoginSessions.Login> second = executor.submit(attempt);
+            start.countDown();
+            LoginSessions.Login a = first.get(10, TimeUnit.SECONDS);
+            LoginSessions.Login b = second.get(10, TimeUnit.SECONDS);
+            assertThat((a == null) != (b == null)).isTrue();
+            LoginSessions.Login winner = a == null ? b : a;
+            assertThat(sessions.rotate(winner.refreshCookie()).principal()).isEqualTo(login.principal());
+        }
+    }
+
+    private ResultActions postJson(String path, String body) throws Exception {
+        return mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private JsonNode data(ResultActions actions) throws Exception {
+        return json.readTree(actions.andReturn().getResponse().getContentAsByteArray()).get("data");
+    }
 }

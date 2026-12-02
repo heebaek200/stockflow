@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+/* Shared colors, typography and spacing for account screens. */
+@layer base {
+  body {
+    color: #14291e;
+    background: #f5f7f3;
+    font-family: system-ui, sans-serif;
+  }
+  a:hover { text-decoration: underline; }
+}
+
+/* Shared layout for forms and account information. */
+@layer components {
+  .page-title { @apply text-3xl font-bold tracking-tight; }
+  .panel { @apply grid gap-5 rounded-2xl border border-[#dce4dc] bg-white p-5 shadow-sm sm:p-7; }
+}
