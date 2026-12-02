@@ -2229,6 +2229,17 @@
 - 원결제 PG에서 획득 후 24시간 이내의 최신 미환불 이용권을 전액 환불한다. 자격·순서 위반은 `REFUND_NOT_ELIGIBLE`이다. 결과 미확인은 503이며 같은 키로 조회·재전송한다. 확정 실패 뒤 재시도는 새 키를 사용한다. 성공한 환불만 이용권을 원복한다.
 - 결제 목록은 요청 시각과 ID 내림차순이다. `refundable`은 조회 시점의 자격이며 실제 환불 요청 시 서버가 다시 확인한다. 현재 이용권의 최종 만료 시각은 성공적으로 환불된 건을 제외한 적용 기간에서 계산한다. 유효한 이용권이 없으면 `finalExpiresAt`은 null이다.
 
+### 승인·환불 처리와 동시성
+
+- 내부 결제 상태는 `PENDING`, `APPROVING`, `APPROVED`, `FAILED`다. 공개 API의 결제 상태는 기존 `PENDING`, `APPROVED`, `FAILED`를 유지하며 내부 `APPROVING`은 `PENDING`으로 반환한다.
+- 승인 진입과 환불 진입은 점주 행을 잠근 트랜잭션에서 자격 확인과 처리 중 상태 저장을 함께 수행한다. 결제사는 트랜잭션 종료 후 호출하며 결과는 별도 트랜잭션에서 반영한다.
+- 같은 점주의 다른 승인 또는 환불이 처리 중이면 신규 승인·환불 요청은 `409 CONFLICT`를 반환한다. 기존 처리의 결과가 확정된 뒤 다시 요청할 수 있다.
+- 이미 시작된 동일 승인 또는 환불 요청은 새 처리 건을 생성하지 않는다. 확정 결과가 있으면 기존 결과를 반환하고, 결과 미확인 상태에서는 결제사 결과를 확인한다. 최초 요청이 진행 중이거나 결과를 확정할 수 없으면 `503 PAYMENT_RESULT_UNCONFIRMED`를 반환한다.
+- 승인 진입은 한 요청만 성공해야 한다. 동시 재전송은 별도의 결제사 승인 요청을 시작하지 않는다. 결과 미확인 건은 결제사별 조회 및 멱등 요청 계약에 따라 확인한다.
+- 승인 진행 중인 결제의 `checkout-cancellation` 또는 `checkout-failure` 요청은 결제 상태를 변경하지 않는다. 결과가 확정되지 않았으면 `503 PAYMENT_RESULT_UNCONFIRMED`, 확정됐으면 기존 결과를 반환한다.
+- 환불 요청 키가 이미 존재하면 소유권과 대상 결제를 확인한 뒤 기존 요청의 결과를 우선 처리한다. 신규 환불 요청에만 최신 이용권 여부와 24시간 조건을 다시 검사한다.
+- 다른 승인·환불이 처리 중인 점주의 결제 목록 및 상세 응답에서 신규 환불 가능 여부인 `refundable`은 false로 반환한다.
+
 결제사의 반환 주소는 같은 출처의 React 경로 `/billing/return/{provider}/{paymentId}/{outcome}`이다. `provider`는 `kakaopay` 또는 `toss-payments`, `paymentId`는 서버가 준비한 ID다. 이 경로는 화면 이동만 수행한다. React는 필요한 값을 메모리에 읽은 뒤 결제사 쿼리를 URL에서 제거한다. 인증을 복원한 뒤 아래 API로 결과를 제출한다. 공급자의 메시지나 거래 인증값은 화면 문구, 로그 또는 다음 이동 주소에 복사하지 않는다.
 
 | 제공자·반환 | 읽는 필드 | 앱 처리 |
@@ -2336,7 +2347,7 @@
 | 응답 본문 | `data.entitlement.startsAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 적용 시작 시각 |
 | 응답 본문 | `data.entitlement.expiresAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 만료 시각 |
 | 응답 본문 | `data.refundStatus` | 문자열 | 필수 · null 허용 | `SUCCEEDED`, `FAILED` · 마지막 확정 환불 결과. 없으면 null |
-| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 전액 환불 자격. 실제 요청에서 다시 검사 |
+| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 신규 전액 환불 자격. 같은 점주의 승인·환불 처리 중에는 false. 신규 요청에서 다시 검사 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -2349,7 +2360,7 @@
 | 401 | `UNAUTHENTICATED` | 필요한 인증 정보가 없거나 만료·무효임 |
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 404 | `RESOURCE_NOT_FOUND` | 경로 또는 리소스가 없거나 현재 계정의 소유 범위를 벗어남 |
-| 409 | `CONFLICT` | 대상 결제에 다른 거래를 연결하려고 함 |
+| 409 | `CONFLICT` | 대상 결제에 다른 거래를 연결하려고 하거나 같은 점주의 다른 결제 승인·환불이 처리 중임 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함. 결제사 승인 후 내부 저장 실패 시 공개 메시지는 `문의해주세요.` |
 | 503 | `PAYMENT_RESULT_UNCONFIRMED` | 결제사 결과를 확정할 수 없어 동일 요청으로 재확인이 필요함 |
 
@@ -2389,7 +2400,7 @@
 | 응답 본문 | `data.entitlement.startsAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 적용 시작 시각 |
 | 응답 본문 | `data.entitlement.expiresAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 만료 시각 |
 | 응답 본문 | `data.refundStatus` | 문자열 | 필수 · null 허용 | `SUCCEEDED`, `FAILED` · 마지막 확정 환불 결과. 없으면 null |
-| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 전액 환불 자격. 실제 요청에서 다시 검사 |
+| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 신규 전액 환불 자격. 같은 점주의 승인·환불 처리 중에는 false. 신규 요청에서 다시 검사 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -2441,7 +2452,7 @@
 | 응답 본문 | `data.entitlement.startsAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 적용 시작 시각 |
 | 응답 본문 | `data.entitlement.expiresAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 만료 시각 |
 | 응답 본문 | `data.refundStatus` | 문자열 | 필수 · null 허용 | `SUCCEEDED`, `FAILED` · 마지막 확정 환불 결과. 없으면 null |
-| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 전액 환불 자격. 실제 요청에서 다시 검사 |
+| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 신규 전액 환불 자격. 같은 점주의 승인·환불 처리 중에는 false. 신규 요청에서 다시 검사 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -2495,7 +2506,7 @@
 | 응답 본문 | `data.items[].entitlement.startsAt` | 문자열 | 필수 · `data.items[].entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 적용 시작 시각 |
 | 응답 본문 | `data.items[].entitlement.expiresAt` | 문자열 | 필수 · `data.items[].entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 만료 시각 |
 | 응답 본문 | `data.items[].refundStatus` | 문자열 | 필수 · null 허용 | `SUCCEEDED`, `FAILED` · 마지막 확정 환불 결과. 없으면 null |
-| 응답 본문 | `data.items[].refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 전액 환불 자격. 실제 요청에서 다시 검사 |
+| 응답 본문 | `data.items[].refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 신규 전액 환불 자격. 같은 점주의 승인·환불 처리 중에는 false. 신규 요청에서 다시 검사 |
 | 응답 본문 | `data.page` | 정수 | 필수 | 64비트 정수 · 0 이상 · 0부터 시작하는 페이지 번호 |
 | 응답 본문 | `data.size` | 정수 | 필수 | 64비트 정수 · 0 이상 · 페이지당 항목 수 |
 | 응답 본문 | `data.totalElements` | 정수 | 필수 | 64비트 정수 · 0 이상 · 조건에 해당하는 전체 건수 |
@@ -2548,7 +2559,7 @@
 | 응답 본문 | `data.entitlement.startsAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 적용 시작 시각 |
 | 응답 본문 | `data.entitlement.expiresAt` | 문자열 | 필수 · `data.entitlement`이 있는 경우 | 오프셋을 포함한 ISO 8601 시각 · 이용권 만료 시각 |
 | 응답 본문 | `data.refundStatus` | 문자열 | 필수 · null 허용 | `SUCCEEDED`, `FAILED` · 마지막 확정 환불 결과. 없으면 null |
-| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 전액 환불 자격. 실제 요청에서 다시 검사 |
+| 응답 본문 | `data.refundable` | 불리언 | 필수 | true 또는 false · 조회 시점의 신규 전액 환불 자격. 같은 점주의 승인·환불 처리 중에는 false. 신규 요청에서 다시 검사 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -2606,6 +2617,7 @@
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 404 | `RESOURCE_NOT_FOUND` | 경로 또는 리소스가 없거나 현재 계정의 소유 범위를 벗어남 |
 | 409 | `REFUND_NOT_ELIGIBLE` | 최신 이용권 전액 환불 또는 24시간 조건을 충족하지 못함 |
+| 409 | `CONFLICT` | 같은 점주의 결제 승인 또는 다른 환불이 처리 중이어서 신규 환불을 시작할 수 없음 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
 | 503 | `PAYMENT_RESULT_UNCONFIRMED` | 결제사 결과를 확정할 수 없어 동일 요청으로 재확인이 필요함 |
 
