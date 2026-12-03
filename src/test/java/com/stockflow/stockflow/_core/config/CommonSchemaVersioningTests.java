@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -20,6 +21,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,6 +36,8 @@ import org.springframework.mock.env.MockEnvironment;
 class CommonSchemaVersioningTests {
     private static final String TEST_DATABASE = "stockflow_schema_test";
     private static final String V001 = "db/constraints/V001__common_constraints.sql";
+    private static final String LOCAL_EMAIL_DEFINITION = "VARCHAR(254) GENERATED ALWAYS AS "
+            + "(CASE WHEN signup_method = 'EMAIL' THEN LOWER(TRIM(email)) END) VIRTUAL";
 
     @TempDir Path fixtures;
     private String database;
@@ -186,6 +192,55 @@ class CommonSchemaVersioningTests {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "VARCHAR(253)|VIRTUAL",
+            "CHAR(254)|VIRTUAL",
+            "VARCHAR(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs|VIRTUAL",
+            "VARCHAR(254)|STORED",
+    })
+    void rejectsGeneratedColumnDriftWithoutRecordingV001(String definition) throws Exception {
+        String[] parts = definition.split("\\|", 2);
+        String altered = parts[0] + " GENERATED ALWAYS AS "
+                + "(CASE WHEN signup_method = 'EMAIL' THEN LOWER(TRIM(email)) END) " + parts[1];
+        try (Connection connection = connectToDatabase()) {
+            executeAlteredV001(connection, LOCAL_EMAIL_DEFINITION, altered);
+            assertRejectedWithoutRecordingV001(jdbc(connection), "owner.local_email");
+        }
+    }
+
+    @Test
+    void rejectsPrefixUniqueIndexWithoutRecordingItsVersion() throws Exception {
+        writeFixture("V002__provider_subject_unique.sql", """
+                ALTER TABLE owner_social_identity
+                  ADD CONSTRAINT uq_test_provider_subject UNIQUE (provider_subject);
+                """);
+        try (Connection connection = connectToDatabase()) {
+            JdbcTemplate jdbc = jdbc(connection);
+            jdbc.execute("""
+                    ALTER TABLE owner_social_identity
+                      ADD CONSTRAINT uq_test_provider_subject UNIQUE (provider_subject(40))
+                    """);
+
+            assertThatThrownBy(() -> start(jdbc, "dev"))
+                    .hasMessageContaining("V002__provider_subject_unique.sql")
+                    .hasRootCauseMessage("Common schema mismatch: owner_social_identity.uq_test_provider_subject");
+            assertThat(appliedVersions(jdbc)).containsExactly(1);
+        }
+    }
+
+    @Test
+    void rejectsCheckWithDifferentLogicalGroupingWithoutRecordingV001() throws Exception {
+        try (Connection connection = connectToDatabase()) {
+            executeAlteredV001(connection,
+                    "((signup_method = 'EMAIL' AND password_hash IS NOT NULL) "
+                            + "OR (signup_method <> 'EMAIL' AND password_hash IS NULL))",
+                    "(signup_method = 'EMAIL' AND (password_hash IS NOT NULL "
+                            + "OR signup_method <> 'EMAIL') AND password_hash IS NULL)");
+            assertRejectedWithoutRecordingV001(jdbc(connection), "owner.chk_owner_1");
+        }
+    }
+
     @Test
     void demoAndProdRejectMissingConstraintsWithoutIssuingDdl() throws Exception {
         try (Connection connection = connectToDatabase()) {
@@ -233,6 +288,21 @@ class CommonSchemaVersioningTests {
     private void writeFixture(String name, String sql) throws Exception {
         Path directory = Files.createDirectories(fixtures.resolve("db/constraints"));
         Files.writeString(directory.resolve(name), sql);
+    }
+
+    private void assertRejectedWithoutRecordingV001(JdbcTemplate jdbc, String schemaObject) {
+        assertThatThrownBy(() -> start(jdbc, "dev"))
+                .hasMessageContaining("V001__common_constraints.sql")
+                .hasRootCauseMessage("Common schema mismatch: " + schemaObject);
+        assertThat(appliedVersions(jdbc)).isEmpty();
+    }
+
+    private static void executeAlteredV001(Connection connection, String original, String replacement)
+            throws Exception {
+        String sql = new ClassPathResource(V001).getContentAsString(StandardCharsets.UTF_8);
+        assertThat(sql).containsOnlyOnce(original);
+        byte[] altered = sql.replace(original, replacement).getBytes(StandardCharsets.UTF_8);
+        ScriptUtils.executeSqlScript(connection, new ByteArrayResource(altered, V001));
     }
 
     private Connection connectToTestServer() throws SQLException {

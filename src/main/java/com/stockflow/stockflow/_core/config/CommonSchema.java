@@ -1,7 +1,7 @@
 package com.stockflow.stockflow._core.config;
 
-import java.nio.charset.StandardCharsets;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
@@ -9,9 +9,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -33,7 +35,13 @@ public class CommonSchema implements InitializingBean {
             Pattern.DOTALL);
     private static final Pattern MODIFY_VARCHAR = Pattern.compile(
             "VARCHAR\\((\\d+)\\) CHARACTER SET (\\w+) COLLATE (\\w+) (NOT NULL|NULL)");
-    private static final Pattern EXPRESSION = Pattern.compile("(?:AS|UNIQUE|CHECK)\\s*\\((.+)\\)$", Pattern.DOTALL);
+    private static final Pattern GENERATED_COLUMN = Pattern.compile(
+            "([A-Za-z]+(?:\\(\\d+(?:\\s*,\\s*\\d+)?\\))?(?:\\s+UNSIGNED)?)"
+                    + "(?:\\s+CHARACTER SET\\s+(\\w+))?(?:\\s+COLLATE\\s+(\\w+))?"
+                    + "\\s+GENERATED ALWAYS AS\\s*\\((.+)\\)\\s+(VIRTUAL|STORED)",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern CONSTRAINT = Pattern.compile("(UNIQUE|CHECK)\\s*\\((.+)\\)", Pattern.DOTALL);
+    private static final Pattern INDEX_PART = Pattern.compile("\\w+(?:\\(\\d+\\))?");
     private static final String SCRIPT_PATTERN = "classpath*:db/constraints/*.sql";
     private static final Pattern VERSIONED_FILENAME = Pattern.compile(
             "V([0-9]{3,9})__[A-Za-z0-9][A-Za-z0-9_-]*\\.sql");
@@ -84,91 +92,328 @@ public class CommonSchema implements InitializingBean {
         String operation = alter.group(2);
         String name = alter.group(3);
         String definition = alter.group(4);
-        String actual = lookup(connection, table, name, operation, definition);
-        String expected = expected(operation, definition);
+        DefinitionMatch match = compareDefinition(connection, table, name, operation, definition);
         boolean modify = operation.equals("MODIFY COLUMN");
         boolean knownV001Column = version == 1
                 && ((table.equals("owner_social_identity") && name.equals("provider_subject"))
                 || (table.equals("payment") && name.equals("provider_payment_id")));
         boolean canApply = modify
                 ? knownV001Column
-                && "utf8mb4_0900_ai_ci".equals(actual)
-                && "utf8mb4_0900_bin".equals(expected)
-                : actual == null || actual.isBlank();
+                && "utf8mb4_0900_ai_ci".equals(match.actual())
+                && "utf8mb4_0900_bin".equals(match.expected())
+                : match.actual() == null;
 
         if (apply && canApply) {
             try (Statement statement = connection.createStatement()) {
                 statement.execute(sql);
             }
-            actual = lookup(connection, table, name, operation, definition);
+            match = compareDefinition(connection, table, name, operation, definition);
         }
-        if (actual == null || !canonical(actual).equals(canonical(expected))) {
+        if (match.actual() == null || !match.actual().equals(match.expected())) {
             throw new IllegalStateException("Common schema mismatch: " + table + "." + name);
         }
     }
 
-    private static String lookup(Connection connection, String table, String name, String operation,
-                                 String definition) throws SQLException {
-        return switch (operation) {
-            case "MODIFY COLUMN" -> {
-                Matcher column = MODIFY_VARCHAR.matcher(definition);
-                if (!column.matches()) {
-                    throw new IllegalStateException("Unsupported column definition: " + table + "." + name);
-                }
+    private record DefinitionMatch(Object actual, Object expected) {
+    }
 
-                yield value(connection, """
-            SELECT COLLATION_NAME
-            FROM information_schema.COLUMNS
-            WHERE TABLE_SCHEMA = DATABASE()
-              AND TABLE_NAME = ? AND COLUMN_NAME = ?
-              AND COLUMN_TYPE = ? AND CHARACTER_SET_NAME = ?
-              AND IS_NULLABLE = ?
-              AND COLUMN_DEFAULT IS NULL
-              AND EXTRA = '' AND COLUMN_COMMENT = ''
-            """, table, name, "varchar(" + column.group(1) + ")", column.group(2),
-                        "NULL".equals(column.group(4)) ? "YES" : "NO");
-            }
-            case "ADD COLUMN" -> value(connection, """
-        SELECT GENERATION_EXPRESSION
-        FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE()
-          AND TABLE_NAME = ? AND COLUMN_NAME = ?
-        """, table, name);
-            case "ADD CONSTRAINT" -> definition.startsWith("UNIQUE") ? value(connection, """
-                    SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX)
-                    FROM information_schema.STATISTICS
-                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? AND NON_UNIQUE = 0
-                    """, table, name) : value(connection, """
-                    SELECT c.CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS c
-                    JOIN information_schema.TABLE_CONSTRAINTS t
-                      ON t.CONSTRAINT_SCHEMA = c.CONSTRAINT_SCHEMA AND t.CONSTRAINT_NAME = c.CONSTRAINT_NAME
-                    WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_NAME = ?
-                      AND t.CONSTRAINT_NAME = ? AND t.ENFORCED = 'YES'
-                    """, table, name);
+    private static DefinitionMatch compareDefinition(Connection connection, String table, String name,
+                                                     String operation, String definition) throws SQLException {
+        return switch (operation) {
+            case "MODIFY COLUMN" -> compareCollation(connection, table, name, definition);
+            case "ADD COLUMN" -> compareGeneratedColumn(connection, table, name, definition);
+            case "ADD CONSTRAINT" -> compareConstraint(connection, table, name, definition);
             default -> throw new IllegalStateException("Unknown schema operation");
         };
     }
 
-    private static String expected(String operation, String definition) {
-        if (operation.equals("MODIFY COLUMN")) {
-            Matcher column = MODIFY_VARCHAR.matcher(definition);
-            if (column.matches()) {
-                return column.group(3);
-            }
-        } else {
-            String expression = definition.replaceFirst("\\s+VIRTUAL$", "");
-            Matcher parentheses = EXPRESSION.matcher(expression);
-            if (parentheses.find()) {
-                return parentheses.group(1);
-            }
+    private static DefinitionMatch compareCollation(Connection connection, String table, String name,
+                                                    String definition) throws SQLException {
+        Matcher column = MODIFY_VARCHAR.matcher(definition);
+        if (!column.matches()) {
+            throw new IllegalStateException("Unsupported column definition: " + table + "." + name);
         }
-        throw new IllegalStateException("Missing constraint definition");
+        String actual = value(connection, """
+                SELECT COLLATION_NAME
+                FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = ? AND COLUMN_NAME = ?
+                  AND COLUMN_TYPE = ? AND CHARACTER_SET_NAME = ?
+                  AND IS_NULLABLE = ?
+                  AND COLUMN_DEFAULT IS NULL
+                  AND EXTRA = '' AND COLUMN_COMMENT = ''
+                """, table, name, "varchar(" + column.group(1) + ")", column.group(2),
+                "NULL".equals(column.group(4)) ? "YES" : "NO");
+        return new DefinitionMatch(actual, column.group(3));
     }
 
-    private static String canonical(String expression) {
-        return expression.toLowerCase(java.util.Locale.ROOT)
-                .replace("\\'", "'").replaceAll("_(?:utf8mb4|utf8mb3|latin1)(?=')", "").replace("else null", "")
-                .replaceAll("[`\\s()]", "");
+    private record GeneratedColumn(String type, String collation, String storage, String expression) {
+    }
+
+    private static DefinitionMatch compareGeneratedColumn(Connection connection, String table, String name,
+                                                          String definition) throws SQLException {
+        Matcher declared = GENERATED_COLUMN.matcher(definition);
+        if (!declared.matches()) {
+            throw new IllegalStateException("Unsupported generated column definition: " + table + "." + name);
+        }
+        String expectedType = declared.group(1).toLowerCase(Locale.ROOT)
+                .replaceAll("\\s*,\\s*", ",").replaceAll("\\s+", " ");
+        String expectedExpression = SchemaExpression.normalize(declared.group(4));
+        String expectedStorage = declared.group(5).toUpperCase(Locale.ROOT) + " GENERATED";
+        String declaredCollation = declared.group(3);
+        if (declaredCollation == null && declared.group(2) != null) {
+            declaredCollation = value(connection, """
+                    SELECT DEFAULT_COLLATE_NAME FROM information_schema.CHARACTER_SETS
+                    WHERE CHARACTER_SET_NAME = ?
+                    """, declared.group(2));
+        }
+
+        try (PreparedStatement statement = connection.prepareStatement("""
+                SELECT c.COLUMN_TYPE, c.COLLATION_NAME, c.EXTRA, c.GENERATION_EXPRESSION, t.TABLE_COLLATION
+                FROM information_schema.COLUMNS c
+                JOIN information_schema.TABLES t
+                  ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
+                WHERE c.TABLE_SCHEMA = DATABASE() AND c.TABLE_NAME = ? AND c.COLUMN_NAME = ?
+                """)) {
+            statement.setString(1, table);
+            statement.setString(2, name);
+            try (ResultSet columns = statement.executeQuery()) {
+                if (!columns.next()) {
+                    return new DefinitionMatch(null, null);
+                }
+                String actualCollation = columns.getString("COLLATION_NAME");
+                String expectedCollation = declaredCollation;
+                if (expectedCollation == null && actualCollation != null) {
+                    expectedCollation = columns.getString("TABLE_COLLATION");
+                }
+                String actualExpression = columns.getString("GENERATION_EXPRESSION");
+                GeneratedColumn actual = new GeneratedColumn(
+                        columns.getString("COLUMN_TYPE"), actualCollation, columns.getString("EXTRA"),
+                        actualExpression == null || actualExpression.isBlank()
+                                ? "" : SchemaExpression.normalize(actualExpression));
+                return new DefinitionMatch(actual,
+                        new GeneratedColumn(expectedType, expectedCollation, expectedStorage, expectedExpression));
+            }
+        }
+    }
+
+    private static DefinitionMatch compareConstraint(Connection connection, String table, String name,
+                                                      String definition) throws SQLException {
+        Matcher constraint = CONSTRAINT.matcher(definition);
+        if (!constraint.matches()) {
+            throw new IllegalStateException("Unsupported constraint definition: " + table + "." + name);
+        }
+        if ("UNIQUE".equals(constraint.group(1))) {
+            return compareUniqueIndex(connection, table, name, constraint.group(2));
+        }
+
+        String expected = SchemaExpression.normalize(constraint.group(2));
+        String actual = value(connection, """
+                SELECT CASE WHEN t.CONSTRAINT_TYPE = 'CHECK' AND t.ENFORCED = 'YES'
+                            THEN c.CHECK_CLAUSE ELSE '' END
+                FROM information_schema.TABLE_CONSTRAINTS t
+                LEFT JOIN information_schema.CHECK_CONSTRAINTS c
+                  ON t.CONSTRAINT_SCHEMA = c.CONSTRAINT_SCHEMA AND t.CONSTRAINT_NAME = c.CONSTRAINT_NAME
+                WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_NAME = ? AND t.CONSTRAINT_NAME = ?
+                """, table, name);
+        return new DefinitionMatch(
+                actual == null || actual.isEmpty() ? actual : SchemaExpression.normalize(actual), expected);
+    }
+
+    private record IndexPart(String column, Integer prefixLength, boolean unique) {
+    }
+
+    private static DefinitionMatch compareUniqueIndex(Connection connection, String table, String name,
+                                                       String definition) throws SQLException {
+        List<IndexPart> expected = new ArrayList<>();
+        for (String entry : definition.split(",", -1)) {
+            String part = entry.strip().toLowerCase(Locale.ROOT);
+            if (!INDEX_PART.matcher(part).matches()) {
+                throw new IllegalStateException("Unsupported index part: " + part);
+            }
+            int open = part.indexOf('(');
+            expected.add(open < 0 ? new IndexPart(part, null, true)
+                    : new IndexPart(part.substring(0, open),
+                            Integer.valueOf(part.substring(open + 1, part.length() - 1)), true));
+        }
+
+        List<IndexPart> actual = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement("""
+                SELECT COLUMN_NAME, SUB_PART, NON_UNIQUE
+                FROM information_schema.STATISTICS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?
+                ORDER BY SEQ_IN_INDEX
+                """)) {
+            statement.setString(1, table);
+            statement.setString(2, name);
+            try (ResultSet parts = statement.executeQuery()) {
+                while (parts.next()) {
+                    String column = parts.getString("COLUMN_NAME");
+                    Number prefix = (Number) parts.getObject("SUB_PART");
+                    actual.add(new IndexPart(column == null ? null : column.toLowerCase(Locale.ROOT),
+                            prefix == null ? null : prefix.intValue(), parts.getInt("NON_UNIQUE") == 0));
+                }
+            }
+        }
+        return new DefinitionMatch(actual.isEmpty() ? null : actual, expected);
+    }
+
+    /** 공통 제약 SQL의 표현식을 연산자 우선순위에 따라 비교한다. */
+    private static final class SchemaExpression {
+        private static final Pattern TOKEN = Pattern.compile(
+                "\\s*(?:(?:_utf8mb4)?('(?:''|\\\\.|[^'\\\\])*')"
+                        + "|_utf8mb4\\\\'([^'\\\\]*)\\\\'"
+                        + "|(\\x60\\w+\\x60|[A-Za-z_]\\w*|[0-9]+(?:\\.[0-9]+)?|<>|!=|<=|>=|[(),=<>+*/%-]))");
+        private final List<String> tokens;
+        private int position;
+
+        private SchemaExpression(List<String> tokens) {
+            this.tokens = tokens;
+        }
+
+        private static String normalize(String input) {
+            String expression = input.strip();
+            List<String> tokens = new ArrayList<>();
+            Matcher matcher = TOKEN.matcher(expression);
+            int offset = 0;
+            while (offset < expression.length()) {
+                if (!matcher.region(offset, expression.length()).lookingAt()) {
+                    throw new IllegalStateException("Unsupported schema expression near: " + expression.substring(offset));
+                }
+                if (matcher.group(1) != null) {
+                    tokens.add(matcher.group(1));
+                } else if (matcher.group(2) != null) {
+                    tokens.add("'" + matcher.group(2) + "'");
+                } else {
+                    String token = matcher.group(3).toLowerCase(Locale.ROOT);
+                    tokens.add(token.charAt(0) == 0x60 ? token.substring(1, token.length() - 1) : token);
+                }
+                offset = matcher.end();
+            }
+
+            var parser = new SchemaExpression(tokens);
+            String result = parser.read(1);
+            if (!parser.peek().isEmpty()) {
+                throw new IllegalStateException("Unexpected schema expression token: " + parser.peek());
+            }
+            return result;
+        }
+
+        private String read(int minimum) {
+            String left = primary();
+            while (precedence(peek()) >= minimum) {
+                String operator = next();
+                int tighter = precedence(operator) + 1;
+                left = switch (operator) {
+                    case "is" -> {
+                        boolean negative = take("not");
+                        require("null");
+                        yield expression(negative ? "is-not-null" : "is-null", left);
+                    }
+                    case "in", "not" -> {
+                        if ("not".equals(operator)) {
+                            require("in");
+                        }
+                        require("(");
+                        yield expression("not".equals(operator) ? "not-in" : "in", left, arguments());
+                    }
+                    case "between" -> {
+                        String lower = read(tighter);
+                        require("and");
+                        yield expression("between", left, lower, read(tighter));
+                    }
+                    default -> expression("!=".equals(operator) ? "<>" : operator, left, read(tighter));
+                };
+            }
+            return left;
+        }
+
+        private String primary() {
+            String token = next();
+            return switch (token) {
+                case "(" -> {
+                    String nested = read(1);
+                    require(")");
+                    yield nested;
+                }
+                case "case" -> readCase();
+                case "not" -> expression("not", read(3));
+                case "-", "+" -> expression("unary" + token, primary());
+                default -> {
+                    if (!token.startsWith("'") && !token.matches("[a-z_]\\w*|\\d+(?:\\.\\d+)?")) {
+                        throw new IllegalStateException("Unsupported schema expression operand: " + token);
+                    }
+                    yield take("(") ? expression("call", token, arguments()) : token;
+                }
+            };
+        }
+
+        private String readCase() {
+            List<String> clauses = new ArrayList<>();
+            require("when");
+            do {
+                String condition = read(1);
+                require("then");
+                clauses.add(expression("when", condition, read(1)));
+            } while (take("when"));
+            clauses.add(expression("else", take("else") ? read(1) : "null"));
+            require("end");
+            return expression("case", clauses.toArray(String[]::new));
+        }
+
+        private String arguments() {
+            List<String> arguments = new ArrayList<>();
+            if (!take(")")) {
+                do {
+                    arguments.add(read(1));
+                } while (take(","));
+                require(")");
+            }
+            return expression("arguments", arguments.toArray(String[]::new));
+        }
+
+        private String peek() {
+            return position < tokens.size() ? tokens.get(position) : "";
+        }
+
+        private String next() {
+            String token = peek();
+            if (token.isEmpty()) {
+                throw new IllegalStateException("Incomplete schema expression");
+            }
+            position++;
+            return token;
+        }
+
+        private boolean take(String token) {
+            if (token.equals(peek())) {
+                position++;
+                return true;
+            }
+            return false;
+        }
+
+        private void require(String token) {
+            if (!take(token)) {
+                throw new IllegalStateException("Expected '" + token + "' in schema expression, found: " + peek());
+            }
+        }
+
+        private static int precedence(String operator) {
+            return switch (operator) {
+                case "or" -> 1;
+                case "and" -> 2;
+                case "between" -> 4;
+                case "=", "<>", "!=", "<", ">", "<=", ">=", "is", "in", "not" -> 5;
+                case "+", "-" -> 6;
+                case "*", "/", "%" -> 7;
+                default -> 0;
+            };
+        }
+
+        private static String expression(String operator, String... operands) {
+            return "(" + operator + " " + String.join(" ", operands) + ")";
+        }
     }
 
     private static String value(Connection connection, String sql, String... args) throws SQLException {
