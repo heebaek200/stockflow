@@ -355,3 +355,119 @@ test('restoration queued during a failed login does not automatically repeat its
   assert.equal(env.refreshes, 1)
   assert.equal(a.getSessionSnapshot().account.accountId, 'B')
 })
+
+test('a late account-check 401 uses the latest version without ending the login', async context => {
+  const env = await browser(context), a = await env.tab()
+  const oldResponse = deferred(), checking = deferred(), original = globalThis.fetch
+  let first = true
+  const checkedTokens = []
+  context.mock.method(globalThis, 'fetch', (path, options) => {
+    if (path.endsWith('/me')) {
+      checkedTokens.push(options.headers.Authorization)
+      if (first) { first = false; checking.resolve(); return oldResponse.promise }
+    }
+    return original(path, options)
+  })
+  const signingIn = env.login(a, 'A').then(() => ({ ok: true }), error => ({ error }))
+  await checking.promise
+  const generation = env.metadata().generation
+  const b = await env.tab()
+  await b.restoreSession()
+  let calls = 0
+  await b.requestWithSession(async token => { if (++calls === 1) throw unauthenticated(); return token })
+  assert.equal(env.metadata().version, 1)
+  oldResponse.resolve(Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 }))
+  const result = await signingIn
+  assert.equal(result.error, undefined)
+  assert.equal(a.getSessionSnapshot().status, 'authenticated')
+  assert.equal(a.getSessionSnapshot().generation, generation)
+  assert.equal(a.getSessionSnapshot().account.accountId, 'A')
+  assert.notEqual(checkedTokens[0], checkedTokens.at(-1))
+  assert.equal(env.refreshes, 1)
+})
+
+test('a late 401 from the business retry does not end a newer version or replay a third time', async context => {
+  const env = await browser(context), a = await env.tab(), b = await env.tab()
+  await env.login(a, 'A')
+  await tick()
+  const generation = env.metadata().generation
+  const retry = deferred(), reachedRetry = deferred()
+  let calls = 0
+  const pending = a.requestWithSession(async () => {
+    if (++calls === 1) throw unauthenticated()
+    reachedRetry.resolve()
+    return retry.promise
+  })
+  const rejected = assert.rejects(pending, error => error.status === 401)
+  await reachedRetry.promise
+  let peerCalls = 0
+  await b.requestWithSession(async () => { if (++peerCalls === 1) throw unauthenticated(); return 'ok' })
+  assert.equal(env.metadata().version, 2)
+  retry.reject(unauthenticated())
+  await rejected
+  await tick()
+  assert.equal(calls, 2)
+  assert.equal(env.refreshes, 2)
+  assert.notEqual(env.metadata().status, 'ended')
+  for (const tab of [a, b]) {
+    assert.equal(tab.getSessionSnapshot().generation, generation)
+    assert.equal(tab.getSessionSnapshot().status, 'authenticated')
+  }
+})
+
+test('retry failure queued behind an account switch cannot end the old or new login', async context => {
+  const env = await browser(context), a = await env.tab(), b = await env.tab()
+  await env.login(a, 'A')
+  await tick()
+  const retry = deferred(), reachedRetry = deferred(), lockEntered = deferred(), release = deferred()
+  let calls = 0
+  const pending = a.requestWithSession(async () => {
+    if (++calls === 1) throw unauthenticated()
+    reachedRetry.resolve()
+    return retry.promise
+  })
+  const rejected = assert.rejects(pending, error => error.code === 'SESSION_CHANGED')
+  await reachedRetry.promise
+  const held = navigator.locks.request('stockflow.auth.cookie', async () => { lockEntered.resolve(); await release.promise })
+  await lockEntered.promise
+  const switched = env.login(b, 'B')
+  retry.reject(unauthenticated())
+  await tick()
+  const statusWhileLocked = env.metadata().status
+  release.resolve()
+  await held
+  await switched
+  await rejected
+  assert.notEqual(statusWhileLocked, 'ended')
+  assert.equal(calls, 2)
+  assert.equal(b.getSessionSnapshot().account.accountId, 'B')
+  assert.equal(b.getSessionSnapshot().status, 'authenticated')
+})
+
+test('current-token account 401s remain bounded and recoverable when refresh confirms a valid login', async context => {
+  const env = await browser(context), a = await env.tab(), original = globalThis.fetch
+  let checks = 0
+  context.mock.method(globalThis, 'fetch', (path, options) => {
+    if (path.endsWith('/me') && ++checks <= 2) return Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 })
+    return original(path, options)
+  })
+  await assert.rejects(env.login(a, 'A'), error => error.status === 401)
+  assert.equal(checks, 2)
+  assert.equal(env.refreshes, 2)
+  assert.notEqual(env.metadata().status, 'ended')
+  await a.restoreSession()
+  assert.equal(checks, 3)
+  assert.equal(env.refreshes, 2)
+  assert.equal(a.getSessionSnapshot().status, 'authenticated')
+})
+
+test('a current-token business retry 401 confirms validity without a third business call', async context => {
+  const env = await browser(context), a = await env.tab()
+  await env.login(a, 'A')
+  let calls = 0
+  await assert.rejects(a.requestWithSession(async () => { calls++; throw unauthenticated() }), error => error.status === 401)
+  assert.equal(calls, 2)
+  assert.equal(env.refreshes, 2)
+  assert.notEqual(env.metadata().status, 'ended')
+  assert.equal(a.getSessionSnapshot().status, 'authenticated')
+})

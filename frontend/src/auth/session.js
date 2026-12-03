@@ -92,17 +92,26 @@ function endLogin(generation) {
 function verifyAccount(active) {
   if (snapshot.generation === active.generation && snapshot.status === 'authenticated') return Promise.resolve()
   if (verification?.generation === active.generation) return verification.promise
+  const generation = active.generation
   const promise = Promise.resolve().then(async () => {
-    try {
-      requireGeneration(active.generation)
-      const account = await request('/api/auth/me', { accessToken: active.accessToken })
-      requireGeneration(active.generation)
-      update({ generation: active.generation, status: 'authenticated', account })
-    } catch (error) {
-      requireGeneration(active.generation)
-      if (unauthenticated(error)) endLogin(active.generation)
-      else update({ generation: active.generation, status: 'checking', error })
-      throw error
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        requireGeneration(generation)
+        const account = await request('/api/auth/me', { accessToken: active.accessToken })
+        requireGeneration(generation)
+        update({ generation, status: 'authenticated', account })
+        return
+      } catch (error) {
+        requireGeneration(generation)
+        if (unauthenticated(error)) {
+          // Under the cookie lock, reuse a newer version or confirm expiry via refresh.
+          active = await refresh(generation, active.accessToken, active.version)
+          requireGeneration(generation)
+          if (attempt === 0) continue
+        }
+        update({ generation, status: 'checking', error })
+        throw error
+      }
     }
   })
   verification = { generation: active.generation, promise }
@@ -260,7 +269,12 @@ export async function requestWithSession(call) {
       return result
     } catch (failure) {
       requireGeneration(generation)
-      if (unauthenticated(failure)) endLogin(generation)
+      if (unauthenticated(failure)) {
+        // A rejected retry is not evidence of expiry: it may already have been superseded.
+        // Resolve it under the same lock as rotation/login without replaying the business call again.
+        await refresh(generation, renewed.accessToken, renewed.version)
+        requireGeneration(generation)
+      }
       throw failure
     }
   }
