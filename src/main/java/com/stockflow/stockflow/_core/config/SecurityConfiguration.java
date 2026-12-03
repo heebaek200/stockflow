@@ -35,10 +35,11 @@ import tools.jackson.databind.ObjectMapper;
 /** 컨트롤러가 실행되기 전에 JWT로 API 요청을 인증하고 인증 실패를 공통 응답으로 반환한다. */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
-    private static final RequestMatcher PUBLIC_AUTH = new OrRequestMatcher(List.of(
+    private static final List<String> PUBLIC_AUTH_PATHS = List.of(
             "/api/auth/owners/email-verifications", "/api/auth/owners/email-verifications/*/confirm",
             "/api/auth/owners/signup", "/api/auth/owners/login", "/api/auth/staff/login",
-            "/api/auth/refresh", "/api/auth/logout").stream()
+            "/api/auth/refresh", "/api/auth/logout");
+    private static final RequestMatcher PUBLIC_AUTH = new OrRequestMatcher(PUBLIC_AUTH_PATHS.stream()
             .map(path -> (RequestMatcher) PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, path))
             .toList());
 
@@ -51,7 +52,7 @@ public class SecurityConfiguration {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(registry -> registry
-                        .requestMatchers(PUBLIC_AUTH).permitAll()
+                        .requestMatchers(PUBLIC_AUTH_PATHS.toArray(String[]::new)).permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(errors -> errors
