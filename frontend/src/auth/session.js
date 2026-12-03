@@ -13,7 +13,7 @@ function metadata() {
   try {
     const value = JSON.parse(localStorage.getItem(metadataKey))
     return value && typeof value.generation === 'string' && Number.isInteger(value.version)
-      && ['ready', 'rotating', 'ended'].includes(value.status) ? value : undefined
+      && ['ready', 'rotating', 'recoverable', 'ended'].includes(value.status) ? value : undefined
   } catch { return undefined }
 }
 
@@ -24,17 +24,24 @@ function update(next) {
 
 function synchronize() {
   const current = metadata()
-  if (current?.generation !== snapshot.generation
-    || (current?.status === 'ended' && snapshot.status !== 'anonymous')) {
-    session = undefined
+  const same = current?.generation === snapshot.generation
+  const uncertain = current?.uncertain || current?.status === 'recoverable'
+  const error = current?.status === 'recoverable' ? recoveryRequired() : undefined
+  if (!same || (current?.status === 'ended' && snapshot.status !== 'anonymous')
+    || (uncertain && current.status !== 'ended'
+      && (snapshot.status !== 'checking' || !!snapshot.error !== !!error || snapshot.recovery !== current.attempt))) {
+    if (!same || current?.status === 'ended') session = undefined
     verification = undefined
-    update({ generation: current?.generation, status: current && current.status !== 'ended' ? 'checking' : 'anonymous' })
+    update({ generation: current?.generation, status: current && current.status !== 'ended' ? 'checking' : 'anonymous',
+      account: same && current?.status !== 'ended' ? snapshot.account : undefined,
+      recovery: uncertain ? current.attempt : undefined, error })
   }
   return current
 }
 
 function store(current) {
-  localStorage.setItem(metadataKey, JSON.stringify(current))
+  if (current) localStorage.setItem(metadataKey, JSON.stringify(current))
+  else localStorage.removeItem(metadataKey)
   synchronize()
   channel.postMessage({ kind: 'state' })
 }
@@ -47,15 +54,31 @@ function unauthenticated(error) {
   return error.status === 401 && error.code === 'UNAUTHENTICATED'
 }
 
-function requireGeneration(generation) {
+function recoveryRequired() {
+  return new ApiError(0, { code: 'AUTH_RECOVERY_REQUIRED', message: '인증 상태를 다시 확인해 주세요.' })
+}
+
+// This claim coordinates browser state only; the server still verifies the JWT and permissions.
+function tokenSid(token) {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const sid = JSON.parse(atob(payload)).sid
+    if (typeof sid === 'string' && /^[a-f0-9-]{36}$/.test(sid)) return sid
+  } catch {}
+  throw recoveryRequired()
+}
+
+function requireGeneration(generation, allowUncertain = false) {
   const current = synchronize()
-  if (!current || current.generation !== generation || current.status === 'ended') throw changed()
+  if (!current || current.generation !== generation || current.status === 'ended'
+    || (!allowUncertain && current.uncertain)) throw changed()
   return current
 }
 
 function validSession() {
   const current = metadata()
   return current?.status === 'ready' && session?.generation === current.generation
+    && !current.uncertain && session.sid === current.sid
     && session.version === current.version && session.expiresAt > Date.now() ? session : undefined
 }
 
@@ -90,6 +113,7 @@ function accept(active) {
   const current = synchronize()
   if (current?.status !== 'ready' || active?.generation !== current.generation
     || active.version !== current.version || active.expiresAt <= Date.now()) return
+  try { if (tokenSid(active.accessToken) !== current.sid || active.sid !== current.sid) return } catch { return }
   session = active
   void verifyAccount(active).catch(() => {})
 }
@@ -110,9 +134,13 @@ window.addEventListener('storage', event => {
   channel.postMessage({ kind: 'request' })
 })
 
-function publish(data, generation, version) {
-  store({ generation, version, status: 'ready' })
-  session = { generation, version, accessToken: data.accessToken, expiresAt: Date.now() + data.expiresIn * 1000 }
+function publish(data, previous) {
+  const sid = tokenSid(data?.accessToken)
+  const same = previous?.sid === sid
+  const generation = same ? previous.generation : crypto.randomUUID()
+  const version = same ? previous.version + 1 : 0
+  store({ generation, version, sid, status: 'ready', attempt: previous?.attempt })
+  session = { generation, version, sid, accessToken: data.accessToken, expiresAt: Date.now() + data.expiresIn * 1000 }
   channel.postMessage({ kind: 'token', session })
   return session
 }
@@ -134,32 +162,38 @@ function waitForPeer(milliseconds) {
 }
 
 function refresh(generation, rejectedToken, observedVersion = metadata()?.version ?? -1) {
+  const observedAttempt = metadata()?.attempt
+  const observedStatus = metadata()?.status
   return navigator.locks.request(lockName, async () => {
     let current = synchronize()
-    if (generation) requireGeneration(generation)
+    if (generation) requireGeneration(generation, true)
     if (current?.status === 'ended') throw new ApiError(401, { code: 'UNAUTHENTICATED' })
+    // Requests already queued behind a failed attempt do not each launch another recovery.
+    if (current?.status === 'recoverable'
+      && (current.attempt !== observedAttempt || observedStatus === 'rotating')) throw recoveryRequired()
     let cached = validSession()
     if (cached && cached.accessToken !== rejectedToken) return cached
 
-    // Never repeat a rotation merely because its channel message is late.
+    // Wait for normal delivery first; if its owner disappeared, recover once with the current cookie.
     const advanced = current && (current.version > observedVersion || current.status === 'rotating')
     cached = await waitForPeer(advanced ? 3000 : 250)
-    if (generation) requireGeneration(generation)
+    if (generation) requireGeneration(generation, true)
     current = synchronize()
     if (cached && cached.accessToken !== rejectedToken) return cached
     if (current?.status === 'ended') throw changed()
-    if (advanced) {
-      endLogin(current.generation)
-      throw new ApiError(401, { code: 'UNAUTHENTICATED' })
-    }
     current = current ?? { generation: crypto.randomUUID(), version: -1 }
+    current = { ...current, attempt: crypto.randomUUID(),
+      uncertain: !!(advanced || current.uncertain || current.status === 'recoverable') }
     store({ ...current, status: 'rotating' })
     try {
       const data = await refreshLogin()
-      requireGeneration(current.generation)
-      return publish(data, current.generation, current.version + 1)
+      requireGeneration(current.generation, true)
+      return publish(data, current)
     } catch (error) {
-      endLogin(current.generation)
+      if (unauthenticated(error)) endLogin(current.generation)
+      else if (metadata()?.generation === current.generation) {
+        store({ ...current, status: 'recoverable', uncertain: true })
+      }
       throw error
     }
   })
@@ -182,8 +216,21 @@ export async function restoreSession() {
 
 /** A new login gets a new generation; rotation keeps the existing generation. */
 export async function signIn(role, credentials) {
-  const active = await navigator.locks.request(lockName, async () =>
-    publish(await login(role, credentials), crypto.randomUUID(), 0))
+  const active = await navigator.locks.request(lockName, async () => {
+    const previous = synchronize(), previousSnapshot = snapshot
+    const pending = { ...(previous ?? { generation: crypto.randomUUID(), version: -1 }),
+      attempt: crypto.randomUUID(), status: 'rotating', uncertain: true }
+    // Persist uncertainty BEFORE the cookie-changing request, including when this tab later closes.
+    store(pending)
+    try { return publish(await login(role, credentials), pending) }
+    catch (error) {
+      if (error.status >= 400 && error.status < 500) {
+        store(previous)
+        update({ ...previousSnapshot, error })
+      } else store({ ...pending, status: 'recoverable' })
+      throw error
+    }
+  })
   await verifyAccount(active)
 }
 
@@ -194,6 +241,8 @@ export async function requestWithSession(call) {
   const generation = snapshot.generation
   const active = validSession() || await refresh(generation)
   requireGeneration(generation)
+  await verifyAccount(active)
+  requireGeneration(generation)
   try {
     const result = await call(active.accessToken)
     requireGeneration(generation)
@@ -202,6 +251,8 @@ export async function requestWithSession(call) {
     requireGeneration(generation)
     if (!unauthenticated(error)) throw error
     const renewed = await refresh(generation, active.accessToken, active.version)
+    requireGeneration(generation)
+    await verifyAccount(renewed)
     requireGeneration(generation)
     try {
       const result = await call(renewed.accessToken)

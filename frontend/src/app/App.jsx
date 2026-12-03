@@ -24,10 +24,10 @@ export function App() {
   const path = auth.status === 'anonymous' && auth.generation ? routes.login
     : auth.status === 'authenticated' && publicPage ? routes.account : location.pathname
   useEffect(() => {
-    if (auth.status === 'checking' || (location.pathname === routes.account && !auth.generation)) {
+    if ((auth.status === 'checking' && !auth.error) || (location.pathname === routes.account && !auth.generation)) {
       void restoreSession().catch(() => {})
     }
-  }, [auth.generation])
+  }, [auth.generation, auth.recovery])
   useEffect(() => {
     if (location.pathname !== path) history.replaceState(null, '', path)
   }, [path])
@@ -40,7 +40,11 @@ export function App() {
         <StatusMessage>계정 정보를 확인하는 중입니다.</StatusMessage>
         <FormError error={auth.error} />
         {auth.error && <Button onClick={() => { void restoreSession().catch(() => {}) }}>다시 확인</Button>}
-      </> : <Page account={auth.account} />}
+      </> : null}
+      <div hidden={checking} inert={checking ? true : undefined}>
+        {!checking && <FormError error={auth.error} />}
+        {(!checking || auth.account) && <Page account={auth.account} />}
+      </div>
     </AppLayout>
   )
 }
