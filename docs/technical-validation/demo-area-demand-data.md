@@ -37,20 +37,19 @@ StockFlow는 같은 매장·품목의 실입고가 10회 이상이고 관측 일
 
 메뉴 비율은 아메리카노 45%, 라테 30%, 바닐라 라테 10%, 논커피 15%다. 품목별 사용량은 다음 규칙으로 계산한다.
 
-| 품목 키            | 기준 단위 |                       적용 판매 비율 | 잔당 사용량 | 로스율 |
-|--------------------|-----------|-------------------------------------:|------------:|-------:|
-| `BEAN_ESPRESSO`    | `g`       | 아메리카노·라테·바닐라 라테 합계 85% |          20 |     8% |
-| `MILK_WHITE`       | `mL`      |            라테·바닐라 라테 합계 40% |         200 |     5% |
-| `SYRUP_VANILLA`    | `mL`      |                      바닐라 라테 10% |          25 |     3% |
-| `CUP_TAKEOUT_14OZ` | `EA`      |                     규모별 포장 비중 |           1 |     2% |
+| 품목 키            | 기준 단위 저장 코드 |                       적용 판매 비율 | 잔당 사용량 | 로스율 |
+|--------------------|---------------------|-------------------------------------:|------------:|-------:|
+| `BEAN_ESPRESSO`    | `G`                 | 아메리카노·라테·바닐라 라테 합계 85% |          20 |     8% |
+| `MILK_WHITE`       | `ML`                |            라테·바닐라 라테 합계 40% |         200 |     5% |
+| `SYRUP_VANILLA`    | `ML`                |                      바닐라 라테 10% |          25 |     3% |
+| `CUP_TAKEOUT_14OZ` | `EA`                |                     규모별 포장 비중 |           1 |     2% |
 
 1. 일 판매잔수에 품목 적용 비율, 잔당 사용량, `(1 + 로스율)`을 차례로 곱한다. 매일 같은 값을 전제로 하므로 기간 총량을 30일로 나눈 값과 일별 계산값이 같다.
-2. 첨부 초안의 규칙대로 시연용 일평균을 소수점 첫째 자리로 반올림한다. DB 입력 예시는 `DECIMAL(19,4)`에 맞춰 네 자리로 표기한다. 평균값은 소수일 수 있고, 재고 변동을 기록할 때는 품목의 정수
-   기준 단위를 따른다.
+2. 시연용 일평균은 소수점 첫째 자리로 반올림하고, DB 입력값은 `DECIMAL(19,4)`에 맞춰 소수점 넷째 자리까지 표기한다. 평균값은 소수일 수 있고 재고 변동은 정수 기준 단위로 기록한다.
 3. 결과를 `area_usage_reference`의 입력 필드로 변환한다. 집계 기간은 `period_start`와 `period_end`로 나누고, 출처 키를
    `SYNTHETIC_JEONPO1_RECIPE_V1`, 가상 여부를 `true`로 기록한다. 이 출처 키는 이 문서의 생성 규칙을 가리킨다.
-4. 원두와 우유 사용량에 로스가 이미 포함되어 있다. 추후 추천 계산에서 이 참고량을 사용할 때 같은 로스를 다시 가산하지 않는다. 가상 레시피는 샘플 생성에만 쓰며 원재료 자동 차감 규칙과 연결하지
-   않는다. [업무 규칙](../business-rules.md#카페-발주량-산정)
+4. 로스율은 음료 제조와 포장 과정의 정상적인 추가 소모에만 적용한다. 별도로 기록하는 폐기·분실 출고는 추천 수요 집계에서 제외한다. 가상 참고량에는 로스율이 이미 적용돼 있으므로 추천 계산 시 같은
+   로스를 다시 가산하지 않는다. 가상 레시피는 샘플 생성에만 사용한다. [재고와 판매 규칙](../business-rules.md#재고와-판매-규칙)
 
 ## 4. 가공 샘플과 재현 방법
 
@@ -58,11 +57,11 @@ StockFlow는 같은 매장·품목의 실입고가 10회 이상이고 관측 일
 
 ```csv
 area_code,sales_band,size_band,item_key,base_unit,period_start,period_end,average_daily_usage,source_key,is_synthetic
-SIM_BUSAN_JEONPO1,TIER_MID,MEDIUM_STANDARD,BEAN_ESPRESSO,g,2026-11-01,2026-11-30,3304.8000,SYNTHETIC_JEONPO1_RECIPE_V1,true
-SIM_BUSAN_JEONPO1,TIER_MID,MEDIUM_STANDARD,MILK_WHITE,mL,2026-11-01,2026-11-30,15120.0000,SYNTHETIC_JEONPO1_RECIPE_V1,true
-SIM_BUSAN_JEONPO1,TIER_MID,MEDIUM_STANDARD,SYRUP_VANILLA,mL,2026-11-01,2026-11-30,463.5000,SYNTHETIC_JEONPO1_RECIPE_V1,true
+SIM_BUSAN_JEONPO1,TIER_MID,MEDIUM_STANDARD,BEAN_ESPRESSO,G,2026-11-01,2026-11-30,3304.8000,SYNTHETIC_JEONPO1_RECIPE_V1,true
+SIM_BUSAN_JEONPO1,TIER_MID,MEDIUM_STANDARD,MILK_WHITE,ML,2026-11-01,2026-11-30,15120.0000,SYNTHETIC_JEONPO1_RECIPE_V1,true
+SIM_BUSAN_JEONPO1,TIER_MID,MEDIUM_STANDARD,SYRUP_VANILLA,ML,2026-11-01,2026-11-30,463.5000,SYNTHETIC_JEONPO1_RECIPE_V1,true
 SIM_BUSAN_JEONPO1,TIER_MID,MEDIUM_STANDARD,CUP_TAKEOUT_14OZ,EA,2026-11-01,2026-11-30,119.3000,SYNTHETIC_JEONPO1_RECIPE_V1,true
-SIM_BUSAN_JEONPO1,TIER_LOW,SMALL_TAKEOUT,BEAN_ESPRESSO,g,2026-11-01,2026-11-30,1468.8000,SYNTHETIC_JEONPO1_RECIPE_V1,true
+SIM_BUSAN_JEONPO1,TIER_LOW,SMALL_TAKEOUT,BEAN_ESPRESSO,G,2026-11-01,2026-11-30,1468.8000,SYNTHETIC_JEONPO1_RECIPE_V1,true
 ```
 
 ### 재현 코드
@@ -81,9 +80,9 @@ SIM_BUSAN_JEONPO1,TIER_LOW,SMALL_TAKEOUT,BEAN_ESPRESSO,g,2026-11-01,2026-11-30,1
         {sales: "TIER_HIGH", size: "LARGE_BAKERY", cups: 350, takeout: 0.45},
     ];
     const items = [
-        {key: "BEAN_ESPRESSO", unit: "g", share: 0.85, amount: 20, loss: 0.08},
-        {key: "MILK_WHITE", unit: "mL", share: 0.40, amount: 200, loss: 0.05},
-        {key: "SYRUP_VANILLA", unit: "mL", share: 0.10, amount: 25, loss: 0.03},
+        {key: "BEAN_ESPRESSO", unit: "G", share: 0.85, amount: 20, loss: 0.08},
+        {key: "MILK_WHITE", unit: "ML", share: 0.40, amount: 200, loss: 0.05},
+        {key: "SYRUP_VANILLA", unit: "ML", share: 0.10, amount: 25, loss: 0.03},
         {key: "CUP_TAKEOUT_14OZ", unit: "EA", amount: 1, loss: 0.02},
     ];
     const rows = profiles.flatMap(({sales, size, cups, takeout}) =>
@@ -97,11 +96,11 @@ SIM_BUSAN_JEONPO1,TIER_LOW,SMALL_TAKEOUT,BEAN_ESPRESSO,g,2026-11-01,2026-11-30,1
         (row) => criteria.every((value, index) => row[index] === value),
     )?.[7] ?? null;
     const tests = [
-        ["matching", [area, "TIER_MID", "MEDIUM_STANDARD", "BEAN_ESPRESSO", "g"], "3304.8000"],
-        ["unit_mismatch", [area, "TIER_MID", "MEDIUM_STANDARD", "MILK_WHITE", "pack"], null],
-        ["missing_item", [area, "TIER_MID", "MEDIUM_STANDARD", "MATCHA_POWDER", "g"], null],
-        ["size_mismatch", [area, "TIER_MID", "SMALL_TAKEOUT", "BEAN_ESPRESSO", "g"], null],
-        ["area_mismatch", ["SIM_BUSAN_HAEUNDAE", "TIER_MID", "MEDIUM_STANDARD", "BEAN_ESPRESSO", "g"], null],
+        ["matching", [area, "TIER_MID", "MEDIUM_STANDARD", "BEAN_ESPRESSO", "G"], "3304.8000"],
+        ["unit_mismatch", [area, "TIER_MID", "MEDIUM_STANDARD", "MILK_WHITE", "EA"], null],
+        ["missing_item", [area, "TIER_MID", "MEDIUM_STANDARD", "MATCHA_POWDER", "G"], null],
+        ["size_mismatch", [area, "TIER_MID", "SMALL_TAKEOUT", "BEAN_ESPRESSO", "G"], null],
+        ["area_mismatch", ["SIM_BUSAN_HAEUNDAE", "TIER_MID", "MEDIUM_STANDARD", "BEAN_ESPRESSO", "G"], null],
     ];
     for (const [name, criteria, expected] of tests) {
         const actual = lookup(criteria);
@@ -116,16 +115,20 @@ SIM_BUSAN_JEONPO1,TIER_LOW,SMALL_TAKEOUT,BEAN_ESPRESSO,g,2026-11-01,2026-11-30,1
 
 ## 5. 신규 매장 참고량 매칭 결과
 
-아래 요청은 모두 자체 소비 이력이 부족한 신규 매장을 가정했다. 후보 행의 집계 기간은 샘플의 고정 기간이며, `area_code`, `sales_band`, `size_band`, `item_key`,
+아래 요청은 자체 소비 이력이 부족한 신규 매장을 가정한다. 매장에 등록한 품목에 대응하는 상권 비교 품목 키(`item_key`)가 이미 결정돼 있다고 전제했다. 후보 행의 집계 기간은 샘플의 고정 기간이며,
+`area_code`, `sales_band`, `size_band`, `item_key`,
 `base_unit` 다섯 값이 일치할 때 참고량을 연결했다. 기준 단위가 다르면 이 검증에서는 자동 환산을 적용하지 않았다.
 
 | 사례             | 신규 매장 입력                                                   | 관찰 결과                                                                     |
 |------------------|------------------------------------------------------------------|-------------------------------------------------------------------------------|
-| 일치             | 전포1동 / `TIER_MID` / `MEDIUM_STANDARD` / `BEAN_ESPRESSO` / `g` | **연결 성공 · 3,304.8g/일**                                                   |
-| 기준 단위 불일치 | 동일 지역·매출·규모 / `MILK_WHITE` / `pack`                      | **산출 불가 · `null`**. 비교 행의 기준 단위는 `mL`                            |
-| 품목 누락        | 동일 지역·매출·규모 / `MATCHA_POWDER` / `g`                      | **산출 불가 · `null`**. 해당 품목의 비교 행 없음                              |
-| 규모 불일치      | 전포1동 / `TIER_MID` / `SMALL_TAKEOUT` / `BEAN_ESPRESSO` / `g`   | **산출 불가 · `null`**. 다른 매출 구간에 소형 점포 행이 있어도 이 조합은 없음 |
-| 지역 불일치      | 해운대 / `TIER_MID` / `MEDIUM_STANDARD` / `BEAN_ESPRESSO` / `g`  | **산출 불가 · `null`**. 동일 상권의 비교 행 없음                              |
+| 일치             | 전포1동 / `TIER_MID` / `MEDIUM_STANDARD` / `BEAN_ESPRESSO` / `G` | **연결 성공 · 3,304.8g/일**                                                   |
+| 기준 단위 불일치 | 동일 지역·매출·규모 / `MILK_WHITE` / `EA`                        | **산출 불가 · `null`**. 비교 행의 저장 코드는 `ML`                            |
+| 품목 누락        | 동일 지역·매출·규모 / `MATCHA_POWDER` / `G`                      | **산출 불가 · `null`**. 해당 품목의 비교 행 없음                              |
+| 규모 불일치      | 전포1동 / `TIER_MID` / `SMALL_TAKEOUT` / `BEAN_ESPRESSO` / `G`   | **산출 불가 · `null`**. 다른 매출 구간에 소형 점포 행이 있어도 이 조합은 없음 |
+| 지역 불일치      | 해운대 / `TIER_MID` / `MEDIUM_STANDARD` / `BEAN_ESPRESSO` / `G`  | **산출 불가 · `null`**. 동일 상권의 비교 행 없음                              |
+
+서비스에 적용하려면 매장 품목(`item`)과 `area_usage_reference.item_key`를 연결하는 설계가 필요하다. 예를 들어 매장마다 이름이 다른 ‘에스프레소 원두’, ‘커피 원두’, ‘아라비카 블렌드’를
+용도에 따라 `BEAN_ESPRESSO`에 연결할 수 있어야 한다. 연결 정보의 저장 방식과 키가 정해지지 않은 품목의 처리는 후속 DB·API 설계에서 검토한다.
 
 실데이터를 도입하려면 동일 조건으로 집계할 수 있는 카페별 실제 소모 기록 또는 판매 수량과 매장별 레시피 및 관측 기간이 필요하다. 접근·재배포 조건까지 확인한 뒤, 실측 또는 추정의 근거를 별도 출처로 기록하고
 실제 자료에서 다시 산정한다. 가상 데이터는 이력이 부족할 때의 조회·실패 동작을 재현하는 시연 근거다.
