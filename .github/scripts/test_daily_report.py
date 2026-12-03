@@ -1,4 +1,4 @@
-"""Verify the daily report workflow logic without publishing to GitHub."""
+"""GitHub에 게시하지 않고 일일 리포트 작업 흐름을 검증한다."""
 
 import importlib.util
 import io
@@ -23,7 +23,7 @@ REPOSITORY = {"repository": {"id": "R", "discussionCategories": {
 
 
 def page(nodes=(), cursor=None):
-    """Build a response for one page of discussions."""
+    """토론 목록 한 페이지에 해당하는 테스트 응답을 만든다."""
     return {"repository": {"discussions": {
         "nodes": list(nodes), "pageInfo": {"hasNextPage": bool(cursor), "endCursor": cursor}
     }}}

@@ -4,3 +4,98 @@
 - [GitHub Projects 보기](https://github.com/heebaek200/stockflow/projects)
 - [팀 프로젝트 일일 리포트 보기](https://github.com/heebaek200/stockflow/discussions)
 
+## 실행 방법
+
+### 로컬 실행 방법
+
+#### 준비물과 환경 설정
+
+| 준비물 | 용도 |
+|---|---|
+| JDK 21 | Spring Boot 백엔드와 Gradle Wrapper 실행 |
+| Node.js 24.22.1 및 npm | React·Vite 프런트엔드 실행 |
+| Docker Desktop 또는 Docker Engine과 Compose | MySQL 8.4, Redis, 테스트 메일함 실행 |
+| IntelliJ IDEA | IDE에서 실행할 때 저장소 루트를 Gradle 프로젝트로 열고 Project SDK와 Gradle JVM을 JDK 21로 설정 |
+
+1. 저장소 루트의 `.env.example`을 같은 위치의 `.env`로 복사합니다. PowerShell은 `Copy-Item .env.example .env`, Bash는 `cp .env.example .env`를 사용합니다.
+2. 아래 명령이 출력한 세 줄을 `.env`의 해당 줄에 붙여 넣습니다. `SPRING_PROFILES_ACTIVE=local`과 나머지 기본값은 그대로 사용합니다.
+
+   ```sh
+   node -e "const { randomBytes } = require('node:crypto'); console.log('DB_PASSWORD=' + randomBytes(24).toString('hex')); for (const key of ['JWT_SIGNING_KEY_BASE64', 'EMAIL_VERIFICATION_KEY_BASE64']) console.log(key + '=' + randomBytes(32).toString('base64'))"
+   ```
+
+3. Docker를 실행한 뒤 저장소 루트에서 아래 명령을 실행합니다. MySQL과 Redis가 준비되면 백엔드를 시작할 수 있습니다.
+
+   ```sh
+   docker compose up -d --wait
+   ```
+
+기존 MySQL이 3306번 포트를 사용 중이면 `.env`에서 `DB_HOST_PORT=33306`으로 바꾸고 `DB_URL`의 포트도 `33306`으로 맞춥니다. `local` 프로파일은 백엔드를 시작할 때 스키마를 새로 생성하므로 이 프로젝트의 개발용 DB를 사용합니다.
+
+#### 백엔드 실행
+
+**터미널**에서 저장소 루트의 `.env`를 실행 환경에 불러온 뒤 Gradle Wrapper로 시작합니다.
+
+PowerShell
+
+```powershell
+Get-Content .env | ForEach-Object {
+    if ($_ -match '^([A-Z_][A-Z0-9_]*)=(.*)$') {
+        [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
+    }
+}
+.\gradlew.bat bootRun
+```
+
+Bash
+
+```bash
+set -a
+. ./.env
+set +a
+./gradlew bootRun
+```
+
+**IntelliJ IDEA**
+
+1. **Run → Edit Configurations… → + → Application**을 선택합니다.
+2. **Main class**에 `com.stockflow.stockflow.StockflowApplication`을 지정하고, 클래스패스에는 백엔드의 main 소스가 포함된 모듈을 선택합니다. **JRE**는 JDK 21, **Working directory**는 저장소 루트로 설정합니다.
+3. **Environment variables**에서 저장소 루트의 `.env`를 선택합니다. 항목이 숨겨져 있으면 **Modify options → Environment variables**를 선택합니다.
+4. **Apply → OK**를 누른 뒤 상단의 초록색 **Run ▶**을 클릭합니다. 실행 로그에서 백엔드가 `8080`번 포트에 기동했는지 확인합니다. [IntelliJ 환경변수 설정](https://www.jetbrains.com/help/idea/program-arguments-and-environment-variables.html)
+
+#### 프런트엔드 실행
+
+**터미널**에서 저장소 루트를 기준으로 실행합니다.
+
+```sh
+npm ci --prefix frontend
+npm run dev --prefix frontend
+```
+
+**IntelliJ IDEA**
+
+1. 처음 한 번은 IntelliJ의 **Terminal**에서 `npm ci --prefix frontend`를 실행합니다. 의존성이 바뀌면 같은 명령을 다시 실행합니다.
+2. 프로젝트 창에서 [`frontend/package.json`](frontend/package.json)을 열고 `scripts`의 `dev` 왼쪽에 있는 **Run ▶**을 클릭합니다.
+3. 실행 아이콘이 보이지 않으면 **Run → Edit Configurations… → + → NPM**에서 `frontend/package.json`을 선택합니다. **Command**는 `run-script`, **Scripts**는 `dev`, **Node.js runtime**은 Node.js 24.22.1로 설정한 뒤 **Run ▶**을 클릭합니다. **NPM** 유형이 없으면 IntelliJ의 JavaScript·Node.js 지원을 확인하고, 지원이 없는 환경에서는 위 터미널 명령을 사용합니다. [IntelliJ npm 실행 설정](https://www.jetbrains.com/help/idea/run-debug-configuration-npm.html)
+
+브라우저에서 [https://localhost:5173](https://localhost:5173)을 엽니다. 로컬 개발 인증서 안내가 뜨면 `localhost:5173` 주소를 확인하고 계속합니다. 이 주소에서 프런트엔드가 `/api` 요청을 백엔드 `8080`번 포트로 전달합니다.
+
+백엔드 없이 화면부터 개발할 때는 `npm run dev:mock --prefix frontend`를 사용합니다. 견본 계정, 폴더 구조와 새 화면 추가 절차는 [프런트엔드 개발 견본](frontend/README.md)을 참고합니다.
+
+#### 회원가입과 이메일 확인
+
+로컬에서는 Docker Compose가 띄운 **Mailpit**이 가입 메일을 받습니다. 별도 메일 계정이나 SMTP 서비스에 가입할 필요는 없습니다. 백엔드는 Mailpit의 `127.0.0.1:1025`로 보내고, 개발자는 웹 받은편지함에서 코드를 확인합니다. [Mailpit 설정](https://mailpit.axllent.org/docs/configuration/)
+
+1. [점주 가입 화면](https://localhost:5173/signup)에서 테스트 이메일을 입력하고 **확인 코드 받기**를 누릅니다. 예를 들어 `owner@example.test`를 사용할 수 있습니다.
+2. [Mailpit 받은편지함](http://localhost:8025)을 열어 해당 주소로 온 **StockFlow 이메일 확인** 메일의 6자리 코드를 복사합니다.
+3. 가입 화면에 코드를 입력하고 **코드 확인**을 누른 뒤, 점주 이름과 비밀번호를 입력해 가입합니다.
+4. 가입 완료 후 [로그인 화면](https://localhost:5173/login)의 **점주**에서 방금 등록한 계정으로 로그인합니다.
+
+메일이 보이지 않으면 `docker compose ps mailbox`로 컨테이너가 실행 중인지 확인하고, 백엔드를 실행한 터미널이나 IntelliJ에서 `.env`가 반영됐는지 확인합니다.
+
+### 통합 테스트와 시연 환경
+
+MySQL과 Redis가 실행 중인 테스트 환경에서는 `RUN_FOUNDATION_INTEGRATION=true`를 설정하고 `./gradlew clean build`를 실행하면 이메일 확인·가입·JWT와 DB 제약을 함께 검증합니다. 테스트는 스키마를 새로 생성하므로 테스트 전용 DB를 지정합니다.
+
+시연·운영의 신규 DB에는 [초기 스키마](src/main/resources/db/schema.sql)와 [공통 제약 SQL](src/main/resources/db/constraints/)을 순서대로 적용한 뒤 애플리케이션을 기동합니다. 공용 개발·시연·운영의 이메일 발송은 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`에 STARTTLS SMTP 접속 정보와 발신 주소를 설정합니다. [DB 환경과 스키마 관리](docs/database-design.md#db-환경과-스키마-관리) · [Spring Boot 메일 설정](https://docs.spring.io/spring-boot/reference/io/email.html)
+

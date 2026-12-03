@@ -310,6 +310,8 @@ $RECYCLE.BIN/
 # Spring Initializr 프로젝트의 로컬 캐시와 빌드 산출물은 제외합니다.
 .gradle/
 build/
+frontend/node_modules/
+frontend/dist/
 
 # 다른 컴퓨터에서도 별도 Gradle 설치 없이 실행할 수 있도록 Wrapper JAR는 포함합니다.
 !gradle/wrapper/gradle-wrapper.jar

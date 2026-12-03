@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+/* 계정 화면의 공통 배경색과 글꼴을 정의한다. */
+@layer base {
+  body {
+    color: #14291e;
+    background: #f5f7f3;
+    font-family: system-ui, sans-serif;
+  }
+  a:hover { text-decoration: underline; }
+}
+
+/* 입력 폼과 계정 정보에 공통으로 사용할 레이아웃을 정의한다. */
+@layer components {
+  .page-title { @apply text-3xl font-bold tracking-tight; }
+  .panel { @apply grid gap-5 rounded-2xl border border-[#dce4dc] bg-white p-5 shadow-sm sm:p-7; }
+}

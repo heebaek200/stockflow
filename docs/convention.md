@@ -82,39 +82,28 @@ User user = userRepository.findById(id).orElseThrow();
 
 ## 1.2. 패키지 구조
 
-프로젝트의 패키지는 도메인(기능) 단위로 구성합니다.
-
-Controller, Service, Repository를 각각 하나의 공통 패키지에 모으기보다, 동일한 기능의 코드를 같은 패키지에 배치합니다.
-
-예시:
+최상위는 도메인별로 구성하고, 도메인 내부는 역할별로 나눕니다. Controller, Service, Repository는 같은 도메인 아래에서 찾을 수 있습니다.
 
 ```text
-com.example.project
+com.stockflow.stockflow
 ├── _core
 │   ├── config
-│   ├── error
-│   ├── interceptor
-│   └── util
-│
-├── user
-│   ├── User.java
-│   ├── UserApiController.java
-│   ├── UserService.java
-│   ├── UserRepository.java
-│   ├── UserRequest.java
-│   └── UserResponse.java
-│
-├── board
-│   ├── Board.java
-│   ├── BoardApiController.java
-│   ├── BoardService.java
-│   ├── BoardRepository.java
-│   ├── BoardRequest.java
-│   └── BoardResponse.java
-│
-└── comment
-    └── ...
+│   └── error
+├── account
+│   ├── controller   AuthApiController
+│   ├── service      AccountService, EmailVerification
+│   ├── repository   OwnerRepository, StaffRepository
+│   ├── entity       Owner, Staff, StaffAssignment
+│   ├── enums        SignupMethod, ActorType
+│   ├── security     AccessTokens, LoginSessions, AccountPrincipal
+│   └── dto          CurrentAccount, TokenResponse
+└── inventory
+    ├── entity       Item, StockBalance
+    ├── enums        InventoryUnit, BusinessDayType
+    └── repository   ItemRepository, StockBalanceRepository
 ```
+
+업무 상태나 기준 단위로 쓰는 enum은 해당 도메인의 `enums`에 둡니다. 인증 역할이나 공통 오류 코드처럼 특정 기능에 속한 enum은 해당 `security` 또는 `error` 패키지에 둡니다. 여러 클래스가 공유하는 요청·응답 타입은 `dto`에 두고, 컨트롤러 한 곳에서만 사용하는 작은 DTO는 컨트롤러 안에 둘 수 있습니다. 클래스가 있는 하위 패키지만 만듭니다.
 
 ### 공통 기능은 `_core`에 배치합니다.
 
@@ -126,8 +115,6 @@ com.example.project
 - `util`: 범용 유틸리티
 
 예를 들어 회원 등급을 계산하는 로직은 `user` 도메인에 두는 것이 적절합니다.
-
-프로젝트가 커진다면 도메인 내부에 `dto`, `controller` 등의 하위 패키지를 만들어도 됩니다. 다만 파일 수가 적은 초기 단계에서는 불필요하게 패키지를 세분화하지 않습니다.
 
 ## 1.3. 계층 구조
 
@@ -286,6 +273,20 @@ Spring Security에서 JWT와 로그인 상태를 검증합니다. Controller는 
 | 로그인 상태 | 액세스 JWT의 `sid`로 공유 Redis 상태를 찾고, 계정 ID·유형을 토큰과 대조합니다. Redis에는 계정 ID·유형, 갱신 토큰 해시·버전, 마지막 활동 시각을 저장합니다. 실제 사용자 요청만 마지막 활동과 만료를 함께 갱신합니다. 로그아웃이나 만료 후에는 액세스·갱신 요청을 거절합니다. |
 | 갱신 경쟁 | Redis에서 현재 토큰 해시 비교·교체와 버전 증가를 한 연산으로 처리합니다. 같은 토큰의 후속 요청은 거절하며 먼저 성공한 로그인 상태는 유지합니다. 브라우저 동기화 구현은 [두 탭 검증](technical-validation/redis-jwt.md#33-브라우저-두-탭-동기화)을 참고합니다. |
 
+### 프로파일과 환경변수
+
+| 프로파일 | 연결 및 출처 |
+|---|---|
+| `local`, `ci` | 각각 Docker MySQL 8.4와 Redis를 사용합니다. 로컬 브라우저는 HTTPS Vite 개발 서버에서 같은 출처의 `/api` 프록시를 사용합니다. CI에는 테스트 전용 환경값을 주입합니다. |
+| `dev`, `demo`, `prod` | 환경마다 분리된 RDS MySQL과 Redis를 사용합니다. 같은 환경의 애플리케이션 서버는 Redis와 JWT 검증 키를 공유합니다. 웹과 API는 환경별 HTTPS 출처 하나를 사용합니다. |
+
+| 설정 | 환경변수 |
+|---|---|
+| 프로파일과 접속 | `SPRING_PROFILES_ACTIVE`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_URL`, `APP_ORIGIN` |
+| 인증 | `JWT_SIGNING_KEY_BASE64`와 선택적인 `JWT_PREVIOUS_SIGNING_KEY_BASE64`에 HS256용 32바이트 이상 키를 사용합니다. 이메일 확인 코드는 별도 `EMAIL_VERIFICATION_KEY_BASE64`로 검증합니다. |
+
+`.env.example`에는 이름과 예시만 적습니다. 메일 설정은 위 발송 환경을 따릅니다.
+
 ### 인터셉터
 
 인터셉터는 프로젝트에서 선택한 인증·인가 구조에 맞춰 공통 HTTP 요청 처리가 필요할 때 사용합니다.
@@ -383,6 +384,12 @@ DB와 API에서는 위 값을 문자열 코드로 사용합니다. 결제·환�
 | 프런트엔드 공통 컴포넌트 | React와 Tailwind CSS로 공통 레이아웃, 헤더·메뉴, 폼 입력·버튼, 필드와 공통 오류 메시지 컴포넌트를 마련합니다. 직접 가입 화면에서 공통 폼과 메시지의 연결을 검증합니다. |
 
 ## 1.11. 테스트
+
+| 대상 | 개발·CI 기준 |
+|---|---|
+| 백엔드 | Java 21과 Gradle Wrapper를 사용합니다. CI에서 MySQL 8.4와 Redis를 기동한 뒤 `./gradlew clean build`를 실행합니다. |
+| 프런트엔드 | Node.js 24.22.1, npm, React 19, Vite 8, Tailwind CSS 4의 Vite 플러그인을 사용합니다. `package-lock.json`을 커밋하고 CI에서 `npm ci`, `npm run build`를 실행합니다. |
+| 가입 검증 | 발송기 접수부터 코드 확인, 중복 사용 거절, 가입·로그인·현재 사용자 조회까지 테스트 메일함과 CI의 MySQL·Redis로 검증합니다. |
 
 - LLM을 활용해 주요 업무 규칙의 단위 테스트를 작성할 수 있지만, 생성된 코드와 검증 범위를 사람이 확인하고 직접 실행합니다.
 - 화면, 사용자 흐름과 실행 환경에 의존하는 기능은 사전에 작성한 체크리스트를 기준으로 수동 테스트합니다.

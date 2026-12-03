@@ -1,4 +1,4 @@
-"""Publish the StockFlow daily report or preview it without API access."""
+"""StockFlow 일일 리포트를 게시하거나 API를 호출하지 않고 미리 본다."""
 
 import argparse
 import json
@@ -46,11 +46,11 @@ mutation($repository: ID!, $category: ID!, $title: String!, $body: String!) {
 
 
 class ReportError(RuntimeError):
-    """Represent a report operation failure safe to show in workflow logs."""
+    """워크플로 로그에 공개해도 되는 리포트 처리 오류를 표현한다."""
 
 
 def posting_status(now):
-    """Return the local report date and a skip reason when outside the window."""
+    """현지 시간 기준으로 리포트 날짜를 계산하고, 게시 시간대가 아니면 건너뛰는 이유를 함께 반환한다."""
     day = now.astimezone(ZONE).date()
     if day > END_DATE:
         return day, "after the posting end date"
@@ -60,7 +60,7 @@ def posting_status(now):
 
 
 def graphql(token, query, **variables):
-    """Send one GraphQL request and surface transport and GraphQL failures."""
+    """GraphQL 요청을 한 번 보내고 통신 실패와 GraphQL 오류를 호출자에게 전달한다."""
     request = Request(
         "https://api.github.com/graphql",
         data=json.dumps({"query": query, "variables": variables}).encode("utf-8"),
@@ -86,10 +86,10 @@ def graphql(token, query, **variables):
 
 
 def find_report(api, category, title):
-    """Return the post URL after checking the category's discussion pages."""
+    """카테고리의 토론 목록을 여러 페이지에 걸쳐 확인해 이미 게시된 글의 URL을 반환한다."""
     cursor = None
     seen = set()
-    # Older manually posted reports may have a literal Markdown heading prefix.
+    # 과거에 수동으로 게시한 리포트는 제목 앞에 마크다운 헤더 기호가 남아 있을 수 있다.
     titles = {title, f"# {title}"}
     while True:
         result = api(DISCUSSIONS, owner=OWNER, repo=REPO, category=category, after=cursor)
@@ -111,7 +111,7 @@ def find_report(api, category, title):
 
 
 def publish_report(api, title, body):
-    """Publish once and reconcile an uncertain result with a fresh lookup."""
+    """게시를 한 번 요청하고, 결과가 불확실하면 토론 목록을 다시 조회해 게시 여부를 확인한다."""
     repository = api(REPOSITORY, owner=OWNER, repo=REPO).get("repository")
     if not repository or not repository.get("id"):
         raise ReportError("StockFlow repository ID was not found")
@@ -146,7 +146,7 @@ def publish_report(api, title, body):
 
 
 def run(now, publish, environ, api_factory=graphql):
-    """Run with an injectable clock and API for offline testing."""
+    """외부 연결 없이 검증할 수 있도록 실행 시 사용하는 시계와 API를 주입받는다."""
     day, reason = posting_status(now)
     title = f"일일 리포트 — {day.isoformat()}"
     if not publish:
@@ -171,7 +171,7 @@ def run(now, publish, environ, api_factory=graphql):
 
 
 def main():
-    """Use the real clock and return a failing exit code for operation errors."""
+    """실제 시계를 사용하고 처리 오류가 발생하면 실패 종료 코드를 반환한다."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--publish", action="store_true", help="Publish instead of dry run")
     args = parser.parse_args()
