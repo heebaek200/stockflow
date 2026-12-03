@@ -1,0 +1,297 @@
+package com.stockflow.stockflow._core.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.mock.env.MockEnvironment;
+
+/** 독립 MySQL 8.4 테스트 서버의 임시 스키마에서 공통 제약 적용을 검증한다. */
+@EnabledIfEnvironmentVariable(named = "SCHEMA_TEST_DB_URL", matches = ".+")
+class CommonSchemaVersioningTests {
+    private static final String TEST_DATABASE = "stockflow_schema_test";
+    private static final String V001 = "db/constraints/V001__common_constraints.sql";
+
+    @TempDir Path fixtures;
+    private String database;
+
+    @BeforeEach
+    void prepareDatabase() throws SQLException {
+        try (Connection connection = connectToTestServer()) {
+            assertThat(jdbc(connection).queryForObject("SELECT VERSION()", String.class)).startsWith("8.4.");
+            // The database name is also part of the application's MySQL named lock.
+            String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+            String name = TEST_DATABASE + "_" + suffix;
+            jdbc(connection).execute("CREATE DATABASE " + name + " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+            database = name;
+            connection.setCatalog(database);
+            executeScript(connection, "db/schema.sql");
+        }
+    }
+
+    @AfterEach
+    void removeDatabase() throws SQLException {
+        if (database != null) {
+            try (Connection connection = connectToTestServer()) {
+                jdbc(connection).execute("DROP DATABASE " + database);
+            }
+        }
+    }
+
+    @Test
+    void appliesVersionsInOrderAndDoesNotRepeatDdlOnRestart() throws Exception {
+        writeFixture("V010__generated_name_unique.sql", """
+                ALTER TABLE owner ADD CONSTRAINT uq_owner_test_name UNIQUE (test_name);
+                """);
+        writeFixture("V002__generated_name.sql", """
+                ALTER TABLE owner ADD COLUMN test_name VARCHAR(100)
+                  GENERATED ALWAYS AS (LOWER(display_name)) VIRTUAL;
+                """);
+
+        try (Connection connection = connectToDatabase()) {
+            JdbcTemplate jdbc = jdbc(connection);
+            assertThat(start(jdbc, "dev")).isPositive();
+            assertThat(appliedVersions(jdbc)).containsExactly(1, 2, 10);
+            insertOwner(jdbc, "first@example.test", "EMAIL", "Test name");
+            assertThatThrownBy(() -> insertOwner(jdbc, "second@example.test", "EMAIL", "TEST NAME"))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+        try (Connection connection = connectToDatabase()) {
+            JdbcTemplate jdbc = jdbc(connection);
+            assertThat(start(jdbc, "dev")).isZero();
+            assertThat(appliedVersions(jdbc)).containsExactly(1, 2, 10);
+        }
+    }
+
+    @Test
+    void recordsExistingV001WithoutDdlAndPreservesDataAndConstraints() throws Exception {
+        try (Connection connection = connectToDatabase()) {
+            executeScript(connection, V001);
+            JdbcTemplate jdbc = jdbc(connection);
+            long owner = insertOwner(jdbc, "schema-test@example.test", "EMAIL", "Schema test");
+            assertThat(historyTableCount(jdbc)).isZero();
+
+            assertThat(start(jdbc, "dev")).isZero();
+            assertThat(appliedVersions(jdbc)).containsExactly(1);
+            assertThat(jdbc.queryForObject("SELECT display_name FROM owner WHERE id = ?", String.class, owner))
+                    .isEqualTo("Schema test");
+            assertThatThrownBy(() -> insertOwner(jdbc, " SCHEMA-TEST@EXAMPLE.TEST ", "EMAIL", "Duplicate"))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+
+            jdbc.update("""
+                    INSERT INTO store (owner_id, name, created_at, updated_at)
+                    VALUES (?, 'Test store', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                    """, owner);
+            Long store = jdbc.queryForObject("SELECT id FROM store WHERE owner_id = ?", Long.class, owner);
+            String itemInsert = """
+                    INSERT INTO item (store_id, name, base_unit, item_kind, created_at, updated_at)
+                    VALUES (?, ?, 'G', 'INGREDIENT', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                    """;
+            assertThat(jdbc.update(itemInsert, store, "Coffee beans")).isEqualTo(1);
+            assertThatThrownBy(() -> jdbc.update(itemInsert, store, " Coffee beans "))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+            assertThatThrownBy(() -> jdbc.update("UPDATE item SET shortage_threshold = -1 WHERE store_id = ?", store))
+                    .hasRootCauseMessage("Check constraint 'chk_item_3' is violated.");
+
+            long socialOwnerOne = insertOwner(jdbc, "social-one@example.test", "GOOGLE", "Social one");
+            long socialOwnerTwo = insertOwner(jdbc, "social-two@example.test", "GOOGLE", "Social two");
+            String identityInsert = """
+                    INSERT INTO owner_social_identity (owner_id, provider_code, provider_subject, created_at)
+                    VALUES (?, 'GOOGLE', ?, UTC_TIMESTAMP(6))
+                    """;
+            assertThat(jdbc.update(identityInsert, socialOwnerOne, "CaseSensitive")).isEqualTo(1);
+            assertThat(jdbc.update(identityInsert, socialOwnerTwo, "casesensitive")).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void serializesTwoInstancesApplyingTheSameVersion() throws Exception {
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> awaitAndStart(ready, start));
+            var second = executor.submit(() -> awaitAndStart(ready, start));
+            assertThat(ready.await(15, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            assertThat(List.of(first.get(45, TimeUnit.SECONDS), second.get(45, TimeUnit.SECONDS)))
+                    .containsOnlyOnce(0L).anyMatch(count -> count > 0);
+        }
+
+        try (Connection connection = connectToDatabase()) {
+            assertThat(appliedVersions(jdbc(connection))).containsExactly(1);
+        }
+    }
+
+    @Test
+    void retainsSuccessfulDdlWithoutRecordingFailedVersionAndResumesAfterRepair() throws Exception {
+        writeFixture("V002__owner_display_checks.sql", """
+                ALTER TABLE owner ADD CONSTRAINT chk_test_nonempty CHECK (CHAR_LENGTH(display_name) > 0);
+                ALTER TABLE owner ADD CONSTRAINT chk_test_minimum CHECK (CHAR_LENGTH(display_name) >= 10);
+                """);
+        try (Connection connection = connectToDatabase()) {
+            JdbcTemplate jdbc = jdbc(connection);
+            long owner = insertOwner(jdbc, "partial@example.test", "EMAIL", "Short");
+            assertThatThrownBy(() -> start(jdbc, "dev"))
+                    .hasMessageContaining("V002__owner_display_checks.sql")
+                    .hasRootCauseMessage("Check constraint 'chk_test_minimum' is violated.");
+            assertThat(appliedVersions(jdbc)).containsExactly(1);
+            assertThat(ownerConstraintExists(jdbc, "chk_test_nonempty")).isTrue();
+            assertThat(ownerConstraintExists(jdbc, "chk_test_minimum")).isFalse();
+
+            jdbc.update("UPDATE owner SET display_name = 'Repaired name' WHERE id = ?", owner);
+            assertThat(start(jdbc, "dev")).isEqualTo(1);
+            assertThat(appliedVersions(jdbc)).containsExactly(1, 2);
+            assertThat(ownerConstraintExists(jdbc, "chk_test_minimum")).isTrue();
+        }
+    }
+
+    @Test
+    void refusesToModifyAnUnexpectedExistingColumnDefinition() throws Exception {
+        try (Connection connection = connectToDatabase()) {
+            JdbcTemplate jdbc = jdbc(connection);
+            jdbc.execute("""
+                    ALTER TABLE owner_social_identity MODIFY COLUMN provider_subject
+                        VARCHAR(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL
+                    """);
+
+            assertThatThrownBy(() -> start(jdbc, "dev"))
+                    .hasRootCauseMessage("Common schema mismatch: owner_social_identity.provider_subject");
+            assertThat(appliedVersions(jdbc)).isEmpty();
+            assertThat(jdbc.queryForObject("""
+                    SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'owner_social_identity'
+                      AND COLUMN_NAME = 'provider_subject'
+                    """, Integer.class)).isEqualTo(254);
+        }
+    }
+
+    @Test
+    void demoAndProdRejectMissingConstraintsWithoutIssuingDdl() throws Exception {
+        try (Connection connection = connectToDatabase()) {
+            JdbcTemplate jdbc = jdbc(connection);
+            for (String profile : List.of("demo", "prod")) {
+                long before = alterCount(jdbc);
+                assertThatThrownBy(() -> start(jdbc, profile))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("owner.local_email");
+                assertThat(alterCount(jdbc)).isEqualTo(before);
+                assertThat(historyTableCount(jdbc)).isZero();
+            }
+            executeScript(connection, V001);
+            assertThat(start(jdbc, "demo")).isZero();
+            assertThat(start(jdbc, "prod")).isZero();
+            assertThat(historyTableCount(jdbc)).isZero();
+        }
+    }
+
+    private long awaitAndStart(CountDownLatch ready, CountDownLatch start) throws Exception {
+        try (Connection connection = connectToDatabase()) {
+            ready.countDown();
+            if (!start.await(15, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Timed out waiting for concurrent schema start");
+            }
+            return start(jdbc(connection), "dev");
+        }
+    }
+
+    private long start(JdbcTemplate jdbc, String profile) throws Exception {
+        var environment = new MockEnvironment();
+        environment.setActiveProfiles(profile);
+        Thread thread = Thread.currentThread();
+        ClassLoader parent = thread.getContextClassLoader();
+        try (var loader = new URLClassLoader(new URL[]{fixtures.toUri().toURL()}, parent)) {
+            thread.setContextClassLoader(loader);
+            long before = alterCount(jdbc);
+            new CommonSchema(jdbc, environment).afterPropertiesSet();
+            return alterCount(jdbc) - before;
+        } finally {
+            thread.setContextClassLoader(parent);
+        }
+    }
+
+    private void writeFixture(String name, String sql) throws Exception {
+        Path directory = Files.createDirectories(fixtures.resolve("db/constraints"));
+        Files.writeString(directory.resolve(name), sql);
+    }
+
+    private Connection connectToTestServer() throws SQLException {
+        Connection connection = DriverManager.getConnection(System.getenv("SCHEMA_TEST_DB_URL"),
+                System.getenv("SCHEMA_TEST_DB_USERNAME"), System.getenv("SCHEMA_TEST_DB_PASSWORD"));
+        if (!TEST_DATABASE.equals(connection.getCatalog())) {
+            connection.close();
+            throw new IllegalStateException("SCHEMA_TEST_DB_URL must select " + TEST_DATABASE);
+        }
+        return connection;
+    }
+
+    private Connection connectToDatabase() throws SQLException {
+        Connection connection = connectToTestServer();
+        try {
+            connection.setCatalog(database);
+            return connection;
+        } catch (SQLException failure) {
+            connection.close();
+            throw failure;
+        }
+    }
+
+    private static JdbcTemplate jdbc(Connection connection) {
+        return new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+    }
+
+    private static void executeScript(Connection connection, String path) {
+        ScriptUtils.executeSqlScript(connection, new ClassPathResource(path));
+    }
+
+    private static long alterCount(JdbcTemplate jdbc) {
+        return jdbc.queryForObject("SHOW SESSION STATUS WHERE Variable_name = 'Com_alter_table'",
+                (row, index) -> row.getLong("Value"));
+    }
+
+    private static List<Integer> appliedVersions(JdbcTemplate jdbc) {
+        return jdbc.queryForList("SELECT version FROM common_schema_history ORDER BY version", Integer.class);
+    }
+
+    private static int historyTableCount(JdbcTemplate jdbc) {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.TABLES
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'common_schema_history'
+                """, Integer.class);
+    }
+
+    private static boolean ownerConstraintExists(JdbcTemplate jdbc, String name) {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'owner' AND CONSTRAINT_NAME = ?
+                """, Integer.class, name) == 1;
+    }
+
+    private static long insertOwner(JdbcTemplate jdbc, String email, String method, String name) {
+        jdbc.update("""
+                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, email, method, "EMAIL".equals(method) ? "fixture-hash" : null, name);
+        return jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
+    }
+}
