@@ -95,7 +95,29 @@ npm run dev --prefix frontend
 
 ### 통합 테스트와 시연 환경
 
-MySQL과 Redis가 실행 중인 테스트 환경에서는 `RUN_FOUNDATION_INTEGRATION=true`를 설정하고 `./gradlew clean build`를 실행하면 이메일 확인·가입·JWT와 DB 제약을 함께 검증합니다. 테스트는 스키마를 새로 생성하므로 테스트 전용 DB를 지정합니다.
+MySQL과 Redis가 실행 중인 테스트 환경에서는 `RUN_FOUNDATION_INTEGRATION=true`를 설정하고 `./gradlew clean build`를 실행하면 이메일 확인·가입·JWT와 DB
+제약을 함께 검증합니다. 테스트는 스키마를 새로 생성하므로 테스트 전용 DB를 지정합니다.
 
-시연·운영의 신규 DB에는 [초기 스키마](src/main/resources/db/schema.sql)와 [공통 제약 SQL](src/main/resources/db/constraints/)을 순서대로 적용한 뒤 애플리케이션을 기동합니다. 공용 개발·시연·운영의 이메일 발송은 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`에 STARTTLS SMTP 접속 정보와 발신 주소를 설정합니다. [DB 환경과 스키마 관리](docs/database-design.md#db-환경과-스키마-관리) · [Spring Boot 메일 설정](https://docs.spring.io/spring-boot/reference/io/email.html)
+스키마 버전 관리 통합 테스트는 격리된 MySQL 8.4에서 실행합니다. `stockflow_schema_test` DB를 준비하고, 테스트를 실행할 터미널에서
+`SCHEMA_TEST_DB_URL`, `SCHEMA_TEST_DB_USERNAME`, `SCHEMA_TEST_DB_PASSWORD`를 설정합니다.
+테스트 계정은 전용 인스턴스에서 임시 DB를 생성·삭제할 수 있어야 합니다.
+
+Windows PowerShell에서는 아래 명령을 실행합니다.
+
+```powershell
+.\gradlew.bat test --tests "*CommonSchemaVersioningTests" --rerun-tasks
+```
+
+`build/reports/tests/test/index.html`에서 `CommonSchemaVersioningTests`가 통과했고 건너뛴 테스트가 없는지 확인합니다.
+
+시연·운영의 신규 DB에는 [초기 스키마](src/main/resources/db/schema.sql)와 [공통 제약 SQL](src/main/resources/db/constraints/)을 순서대로 적용한 뒤
+애플리케이션을 기동합니다. [DB 환경과 스키마 관리](docs/database-design.md#db-환경과-스키마-관리)
+
+공통 제약 SQL이 중간에 실패하면 MySQL의 암묵적 커밋으로 앞선 구문이 이미 적용됐을 수 있습니다. 기동 로그에서 실패한 버전과 제약을 확인한 뒤
+`information_schema`에서 실제 적용 상태를 대조합니다. 공용 개발에서는 `common_schema_history`에서 실패한 버전의 성공 이력 여부도 확인합니다.
+원인을 해결한 뒤 공용 개발 앱을 재기동하고 미적용 구문만 실행된 뒤 성공 이력이 기록되는지 확인합니다. 시연·운영에서는 검토된 복구 SQL을 배포 단계에서 적용한 후
+앱을 기동해 검증합니다. 성공 이력을 임의로 등록하거나 버전 SQL 전체를 일괄 재실행하지 않습니다.
+
+공용 개발·시연·운영의 이메일 발송은 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`에 STARTTLS
+SMTP 접속 정보와 발신 주소를 설정합니다. [Spring Boot 메일 설정](https://docs.spring.io/spring-boot/reference/io/email.html)
 
