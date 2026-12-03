@@ -3,6 +3,7 @@ package com.stockflow.stockflow._core.config;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -63,13 +64,16 @@ class SecurityConfigurationTest {
     void close() { context.close(); }
 
     @Test
-    void publicAuthPathAllowsUnsupportedMethodToReachMvc() throws Exception {
+    void publicAuthPathAllowsUnsupportedMethodToReachMvcEvenWithInvalidBearerToken() throws Exception {
         mvc.perform(post("/api/auth/owners/login").header("Authorization", "invalid"))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/auth/owners/login"))
                 .andExpect(status().isOk());
+        mvc.perform(get("/api/auth/owners/login").header("Authorization", "invalid"))
+                .andExpect(status().isOk());
         mvc.perform(get("/api/auth/owners/login").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+        verify(sessions, never()).isActive(any(), anyBoolean());
     }
 
     @Test
