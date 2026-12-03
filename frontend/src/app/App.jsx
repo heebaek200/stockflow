@@ -1,4 +1,9 @@
+import { useEffect, useSyncExternalStore } from 'react'
+import { getSessionSnapshot, restoreSession, subscribeSession } from '../auth/session.js'
 import { AppLayout } from '../components/layout/AppLayout.jsx'
+import { FormError } from '../components/forms/FormError.jsx'
+import { StatusMessage } from '../components/ui/StatusMessage.jsx'
+import { Button } from '../components/ui/Button.jsx'
 import { AccountPage } from '../pages/account/AccountPage.jsx'
 import { LoginPage } from '../pages/login/LoginPage.jsx'
 import { NotFoundPage } from '../pages/NotFoundPage.jsx'
@@ -14,6 +19,32 @@ const pages = {
 
 /** 현재 경로에 해당하는 페이지를 공통 레이아웃 안에 표시한다. */
 export function App() {
-  const Page = Object.hasOwn(pages, location.pathname) ? pages[location.pathname] : NotFoundPage
-  return <AppLayout><Page /></AppLayout>
+  const auth = useSyncExternalStore(subscribeSession, getSessionSnapshot)
+  const publicPage = ['/', routes.login, routes.signup].includes(location.pathname)
+  const path = auth.status === 'anonymous' && auth.generation ? routes.login
+    : auth.status === 'authenticated' && publicPage ? routes.account : location.pathname
+  useEffect(() => {
+    if ((auth.status === 'checking' && !auth.error) || (location.pathname === routes.account && !auth.generation)) {
+      void restoreSession().catch(() => {})
+    }
+  }, [auth.generation, auth.recovery])
+  useEffect(() => {
+    if (location.pathname !== path) history.replaceState(null, '', path)
+  }, [path])
+  const Page = Object.hasOwn(pages, path) ? pages[path] : NotFoundPage
+  const checking = auth.status === 'checking' || (path === routes.account && auth.status !== 'authenticated')
+  // Remount the entire screen and layout only when the login changes, clearing all account-scoped state.
+  return (
+    <AppLayout key={`${auth.generation ?? 'signed-out'}:${auth.status === 'anonymous' ? 'ended' : 'active'}`}>
+      {checking ? <>
+        <StatusMessage>계정 정보를 확인하는 중입니다.</StatusMessage>
+        <FormError error={auth.error} />
+        {auth.error && <Button onClick={() => { void restoreSession().catch(() => {}) }}>다시 확인</Button>}
+      </> : null}
+      <div hidden={checking} inert={checking ? true : undefined}>
+        {!checking && <FormError error={auth.error} />}
+        {(!checking || auth.account) && <Page account={auth.account} />}
+      </div>
+    </AppLayout>
+  )
 }

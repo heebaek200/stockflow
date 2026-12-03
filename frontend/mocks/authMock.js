@@ -97,17 +97,18 @@ export function createAuthMock(now = Date.now) {
   }
 
   function issueToken(session) {
-    const accessToken = randomUUID()
+    // Unsigned development fixture: sid is used only for the same browser coordination as real JWTs.
+    const accessToken = `e30.${Buffer.from(JSON.stringify({ sid: session.id, nonce: randomUUID() })).toString('base64url')}.mock`
     session.accessTokens.add(accessToken)
     session.refreshCookie = randomUUID()
     return success({ accessToken, expiresIn: 900 }, 200, {
-      'Set-Cookie': cookie(session.refreshCookie, 10800),
+      'Set-Cookie': cookie(session.refreshCookie, 604800),
       'Cache-Control': 'no-store',
     })
   }
 
   function signIn(account) {
-    const session = { account, accessTokens: new Set() }
+    const session = { id: randomUUID(), account, accessTokens: new Set() }
     sessions.add(session)
     return issueToken(session)
   }

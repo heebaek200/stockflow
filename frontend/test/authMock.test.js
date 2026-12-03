@@ -63,9 +63,11 @@ test('resend cooldown, old-code invalidation, and the attempt limit match their 
 test('staff login uses the current cookie and logout revokes the mock session', async () => {
   const api = createAuthMock()
   const login = api('POST', '/api/auth/staff/login', { loginId: mockStaff.loginId, password: mockStaff.password })
+  assert.match(login.headers.get('Set-Cookie'), /Max-Age=604800;/)
   const oldCookie = new Headers({ Cookie: login.headers.get('Set-Cookie').split(';')[0] })
   const refreshed = api('POST', '/api/auth/refresh', {}, oldCookie)
   assert.equal(refreshed.status, 200)
+  assert.match(refreshed.headers.get('Set-Cookie'), /Max-Age=604800;/)
   assert.equal(api('POST', '/api/auth/refresh', {}, oldCookie).status, 401)
   const { accessToken } = (await refreshed.json()).data
   const authorization = new Headers({ Authorization: `Bearer ${accessToken}` })
