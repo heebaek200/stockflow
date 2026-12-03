@@ -53,15 +53,16 @@ classDiagram
 ```mermaid
 classDiagram
     PaymentApiController --> PaymentService
-    PaymentService --> PaymentProvider
+    PaymentService --> PortOneClient
     PaymentService --> PaymentRepository
     PaymentService --> RefundRepository
     PaymentService --> EntitlementRepository
-    class PaymentProvider {
-        <<interface>>
+
+    class PortOneClient {
+        +getPayment(paymentId)
+        +cancelPayment(paymentId, reason, idempotencyKey)
     }
-    PaymentProvider <|.. KakaoPayProvider
-    PaymentProvider <|.. TossPaymentsProvider
+
     Owner "1" -- "0..*" Payment
     Payment "1" -- "0..1" Entitlement
     Payment "1" -- "0..*" Refund

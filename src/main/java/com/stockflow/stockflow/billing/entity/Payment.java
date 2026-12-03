@@ -56,9 +56,6 @@ public class Payment {
     @Column(name = "provider_payment_id", length = 200)
     private String providerPaymentId;
 
-    @Column(name = "checkout_redirect_url", columnDefinition = "TEXT")
-    private String checkoutRedirectUrl;
-
     @Column(name = "amount", nullable = false)
     private Long amount;
 

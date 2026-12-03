@@ -430,18 +430,23 @@ erDiagram
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
 | `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner.id` |
-| `provider_code` | 결제사 코드 | `VARCHAR(32)` | 불가 | — | — |
-| `request_key` | 멱등 요청 키 | `VARCHAR(100)` | 불가 | — | — |
-| `merchant_order_id` | 상점 주문번호 | `VARCHAR(64)` | 불가 | — | UQ |
-| `provider_payment_id` | 결제사 거래 식별자 | `VARCHAR(200)` | 허용 | — | `COLLATE utf8mb4_0900_bin` |
-| `checkout_redirect_url` | 결제 화면 주소 | `TEXT` | 허용 | — | — |
+| `provider_code` | 결제사 코드 | `VARCHAR(32)` | 불가 | — | `KAKAOPAY`, `TOSS_PAY` |
+| `request_key` | StockFlow 결제 준비 멱등 키 | `VARCHAR(100)` | 불가 | — | — |
+| `merchant_order_id` | PortOne 결제 식별자 | `VARCHAR(64)` | 불가 | — | UQ · PortOne `paymentId` |
+| `provider_payment_id` | PortOne 거래 식별자 | `VARCHAR(200)` | 허용 | — | PortOne 응답의 `transactionId` · `COLLATE utf8mb4_0900_bin` |
 | `amount` | 금액 | `BIGINT` | 불가 | — | `> 0` |
 | `status` | 처리 상태 | `VARCHAR(32)` | 불가 | — | — |
 | `failure_code` | 실패 코드 | `VARCHAR(32)` | 허용 | — | — |
 | `requested_at` | 요청 시각 | `DATETIME(6)` | 불가 | — | — |
 | `approved_at` | 승인 시각 | `DATETIME(6)` | 허용 | — | — |
 
-`UNIQUE (owner_id, request_key)` 및 `UNIQUE (provider_code, provider_payment_id)`. `FAILED`에는 실패 코드가 필요하다. 카카오페이 결제 화면 주소는 동일 준비 요청의 응답에 재사용한다.
+`merchant_order_id`는 기존 컬럼명을 유지하고 PortOne 결제 준비 시 백엔드가 생성한 `paymentId`를 저장한다. 이 값은 PortOne 결제 조회 및 취소 API에 사용한다. StockFlow 내부 결제 식별자는 `id`다.
+
+`provider_payment_id`에는 PortOne 응답의 거래 식별자 `transactionId`가 제공되는 경우 저장한다. 이는 외부 거래 추적용이며 PortOne 결제 조회·취소의 기준 식별자는 `merchant_order_id`다.
+
+`checkout_redirect_url`은 데스크톱 PortOne SDK 흐름에서 사용하지 않으므로 제거한다. 결제창 호출 정보는 결제 준비 응답에서 구성한다.
+
+`UNIQUE (owner_id, request_key)`, `UNIQUE (merchant_order_id)`, `UNIQUE (provider_code, provider_payment_id)`. `FAILED`에는 실패 코드가 필요하다. 같은 준비 키의 재요청에는 저장된 결제 정보와 동일한 `merchant_order_id`를 반환한다.
 
 ### `entitlement` · 이용권
 
@@ -462,23 +467,31 @@ erDiagram
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
 | `payment_id` | 결제 | `BIGINT` | 불가 | — | FK `payment.id` |
-| `request_key` | 멱등 요청 키 | `VARCHAR(100)` | 불가 | — | — |
-| `provider_refund_id` | 결제사 환불 식별자 | `VARCHAR(128)` | 허용 | — | — |
-| `amount` | 금액 | `BIGINT` | 불가 | — | `> 0` |
+| `request_key` | StockFlow 환불 요청 멱등 키 | `VARCHAR(100)` | 불가 | — | — |
+| `portone_idempotency_key` | PortOne 취소 멱등 키 | `VARCHAR(100)` | 불가 | — | UQ · UUID 문자열을 저장하고 PortOne 요청 헤더 형식에 맞춰 전송 |
+| `provider_refund_id` | PortOne 취소 식별자 | `VARCHAR(128)` | 허용 | — | PortOne 취소 응답의 취소 식별자 |
+| `amount` | 금액 | `BIGINT` | 불가 | — | `> 0` · 결제 전액 |
 | `status` | 처리 상태 | `VARCHAR(32)` | 불가 | — | — |
 | `requested_at` | 요청 시각 | `DATETIME(6)` | 불가 | — | — |
 | `resolved_at` | 결과 확정 시각 | `DATETIME(6)` | 허용 | — | — |
 
-`UNIQUE (payment_id, request_key)`. 금액은 결제 전액이다. 같은 결제의 처리 중이거나 성공한 환불은 최대 한 건이다.
+`request_key`는 StockFlow의 환불 시도를 식별하고 `portone_idempotency_key`는 해당 시도에 대한 PortOne 취소 요청을 식별한다. 둘은 별도로 저장한다. 동일 환불 시도를 재전송할 때는 같은 PortOne 키를 사용한다. PortOne 결과가 미확정이면 기존 시도를 조회하며 새 취소 요청을 시작하지 않는다. 확정 실패 후 재시도에는 새 행과 새 키를 사용한다.
+
+`provider_refund_id`에는 PortOne 취소 응답에서 식별자가 제공되는 경우 이를 저장한다. `UNIQUE (payment_id, request_key)`, `UNIQUE (portone_idempotency_key)`. 같은 결제의 처리 중이거나 성공한 환불은 최대 한 건이다.
 
 #### 결제 처리 트랜잭션
 
 | 시점 | 저장과 동시성 규칙 |
 |---|---|
-| PG 호출 전 | 한 트랜잭션에서 점주 → 결제 → 기존 환불 순으로 필요한 행을 잠근다. 확정된 동일 요청은 재사용한다. 신규 승인·환불은 처리 중 참조가 비어 있을 때만 진행한다. 승인은 결제사의 거래 식별자와 `pending_payment_id`를, 환불은 최신 이용권과 환불 자격을 확인한 뒤 `PENDING` 환불과 `pending_refund_id`를 기록하고 커밋한다. |
-| PG 호출·결과 조회 | 참조를 처음 기록한 요청만 PG 호출을 시작한다. DB 잠금은 해제된 상태로 호출한다. 미확정 결과나 서버 중단 시 참조를 유지하고 동일 요청은 [PG 확인 규칙](api-design.md#pg-결과-확인)을 따른다. |
-| 결제창 취소·실패 | 같은 잠금 순서로 결제를 확인한다. 결제가 `PENDING`이고 해당 결제가 `pending_payment_id`로 기록되기 전일 때만 실패로 확정한다. |
-| 결과 확정 | 같은 잠금 순서로 처리 중 참조를 확인한다. 결제·환불의 확정 결과와 이용권 반영을 한 트랜잭션에서 커밋하며 참조를 해제한다. 성공한 결제당 이용권을 한 번만 생성한다. |
+| 결제 준비 | 한 트랜잭션에서 점주 → 기존 결제 순으로 필요한 행을 잠근다. 동일 `request_key`가 있으면 기존 결제와 `merchant_order_id`를 재사용한다. 신규 준비는 결제 정보를 `PENDING`으로 저장하고 처리 중 참조를 기록한 뒤 커밋한다. PortOne SDK 결제창 정보는 이 저장 결과로 구성한다. |
+| PortOne 결제창 | 프런트엔드가 커밋 이후 PortOne SDK 결제창을 호출한다. 외부 결제가 StockFlow의 `/approve` 호출보다 먼저 성공할 수 있으므로 `PENDING` 결제를 폐기하지 않는다. |
+| 승인 확인 전 | `/approve` 요청은 점주 소유권과 결제 상태를 확인하고 처리 중 참조를 확인한다. PortOne 결제 조회는 DB 트랜잭션과 행 잠금을 해제한 상태에서 호출한다. |
+| 승인 결과 조회 | 백엔드는 저장된 `merchant_order_id`로 PortOne 결제 정보를 조회한다. 점주 소유권, PortOne 결제 ID, 결제 수단 또는 채널, 금액과 PortOne `PAID` 상태를 검증한다. |
+| 취소·실패 콜백 | 브라우저의 결과만으로 결제를 확정하지 않는다. 같은 잠금 순서로 결제 상태를 확인하고 PortOne 조회 결과와 모순되지 않는 경우에만 `PAYMENT_CANCELLED` 또는 `PAYMENT_DECLINED`를 확정한다. 결과가 미확정이면 `PENDING`과 처리 중 참조를 유지한다. |
+| 환불 요청 전 | 한 트랜잭션에서 점주 → 결제 → 기존 환불 순으로 필요한 행을 잠근다. 확정된 동일 요청은 기존 결과를 반환한다. 신규 환불은 최신 이용권과 환불 자격을 확인하고 `PENDING` 환불, PortOne 멱등 키 및 `pending_refund_id`를 저장한 뒤 커밋한다. |
+| PortOne 호출·결과 조회 | DB 잠금을 해제한 상태에서 PortOne 취소 API 또는 결제 조회 API를 호출한다. 같은 StockFlow 환불 요청 키의 재시도는 기존 시도를 조회하며 새 취소 요청을 시작하지 않는다. |
+| 결과 반영 | 같은 잠금 순서로 처리 중 참조와 현재 상태를 다시 확인한다. 결제·환불의 확정 결과와 이용권 지급·기간 원복을 한 트랜잭션에서 커밋한다. 전액 취소 성공이 확인된 경우에만 이용권 기간을 원복한다. |
+| 결과 미확정 | 결제 또는 환불 상태와 처리 중 참조를 유지한다. 같은 점주의 새 승인·환불은 기존 상태를 확인할 때까지 대기한다. 이미 PortOne에서 `PAID`인 결제는 내부 처리 중이라는 이유만으로 폐기하지 않고 검증 후 한 번만 반영한다. |
 
 ### `notification` · 알림
 
@@ -509,17 +522,17 @@ erDiagram
 
 재시도는 동일 발송 행에 누적한다.
 
-## 상태 코드
+### 상태 코드
 
 | 구분 | 저장 코드 |
 |---|---|
 | 기준 단위 | `EA`, `G`, `ML` |
 | 날짜 유형 | `WEEKDAY`, `WEEKEND`, `PUBLIC_HOLIDAY` |
 | 결제 상태 | `PENDING`, `APPROVED`, `FAILED` |
-| 결제사 | `KAKAOPAY`, `TOSS_PAYMENTS` |
+| 결제사 | `KAKAOPAY`, `TOSS_PAY` |
 | 점주 가입 방식 | `EMAIL`, `NAVER`, `GOOGLE` |
 | 소셜 로그인 제공자 | `NAVER`, `GOOGLE` |
-| 환불 상태 | `PENDING`은 결과가 확인되기 전 중복 요청을 제어하는 내부 상태다. 확정 결과는 `SUCCEEDED`, `FAILED`다. |
+| 환불 상태 | `PENDING`은 결과 확인 전 중복 요청을 제어하는 내부 상태다. 확정 결과는 `SUCCEEDED`, `FAILED`다. |
 | 결제 실패 코드 | `PAYMENT_DECLINED`, `PAYMENT_CANCELLED` |
 | 이메일 상태 | `PENDING`, `SENT`, `FAILED` |
 

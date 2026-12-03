@@ -46,7 +46,7 @@ flowchart TD
 | 발주 추천 | `/stores/:storeId/recommendations` | REC-001 | 점주 | 요청 조건, 월별 지표, 권장 수량·출처·경고·설명 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/recommendations.html) |
 | 추천 이력 | `/stores/:storeId/recommendations/history` | REC-001 | 점주 | 과거 품목·기간 검색, 상세 계산 근거 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/recommendation-history.html) |
 | 점포 설정 | `/stores/:storeId/settings` | STR-003 · REC-001 · ANA-001 · NTF-001 | 점주 | 점포 정보·시즌·추천·회전율·재고 알림 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/settings.html) |
-| 이용권 결제·환불 | `/billing` | BIL-001 · BIL-002 | 점주 | PG 선택, 결제 상태, 환불 성공·실패 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/billing.html) |
+| 이용권 결제·환불 | `/billing` | BIL-001 · BIL-002 | 점주 | 카카오페이·토스페이를 선택해 PortOne SDK 결제창을 호출한다. 결제·환불 상태와 이용권 정보를 표시한다. | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/billing.html) |
 | 헤더 알림 | `헤더 패널` | NTF-001 · NTF-002 | 점주 | 미열람 수, 개별·전체 읽음 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/notifications.html) |
 | 접근 안내 | `공통 오류 화면` | ACC-001 · STR-002 · BIL-001 | 상태별 | 인증 만료·권한 오류·이용권 만료·404 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/errors.html) |
 
@@ -60,5 +60,5 @@ flowchart TD
 | 목록 | [API 조회 계약](api-design.md#이력-목록-공통-조회)의 페이지와 검색 조건을 사용한다. 페이지 전환 시 필터를 유지하고 필터 변경 시 첫 페이지로 이동한다. 이력이 없으면 빈 상태를 표시한다. |
 | 추천 | 월별 매출과 판매량은 서로 다른 단위로 표시한다. 월별 실제 발주와 다음 달 권장 발주를 분리하고, 발주가 없는 월은 0, 추천 산출 불가는 `—`와 사유를 표시한다. 현재 월에는 집계 중을 표시한다. 이력에는 당시 계산 근거를 보여 준다. |
 | 알림 | 종 아이콘은 전체 미열람 수를 표시한다. 개별 또는 전체 읽음을 제공한다. 개별 알림에서는 권한이 있는 관련 화면으로 이동한다. |
-| 결제사 반환 | `/billing/return/:provider/:paymentId/:outcome`은 이용권 화면의 결과 상태를 연다. 결제 인증 결과 처리 후 승인·취소·실패·확인 불가를 표시한다. |
+| 결제사 반환 | 데스크톱은 PortOne SDK Promise 응답을 처리한다. 성공 응답은 StockFlow 내부 결제 ID로 승인 확인 API를 호출하는 신호로만 사용한다. 백엔드 검증 후 `APPROVED`일 때 결제 성공을 표시한다. 사용자 취소는 취소 확인 API, 실패는 실패 확인 API를 호출한다. 결과가 미확정이면 처리 중 상태를 표시하고 같은 결제 건을 재확인한다. `/billing/return/:provider/:paymentId/:outcome`은 모바일 리다이렉트용 경로로 유지하되, PortOne 반환 규격 검증 전까지 검증 완료로 표시하지 않는다. |
 | 오류 | 토큰 갱신이 실패하면 로그인으로 돌아간다. 권한 거절, 이용권 만료, 화면을 찾을 수 없는 경우를 구분해 안내한다. |

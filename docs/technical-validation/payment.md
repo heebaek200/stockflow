@@ -19,7 +19,7 @@ PortOne 관리자 콘솔의 **결제 연동 → 연동 정보 → 채널 관리 
 | `PORTONE_TOSS_CHANNEL_KEY` | 토스페이 테스트 채널 키 |
 | `PORTONE_KAKAO_CHANNEL_KEY` | 카카오페이 테스트 채널 키 |
 
-이 샘플은 PortOne V2를 사용한다. 토스페이먼츠 자체 API의 `test_ck`/`test_sk` 또는 카카오페이 직접 API의 CID/Secret Key를 위 환경변수에 넣는 연동이 아니다. 테스트 상점 아이디가 필요한 경우 PG가 제공하는 테스트 MID 발급 절차를 따르고, 공용 테스트 MID가 제공되면 콘솔에서 선택한다. 운영 키는 사용하지 않는다.
+이 샘플은 PortOne V2를 사용한다. 토스페이 자체 API의 `test_ck`/`test_sk` 또는 카카오페이 직접 API의 CID/Secret Key를 위 환경변수에 넣는 연동이 아니다. 테스트 상점 아이디가 필요한 경우 PG가 제공하는 테스트 MID 발급 절차를 따르고, 공용 테스트 MID가 제공되면 콘솔에서 선택한다. 운영 키는 사용하지 않는다.
 
 참고: [PortOne 채널 관리 및 Store ID/API Secret 발급](https://developers.portone.io/opi/ko/console/guide/channel-manage), [PortOne 인증 결제 연동](https://developers.portone.io/opi/ko/integration/start/v2/checkout?v=v2), [토스페이 V2 연동](https://developers.portone.io/opi/ko/integration/pg/v2/tosspay-v2), [카카오페이 V2 연동](https://developers.portone.io/opi/ko/integration/pg/v2/kakaopay?v=v2)
 

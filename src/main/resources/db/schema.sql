@@ -262,21 +262,20 @@ CREATE TABLE area_usage_reference (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 CREATE TABLE payment (
-    id                    BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY
-  , owner_id              BIGINT       NOT NULL
-  , provider_code         VARCHAR(32)  NOT NULL
-  , request_key           VARCHAR(100) NOT NULL
-  , merchant_order_id     VARCHAR(64)  NOT NULL
-  , provider_payment_id   VARCHAR(200) NULL
-  , checkout_redirect_url TEXT         NULL
-  , amount                BIGINT       NOT NULL
-  , status                VARCHAR(32)  NOT NULL
-  , failure_code          VARCHAR(32)  NULL
-  , requested_at          DATETIME(6)  NOT NULL
-  , approved_at           DATETIME(6)  NULL
-  , CONSTRAINT uq_payment_merchant_order_id UNIQUE (merchant_order_id)
-  , CONSTRAINT uq_payment_owner_id_request_key UNIQUE (owner_id, request_key)
-  , CONSTRAINT uq_payment_provider_code_provider_payment_id UNIQUE (provider_code, provider_payment_id)
+     id                    BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY
+    , owner_id              BIGINT       NOT NULL
+    , provider_code         VARCHAR(32)  NOT NULL
+    , request_key           VARCHAR(100) NOT NULL
+    , merchant_order_id     VARCHAR(64)  NOT NULL
+    , provider_payment_id   VARCHAR(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NULL
+    , amount                BIGINT       NOT NULL
+    , status                VARCHAR(32)  NOT NULL
+    , failure_code          VARCHAR(32)  NULL
+    , requested_at          DATETIME(6)  NOT NULL
+    , approved_at           DATETIME(6)  NULL
+    , CONSTRAINT uq_payment_merchant_order_id UNIQUE (merchant_order_id)
+    , CONSTRAINT uq_payment_owner_id_request_key UNIQUE (owner_id, request_key)
+    , CONSTRAINT uq_payment_provider_code_provider_payment_id UNIQUE (provider_code, provider_payment_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 CREATE TABLE entitlement (
