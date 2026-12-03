@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping(path = "/api/auth", produces = MediaType.APPLICATION_JSON_VALUE)
 public class AuthApiController {
     private static final String COOKIE = "stockflow_refresh";
+    private static final long COOKIE_SECONDS = Duration.ofDays(7).toSeconds();
     private final AccountService accounts;
     private final EmailVerification verification;
     private final LoginSessions sessions;
@@ -139,7 +140,7 @@ public class AuthApiController {
 
     private ResponseEntity<ApiResponse<TokenResponse>> login(LoginSessions.Login login) {
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .header(HttpHeaders.SET_COOKIE, cookie(login.refreshCookie(), login.maxAgeSeconds()).toString())
+                .header(HttpHeaders.SET_COOKIE, cookie(login.refreshCookie(), COOKIE_SECONDS).toString())
                 .body(ApiResponse.success(200, tokens.issue(login.principal())));
     }
 

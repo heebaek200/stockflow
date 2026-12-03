@@ -101,7 +101,7 @@ export function createAuthMock(now = Date.now) {
     session.accessTokens.add(accessToken)
     session.refreshCookie = randomUUID()
     return success({ accessToken, expiresIn: 900 }, 200, {
-      'Set-Cookie': cookie(session.refreshCookie, 10800),
+      'Set-Cookie': cookie(session.refreshCookie, 604800),
       'Cache-Control': 'no-store',
     })
   }

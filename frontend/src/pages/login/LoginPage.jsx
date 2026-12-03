@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { routes } from '../../app/routes.js'
 import { signIn } from '../../auth/session.js'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { AccountTypeTabs } from './AccountTypeTabs.jsx'
@@ -18,7 +17,6 @@ export function LoginPage() {
   function login(credentials) {
     return run(async () => {
       await signIn(role, credentials)
-      location.assign(routes.account)
     })
   }
 
