@@ -22,6 +22,7 @@ public enum ErrorCode {
     PAYMENT_RESULT_UNCONFIRMED(503, "결제사 결과를 확인할 수 없습니다. 같은 요청으로 다시 확인해 주세요."),
     REFUND_NOT_ELIGIBLE(409, "이 결제는 현재 환불 조건을 충족하지 않습니다."),
     BILLING_OPERATION_IN_PROGRESS(409, "앞선 결제 또는 환불 결과를 먼저 확인해 주세요."),
+    METHOD_NOT_ALLOWED(405, "지원하지 않는 HTTP 메서드입니다."),
     ITEM_UNIT_LOCKED(409, "재고 이력이 있는 품목의 기준 단위는 변경할 수 없습니다.");
 
     private final int status;

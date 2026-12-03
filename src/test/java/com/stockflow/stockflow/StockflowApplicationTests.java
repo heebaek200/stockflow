@@ -121,6 +121,44 @@ class StockflowApplicationTests {
     }
 
     @Test
+    void unsupportedHttpMethodsReturnCommon405AndKeepAuthenticationChecks() throws Exception {
+        mvc.perform(get("/api/auth/owners/login"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string(HttpHeaders.ALLOW,
+                        org.hamcrest.Matchers.containsString("POST")))
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.message").value("지원하지 않는 HTTP 메서드입니다."))
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.errors").isEmpty())
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
+
+        mvc.perform(post("/api/auth/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
+        LoginSessions.Login login = sessions.start(2929, AccountRole.OWNER);
+        String accessToken = tokens.issue(login.principal()).accessToken();
+        mvc.perform(post("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string(HttpHeaders.ALLOW,
+                        org.hamcrest.Matchers.containsString("GET")))
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.errors").isEmpty())
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
+
+        mvc.perform(post("/api/auth/owners/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                {"email":"missing@example.test","password":"wrong-password"}
+                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+    }
+
+    @Test
     void commonConstraintsAreAppliedOnMysql84() {
         assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).startsWith("8.4.");
         assertThat(jdbc.queryForObject("""

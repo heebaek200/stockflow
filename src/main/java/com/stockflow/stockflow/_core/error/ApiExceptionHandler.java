@@ -5,9 +5,11 @@ import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -60,6 +62,20 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> unexpected(Exception exception) {
         log.error("Unexpected API failure type={}", exception.getClass().getSimpleName());
         return error(ErrorCode.INTERNAL_ERROR, List.of());
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> methodNotAllowed(
+            HttpRequestMethodNotSupportedException exception) {
+        ResponseEntity.BodyBuilder response =
+                ResponseEntity.status(ErrorCode.METHOD_NOT_ALLOWED.status());
+
+        if (exception.getSupportedHttpMethods() != null
+                && !exception.getSupportedHttpMethods().isEmpty()) {
+            response.allow(exception.getSupportedHttpMethods().toArray(HttpMethod[]::new));
+        }
+
+        return response.body(ApiResponse.failure(ErrorCode.METHOD_NOT_ALLOWED, List.of()));
     }
 
     private static FieldErrorCode fieldCode(String constraint) {
