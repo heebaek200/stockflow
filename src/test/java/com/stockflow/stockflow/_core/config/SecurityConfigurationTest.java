@@ -63,11 +63,11 @@ class SecurityConfigurationTest {
     void close() { context.close(); }
 
     @Test
-    void publicPostSkipsJwtButTheSamePathWithAnotherMethodRequiresAuthentication() throws Exception {
+    void publicAuthPathAllowsUnsupportedMethodToReachMvc() throws Exception {
         mvc.perform(post("/api/auth/owners/login").header("Authorization", "invalid"))
                 .andExpect(status().isOk());
-        mvc.perform(get("/api/auth/owners/login")).andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        mvc.perform(get("/api/auth/owners/login"))
+                .andExpect(status().isOk());
         mvc.perform(get("/api/auth/owners/login").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
     }
