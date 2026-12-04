@@ -5,6 +5,8 @@ import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.account.security.AccessTokens;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.LoginSessions;
+import com.stockflow.stockflow.account.security.social.SocialLoginConfiguration.SocialSecurity;
+import org.springframework.beans.factory.ObjectProvider;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,15 +39,17 @@ public class SecurityConfiguration {
     private static final List<String> PUBLIC_AUTH_PATHS = List.of(
             "/api/auth/owners/email-verifications", "/api/auth/owners/email-verifications/*/confirm",
             "/api/auth/owners/signup", "/api/auth/owners/login", "/api/auth/staff/login",
-            "/api/auth/refresh", "/api/auth/logout");
+            "/api/auth/refresh", "/api/auth/logout", "/api/auth/social/*/start",
+            "/api/auth/social/*/callback", "/api/auth/social/complete");
     private static final RequestMatcher PUBLIC_AUTH = new OrRequestMatcher(PUBLIC_AUTH_PATHS.stream()
             .map(path -> (RequestMatcher) PathPatternRequestMatcher.withDefaults().matcher(path))
             .toList());
 
     @Bean
-    SecurityFilterChain apiSecurity(HttpSecurity http, AccessTokens tokens, LoginSessions sessions, ObjectMapper mapper)
+    SecurityFilterChain apiSecurity(HttpSecurity http, AccessTokens tokens, LoginSessions sessions, ObjectMapper mapper,
+            ObjectProvider<SocialSecurity> social)
             throws Exception {
-        return http.csrf(AbstractHttpConfigurer::disable)
+        http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(configurer -> configurer.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -57,8 +61,10 @@ public class SecurityConfiguration {
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, error) -> write(response, mapper, ErrorCode.UNAUTHENTICATED))
                         .accessDeniedHandler((request, response, error) -> write(response, mapper, ErrorCode.ACCESS_DENIED)))
-                .addFilterBefore(new AccessFilter(tokens, sessions, mapper), UsernamePasswordAuthenticationFilter.class)
-                .build();
+                .addFilterBefore(new AccessFilter(tokens, sessions, mapper), UsernamePasswordAuthenticationFilter.class);
+        SocialSecurity configuration = social.getIfAvailable();
+        if (configuration != null) configuration.configure(http);
+        return http.build();
     }
 
     private static void write(HttpServletResponse response, ObjectMapper mapper, ErrorCode code) throws IOException {

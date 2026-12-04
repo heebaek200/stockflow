@@ -9,6 +9,7 @@ import com.stockflow.stockflow.account.dto.TokenResponse;
 import com.stockflow.stockflow.account.security.AccessTokens;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.LoginSessions;
+import com.stockflow.stockflow.account.security.RefreshCookies;
 import com.stockflow.stockflow.account.service.AccountService;
 import com.stockflow.stockflow.account.service.EmailVerification;
 import jakarta.validation.Valid;
@@ -16,10 +17,8 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import java.time.Duration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.JwtException;
@@ -36,8 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping(path = "/api/auth", produces = MediaType.APPLICATION_JSON_VALUE)
 public class AuthApiController {
-    private static final String COOKIE = "stockflow_refresh";
-    private static final long COOKIE_SECONDS = Duration.ofDays(7).toSeconds();
+    private static final String COOKIE = RefreshCookies.NAME;
     private final AccountService accounts;
     private final EmailVerification verification;
     private final LoginSessions sessions;
@@ -117,7 +115,7 @@ public class AuthApiController {
         } else {
             sessions.revoke(principal);
         }
-        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookie("", 0).toString()).build();
+        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, RefreshCookies.expire().toString()).build();
     }
 
     private AccountPrincipal logoutPrincipal(String authorization) {
@@ -140,13 +138,8 @@ public class AuthApiController {
 
     private ResponseEntity<ApiResponse<TokenResponse>> login(LoginSessions.Login login) {
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .header(HttpHeaders.SET_COOKIE, cookie(login.refreshCookie(), COOKIE_SECONDS).toString())
+                .header(HttpHeaders.SET_COOKIE, RefreshCookies.issue(login.refreshCookie()).toString())
                 .body(ApiResponse.success(200, tokens.issue(login.principal())));
-    }
-
-    private static ResponseCookie cookie(String value, long seconds) {
-        return ResponseCookie.from(COOKIE, value).httpOnly(true).secure(true).path("/api/auth")
-                .sameSite("Strict").maxAge(Duration.ofSeconds(seconds)).build();
     }
 
     private static <T> ResponseEntity<ApiResponse<T>> response(int status, T payload) {
