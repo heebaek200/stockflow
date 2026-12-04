@@ -6,6 +6,22 @@ PortOne V2 테스트 채널을 통해 토스페이와 카카오페이의 결제 
 
 테스트 사용자는 ID 1로 고정한다. 활성 30일 이용권이 있으면 새 이용권 결제를 막고, 포인트 충전은 계속 허용한다. 같은 `paymentId`의 승인 재요청은 이용권을 한 번만 지급한다. 환불은 결제 직후에 한정하지 않고, 아직 사용하지 않은 유료 상품을 대상으로 한다. 이 샘플에는 상품 사용 기능이 없으므로 현재는 `PAID` 상태를 미사용으로 간주한다.
 
+기술 검증 샘플과 StockFlow의 실제 업무 규칙은 일부 차이가 있습니다. 후속 구현 담당자가 샘플의 업무 규칙을 그대로 적용하지 않도록 다음과 같이 비교합니다.
+
+### StockFlow 업무 규칙과의 차이
+
+| 항목 | 기술 검증 샘플 | StockFlow |
+|---|---|---|
+| 이용권 가격 | 10,000원 | 9,900원 |
+| 이용권 기간 | 30일 | 30일 |
+| 활성 이용권 보유 중 결제 | 추가 결제 차단 | 추가 결제 및 기간 연장 |
+| 환불 대상 | 미사용 상품 | 시작 일시가 가장 늦은 미환불 이용권 |
+| 환불 기한 | 결제 직후로 제한하지 않음 | 획득 후 24시간 이내 |
+| 포인트 충전 | 지원 | 구현 범위 아님 |
+| 이용권 환불 | 해당 이용권 회수 | 이용권 기간 원복 |
+
+기술 검증 샘플은 PortOne 연동 및 결제·환불 처리 방식을 검증하기 위한 별도 프로젝트이며, StockFlow의 실제 구현에서는 [업무 규칙](https://github.com/heebaek200/stockflow/business-rules.md)을 기준으로 합니다.
+
 ## 테스트 설정
 
 PortOne 관리자 콘솔의 **결제 연동 → 연동 정보 → 채널 관리 → 채널 추가**에서 환경을 **테스트**로 선택해 토스페이 채널과 카카오페이 채널을 각각 추가한다. PG가 제공하는 테스트 상점 아이디를 입력하거나, 제공되는 공용 테스트 상점 아이디를 선택한다. 추가 필드는 PG별 설정을 따른다. 채널 생성 후 채널 키를 복사한다.
@@ -69,6 +85,24 @@ PortOne은 Idempotency-Key를 RFC 8941 문자열로 쌍따옴표를 둘러 보�
 | 취소 결과 불명/멱등 요청 처리 중 | `REFUND_UNKNOWN` | `UNKNOWN` | 회수하지 않음 |
 | 확정 취소 실패 | `REFUND_FAILED` | `FAILED` | 회수하지 않음, 새 키로 재시도 가능 |
 | 취소 성공/조회로 취소 확인 | `REFUNDED` | `SUCCEEDED` | 이용권 한 번 회수 |
+
+### StockFlow 내부 상태와의 대응 관계
+
+| 샘플의 내부 상태 | StockFlow 결제 상태 | StockFlow 환불 상태 | 비고 |
+|---|---|---|---|
+| `READY` | `PENDING` | - | 결제 준비 |
+| `PROCESSING` | `PENDING` | - | 결제 결과 미확정 |
+| `CANCELLED` | `FAILED` | - | 취소 확정 시 `PAYMENT_CANCELLED` |
+| `FAILED` | `FAILED` | - | 결제 실패 확정 시 `PAYMENT_DECLINED` |
+| `PAID` | `APPROVED` | - | 결제 검증 완료 |
+| `REFUND_PENDING` | `APPROVED` | `PENDING` | 환불 진행 중 |
+| `REFUND_UNKNOWN` | `APPROVED` | `PENDING` | 환불 결과 미확정 |
+| `REFUND_FAILED` | `APPROVED` | `FAILED` | 이용권 기간 유지 |
+| `REFUNDED` | `APPROVED` | `SUCCEEDED` | 전액 환불 성공 및 이용권 기간 원복 |
+
+StockFlow에서는 결제 상태와 환불 상태를 별도로 관리합니다. 환불에 성공하더라도 과거 결제가 승인되었다는 사실은 변경되지 않으므로 결제 상태는 `APPROVED`로 유지합니다.
+
+위 표는 샘플과 StockFlow의 내부 상태 간 대응 관계를 설명하기 위한 것이며, 실제 상태의 확정 조건은 [REST API 계약서](https://github.com/heebaek200/stockflow/api-design.md#%ed%85%8c%ec%8a%a4%ed%8a%b8-%ea%b2%b0%ec%a0%9c%ec%99%80-%ed%99%98%eb%b6%88)를 따릅니다.
 
 결제창을 그냥 닫으면 SDK/PG 상태가 준비 상태에 남을 수 있다. 실제 화면 콜백 코드와 PortOne 관리자 콘솔의 최종 거래 상태를 함께 기록한다.
 
