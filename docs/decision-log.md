@@ -455,3 +455,11 @@
 | 기존 직접 연동 결제사 코드는 이력에 보존한다. | `TOSS_PAYMENTS`를 `TOSS_PAY`로 치환하면 과거 거래의 결제 수단 의미가 달라진다. |
 
 관련 이슈 [#98](https://github.com/heebaek200/stockflow/issues/98) · [결제 API](api-design.md#테스트-결제와-환불) · [DB 전환](database-design.md#portone-스키마-전환)
+
+## 2026-12-04 Spring Security OAuth2 Client 도입
+
+- 외부 인증 처리의 직접 구현 범위를 줄이고 표준 OAuth2 및 OIDC 검증 기능을 활용하기 위해 Spring Security OAuth2 Client를 채택한다.
+- 분산 서버 환경을 고려해 일회성 인증·가입 상태는 공유 Redis에서 관리하며, 기존 JWT 인증 체계를 유지한다.
+- 고정 이름 쿠키를 유지하면서 발생하는 응답 순서 제어의 한계를 수용하고, 프런트엔드 인증 흐름 조정을 통해 경합을 완화한다.
+- 관련 이슈: #25, #26
+- 구현 계약: [REST API 계약서](api-design.md#가입인증), [코드 컨벤션](convention.md#17-인증과-인가).

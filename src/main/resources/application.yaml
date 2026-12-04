@@ -34,6 +34,11 @@ spring:
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
 logging:
+  # OAuth 콜백 쿼리와 제공자 통신의 인증 정보를 디버그 로그에 노출하지 않는다.
+  level:
+    org.springframework.security.oauth2.client: WARN
+    org.springframework.web.client: WARN
+    org.springframework.web.servlet.DispatcherServlet: INFO
   pattern:
     level: "%5p [traceId=%X{traceId:-}]"
 stockflow:
@@ -44,3 +49,10 @@ stockflow:
     access-token-ttl: 15m
     verification-key: ${EMAIL_VERIFICATION_KEY_BASE64}
     mail-from: ${MAIL_FROM:}
+  social:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+    naver:
+      client-id: ${NAVER_CLIENT_ID:}
+      client-secret: ${NAVER_CLIENT_SECRET:}

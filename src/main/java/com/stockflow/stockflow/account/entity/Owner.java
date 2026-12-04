@@ -75,4 +75,14 @@ public class Owner {
         owner.signupMethod = SignupMethod.EMAIL;
         return owner;
     }
+
+    /** 소셜 제공자별 독립 점주를 만들며 직접 가입 비밀번호를 생성하지 않는다. */
+    public static Owner socialSignup(String email, String displayName, SignupMethod method) {
+        if (method == SignupMethod.EMAIL) throw new IllegalArgumentException("Use direct signup for EMAIL");
+        Owner owner = new Owner();
+        owner.email = email;
+        owner.displayName = displayName;
+        owner.signupMethod = method;
+        return owner;
+    }
 }

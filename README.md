@@ -79,6 +79,22 @@ JWT_ACCESS_TOKEN_TTL=10s
 Redis 로그인 세션은 액세스 JWT와 별도로 3시간 미활동 시 만료됩니다. Redis 세션이 만료되거나 로그아웃하면
 JWT의 남은 유효 시간과 관계없이 보호 API는 요청을 거부합니다.
 
+#### Google·네이버 소셜 인증 환경 설정
+
+`.env`의 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`에 각 개발자 콘솔에서 발급한 값을 입력합니다.
+위의 PowerShell 환경변수 로드 명령 또는 IntelliJ 실행 설정으로 주입한 뒤 백엔드를 재기동합니다. 비밀값은 Git과 로그에 남기지 않습니다.
+
+두 제공자 콘솔에는 `APP_ORIGIN`과 정확히 일치하는 주소를 기준으로 다음 콜백 URL을 등록합니다.
+
+- Google: `${APP_ORIGIN}/api/auth/social/google/callback`
+- 네이버: `${APP_ORIGIN}/api/auth/social/naver/callback`
+
+기본 로컬 주소라면 `https://localhost:5173/api/auth/social/google/callback`과
+`https://localhost:5173/api/auth/social/naver/callback`입니다. Google 앱이 테스트 모드이면 테스트 사용자도 등록합니다.
+네이버는 애플리케이션의 서비스 URL·콜백 URL과 제공 정보의 이메일·이름 설정을 확인합니다.
+브라우저에서 `/api/auth/social/google/start` 또는 `/api/auth/social/naver/start`로 이동하면 인증을 시작합니다.
+콜백 이후 화면 및 인증 관리자 연결은 #26에서 구현합니다. 자동 테스트는 모의 제공자를 사용하므로 실제 Client Secret 없이 실행할 수 있습니다.
+
 #### 프런트엔드 실행
 
 **터미널**에서 저장소 루트를 기준으로 실행합니다.

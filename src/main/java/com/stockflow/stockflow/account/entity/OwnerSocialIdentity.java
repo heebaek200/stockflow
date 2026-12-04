@@ -51,4 +51,14 @@ public class OwnerSocialIdentity {
     @CreationTimestamp(source = SourceType.DB)
     @Column(name = "created_at", nullable = false, columnDefinition = "DATETIME(6)")
     private LocalDateTime createdAt;
+
+    /** 가입 방식과 같은 제공자의 검증된 외부 식별자를 점주에 연결한다. */
+    public static OwnerSocialIdentity create(Owner owner, SocialProvider provider, String subject) {
+        if (!owner.getSignupMethod().name().equals(provider.name())) throw new IllegalArgumentException("Provider mismatch");
+        OwnerSocialIdentity identity = new OwnerSocialIdentity();
+        identity.owner = owner;
+        identity.providerCode = provider;
+        identity.providerSubject = subject;
+        return identity;
+    }
 }
