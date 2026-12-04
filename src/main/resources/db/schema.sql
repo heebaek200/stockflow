@@ -299,6 +299,7 @@ CREATE TABLE refund (
   , requested_at                DATETIME(6)  NOT NULL
   , resolved_at                 DATETIME(6)  NULL
   , CONSTRAINT uq_refund_payment_id_request_key UNIQUE (payment_id, request_key)
+  , CONSTRAINT uq_refund_portone_idempotency_key UNIQUE (portone_idempotency_key)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 CREATE TABLE notification (

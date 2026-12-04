@@ -20,7 +20,7 @@ PortOne V2 테스트 채널을 통해 토스페이와 카카오페이의 결제 
 | 포인트 충전 | 지원 | 구현 범위 아님 |
 | 이용권 환불 | 해당 이용권 회수 | 이용권 기간 원복 |
 
-기술 검증 샘플은 PortOne 연동 및 결제·환불 처리 방식을 검증하기 위한 별도 프로젝트이며, StockFlow의 실제 구현에서는 [업무 규칙](https://github.com/heebaek200/stockflow/business-rules.md)을 기준으로 합니다.
+기술 검증 샘플은 PortOne 연동 및 결제·환불 처리 방식을 검증하기 위한 별도 프로젝트이며, StockFlow의 실제 구현에서는 [업무 규칙](../business-rules.md)을 기준으로 합니다.
 
 ## 테스트 설정
 
@@ -102,7 +102,7 @@ PortOne은 Idempotency-Key를 RFC 8941 문자열로 쌍따옴표를 둘러 보�
 
 StockFlow에서는 결제 상태와 환불 상태를 별도로 관리합니다. 환불에 성공하더라도 과거 결제가 승인되었다는 사실은 변경되지 않으므로 결제 상태는 `APPROVED`로 유지합니다.
 
-위 표는 샘플과 StockFlow의 내부 상태 간 대응 관계를 설명하기 위한 것이며, 실제 상태의 확정 조건은 [REST API 계약서](https://github.com/heebaek200/stockflow/api-design.md#%ed%85%8c%ec%8a%a4%ed%8a%b8-%ea%b2%b0%ec%a0%9c%ec%99%80-%ed%99%98%eb%b6%88)를 따릅니다.
+위 표는 샘플과 StockFlow의 내부 상태 간 대응 관계를 설명하기 위한 것이며, 실제 상태의 확정 조건은 [REST API 계약서](../api-design.md#테스트-결제와-환불)를 따릅니다.
 
 결제창을 그냥 닫으면 SDK/PG 상태가 준비 상태에 남을 수 있다. 실제 화면 콜백 코드와 PortOne 관리자 콘솔의 최종 거래 상태를 함께 기록한다.
 
