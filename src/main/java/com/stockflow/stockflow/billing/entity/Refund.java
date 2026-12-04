@@ -41,6 +41,10 @@ public class Refund {
     @Column(name = "request_key", nullable = false, length = 100)
     private String requestKey;
 
+    // PortOne 취소 요청에 사용하는 환불 시도별 멱등 키
+    @Column(name = "portone_idempotency_key", nullable = false, unique = true, length = 100)
+    private String portOneIdempotencyKey;
+
     @Column(name = "provider_refund_id", length = 128)
     private String providerRefundId;
 

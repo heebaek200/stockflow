@@ -2339,7 +2339,6 @@ StockFlow 내부 결제 식별자로 소유 결제를 조회하고, 저장된 Po
 |---|---|---|---|---|
 | 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
 | 경로 | `paymentId` | 정수 | 필수 | 64비트 양의 정수 · StockFlow 내부 결제 식별자 |
-| 요청 헤더 | `Content-Type` | 문자열 | 필수 | `application/json` |
 
 #### 응답 필드
 
@@ -2373,7 +2372,7 @@ StockFlow 내부 결제 식별자로 소유 결제를 조회하고, 저장된 Po
 | 401 | `UNAUTHENTICATED` | 필요한 인증 정보가 없거나 만료·무효임 |
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 404 | `RESOURCE_NOT_FOUND` | 경로 또는 리소스가 없거나 현재 계정의 소유 범위를 벗어남 |
-| 409 | `CONFLICT` | 대상 결제에 다른 거래를 연결하려고 함 |
+| 409 | `CONFLICT` | 조회된 외부 결제의 식별자·결제 수단 또는 채널·통화·금액이 준비 기록과 일치하지 않음 |
 | 409 | `BILLING_OPERATION_IN_PROGRESS` | 이 점주 계정의 다른 결제 또는 환불이 처리 중임 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함. 결제사 승인 후 내부 저장 실패 시 공개 메시지는 `문의해주세요.` |
 | 503 | `PAYMENT_RESULT_UNCONFIRMED` | 결제사 결과를 확정할 수 없어 동일 요청으로 재확인이 필요함 |

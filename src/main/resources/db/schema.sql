@@ -292,6 +292,7 @@ CREATE TABLE refund (
     id                 BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY
   , payment_id         BIGINT       NOT NULL
   , request_key        VARCHAR(100) NOT NULL
+  , portone_idempotency_key VARCHAR(100) NOT NULL
   , provider_refund_id VARCHAR(128) NULL
   , amount             BIGINT       NOT NULL
   , status             VARCHAR(32)  NOT NULL
