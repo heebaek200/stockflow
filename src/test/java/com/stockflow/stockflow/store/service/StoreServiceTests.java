@@ -56,16 +56,37 @@ class StoreServiceTests {
 
     @Test
     void rejectsOwnerWithExpiredEntitlements() {
-        when(entitlements.existsByOwnerId(OWNER_ID)).thenReturn(true);
-        when(entitlements.existsByOwnerIdAndStartsAtLessThanEqualAndExpiresAtAfter(
-                OWNER_ID, CLOCK.instant().atZone(ZoneOffset.UTC).toLocalDateTime(),
-                CLOCK.instant().atZone(ZoneOffset.UTC).toLocalDateTime())).thenReturn(false);
+        givenExpiredEntitlement();
 
         assertThatThrownBy(() -> service.create(new AccountPrincipal(OWNER_ID, AccountRole.OWNER, "session"),
                 new StoreRequest("새 매장", null, null, null)))
                 .isInstanceOf(BusinessException.class)
                 .extracting(error -> ((BusinessException) error).code())
                 .isEqualTo(ErrorCode.ENTITLEMENT_REQUIRED);
+    }
+
+    @Test
+    void expiredOwnerCanStillReadExistingStoreDetails() {
+        givenExpiredEntitlement();
+        Store existing = store("기존 매장");
+        when(stores.findByIdAndOwnerId(70L, OWNER_ID)).thenReturn(Optional.of(existing));
+
+        assertThat(service.get(ownerPrincipal(), 70L)).isSameAs(existing);
+    }
+
+    @Test
+    void rejectsUpdatingExistingStoreForExpiredOwnerWithoutChangingIt() {
+        givenExpiredEntitlement();
+        Store existing = store("기존 매장");
+        when(stores.findByIdAndOwnerId(70L, OWNER_ID)).thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> service.update(ownerPrincipal(), 70L,
+                new StoreRequest("변경 요청", "new-area", "HIGH", "LARGE")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(error -> ((BusinessException) error).code())
+                .isEqualTo(ErrorCode.ENTITLEMENT_REQUIRED);
+        assertThat(existing.getName()).isEqualTo("기존 매장");
+        assertThat(existing.getAreaCode()).isNull();
     }
 
     @Test
@@ -114,6 +135,10 @@ class StoreServiceTests {
     @Test
     void updatesOnlyBasicFieldsOfOwnedStoreBeforeFirstEntitlement() {
         Store existing = store("기존 이름");
+        var ownerBefore = existing.getOwner();
+        var alertTimeBefore = existing.getStockAlertTime();
+        var headerAlertBefore = existing.getStockHeaderEnabled();
+        var emailAlertBefore = existing.getStockEmailEnabled();
         when(entitlements.existsByOwnerId(OWNER_ID)).thenReturn(false);
         when(stores.findByIdAndOwnerId(70L, OWNER_ID)).thenReturn(Optional.of(existing));
 
@@ -125,10 +150,21 @@ class StoreServiceTests {
         assertThat(updated.getAreaCode()).isEqualTo("busan-haeundae");
         assertThat(updated.getSalesBand()).isEqualTo("HIGH");
         assertThat(updated.getSizeBand()).isEqualTo("LARGE");
+        assertThat(updated.getOwner()).isSameAs(ownerBefore);
+        assertThat(updated.getStockAlertTime()).isEqualTo(alertTimeBefore);
+        assertThat(updated.getStockHeaderEnabled()).isEqualTo(headerAlertBefore);
+        assertThat(updated.getStockEmailEnabled()).isEqualTo(emailAlertBefore);
     }
 
     private AccountPrincipal ownerPrincipal() {
         return new AccountPrincipal(OWNER_ID, AccountRole.OWNER, "session");
+    }
+
+    private void givenExpiredEntitlement() {
+        var now = CLOCK.instant().atZone(ZoneOffset.UTC).toLocalDateTime();
+        when(entitlements.existsByOwnerId(OWNER_ID)).thenReturn(true);
+        when(entitlements.existsByOwnerIdAndStartsAtLessThanEqualAndExpiresAtAfter(OWNER_ID, now, now))
+                .thenReturn(false);
     }
 
     private Store store(String name) {

@@ -158,7 +158,7 @@ class StockflowApplicationTests {
         long storeId = data(response).get("id").asLong();
         assertThat(jdbc.queryForObject("SELECT owner_id FROM store WHERE id = ?", Long.class, storeId))
                 .isEqualTo(ownerId);
-        mvc.perform(post("/api/stores")
+        ResultActions secondResponse = mvc.perform(post("/api/stores")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"두 번째 매장\"}"))
@@ -167,10 +167,19 @@ class StockflowApplicationTests {
                 .andExpect(jsonPath("$.data.areaCode").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.data.salesBand").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.data.sizeBand").value(org.hamcrest.Matchers.nullValue()));
+        long secondStoreId = data(secondResponse).get("id").asLong();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM store WHERE owner_id = ?", Integer.class, ownerId))
                 .isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM entitlement WHERE owner_id = ?", Integer.class, ownerId))
                 .isZero();
+        mvc.perform(get("/api/stores/" + storeId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("첫 매장"))
+                .andExpect(jsonPath("$.data.areaCode").value("seoul-gangnam"));
+        mvc.perform(get("/api/stores/" + secondStoreId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("두 번째 매장"))
+                .andExpect(jsonPath("$.data.areaCode").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test
@@ -186,13 +195,21 @@ class StockflowApplicationTests {
         long otherOwnerId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, otherOwnerEmail);
         String ownerToken = tokens.issue(sessions.start(ownerId, AccountRole.OWNER).principal()).accessToken();
         String otherOwnerToken = tokens.issue(sessions.start(otherOwnerId, AccountRole.OWNER).principal()).accessToken();
+        String staffToken = tokens.issue(sessions.start(ownerId, AccountRole.STAFF).principal()).accessToken();
+
+        mvc.perform(post("/api/stores")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + staffToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"점원 요청 매장\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
 
         long firstStoreId = data(postJson("/api/stores", """
                 {"name":"매장 A","areaCode":"area-a","salesBand":"LOW","sizeBand":"SMALL"}
-                """).andExpect(status().isCreated())).get("id").asLong();
+                """, ownerToken).andExpect(status().isCreated())).get("id").asLong();
         long secondStoreId = data(postJson("/api/stores", """
                 {"name":"매장 B","areaCode":"area-b","salesBand":"HIGH","sizeBand":"LARGE"}
-                """).andExpect(status().isCreated())).get("id").asLong();
+                """, ownerToken).andExpect(status().isCreated())).get("id").asLong();
 
         mvc.perform(get("/api/stores?page=0&size=1").header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
                 .andExpect(status().isOk())
@@ -394,6 +411,13 @@ class StockflowApplicationTests {
 
     private ResultActions postJson(String path, String body) throws Exception {
         return mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions postJson(String path, String body, String accessToken) throws Exception {
+        return mvc.perform(post(path)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
     }
 
     private JsonNode data(ResultActions actions) throws Exception {
