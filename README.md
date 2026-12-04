@@ -63,6 +63,22 @@ set +a
 3. **Environment variables**에서 저장소 루트의 `.env`를 선택합니다. 항목이 숨겨져 있으면 **Modify options → Environment variables**를 선택합니다.
 4. **Apply → OK**를 누른 뒤 상단의 초록색 **Run ▶**을 클릭합니다. 실행 로그에서 백엔드가 `8080`번 포트에 기동했는지 확인합니다. [IntelliJ 환경변수 설정](https://www.jetbrains.com/help/idea/program-arguments-and-environment-variables.html)
 
+#### 로컬 액세스 JWT 유효 시간
+
+`local` 프로파일만 활성화한 백엔드는 액세스 JWT를 기본 12시간(`43200`초)으로 발급합니다.
+Postman에서 만료와 갱신을 빠르게 확인하려면 `.env`에 다음 값을 설정합니다.
+
+```dotenv
+JWT_ACCESS_TOKEN_TTL=10s
+```
+
+`10s`, `15m`, `12h`처럼 양의 정수 초로 환산되는 값을 사용합니다. 백엔드를 재기동하고 새로 로그인하거나
+갱신 쿠키로 토큰을 갱신하면 새 JWT부터 변경한 유효 시간이 적용됩니다. 이미 발급된 JWT의 만료 시각은 유지됩니다.
+공용 개발·CI·시연·운영과 프로파일 미지정 환경은 15분으로 발급합니다.
+
+Redis 로그인 세션은 액세스 JWT와 별도로 3시간 미활동 시 만료됩니다. Redis 세션이 만료되거나 로그아웃하면
+JWT의 남은 유효 시간과 관계없이 보호 API는 요청을 거부합니다.
+
 #### 프런트엔드 실행
 
 **터미널**에서 저장소 루트를 기준으로 실행합니다.
