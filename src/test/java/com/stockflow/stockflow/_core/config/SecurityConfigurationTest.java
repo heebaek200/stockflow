@@ -18,6 +18,7 @@ import com.stockflow.stockflow.account.security.LoginSessions;
 import jakarta.servlet.Filter;
 import java.net.URI;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
@@ -29,6 +30,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -112,8 +114,11 @@ class SecurityConfigurationTest {
         @Bean ObjectMapper mapper() { return new ObjectMapper(); }
         @Bean AccessTokens tokens() {
             String key = Base64.getEncoder().encodeToString(new byte[32]);
-            return new AccessTokens(new AuthSettings(URI.create("https://stockflow.example.test"), key, "", key, ""),
-                    Clock.systemUTC());
+            MockEnvironment environment = new MockEnvironment();
+            environment.setActiveProfiles("local");
+            AuthSettings settings = new AuthSettings(URI.create("https://stockflow.example.test"),
+                    key, "", key, "", Duration.ofHours(12));
+            return new AccessTokens(settings, Clock.systemUTC(), environment);
         }
     }
 

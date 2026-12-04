@@ -11,4 +11,5 @@ spring:
       ddl-auto: create
 stockflow:
   auth:
+    access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:12h}
     mail-from: ${MAIL_FROM:stockflow@example.test}

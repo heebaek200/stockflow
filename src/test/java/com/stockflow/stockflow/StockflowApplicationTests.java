@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.stockflow.stockflow._core.config.AuthSettings;
 import com.stockflow.stockflow.account.service.TestMailbox;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.security.LoginSessions;
@@ -15,6 +16,7 @@ import com.stockflow.stockflow.account.security.AccessTokens;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import jakarta.servlet.http.Cookie;
+import java.time.Clock;
 import java.util.UUID;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,6 +36,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -42,7 +45,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest
+@SpringBootTest(properties = "stockflow.auth.access-token-ttl=12h")
 @AutoConfigureMockMvc
 @ActiveProfiles("ci")
 @EnabledIfEnvironmentVariable(named = "RUN_FOUNDATION_INTEGRATION", matches = "true")
@@ -56,6 +59,8 @@ class StockflowApplicationTests {
     @Autowired LoginSessions sessions;
     @Autowired StringRedisTemplate redis;
     @Autowired AccessTokens tokens;
+    @Autowired AuthSettings authSettings;
+    @Autowired Clock clock;
 
     @Test
     void confirmedOwnerSignsUpOnceAndCanLogInAndRefresh() throws Exception {
@@ -83,8 +88,11 @@ class StockflowApplicationTests {
 
         ResultActions login = postJson("/api/auth/owners/login", """
                 {"email":"%s","password":"%s"}
-                """.formatted(email, PASSWORD)).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+                """.formatted(email, PASSWORD)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.expiresIn").value(900));
         String token = data(login).get("accessToken").asString();
+        String localToken = localTokens().issue(tokens.parse(token)).accessToken();
         Cookie cookie = login.andReturn().getResponse().getCookie("stockflow_refresh");
         assertThat(cookie).isNotNull();
         assertThat(cookie.isHttpOnly() && cookie.getSecure()).isTrue();
@@ -101,7 +109,8 @@ class StockflowApplicationTests {
                 .andExpect(jsonPath("$.status").value(403)).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
         String origin = System.getenv("APP_ORIGIN");
         Cookie rotated = mvc.perform(post("/api/auth/refresh").header(HttpHeaders.ORIGIN, origin).cookie(cookie))
-                .andExpect(status().isOk()).andReturn().getResponse().getCookie("stockflow_refresh");
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.expiresIn").value(900))
+                .andReturn().getResponse().getCookie("stockflow_refresh");
         assertThat(rotated).isNotNull();
         assertThat(rotated.getMaxAge()).isEqualTo(604800);
         mvc.perform(post("/api/auth/refresh").header(HttpHeaders.ORIGIN, origin).cookie(cookie))
@@ -115,6 +124,9 @@ class StockflowApplicationTests {
         assertThat(deleted.getAttribute("SameSite")).isEqualTo("Strict");
         mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isUnauthorized());
+        assertThat(tokens.parse(localToken).accountId()).isEqualTo(ownerId);
+        mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + localToken))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
         mvc.perform(post("/api/auth/refresh").header(HttpHeaders.ORIGIN, origin).cookie(rotated))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
                 .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
@@ -244,7 +256,7 @@ class StockflowApplicationTests {
     }
 
     @Test
-    void userActivityExtendsRedisButRefreshDoesNotAndExpiredTokensAreRejected() throws Exception {
+    void userActivityExtendsRedisButRefreshDoesNotAndExpiredSessionsRejectLongLivedTokens() throws Exception {
         LoginSessions.Login login = sessions.start(2121, AccountRole.OWNER);
         String key = "stockflow:login:" + login.principal().sessionId();
         try {
@@ -261,10 +273,12 @@ class StockflowApplicationTests {
             assertThat(redis.getExpire(key, TimeUnit.MILLISECONDS)).isPositive().isLessThanOrEqualTo(remaining);
             assertThat(redis.opsForHash().get(key, "activity")).isEqualTo(activity);
 
-            String token = tokens.issue(login.principal()).accessToken();
+            var token = localTokens().issue(login.principal());
+            assertThat(token.expiresIn()).isEqualTo(43_200);
             redis.expireAt(key, Instant.now().minusSeconds(1));
             assertThat(sessions.isActive(login.principal(), false)).isFalse();
-            mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+            assertThat(tokens.parse(token.accessToken())).isEqualTo(login.principal());
+            mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token.accessToken()))
                     .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
             mvc.perform(post("/api/auth/refresh").header(HttpHeaders.ORIGIN, System.getenv("APP_ORIGIN"))
                             .cookie(new Cookie("stockflow_refresh", rotated.refreshCookie())))
@@ -272,6 +286,12 @@ class StockflowApplicationTests {
         } finally {
             redis.delete(key);
         }
+    }
+
+    private AccessTokens localTokens() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("local");
+        return new AccessTokens(authSettings, clock, environment);
     }
 
     private ResultActions postJson(String path, String body) throws Exception {
