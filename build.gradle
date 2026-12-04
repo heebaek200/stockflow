@@ -41,3 +41,10 @@ dependencies {
 tasks.named('test') {
 	useJUnitPlatform()
 }
+
+tasks.register('portOneSchema', JavaExec) {
+	group = 'database'
+	description = 'Run the selected PortOne schema migration phase'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'com.stockflow.stockflow._core.config.PortOneSchema'
+}

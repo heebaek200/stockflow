@@ -179,7 +179,7 @@ ALTER TABLE area_usage_reference
   ADD CONSTRAINT chk_area_usage_reference_base_unit_code CHECK (base_unit IN ('EA', 'G', 'ML'));
 
 ALTER TABLE payment
-  ADD CONSTRAINT chk_payment_provider_code_code CHECK (provider_code IN ('KAKAOPAY', 'TOSS_PAY'));
+  ADD CONSTRAINT chk_payment_provider_code_code CHECK (provider_code IN ('KAKAOPAY', 'TOSS_PAYMENTS'));
 
 ALTER TABLE payment
   ADD CONSTRAINT chk_payment_status_code CHECK (status IN ('PENDING', 'APPROVED', 'FAILED'));

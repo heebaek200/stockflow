@@ -150,6 +150,22 @@ Windows PowerShell에서는 아래 명령을 실행합니다.
 원인을 해결한 뒤 공용 개발 앱을 재기동하고 미적용 구문만 실행된 뒤 성공 이력이 기록되는지 확인합니다. 시연·운영에서는 검토된 복구 SQL을 배포 단계에서 적용한 후
 앱을 기동해 검증합니다. 성공 이력을 임의로 등록하거나 버전 SQL 전체를 일괄 재실행하지 않습니다.
 
+### PortOne DB 전환
+
+MySQL 8.4에서 대상 DB를 백업하고 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`에 해당 환경의 접속 정보를 설정합니다.
+기존 DB의 결제사 CHECK와 공용 개발의 `common_schema_history`를 확인합니다. PR #53의 수정된 V001이 이미 적용됐다면 실제 스키마와 이력을 대조하고 적용을 보류합니다.
+신규 DB에서는 먼저 `schema.sql`과 원본 V001을 적용합니다.
+
+| 단계 | PowerShell 명령 | 완료 조건 |
+|---|---|---|
+| 확장 | `.\gradlew.bat portOneSchema --args=expand` | 구버전과 신버전이 기동하고 기존 쓰기가 유지된다. |
+| 전환 | `.\gradlew.bat portOneSchema --args=verify` | 신버전 기동과 구버전 복귀를 확인한다. 새 PortOne 결제 쓰기는 정리 이후에 연다. |
+| 정리 | `.\gradlew.bat portOneSchema --args=contract` | 기존 버전의 쓰기와 복귀 기간이 끝난 뒤 실행한다. 완료하면 새 앱에서 기동 및 스키마를 재확인한다. |
+
+단계는 실제 컬럼·인덱스·제약과 기준 코드로 적용 상태를 판별하고 완료한 구문을 건너뜁니다. 잠금 대기가 제한을 넘거나 예상과 다른 정의를 만나면 중단됩니다. 원인을 해결한 뒤 같은 단계를 다시 실행합니다.
+MySQL 8.4의 결제사 CHECK 교체에는 테이블 복사가 필요합니다. 정리 단계는 기존 CHECK로 쓰기를 보호하는 동안 대체 외래 키를 추가하고, 이후 기존 CHECK를 제거합니다.
+미확정 기존 결제나 멱등 키가 없는 미확정 환불이 있으면 정리가 중단됩니다. 정리한 뒤 구버전으로 직접 돌아갈 수 없으므로 폐기 가능한 DB에서 복원 절차를 먼저 확인합니다.
+
 공용 개발·시연·운영의 이메일 발송은 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`에 STARTTLS
 SMTP 접속 정보와 발신 주소를 설정합니다. [Spring Boot 메일 설정](https://docs.spring.io/spring-boot/reference/io/email.html)
 

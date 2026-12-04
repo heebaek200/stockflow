@@ -7,8 +7,8 @@
 | 계정·점포 | 8 |
 | 품목·재고·발주 | 9 |
 | 추천·분석 | 5 |
-| 결제·이용권·알림 | 5 |
-| **합계** | **27** |
+| 결제·이용권·알림 | 6 |
+| **합계** | **28** |
 
 ## DB 환경과 스키마 관리
 
@@ -23,6 +23,18 @@
 - 생성 컬럼 `owner.local_email`과 `item.active_name`은 JPA 엔티티의 쓰기 매핑에서 제외하고 필요한 조회에서만 읽기 전용으로 투영한다. Hibernate의 `create`·`update` 대상에 이 컬럼과 관련 고유 인덱스를 넣지 않는다.
 - API를 열거나 초기 데이터를 적재하기 전에 `information_schema`에서 생성식, 고유 인덱스, 콜레이션, `CHECK` 정의와 적용 여부를 대조한다. CI의 MySQL 8.4에서 정규화 이메일 및 활성 품목명 중복 거절, 외부 식별자 대소문자 구분, `CHECK` 위반 거절을 검증한다.
 - MySQL 8.0의 기존 데이터나 스키마를 보존해 이전하는 경우, 8.4 호환성 사전 점검과 복제 환경의 접속·스키마·초기 데이터 검증을 먼저 수행한다.
+
+### PortOne 스키마 전환
+
+공용 개발·시연·운영 DB의 기존 데이터를 보존하며 서비스 중단 없이 전환한다.
+
+| 단계 | 적용 기준 |
+|---|---|
+| 사전 확인 | 실제 제약·컬럼·적용 이력과 기존 결제·환불 데이터를 확인한다. 적용된 `V001`의 기준을 보존하고 변경을 후속 버전으로 관리한다. 기존 직접 연동 거래를 `TOSS_PAY`로 일괄 변환하지 않는다. |
+| 확장·전환 | 구버전이 계속 기동하고 기존 데이터를 읽고 쓸 수 있는 변경을 먼저 적용한다. 기존 환불이 있으면 키를 채우기 전에 변환 대상을 확인하고 중복을 검사한다. 전환 중 신버전 기동과 구버전 복귀를 검증한다. |
+| 정리 | 구버전 사용과 복귀가 끝난 뒤 환불 키를 필수로 만들고 기존 URL 컬럼을 제거한다. 결제사 외래 키를 추가한 후 기존 CHECK를 제거한다. 기존 DB 전환 결과와 신규 DB 스키마를 대조하고, 폐기 가능한 MySQL 8.4에서 부분 실패 후 재실행과 잠금 대기를 검증한다. |
+
+단계별 실행과 확인 방법은 [PortOne DB 전환](../README.md#portone-db-전환)을 따른다.
 
 ## DB 공통 정책
 
@@ -73,6 +85,7 @@ erDiagram
     item ||--o{ recommendation_snapshot : records
     item ||--o| turnover_setting : defines
     owner ||--o{ payment : makes
+    payment_provider_code ||--o{ payment : classifies
     owner o|--o| payment : processing_approval
     owner o|--o| refund : processing_refund
     payment ||--o| entitlement : grants
@@ -424,13 +437,19 @@ erDiagram
 
 `UNIQUE (area_code, sales_band, size_band, item_key, base_unit, period_start, period_end, source_key)`. 참조 시작일은 종료일 이하여야 한다.
 
+### `payment_provider_code` · 결제사 코드
+
+| 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
+|---|---|---|---|---|---|
+| `code` | 결제사 코드 | `VARCHAR(32)` | 불가 | — | PK · `COLLATE utf8mb4_0900_ai_ci` · CHECK (`KAKAOPAY`, `TOSS_PAY`, 이력 전용 `TOSS_PAYMENTS`) |
+
 ### `payment` · 결제
 
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
 | `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner.id` |
-| `provider_code` | 결제사 코드 | `VARCHAR(32)` | 불가 | — | `KAKAOPAY`, `TOSS_PAY` |
+| `provider_code` | 결제사 코드 | `VARCHAR(32)` | 불가 | — | FK `payment_provider_code.code` |
 | `request_key` | StockFlow 결제 준비 멱등 키 | `VARCHAR(100)` | 불가 | — | — |
 | `merchant_order_id` | PortOne 결제 식별자 | `VARCHAR(64)` | 불가 | — | UQ · PortOne `paymentId` |
 | `provider_payment_id` | PortOne 거래 식별자 | `VARCHAR(200)` | 허용 | — | PortOne 응답의 `transactionId` · `COLLATE utf8mb4_0900_bin` |
@@ -441,6 +460,8 @@ erDiagram
 | `approved_at` | 승인 시각 | `DATETIME(6)` | 허용 | — | — |
 
 `merchant_order_id`는 기존 컬럼명을 유지하고 PortOne 결제 준비 시 백엔드가 생성한 `paymentId`를 저장한다. 이 값은 PortOne 결제 조회 및 취소 API에 사용한다. StockFlow 내부 결제 식별자는 `id`다.
+
+기존 직접 연동 거래의 주문번호를 PortOne 결제 ID로 확인 없이 사용하지 않는다.
 
 `provider_payment_id`에는 PortOne 응답의 거래 식별자 `transactionId`가 제공되는 경우 저장한다. 이는 외부 거래 추적용이며 PortOne 결제 조회·취소의 기준 식별자는 `merchant_order_id`다.
 
@@ -468,14 +489,14 @@ erDiagram
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
 | `payment_id` | 결제 | `BIGINT` | 불가 | — | FK `payment.id` |
 | `request_key` | StockFlow 환불 요청 멱등 키 | `VARCHAR(100)` | 불가 | — | — |
-| `portone_idempotency_key` | PortOne 취소 멱등 키 | `VARCHAR(100)` | 불가 | — | UQ · UUID 문자열을 저장하고 PortOne 요청 헤더 형식에 맞춰 전송 |
+| `portone_idempotency_key` | PortOne 취소 멱등 키 | `VARCHAR(100)` | 불가 | — | UQ · 새 PortOne 요청은 UUID, 변환된 종료 이력은 `legacy-refund:<id>` |
 | `provider_refund_id` | PortOne 취소 식별자 | `VARCHAR(128)` | 허용 | — | PortOne 취소 응답의 취소 식별자 |
 | `amount` | 금액 | `BIGINT` | 불가 | — | `> 0` · 결제 전액 |
 | `status` | 처리 상태 | `VARCHAR(32)` | 불가 | — | — |
 | `requested_at` | 요청 시각 | `DATETIME(6)` | 불가 | — | — |
 | `resolved_at` | 결과 확정 시각 | `DATETIME(6)` | 허용 | — | — |
 
-`request_key`는 StockFlow의 환불 시도를 식별하고 `portone_idempotency_key`는 해당 시도에 대한 PortOne 취소 요청을 식별한다. 둘은 별도로 저장한다. 동일 환불 시도를 재전송할 때는 같은 PortOne 키를 사용한다. PortOne 결과가 미확정이면 기존 시도를 조회하며 새 취소 요청을 시작하지 않는다. 확정 실패 후 재시도에는 새 행과 새 키를 사용한다.
+`request_key`는 StockFlow 환불 시도, `portone_idempotency_key`는 PortOne 요청을 식별한다. 변환된 이력의 키는 PortOne에 전송하지 않는다. 결과 미확정과 확정 실패 후 재시도는 [환불 API](api-design.md#post-api-payments-paymentid-refunds)를 따른다.
 
 `provider_refund_id`에는 PortOne 취소 응답에서 식별자가 제공되는 경우 이를 저장한다. `UNIQUE (payment_id, request_key)`, `UNIQUE (portone_idempotency_key)`. 같은 결제의 처리 중이거나 성공한 환불은 최대 한 건이다.
 
@@ -530,7 +551,7 @@ erDiagram
 | 기준 단위 | `EA`, `G`, `ML` |
 | 날짜 유형 | `WEEKDAY`, `WEEKEND`, `PUBLIC_HOLIDAY` |
 | 결제 상태 | `PENDING`, `APPROVED`, `FAILED` |
-| 결제사 | `KAKAOPAY`, `TOSS_PAY` |
+| 결제사 | `payment.provider_code` 정의 참조 |
 | 점주 가입 방식 | `EMAIL`, `NAVER`, `GOOGLE` |
 | 소셜 로그인 제공자 | `NAVER`, `GOOGLE` |
 | 환불 상태 | `PENDING`은 결과 확인 전 중복 요청을 제어하는 내부 상태다. 확정 결과는 `SUCCEEDED`, `FAILED`다. |
