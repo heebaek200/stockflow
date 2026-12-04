@@ -305,6 +305,7 @@ $RECYCLE.BIN/
 /.agents/
 /.codex/
 /.claude/
+/docs/superpowers/
 
 ### Gradle project ###
 # Spring Initializr 프로젝트의 로컬 캐시와 빌드 산출물은 제외합니다.
