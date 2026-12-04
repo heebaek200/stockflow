@@ -41,8 +41,8 @@ public class Refund {
     @Column(name = "request_key", nullable = false, length = 100)
     private String requestKey;
 
-    // PortOne 취소 요청에 사용하는 환불 시도별 멱등 키
-    @Column(name = "portone_idempotency_key", nullable = false, unique = true, length = 100)
+    // 구버전과 공존하는 동안 NULL을 허용한다. 최종 NOT NULL 및 UNIQUE는 마이그레이션이 관리한다.
+    @Column(name = "portone_idempotency_key", length = 100)
     private String portOneIdempotencyKey;
 
     @Column(name = "provider_refund_id", length = 128)

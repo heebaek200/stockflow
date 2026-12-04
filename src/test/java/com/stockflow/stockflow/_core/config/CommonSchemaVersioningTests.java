@@ -91,6 +91,87 @@ class CommonSchemaVersioningTests {
     }
 
     @Test
+    void migratesLegacyPaymentSchemaAndPreservesOldWritesUntilContract() throws Exception {
+        try (Connection connection = connectToDatabase()) {
+            JdbcTemplate jdbc = jdbc(connection);
+            jdbc.execute("ALTER TABLE refund DROP INDEX uq_refund_portone_idempotency_key, "
+                    + "DROP COLUMN portone_idempotency_key");
+            jdbc.execute("ALTER TABLE payment ADD COLUMN checkout_redirect_url TEXT NULL");
+            executeScript(connection, V001);
+            long owner = insertOwner(jdbc, "legacy@example.test", "EMAIL", "Legacy owner");
+            jdbc.update("""
+                    INSERT INTO payment
+                        (id, owner_id, provider_code, request_key, merchant_order_id, amount, status, requested_at)
+                    VALUES (1, ?, 'TOSS_PAYMENTS', 'legacy-order', 'direct-order', 9900, 'APPROVED', UTC_TIMESTAMP(6))
+                    """, owner);
+
+            PortOneSchema.expand(connection);
+            assertThat(CommonSchema.matchesConstraint(connection, "payment", "chk_payment_provider_code_code",
+                    "CHECK (provider_code IN ('KAKAOPAY', 'TOSS_PAYMENTS'))")).isTrue();
+            assertThat(CommonSchema.value(connection, "SELECT checkout_redirect_url FROM payment WHERE id = 1"))
+                    .isNull();
+            jdbc.update("UPDATE payment SET status = 'PENDING' WHERE id = 1");
+            assertThatThrownBy(() -> PortOneSchema.contract(connection))
+                    .hasMessageContaining("Unresolved legacy payment");
+            jdbc.update("UPDATE payment SET status = 'APPROVED' WHERE id = 1");
+            jdbc.update("""
+                    INSERT INTO refund (id, payment_id, request_key, amount, status, requested_at)
+                    VALUES (1, 1, 'legacy-refund', 9900, 'PENDING', UTC_TIMESTAMP(6))
+                    """);
+            assertThat(start(jdbc, "demo")).isZero();
+            assertThatThrownBy(() -> PortOneSchema.contract(connection))
+                    .hasMessageContaining("Unresolved legacy refund");
+            jdbc.update("UPDATE refund SET status = 'SUCCEEDED', resolved_at = UTC_TIMESTAMP(6) WHERE id = 1");
+
+            PortOneSchema.contract(connection);
+            long before = alterCount(jdbc);
+            PortOneSchema.expand(connection);
+            PortOneSchema.contract(connection);
+            assertThat(alterCount(jdbc)).isEqualTo(before);
+            assertThat(start(jdbc, "prod")).isZero();
+            assertThat(jdbc.queryForObject("SELECT provider_code FROM payment WHERE id = 1", String.class))
+                    .isEqualTo("TOSS_PAYMENTS");
+            assertThat(jdbc.queryForObject("SELECT portone_idempotency_key FROM refund WHERE id = 1", String.class))
+                    .isEqualTo("legacy-refund:1");
+            assertThatThrownBy(() -> jdbc.update("UPDATE refund SET portone_idempotency_key = NULL WHERE id = 1"))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+            assertThatThrownBy(() -> jdbc.update("UPDATE payment SET provider_code = 'INVALID' WHERE id = 1"))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+            assertThat(jdbc.update("UPDATE payment SET provider_code = 'TOSS_PAY' WHERE id = 1")).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void freshSchemaReachesSameFinalProviderConstraintAndVerifiesWithoutDdl() throws Exception {
+        try (Connection connection = connectToDatabase()) {
+            JdbcTemplate jdbc = jdbc(connection);
+            executeScript(connection, V001);
+            PortOneSchema.contract(connection);
+            assertThat(start(jdbc, "demo")).isZero();
+            assertThat(jdbc.queryForList("SELECT code FROM payment_provider_code ORDER BY code", String.class))
+                    .containsExactly("KAKAOPAY", "TOSS_PAY", "TOSS_PAYMENTS");
+        }
+    }
+
+    @Test
+    void resumesExpansionAfterMetadataLockTimeoutWithExistingColumn() throws Exception {
+        try (Connection blocker = connectToDatabase(); Connection migration = connectToDatabase()) {
+            executeScript(migration, V001);
+            jdbc(migration).execute("ALTER TABLE refund DROP INDEX uq_refund_portone_idempotency_key");
+            blocker.setAutoCommit(false);
+            jdbc(blocker).queryForObject("SELECT COUNT(*) FROM refund", Long.class);
+            try {
+                assertThatThrownBy(() -> PortOneSchema.expand(migration))
+                        .isInstanceOf(SQLException.class).hasMessageContaining("Lock wait timeout");
+            } finally {
+                blocker.rollback();
+            }
+            PortOneSchema.expand(migration);
+            assertThat(start(jdbc(migration), "demo")).isZero();
+        }
+    }
+
+    @Test
     void recordsExistingV001WithoutDdlAndPreservesDataAndConstraints() throws Exception {
         try (Connection connection = connectToDatabase()) {
             executeScript(connection, V001);

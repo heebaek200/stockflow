@@ -61,11 +61,7 @@ public class CommonSchema implements InitializingBean {
         boolean persistentApply = !verifyOnly && environment.matchesProfiles("dev");
         boolean apply = !verifyOnly && environment.matchesProfiles("local", "ci", "dev");
         jdbc.execute((ConnectionCallback<Void>) connection -> {
-            String lock = "stockflow-schema:" + connection.getCatalog();
-            if (!"1".equals(value(connection, "SELECT GET_LOCK(?, 30)", lock))) {
-                throw new IllegalStateException("Unable to acquire the schema startup lock");
-            }
-            try {
+            PortOneSchema.withSchemaLock(connection, () -> {
                 if (persistentApply) {
                     applyPendingVersions(connection, versions);
                 } else {
@@ -75,9 +71,14 @@ public class CommonSchema implements InitializingBean {
                         }
                     }
                 }
-            } finally {
-                value(connection, "SELECT RELEASE_LOCK(?)", lock);
-            }
+                if (apply) {
+                    PortOneSchema.expand(connection);
+                    if (!persistentApply) {
+                        PortOneSchema.contract(connection);
+                    }
+                }
+                PortOneSchema.verify(connection);
+            });
             return null;
         });
     }
@@ -92,6 +93,10 @@ public class CommonSchema implements InitializingBean {
         String operation = alter.group(2);
         String name = alter.group(3);
         String definition = alter.group(4);
+        // 원본 V001은 이력 검증에 남기고, 전환된 DB에서는 새 CHECK가 해당 규칙을 대체한다.
+        if (version == 1 && PortOneSchema.isReplacedPaymentCheck(connection, table, name)) {
+            return;
+        }
         DefinitionMatch match = compareDefinition(connection, table, name, operation, definition);
         boolean modify = operation.equals("MODIFY COLUMN");
         boolean knownV001Column = version == 1
@@ -115,6 +120,13 @@ public class CommonSchema implements InitializingBean {
     }
 
     private record DefinitionMatch(Object actual, Object expected) {
+    }
+
+    /** 지정한 제약의 실제 정의가 기대값과 같은지 검증한다. */
+    static boolean matchesConstraint(Connection connection, String table, String name, String definition)
+            throws SQLException {
+        DefinitionMatch match = compareConstraint(connection, table, name, definition);
+        return match.expected().equals(match.actual());
     }
 
     private static DefinitionMatch compareDefinition(Connection connection, String table, String name,
@@ -416,7 +428,7 @@ public class CommonSchema implements InitializingBean {
         }
     }
 
-    private static String value(Connection connection, String sql, String... args) throws SQLException {
+    static String value(Connection connection, String sql, String... args) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             for (int index = 0; index < args.length; index++) {
                 statement.setString(index + 1, args[index]);
