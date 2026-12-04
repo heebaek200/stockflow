@@ -608,7 +608,7 @@ extensions:
     requirements.analytics.metrics: period_sales_volume_sales_trend_and_product_inventory_turnover
     requirements.alerts.delivery-scope: notify_owner_on_shortage_or_overstock_owner_can_disable
     requirements.billing.test-scope: provider_test_payment_approval_failure_refund_and_entitlement_state
-    api.test-pg-integration: {providers: [KAKAOPAY, TOSS_PAYMENTS], priceKrw: 9900, durationDays: 30, originalProviderForRefund: true}
+    api.test-pg-integration: {providers: [KAKAOPAY, TOSS_PAY], priceKrw: 9900, durationDays: 30, originalProviderForRefund: true}
     api.owner-signup-and-social-flow: {accountTypes: [EMAIL, NAVER, GOOGLE], mergeByEmail: false, verifyEmailBeforeDirectSignup: true, notificationEmailIdentifiesAccountAndStore: true}
     api.outbound-classification: {input: unified_form_optional_loss_checkbox, lossDecreasesStock: true, lossIncludedInConsumptionAndTurnover: false, applyLossRate: false}
     api.store-onboarding-contract: {storeNameRequired: true, areaProfileOptional: true, progressScope: store}
@@ -623,7 +623,7 @@ extensions:
     screen.wireframes: {directory: docs/design/wireframes, format: static_html, pagesPublishedFrom: docs, publicHttpCheckRequiredDuringDesign: false}
     api.final-contract-review: {operationCount: 83, scope: common_foundation, remaining: []}
     business.recommendation-usage-evidence: {usageDayClosureTable: store_usage_day, firstEligibleItemDate: registration_date, lookbackEnds: prior_korean_business_day, minimumReceipts: 10, minimumObservedDays: 7, minimumPatternSamples: 2, zero: closed_day_without_consumption, missing: unclosed_day_without_consumption, formulaVariables: [NET_SALES, CONSUMPTION_ISSUES, AVERAGE_CLOSING_STOCK]}
-    api.external-provider-edge-contract: {oauth: [NAVER, GOOGLE], checkout: [KAKAOPAY, TOSS_PAYMENTS], incomingQueryMappedIn: docs/api-design.md, pointOfCommit: verified_provider_result}
+    api.external-provider-edge-contract: {oauth: [NAVER, GOOGLE], checkout: [KAKAOPAY, TOSS_PAY], incomingQueryMappedIn: docs/api-design.md, pointOfCommit: verified_provider_result}
     foundation.direct-signup-delivery-and-token-policy: {reference: spring_blog_b83b066, adapter: JavaMailSender, smtpTransport: STARTTLS, smtpSettings: [MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM], localCi: captured_delivery_test_double, sharedDemo: configured_smtp_and_one_real_delivery, stateBackend: Redis, proofTTLMinutes: 10, proofUse: single_use, newPasswordMinimumCodePoints: 8, newPasswordMaximumUtf8Bytes: 72, selectionState: confirmed}
     screen.form-contract: {source: docs/screen-design.md, apiFieldContract: docs/api-design.md, scope: direct_signup, externalFlowValidation: deferred}
     api.recommendation_chart_contract: {history: actual_order_quantity_by_item_and_month, nextMonth: recommended_additional_quantity, noOrders: 0, insufficientRecommendation: null}
