@@ -4,7 +4,7 @@ import argparse
 import json
 import os
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -12,6 +12,8 @@ from zoneinfo import ZoneInfo
 
 ZONE = ZoneInfo("Asia/Seoul")
 END_DATE = date(2026, 12, 29)
+SCHEDULE_START = time(16, 30)
+SCHEDULE_END = time(17, 50)
 OWNER, REPO = "heebaek200", "stockflow"
 MAIN_REF = "refs/heads/main"
 CATEGORY = "일일 리포트"
@@ -49,13 +51,16 @@ class ReportError(RuntimeError):
     """워크플로 로그에 공개해도 되는 리포트 처리 오류를 표현한다."""
 
 
-def posting_status(now):
-    """현지 시간 기준으로 리포트 날짜를 계산하고, 게시 시간대가 아니면 건너뛰는 이유를 함께 반환한다."""
-    day = now.astimezone(ZONE).date()
+def posting_status(now, *, scheduled=False):
+    """KST 게시 날짜와 요일·종료일·예약 게시 시간대를 확인한 결과를 반환한다."""
+    local_now = now.astimezone(ZONE)
+    day = local_now.date()
     if day > END_DATE:
         return day, "after the posting end date"
     if day.weekday() >= 5:
         return day, "weekend"
+    if scheduled and not SCHEDULE_START <= local_now.time() < SCHEDULE_END:
+        return day, "outside the scheduled posting window (16:30–17:50 KST, end exclusive)"
     return day, None
 
 
@@ -110,8 +115,8 @@ def find_report(api, category, title):
         seen.add(cursor)
 
 
-def publish_report(api, title, body):
-    """게시를 한 번 요청하고, 결과가 불확실하면 토론 목록을 다시 조회해 게시 여부를 확인한다."""
+def publish_report(api, title, body, *, check_before_create=None):
+    """중복 조회와 직전 검사를 통과하면 한 번 게시하고, 불확실한 생성 결과는 재조회한다."""
     repository = api(REPOSITORY, owner=OWNER, repo=REPO).get("repository")
     if not repository or not repository.get("id"):
         raise ReportError("StockFlow repository ID was not found")
@@ -126,6 +131,11 @@ def publish_report(api, title, body):
     existing = find_report(api, category, title)
     if existing:
         return "Already exists", existing
+
+    if check_before_create:
+        reason = check_before_create()
+        if reason:
+            return f"Skipped before creation: {reason}", None
 
     try:
         result = api(CREATE, repository=repository["id"], category=category, title=title, body=body)
@@ -145,16 +155,18 @@ def publish_report(api, title, body):
         raise ReportError(f"Creation not confirmed ({creation_error}); no report found") from None
 
 
-def run(now, publish, environ, api_factory=graphql):
-    """외부 연결 없이 검증할 수 있도록 실행 시 사용하는 시계와 API를 주입받는다."""
-    day, reason = posting_status(now)
+def run(clock, publish, environ, api_factory=graphql):
+    """주입된 시계와 API를 사용해 예약 게시, 수동 게시 또는 미리보기를 실행한다."""
+    scheduled = publish and environ.get("GITHUB_EVENT_NAME") == "schedule"
+    now = clock().astimezone(ZONE)
+    day, reason = posting_status(now, scheduled=scheduled)
     title = f"일일 리포트 — {day.isoformat()}"
     if not publish:
         print(f"Date (KST): {day}\nEligible: {reason or 'yes'}\nTitle: {title}")
         print(TEMPLATE.read_text(encoding="utf-8"))
         return
     if reason:
-        print(f"Skipped {day} (KST): {reason}")
+        print(f"Skipped at {now.isoformat()}: {reason}")
         return
     if environ.get("GITHUB_REPOSITORY") != f"{OWNER}/{REPO}" or environ.get("GITHUB_REF") != MAIN_REF:
         raise ReportError("Publishing is restricted to heebaek200/stockflow on refs/heads/main")
@@ -166,8 +178,18 @@ def run(now, publish, environ, api_factory=graphql):
     def api(query, **variables):
         return api_factory(token, query, **variables)
 
-    status, url = publish_report(api, title, body)
-    print(f"{status}: {url}")
+    def check_before_create():
+        """조회가 길어져 예약 게시 시간대나 리포트 날짜를 넘겼는지 확인한다."""
+        checked_at = clock().astimezone(ZONE)
+        checked_day, reason = posting_status(checked_at, scheduled=True)
+        if checked_day != day:
+            reason = "the report date changed during lookup"
+        return f"{checked_at.isoformat()}: {reason}" if reason else None
+
+    status, url = publish_report(
+        api, title, body, check_before_create=check_before_create if scheduled else None
+    )
+    print(f"{status}: {url}" if url else status)
 
 
 def main():
@@ -176,7 +198,7 @@ def main():
     parser.add_argument("--publish", action="store_true", help="Publish instead of dry run")
     args = parser.parse_args()
     try:
-        run(datetime.now(ZONE), args.publish, os.environ)
+        run(lambda: datetime.now(ZONE), args.publish, os.environ)
     except (ReportError, OSError, KeyError, TypeError, UnicodeError) as error:
         print(f"Daily report failed: {error}", file=sys.stderr)
         return 1
