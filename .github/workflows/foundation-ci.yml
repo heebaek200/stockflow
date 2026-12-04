@@ -44,7 +44,36 @@ jobs:
         run: |
           echo "JWT_SIGNING_KEY_BASE64=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
           echo "EMAIL_VERIFICATION_KEY_BASE64=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
-      - run: ./gradlew clean build --no-daemon
+      - name: Run backend build and schema integration tests
+        shell: bash
+        run: |
+          schema_mysql="stockflow-schema-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          export MYSQL_ROOT_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$MYSQL_ROOT_PASSWORD"
+          docker run --rm --detach --name "$schema_mysql" \
+            --publish 127.0.0.1::3306 \
+            --env MYSQL_ROOT_PASSWORD --env 'MYSQL_ROOT_HOST=%' \
+            --env MYSQL_DATABASE=stockflow_schema_test mysql:8.4
+          trap 'docker stop "$schema_mysql" >/dev/null 2>&1 || true' EXIT
+
+          ready=false
+          for attempt in {1..45}; do
+            if docker exec "$schema_mysql" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u root stockflow_schema_test -Nse "SELECT 1"' >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$ready" != true ]]; then
+            echo 'Isolated schema test MySQL failed to start' >&2
+            exit 1
+          fi
+
+          endpoint="$(docker port "$schema_mysql" 3306/tcp)"
+          export SCHEMA_TEST_DB_URL="jdbc:mysql://$endpoint/stockflow_schema_test?allowPublicKeyRetrieval=true&sslMode=DISABLED"
+          export SCHEMA_TEST_DB_USERNAME=root
+          export SCHEMA_TEST_DB_PASSWORD="$MYSQL_ROOT_PASSWORD"
+          ./gradlew clean build --no-daemon
   frontend:
     runs-on: ubuntu-latest
     defaults:

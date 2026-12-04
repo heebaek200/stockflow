@@ -25,12 +25,23 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 
 /** 컨트롤러가 실행되기 전에 JWT로 API 요청을 인증하고 인증 실패를 공통 응답으로 반환한다. */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
+    private static final List<String> PUBLIC_AUTH_PATHS = List.of(
+            "/api/auth/owners/email-verifications", "/api/auth/owners/email-verifications/*/confirm",
+            "/api/auth/owners/signup", "/api/auth/owners/login", "/api/auth/staff/login",
+            "/api/auth/refresh", "/api/auth/logout");
+    private static final RequestMatcher PUBLIC_AUTH = new OrRequestMatcher(PUBLIC_AUTH_PATHS.stream()
+            .map(path -> (RequestMatcher) PathPatternRequestMatcher.withDefaults().matcher(path))
+            .toList());
+
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, AccessTokens tokens, LoginSessions sessions, ObjectMapper mapper)
             throws Exception {
@@ -40,9 +51,7 @@ public class SecurityConfiguration {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(registry -> registry
-                        .requestMatchers("/api/auth/owners/email-verifications", "/api/auth/owners/email-verifications/*/confirm",
-                                "/api/auth/owners/signup", "/api/auth/owners/login", "/api/auth/staff/login",
-                                "/api/auth/refresh", "/api/auth/logout").permitAll()
+                        .requestMatchers(PUBLIC_AUTH_PATHS.toArray(String[]::new)).permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(errors -> errors
@@ -72,7 +81,7 @@ public class SecurityConfiguration {
         @Override
         protected boolean shouldNotFilter(HttpServletRequest request) {
             String path = apiPath(request);
-            return !path.startsWith("/api/") || (path.startsWith("/api/auth/") && !path.equals("/api/auth/me"));
+            return !path.startsWith("/api/") || PUBLIC_AUTH.matches(request);
         }
 
         @Override

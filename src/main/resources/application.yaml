@@ -41,5 +41,6 @@ stockflow:
     origin: ${APP_ORIGIN}
     signing-key: ${JWT_SIGNING_KEY_BASE64}
     previous-signing-key: ${JWT_PREVIOUS_SIGNING_KEY_BASE64:}
+    access-token-ttl: 15m
     verification-key: ${EMAIL_VERIFICATION_KEY_BASE64}
     mail-from: ${MAIL_FROM:}

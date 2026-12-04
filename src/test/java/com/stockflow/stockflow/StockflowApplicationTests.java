@@ -8,13 +8,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.stockflow.stockflow._core.config.AuthSettings;
 import com.stockflow.stockflow.account.service.TestMailbox;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.security.LoginSessions;
+import com.stockflow.stockflow.account.security.AccessTokens;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import jakarta.servlet.http.Cookie;
+import java.time.Clock;
 import java.util.UUID;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -31,6 +36,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -38,7 +45,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest
+@SpringBootTest(properties = "stockflow.auth.access-token-ttl=12h")
 @AutoConfigureMockMvc
 @ActiveProfiles("ci")
 @EnabledIfEnvironmentVariable(named = "RUN_FOUNDATION_INTEGRATION", matches = "true")
@@ -50,6 +57,10 @@ class StockflowApplicationTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder passwords;
     @Autowired LoginSessions sessions;
+    @Autowired StringRedisTemplate redis;
+    @Autowired AccessTokens tokens;
+    @Autowired AuthSettings authSettings;
+    @Autowired Clock clock;
 
     @Test
     void confirmedOwnerSignsUpOnceAndCanLogInAndRefresh() throws Exception {
@@ -77,29 +88,86 @@ class StockflowApplicationTests {
 
         ResultActions login = postJson("/api/auth/owners/login", """
                 {"email":"%s","password":"%s"}
-                """.formatted(email, PASSWORD)).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+                """.formatted(email, PASSWORD)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.expiresIn").value(900));
         String token = data(login).get("accessToken").asString();
+        String localToken = localTokens().issue(tokens.parse(token)).accessToken();
         Cookie cookie = login.andReturn().getResponse().getCookie("stockflow_refresh");
         assertThat(cookie).isNotNull();
         assertThat(cookie.isHttpOnly() && cookie.getSecure()).isTrue();
         assertThat(cookie.getPath()).isEqualTo("/api/auth");
         assertThat(cookie.getAttribute("SameSite")).isEqualTo("Strict");
+        assertThat(cookie.getMaxAge()).isEqualTo(604800);
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.ownerContext.entitlementState").value("NOT_PURCHASED"));
 
         mvc.perform(post("/api/auth/refresh").header(HttpHeaders.ORIGIN, "https://other.example").cookie(cookie))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mvc.perform(post("/api/auth/refresh").cookie(cookie)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403)).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
         String origin = System.getenv("APP_ORIGIN");
         Cookie rotated = mvc.perform(post("/api/auth/refresh").header(HttpHeaders.ORIGIN, origin).cookie(cookie))
-                .andExpect(status().isOk()).andReturn().getResponse().getCookie("stockflow_refresh");
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.expiresIn").value(900))
+                .andReturn().getResponse().getCookie("stockflow_refresh");
         assertThat(rotated).isNotNull();
+        assertThat(rotated.getMaxAge()).isEqualTo(604800);
         mvc.perform(post("/api/auth/refresh").header(HttpHeaders.ORIGIN, origin).cookie(cookie))
                 .andExpect(status().isUnauthorized()).andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
-        mvc.perform(post("/api/auth/logout").header(HttpHeaders.ORIGIN, origin).cookie(rotated))
-                .andExpect(status().isNoContent());
+        Cookie deleted = mvc.perform(post("/api/auth/logout").header(HttpHeaders.ORIGIN, origin).cookie(rotated))
+                .andExpect(status().isNoContent()).andReturn().getResponse().getCookie("stockflow_refresh");
+        assertThat(deleted).isNotNull();
+        assertThat(deleted.getMaxAge()).isZero();
+        assertThat(deleted.isHttpOnly() && deleted.getSecure()).isTrue();
+        assertThat(deleted.getPath()).isEqualTo("/api/auth");
+        assertThat(deleted.getAttribute("SameSite")).isEqualTo("Strict");
         mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isUnauthorized());
+        assertThat(tokens.parse(localToken).accountId()).isEqualTo(ownerId);
+        mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + localToken))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        mvc.perform(post("/api/auth/refresh").header(HttpHeaders.ORIGIN, origin).cookie(rotated))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+    }
+
+    @Test
+    void unsupportedHttpMethodsReturnCommon405AndKeepAuthenticationChecks() throws Exception {
+        mvc.perform(get("/api/auth/owners/login"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string(HttpHeaders.ALLOW,
+                        org.hamcrest.Matchers.containsString("POST")))
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.message").value("지원하지 않는 HTTP 메서드입니다."))
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.errors").isEmpty())
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
+
+        mvc.perform(post("/api/auth/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
+        LoginSessions.Login login = sessions.start(2929, AccountRole.OWNER);
+        String accessToken = tokens.issue(login.principal()).accessToken();
+        mvc.perform(post("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string(HttpHeaders.ALLOW,
+                        org.hamcrest.Matchers.containsString("GET")))
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.errors").isEmpty())
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
+
+        mvc.perform(post("/api/auth/owners/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                {"email":"missing@example.test","password":"wrong-password"}
+                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
     }
 
     @Test
@@ -185,6 +253,45 @@ class StockflowApplicationTests {
             LoginSessions.Login winner = a == null ? b : a;
             assertThat(sessions.rotate(winner.refreshCookie()).principal()).isEqualTo(login.principal());
         }
+    }
+
+    @Test
+    void userActivityExtendsRedisButRefreshDoesNotAndExpiredSessionsRejectLongLivedTokens() throws Exception {
+        LoginSessions.Login login = sessions.start(2121, AccountRole.OWNER);
+        String key = "stockflow:login:" + login.principal().sessionId();
+        try {
+            assertThat(redis.getExpire(key)).isBetween(10795L, 10800L);
+            redis.expire(key, Duration.ofSeconds(60));
+            assertThat(sessions.isActive(login.principal(), true)).isTrue();
+            assertThat(redis.getExpire(key)).isBetween(10795L, 10800L);
+
+            redis.expire(key, Duration.ofSeconds(60));
+            String activity = (String) redis.opsForHash().get(key, "activity");
+            Long remaining = redis.getExpire(key, TimeUnit.MILLISECONDS);
+            assertThat(sessions.isActive(login.principal(), false)).isTrue();
+            LoginSessions.Login rotated = sessions.rotate(login.refreshCookie());
+            assertThat(redis.getExpire(key, TimeUnit.MILLISECONDS)).isPositive().isLessThanOrEqualTo(remaining);
+            assertThat(redis.opsForHash().get(key, "activity")).isEqualTo(activity);
+
+            var token = localTokens().issue(login.principal());
+            assertThat(token.expiresIn()).isEqualTo(43_200);
+            redis.expireAt(key, Instant.now().minusSeconds(1));
+            assertThat(sessions.isActive(login.principal(), false)).isFalse();
+            assertThat(tokens.parse(token.accessToken())).isEqualTo(login.principal());
+            mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token.accessToken()))
+                    .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+            mvc.perform(post("/api/auth/refresh").header(HttpHeaders.ORIGIN, System.getenv("APP_ORIGIN"))
+                            .cookie(new Cookie("stockflow_refresh", rotated.refreshCookie())))
+                    .andExpect(status().isUnauthorized()).andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        } finally {
+            redis.delete(key);
+        }
+    }
+
+    private AccessTokens localTokens() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("local");
+        return new AccessTokens(authSettings, clock, environment);
     }
 
     private ResultActions postJson(String path, String body) throws Exception {

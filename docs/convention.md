@@ -284,6 +284,7 @@ Spring Security에서 JWT와 로그인 상태를 검증합니다. Controller는 
 |---|---|
 | 프로파일과 접속 | `SPRING_PROFILES_ACTIVE`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_URL`, `APP_ORIGIN` |
 | 인증 | `JWT_SIGNING_KEY_BASE64`와 선택적인 `JWT_PREVIOUS_SIGNING_KEY_BASE64`에 HS256용 32바이트 이상 키를 사용합니다. 이메일 확인 코드는 별도 `EMAIL_VERIFICATION_KEY_BASE64`로 검증합니다. |
+| 액세스 JWT 유효 시간 | `local`만 활성화한 경우 `JWT_ACCESS_TOKEN_TTL`을 사용하며 기본값은 `12h`입니다. 양의 정수 초로 환산되는 Duration 값을 받습니다. 다른 프로파일이 활성화되거나 활성 프로파일을 지정하지 않으면 15분으로 발급합니다. 이 15분 정책은 `stockflow.auth.access-token-ttl`에 직접 값을 주입해도 유지됩니다. |
 
 `.env.example`에는 이름과 예시만 적습니다. 메일 설정은 위 발송 환경을 따릅니다.
 

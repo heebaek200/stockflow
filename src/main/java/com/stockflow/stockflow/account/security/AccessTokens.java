@@ -3,9 +3,11 @@ package com.stockflow.stockflow.account.security;
 import com.stockflow.stockflow._core.config.AuthSettings;
 import com.stockflow.stockflow.account.dto.TokenResponse;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import javax.crypto.SecretKey;
+import org.springframework.core.env.Environment;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -23,14 +25,21 @@ import org.springframework.stereotype.Component;
 @Component
 public class AccessTokens {
     private static final String ISSUER = "stockflow";
-    private static final Duration LIFETIME = Duration.ofMinutes(15);
     private final Clock clock;
+    private final Duration lifetime;
     private final NimbusJwtEncoder encoder;
     private final NimbusJwtDecoder decoder;
     private final NimbusJwtDecoder previous;
 
-    public AccessTokens(AuthSettings settings, Clock clock) {
+    public AccessTokens(AuthSettings settings, Clock clock, Environment environment) {
         this.clock = clock;
+        lifetime = settings.accessTokenLifetime(environment.getActiveProfiles());
+        try {
+            // JWT 인코더가 만료 시각을 밀리초 기반 Date로 변환할 수 있는 범위인지 시작 시 확인한다.
+            clock.instant().plus(lifetime).toEpochMilli();
+        } catch (DateTimeException | ArithmeticException error) {
+            throw new IllegalArgumentException("JWT_ACCESS_TOKEN_TTL is too large for a JWT expiration timestamp", error);
+        }
         SecretKey key = AuthSettings.hmacKey(settings.signingKey());
         encoder = NimbusJwtEncoder.withSecretKey(key).build();
         decoder = decoder(key);
@@ -44,10 +53,10 @@ public class AccessTokens {
         JwtClaimsSet claims = JwtClaimsSet.builder().issuer(ISSUER)
                 .subject(Long.toString(principal.accountId())).claim("role", principal.role().name())
                 .claim("sid", principal.sessionId()).claim("type", "access")
-                .issuedAt(issuedAt).expiresAt(issuedAt.plus(LIFETIME)).build();
+                .issuedAt(issuedAt).expiresAt(issuedAt.plus(lifetime)).build();
         String token = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
                 .getTokenValue();
-        return new TokenResponse(token, LIFETIME.toSeconds());
+        return new TokenResponse(token, lifetime.toSeconds());
     }
 
     /** Redis를 조회하기 전에 만료된 토큰, 발급자가 다른 토큰, 액세스 용도가 아닌 토큰을 거절한다. */
