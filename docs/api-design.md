@@ -2231,34 +2231,47 @@
 
 ## 테스트 결제와 환불
 
-- 준비 금액을 서버가 설정한다. 승인 시 내부 주문번호·결제사·금액을 결제사 결과와 대조한다. 같은 준비 키는 기존 준비 결과를 반환한다. 같은 키에 다른 결제사를 지정하거나 다른 거래를 승인 건에 연결하면 `CONFLICT`다.
-- PG가 승인을 확정 거절하면 `FAILED/PAYMENT_DECLINED`를 반환한다. 승인 후 내부 저장 실패는 500과 `문의해주세요.`를 반환한다.
-- 환불 자격은 [업무 규칙](business-rules.md#이용권-결제와-환불)을 따른다. 동일 요청은 저장된 결과를 반환하거나 `503 PAYMENT_RESULT_UNCONFIRMED`로 재확인을 안내한다. 다른 승인·환불이 진행 중이면 `409 BILLING_OPERATION_IN_PROGRESS`다. 확정 실패 후 새 환불 시도는 새 요청 키를 사용한다.
+- PortOne V2 테스트 채널을 사용하여 카카오페이와 토스페이 결제를 제공한다. 결제 수단 코드는 `KAKAOPAY`, `TOSS_PAY`다.
+- 결제 금액은 서버가 9,900원으로 설정한다. 서버는 결제 준비 시 고유한 PortOne 결제 식별자를 생성하고 `payment.merchant_order_id`에 저장한다.
+- 같은 점주의 동일한 결제 준비 요청 키는 기존 준비 결과를 반환한다. 같은 키에 다른 결제 수단을 지정하면 `409 CONFLICT`를 반환한다.
+- 결제창의 성공 응답만으로 이용권을 지급하지 않는다. 서버는 저장한 PortOne 결제 식별자로 결제 결과를 조회하고 결제 ID, 결제 수단 또는 채널, 통화, 금액 및 결제 상태를 검증한다. 검증된 결제에는 이용권을 한 번만 지급한다.
+- 외부 결제가 확정 실패하면 `FAILED/PAYMENT_DECLINED`, 사용자 취소가 확정되면 `FAILED/PAYMENT_CANCELLED`로 기록한다. 결과가 미확정이면 `PENDING`을 유지한다. 외부 결제 성공 후 내부 저장 실패는 500과 `문의해주세요.`를 반환한다.
+- 환불 자격은 [업무 규칙](business-rules.md#이용권-결제와-환불)을 따른다. 동일 요청은 저장된 결과를 반환하거나 `503 PAYMENT_RESULT_UNCONFIRMED`로 재확인을 안내한다. 다른 결제 또는 환불이 처리 중이면 `409 BILLING_OPERATION_IN_PROGRESS`다. 확정 실패 후 새 환불 시도에는 새 요청 키를 사용한다.
 - 결제 목록은 요청 시각과 ID 내림차순이다. `refundable`은 조회 시점의 자격이며 실제 환불 요청 시 서버가 다시 확인한다. 현재 이용권의 최종 만료 시각은 성공적으로 환불된 건을 제외한 적용 기간에서 계산한다. 유효한 이용권이 없으면 `finalExpiresAt`은 null이다.
 
-결제사의 반환 주소는 같은 출처의 React 경로 `/billing/return/{provider}/{paymentId}/{outcome}`이다. `provider`는 `kakaopay` 또는 `toss-payments`, `paymentId`는 서버가 준비한 ID다. 이 경로는 화면 이동만 수행한다. React는 필요한 값을 메모리에 읽은 뒤 결제사 쿼리를 URL에서 제거한다. 인증을 복원한 뒤 아래 API로 결과를 제출한다. 공급자의 메시지나 거래 인증값은 화면 문구, 로그 또는 다음 이동 주소에 복사하지 않는다.
+데스크톱은 PortOne Browser SDK V2의 `requestPayment()` 반환값(Promise)을 사용한다. 결제 준비 응답의 `data.checkout`을 SDK에 전달한다. 브라우저는 StockFlow 내부 결제 ID와 PortOne 결제 ID를 구분한다. SDK 응답의 결제 ID는 준비 응답과 대조하며, 외부 결제 ID나 금액을 브라우저에서 임의로 바꾸지 않는다.
 
-| 제공자·반환 | 읽는 필드 | 앱 처리 |
-|---|---|---|
-| 카카오페이 `success` | `pg_token` 필수 | `approve`에 `pgToken`으로 전달한다. 서버는 준비 때 저장한 `tid`와 상점 주문번호·주문자를 사용하고 응답의 거래와 금액을 대조한다. |
-| 카카오페이 `cancel` / `fail` | 준비 URL의 `paymentId` | 각각 `checkout-cancellation`, `checkout-failure`를 호출한다. [카카오페이 온라인 결제](https://developers.kakaopay.com/docs/payment/online/common) |
-| 토스페이먼츠 `success` | `paymentKey`, `orderId`, `amount` 필수 | `approve`에 전달한다. 서버는 주문번호와 금액을 준비 기록과 대조하고 PG 승인 `DONE`을 확인한다. |
-| 토스페이먼츠 `fail` | `code`, `message`, 선택 `orderId` | `PAY_PROCESS_CANCELED`는 `checkout-cancellation`, 이외는 `checkout-failure`를 호출한다. `orderId` 생략 시에도 서버가 준비 URL에 넣은 `paymentId`를 사용한다. [토스페이먼츠 결제창 연동](https://docs.tosspayments.com/guides/v2/payment-window/integration) |
+| SDK 응답 또는 상황 | 앱 처리 |
+|---|---|
+| 정상 완료 응답 | StockFlow 내부 결제 ID로 `approve`를 호출하여 서버에서 실제 결제를 확인한다. |
+| 명시적 사용자 취소 응답 | `checkout-cancellation`을 호출한다. 서버가 확인한 결과에 따라 화면을 갱신한다. |
+| 그 외 오류 응답 | `checkout-failure`를 호출한다. SDK 오류만으로 결제 실패를 확정하지 않는다. |
+| 응답 누락·통신 오류·브라우저 이탈 | 결제 목록 또는 상세에서 기존 결제 ID를 확인하고 `approve`로 결과를 재확인한다. |
 
-`checkout-cancellation`과 `checkout-failure`는 승인 시도가 시작되기 전 준비 건만 각각 `FAILED/PAYMENT_CANCELLED`, `FAILED/PAYMENT_DECLINED`로 갱신한다. 필수 반환 필드가 빠졌으면 오류를 표시하고 결제 상세를 조회한다. 승인 진행 중에는 상태를 유지하고 `503 PAYMENT_RESULT_UNCONFIRMED`를 반환한다. 이미 확정된 건은 저장된 결과를 반환한다.
+모바일 리다이렉트 연동은 이번 데스크톱 기술 검증에서 확인하지 않았으므로 후속 검증 대상으로 남긴다. 향후 `/billing/return/{provider}/{paymentId}/{outcome}` 경로를 사용하는 경우 `provider`는 `kakaopay` 또는 `toss-pay`, `paymentId`는 StockFlow 내부 결제 ID로 한다. 반환 주소의 `outcome`은 고정값 `result`로 지정하며 실제 결과는 PortOne의 반환 쿼리와 서버 조회로 판정한다. 모바일에서는 SDK에 `redirectUrl`을 제공하고, 반환 쿼리의 PortOne `paymentId`를 준비 정보와 대조한다. 반환값은 화면 이동을 위한 정보이며 결제 성공의 근거로 사용하지 않는다. 인증을 복원한 뒤 서버 확인 API를 호출한다. 공급자의 오류 문구나 거래 인증값을 화면·로그·다음 이동 주소에 그대로 노출하지 않는다.
+
+`approve`, `checkout-cancellation`, `checkout-failure`는 같은 결제 확인 규칙을 적용한다. 이미 확정된 건은 저장된 결과를 반환한다. 미확정 건은 PortOne 조회를 통해 실제 상태를 확인한다. 조회 결과가 유효한 `PAID`이면 브라우저가 어떤 API를 호출했는지와 관계없이 결제 완료 절차를 적용한다. 실패 또는 취소는 해당 시도의 결제가 완료되지 않았고 더 이상 성공할 수 없다는 근거를 확인한 경우에만 확정한다. 그렇지 않으면 `503 PAYMENT_RESULT_UNCONFIRMED`를 반환하고 `PENDING` 및 처리 중 참조를 유지한다.
 
 <a id="pg-결과-확인"></a>
 
-| PG 확인 | 성공 판정 | 결과 미확인 시 |
+| PortOne 확인 항목 | 확정 판정 | 결과 미확인 시 |
 |---|---|---|
-| 카카오페이 | 주문 조회의 `SUCCESS_PAYMENT`는 승인이다. `QUIT_PAYMENT`는 결제 화면 중단, `FAIL_AUTH_PASSWORD`·`FAIL_PAYMENT`는 거절이다. `CANCEL_PAYMENT`와 누적 취소액 전액 일치를 확인하면 환불 성공이다. | 저장한 `tid`로 주문을 조회하고 결과 확인 후에만 상태를 반영한다. 성공 여부를 확인하기 전에는 새 취소 요청을 발행하지 않는다. [주문 조회](https://developers.kakaopay.com/docs/payment/online/payment-detail) · [결제 취소](https://developers.kakaopay.com/docs/payment/online/cancellation) |
-| 토스페이먼츠 | `DONE`은 승인, `ABORTED`·`EXPIRED`는 거절이다. `CANCELED`이며 잔액이 0이고 전액 취소 내역을 확인하면 환불 성공이다. `PARTIAL_CANCELED`는 전액 환불 성공 조건을 충족하지 않는다. | 저장한 외부 결제 또는 주문 식별자로 상태를 조회한다. 승인·환불 재전송에는 해당 시도와 동일한 공급자 멱등 키를 사용한다. [토스페이먼츠 결제 상태](https://docs.tosspayments.com/reference) · [멱등 요청](https://docs.tosspayments.com/reference/using-api/security-trust) |
+| 결제 결과 조회 | 저장된 결제 ID로 조회한 `PAID` 상태와 주문 정보, 수단 또는 채널, 통화, 금액이 일치하면 `APPROVED`로 처리한다. | 타임아웃, 조회 오류, 거래 미발견 또는 아직 결제 완료 여부를 확정할 수 없는 경우 `PENDING`을 유지하고 기존 결제를 재확인한다. |
+| 결제 취소·실패 | 외부 결제 시도의 최종 결과를 확인하여 사용자 취소 또는 결제 실패로 확정할 수 있는 경우에만 `FAILED`로 처리하고 해당 실패 코드를 기록한다. | SDK 오류 코드, 브라우저 종료, 조회 결과 미발견만으로 실패를 확정하지 않는다. |
+| 전액 환불 | 해당 취소 시도의 성공과 원결제의 전액 취소를 확인하면 `SUCCEEDED`로 기록하고 이용권 기간을 원복한다. 부분 취소는 전액 환불 성공으로 처리하지 않는다. | 기존 취소 결과를 조회한다. 결과 미확정 상태에서는 새로운 취소 요청을 시작하지 않으며 이용권 기간을 유지한다. |
 
+PortOne 외부 API는 서버에서 `Authorization: PortOne {API_SECRET}`으로 인증한다. API Secret은 프런트엔드에 전달하지 않는다.
+
+참고: [PortOne 인증 결제 연동](https://developers.portone.io/opi/ko/integration/start/v2/checkout?v=v2), [PortOne 결제 취소 연동](https://developers.portone.io/opi/ko/integration/cancel/v2/readme?v=v2), [PortOne REST API](https://developers.portone.io/api/rest-v2/payment?v=v2)
 <a id="post-api-payments"></a>
 
 ### `POST /api/payments`
 
-선택한 결제사에서 테스트 이용권 결제를 시작할 준비 기록과 결제창 정보를 생성한다.
+선택한 결제 수단의 PortOne V2 테스트 결제를 시작할 준비 기록과 SDK 호출 정보를 생성한다. 서버는 점주 소유의 결제를 `PENDING`으로 저장하고 고유한 PortOne 결제 ID를 부여한다.
+
+같은 요청 키에 같은 결제 수단을 지정한 경우 새 결제 건을 만들지 않고 기존 결과를 반환한다. 같은 키에 다른 결제 수단을 지정하면 `409 CONFLICT`다. 다른 결제 또는 환불의 처리 중 참조가 있으면 신규 준비 요청을 `409 BILLING_OPERATION_IN_PROGRESS`로 거절한다.
+
+기존 결제가 `APPROVED` 또는 `FAILED`로 확정되었다면 같은 키로 다시 결제창을 열지 않는다. 해당 결제의 상태를 반환하고 `checkout`은 null로 반환한다. 기존 `PENDING` 결제가 있다면 결제 결과를 먼저 확인하고, 새로운 결제 ID로 다시 결제하지 않는다.
 
 기능 BIL-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
@@ -2269,7 +2282,7 @@
 | 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
 | 요청 헤더 | `Idempotency-Key` | 문자열 | 필수 | 1~100자 |
 | 요청 헤더 | `Content-Type` | 문자열 | 필수 | `application/json` |
-| 요청 본문 | `provider` | 문자열 | 필수 | `KAKAOPAY`, `TOSS_PAYMENTS` · 사용하는 외부 제공자 |
+| 요청 본문 | `provider` | 문자열 | 필수 | `KAKAOPAY`, `TOSS_PAY` · 사용할 결제 수단 |
 
 #### 응답 필드
 
@@ -2281,14 +2294,17 @@
 | 응답 본문 | `message` | 문자열 | 필수 | 공개 성공 메시지 |
 | 응답 본문 | `data` | 객체 | 필수 | 이 요청의 결과 |
 | 응답 본문 | `data.paymentId` | 정수 | 필수 | 64비트 양의 정수 · StockFlow 결제 식별자 |
-| 응답 본문 | `data.provider` | 문자열 | 필수 | `KAKAOPAY`, `TOSS_PAYMENTS` · 사용하는 외부 제공자 |
-| 응답 본문 | `data.amount` | 정수 | 필수 | 64비트 양의 정수 · 원 단위 금액 |
-| 응답 본문 | `data.checkout` | 객체 | 필수 | 결제사별 결제창 호출 정보 |
-| 응답 본문 | `data.checkout.redirectUrl` | 문자열 | 필수 · 카카오페이 | HTTPS 절대 주소 · 카카오페이 결제 화면 주소 |
-| 응답 본문 | `data.checkout.orderId` | 문자열 | 필수 · 토스페이먼츠 | 영문 대소문자·숫자·`-`·`_`·`=`로 구성된 6~64자 · 발주 또는 결제 주문 식별자 |
-| 응답 본문 | `data.checkout.orderName` | 문자열 | 필수 · 토스페이먼츠 | 1~100자 · 토스페이먼츠 결제창에 표시할 상품명 |
-| 응답 본문 | `data.checkout.successUrl` | 문자열 | 필수 · 토스페이먼츠 | HTTPS 절대 주소 · 토스페이먼츠 인증 성공 반환 주소 |
-| 응답 본문 | `data.checkout.failUrl` | 문자열 | 필수 · 토스페이먼츠 | HTTPS 절대 주소 · 토스페이먼츠 인증 실패 반환 주소 |
+| 응답 본문 | `data.provider` | 문자열 | 필수 | `KAKAOPAY`, `TOSS_PAY` · 사용할 결제 수단 |
+| 응답 본문 | `data.amount` | 정수 | 필수 | 64비트 양의 정수 · 원 단위 금액, 9900 |
+| 응답 본문 | `data.status` | 문자열 | 필수 | `PENDING`, `APPROVED`, `FAILED` · 준비 기록의 현재 상태 |
+| 응답 본문 | `data.checkout` | 객체 | 필수 · null 허용 | PortOne SDK 결제창 호출 정보. 확정된 결제에는 null |
+| 응답 본문 | `data.checkout.storeId` | 문자열 | 필수 · checkout이 있는 경우 | PortOne 상점 ID |
+| 응답 본문 | `data.checkout.channelKey` | 문자열 | 필수 · checkout이 있는 경우 | 선택한 결제 수단의 테스트 채널 키 |
+| 응답 본문 | `data.checkout.paymentId` | 문자열 | 필수 · checkout이 있는 경우 | 서버가 생성한 고유 PortOne 결제 ID. `merchant_order_id`와 동일 |
+| 응답 본문 | `data.checkout.orderName` | 문자열 | 필수 · checkout이 있는 경우 | 결제창에 표시하는 상품명 |
+| 응답 본문 | `data.checkout.totalAmount` | 정수 | 필수 · checkout이 있는 경우 | 9900 · `data.amount`와 동일 |
+| 응답 본문 | `data.checkout.currency` | 문자열 | 필수 · checkout이 있는 경우 | `CURRENCY_KRW` · SDK의 원화 통화 코드 |
+| 응답 본문 | `data.checkout.payMethod` | 문자열 | 필수 · checkout이 있는 경우 | `EASY_PAY` · 간편결제 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -2300,7 +2316,8 @@
 | 400 | `VALIDATION_FAILED` | 필수 필드·허용 범위·업무 입력 제약을 위반함 |
 | 401 | `UNAUTHENTICATED` | 필요한 인증 정보가 없거나 만료·무효임 |
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
-| 409 | `CONFLICT` | 동일 요청 키에 다른 결제사를 지정함 |
+| 409 | `CONFLICT` | 동일 결제 준비 요청 키에 다른 결제 수단을 지정함 |
+| 409 | `BILLING_OPERATION_IN_PROGRESS` | 이 점주 계정의 다른 결제 또는 환불이 처리 중임 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
 | 503 | `PAYMENT_RESULT_UNCONFIRMED` | 결제사 결과를 확정할 수 없어 동일 요청으로 재확인이 필요함 |
 
@@ -2310,7 +2327,9 @@
 
 ### `POST /api/payments/{paymentId}/approve`
 
-결제사의 거래와 주문 금액을 대조해 승인하고, 성공한 결제의 이용권을 부여한다.
+StockFlow 내부 결제 식별자로 소유 결제를 조회하고, 저장된 PortOne 결제 식별자를 사용하여 외부 결제 상태를 확인한다. PortOne의 `GET /payments/{portonePaymentId}` 조회 결과에서 결제 ID, 결제 수단 또는 채널, 통화, 금액 및 `PAID` 상태를 검증한 뒤 내부 결제를 `APPROVED`로 확정하고 이용권을 한 번만 부여한다.
+
+이미 처리 결과가 확정된 결제는 기존 결과를 반환한다. 결과가 미확정이면 `PENDING`을 유지하고 `503 PAYMENT_RESULT_UNCONFIRMED`로 재확인을 안내한다. 외부 결제 성공 후 내부 저장 실패는 기존 계약대로 500과 `문의해주세요.`를 반환한다.
 
 기능 BIL-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
@@ -2319,12 +2338,7 @@
 | 위치 | 필드 | 타입 | 입력 조건 | 제약과 의미 |
 |---|---|---|---|---|
 | 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
-| 경로 | `paymentId` | 정수 | 필수 | 64비트 양의 정수 · StockFlow 결제 식별자 |
-| 요청 헤더 | `Content-Type` | 문자열 | 필수 | `application/json` |
-| 요청 본문 | `pgToken` | 문자열 | 필수 · 카카오페이 | 비어 있지 않은 토큰 · 카카오페이 인증 반환값 `pg_token` |
-| 요청 본문 | `paymentKey` | 문자열 | 필수 · 토스페이먼츠 | 1~200자 · 토스페이먼츠 결제 조회·승인 식별자 |
-| 요청 본문 | `orderId` | 문자열 | 필수 · 토스페이먼츠 | 영문 대소문자·숫자·`-`·`_`·`=`로 구성된 6~64자 · 발주 또는 결제 주문 식별자 |
-| 요청 본문 | `amount` | 정수 | 필수 · 토스페이먼츠 | 64비트 양의 정수 · 원 단위 금액 |
+| 경로 | `paymentId` | 정수 | 필수 | 64비트 양의 정수 · StockFlow 내부 결제 식별자 |
 
 #### 응답 필드
 
@@ -2336,7 +2350,7 @@
 | 응답 본문 | `message` | 문자열 | 필수 | 공개 성공 메시지 |
 | 응답 본문 | `data` | 객체 | 필수 | 이 요청의 결과 |
 | 응답 본문 | `data.paymentId` | 정수 | 필수 | 64비트 양의 정수 · StockFlow 결제 식별자 |
-| 응답 본문 | `data.provider` | 문자열 | 필수 | `KAKAOPAY`, `TOSS_PAYMENTS` · 사용하는 외부 제공자 |
+| 응답 본문 | `data.provider` | 문자열 | 필수 | `KAKAOPAY`, `TOSS_PAY` · 사용한 결제 수단 |
 | 응답 본문 | `data.amount` | 정수 | 필수 | 64비트 양의 정수 · 원 단위 금액 |
 | 응답 본문 | `data.status` | 문자열 | 필수 | `PENDING`, `APPROVED`, `FAILED` · 조회 시점에 기록된 도메인 상태 |
 | 응답 본문 | `data.failureCode` | 문자열 | 필수 · null 허용 | `PAYMENT_DECLINED`, `PAYMENT_CANCELLED` · 결제 실패·취소 코드. 실패 상태가 아니면 null |
@@ -2358,8 +2372,8 @@
 | 401 | `UNAUTHENTICATED` | 필요한 인증 정보가 없거나 만료·무효임 |
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 404 | `RESOURCE_NOT_FOUND` | 경로 또는 리소스가 없거나 현재 계정의 소유 범위를 벗어남 |
-| 409 | `CONFLICT` | 대상 결제에 다른 거래를 연결하려고 함 |
-| 409 | `BILLING_OPERATION_IN_PROGRESS` | 이 점주 계정의 다른 승인 또는 환불 결과가 미확정임 |
+| 409 | `CONFLICT` | 조회된 외부 결제의 식별자·결제 수단 또는 채널·통화·금액이 준비 기록과 일치하지 않음 |
+| 409 | `BILLING_OPERATION_IN_PROGRESS` | 이 점주 계정의 다른 결제 또는 환불이 처리 중임 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함. 결제사 승인 후 내부 저장 실패 시 공개 메시지는 `문의해주세요.` |
 | 503 | `PAYMENT_RESULT_UNCONFIRMED` | 결제사 결과를 확정할 수 없어 동일 요청으로 재확인이 필요함 |
 
@@ -2369,7 +2383,7 @@
 
 ### `POST /api/payments/{paymentId}/checkout-cancellation`
 
-사용자가 결제창에서 중단한 승인 전 준비 건을 결제 취소로 기록한다.
+사용자의 결제창 취소 응답을 계기로 해당 결제의 실제 결과를 확인한다. 사용자 취소가 확정되고 외부 결제가 성공하지 않았음이 확인된 경우 `FAILED/PAYMENT_CANCELLED`로 기록한다. 유효한 `PAID` 결제가 조회되면 승인 확인과 동일하게 결제를 검증하고 이용권을 부여한다. 결과가 미확정이면 `PENDING`을 유지하고 재확인을 안내한다.
 
 기능 BIL-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
@@ -2390,7 +2404,7 @@
 | 응답 본문 | `message` | 문자열 | 필수 | 공개 성공 메시지 |
 | 응답 본문 | `data` | 객체 | 필수 | 이 요청의 결과 |
 | 응답 본문 | `data.paymentId` | 정수 | 필수 | 64비트 양의 정수 · StockFlow 결제 식별자 |
-| 응답 본문 | `data.provider` | 문자열 | 필수 | `KAKAOPAY`, `TOSS_PAYMENTS` · 사용하는 외부 제공자 |
+| 응답 본문 | `data.provider` | 문자열 | 필수 | `KAKAOPAY`, `TOSS_PAY` · 사용한 결제 수단 |
 | 응답 본문 | `data.amount` | 정수 | 필수 | 64비트 양의 정수 · 원 단위 금액 |
 | 응답 본문 | `data.status` | 문자열 | 필수 | `PENDING`, `APPROVED`, `FAILED` · 조회 시점에 기록된 도메인 상태 |
 | 응답 본문 | `data.failureCode` | 문자열 | 필수 · null 허용 | `PAYMENT_DECLINED`, `PAYMENT_CANCELLED` · 결제 실패·취소 코드. 실패 상태가 아니면 null |
@@ -2412,8 +2426,10 @@
 | 401 | `UNAUTHENTICATED` | 필요한 인증 정보가 없거나 만료·무효임 |
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 404 | `RESOURCE_NOT_FOUND` | 경로 또는 리소스가 없거나 현재 계정의 소유 범위를 벗어남 |
+| 409 | `CONFLICT` | 조회된 외부 결제의 식별자·결제 수단 또는 채널·통화·금액이 준비 기록과 일치하지 않음 |
+| 409 | `BILLING_OPERATION_IN_PROGRESS` | 이 점주 계정의 다른 결제 또는 환불이 처리 중임 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
-| 503 | `PAYMENT_RESULT_UNCONFIRMED` | 승인 처리 중임. 결제 상세를 조회하거나 기존 승인 요청으로 결과를 재확인함 |
+| 503 | `PAYMENT_RESULT_UNCONFIRMED` | 결제의 최종 결과를 확정할 수 없음. 결제 상세를 확인하고 같은 결제 ID로 승인 확인을 재요청함 |
 
 ---
 
@@ -2421,7 +2437,7 @@
 
 ### `POST /api/payments/{paymentId}/checkout-failure`
 
-결제창에서 실패한 승인 전 준비 건을 결제 실패로 기록한다.
+결제창 오류 응답을 계기로 해당 결제의 실제 결과를 확인한다. 외부 결제의 실패가 확정된 경우 `FAILED/PAYMENT_DECLINED`로 기록한다. 유효한 `PAID` 결제가 조회되면 승인 확인과 동일하게 결제를 검증하고 이용권을 부여한다. 결과가 미확정이면 `PENDING`을 유지하고 재확인을 안내한다.
 
 기능 BIL-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
@@ -2442,7 +2458,7 @@
 | 응답 본문 | `message` | 문자열 | 필수 | 공개 성공 메시지 |
 | 응답 본문 | `data` | 객체 | 필수 | 이 요청의 결과 |
 | 응답 본문 | `data.paymentId` | 정수 | 필수 | 64비트 양의 정수 · StockFlow 결제 식별자 |
-| 응답 본문 | `data.provider` | 문자열 | 필수 | `KAKAOPAY`, `TOSS_PAYMENTS` · 사용하는 외부 제공자 |
+| 응답 본문 | `data.provider` | 문자열 | 필수 | `KAKAOPAY`, `TOSS_PAY` · 사용한 결제 수단 |
 | 응답 본문 | `data.amount` | 정수 | 필수 | 64비트 양의 정수 · 원 단위 금액 |
 | 응답 본문 | `data.status` | 문자열 | 필수 | `PENDING`, `APPROVED`, `FAILED` · 조회 시점에 기록된 도메인 상태 |
 | 응답 본문 | `data.failureCode` | 문자열 | 필수 · null 허용 | `PAYMENT_DECLINED`, `PAYMENT_CANCELLED` · 결제 실패·취소 코드. 실패 상태가 아니면 null |
@@ -2464,8 +2480,10 @@
 | 401 | `UNAUTHENTICATED` | 필요한 인증 정보가 없거나 만료·무효임 |
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 404 | `RESOURCE_NOT_FOUND` | 경로 또는 리소스가 없거나 현재 계정의 소유 범위를 벗어남 |
+| 409 | `CONFLICT` | 조회된 외부 결제의 식별자·결제 수단 또는 채널·통화·금액이 준비 기록과 일치하지 않음 |
+| 409 | `BILLING_OPERATION_IN_PROGRESS` | 이 점주 계정의 다른 결제 또는 환불이 처리 중임 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
-| 503 | `PAYMENT_RESULT_UNCONFIRMED` | 승인 처리 중임. 결제 상세를 조회하거나 기존 승인 요청으로 결과를 재확인함 |
+| 503 | `PAYMENT_RESULT_UNCONFIRMED` | 결제의 최종 결과를 확정할 수 없음. 결제 상세를 확인하고 같은 결제 ID로 승인 확인을 재요청함 |
 
 ---
 
@@ -2496,7 +2514,7 @@
 | 응답 본문 | `data` | 객체 | 필수 | 이 요청의 결과 |
 | 응답 본문 | `data.items` | 객체 배열 | 필수 | 조회 결과 또는 등록할 항목 목록 |
 | 응답 본문 | `data.items[].paymentId` | 정수 | 필수 | 64비트 양의 정수 · StockFlow 결제 식별자 |
-| 응답 본문 | `data.items[].provider` | 문자열 | 필수 | `KAKAOPAY`, `TOSS_PAYMENTS` · 사용하는 외부 제공자 |
+| 응답 본문 | `data.items[].provider` | 문자열 | 필수 | `KAKAOPAY`, `TOSS_PAY` · 사용한 결제 수단 |
 | 응답 본문 | `data.items[].amount` | 정수 | 필수 | 64비트 양의 정수 · 원 단위 금액 |
 | 응답 본문 | `data.items[].status` | 문자열 | 필수 | `PENDING`, `APPROVED`, `FAILED` · 조회 시점에 기록된 도메인 상태 |
 | 응답 본문 | `data.items[].failureCode` | 문자열 | 필수 · null 허용 | `PAYMENT_DECLINED`, `PAYMENT_CANCELLED` · 결제 실패·취소 코드. 실패 상태가 아니면 null |
@@ -2530,6 +2548,8 @@
 
 결제 한 건의 상태, 이용권 부여 정보와 최근 환불 결과를 조회한다.
 
+결제 목록과 상세 조회는 StockFlow에 저장된 결과를 반환하며, 조회 자체로 신규 결제 또는 환불을 시작하지 않는다. 결제 상태가 `PENDING`이면 같은 StockFlow 결제 ID의 `approve` API를 호출하여 외부 결제 결과를 재확인할 수 있다.
+
 기능 BIL-001 · 접근 계정의 소유 데이터에 접근하는 점주.
 
 #### 요청 필드
@@ -2549,7 +2569,7 @@
 | 응답 본문 | `message` | 문자열 | 필수 | 공개 성공 메시지 |
 | 응답 본문 | `data` | 객체 | 필수 | 이 요청의 결과 |
 | 응답 본문 | `data.paymentId` | 정수 | 필수 | 64비트 양의 정수 · StockFlow 결제 식별자 |
-| 응답 본문 | `data.provider` | 문자열 | 필수 | `KAKAOPAY`, `TOSS_PAYMENTS` · 사용하는 외부 제공자 |
+| 응답 본문 | `data.provider` | 문자열 | 필수 | `KAKAOPAY`, `TOSS_PAY` · 사용한 결제 수단 |
 | 응답 본문 | `data.amount` | 정수 | 필수 | 64비트 양의 정수 · 원 단위 금액 |
 | 응답 본문 | `data.status` | 문자열 | 필수 | `PENDING`, `APPROVED`, `FAILED` · 조회 시점에 기록된 도메인 상태 |
 | 응답 본문 | `data.failureCode` | 문자열 | 필수 · null 허용 | `PAYMENT_DECLINED`, `PAYMENT_CANCELLED` · 결제 실패·취소 코드. 실패 상태가 아니면 null |
@@ -2579,7 +2599,13 @@
 
 ### `POST /api/payments/{paymentId}/refunds`
 
-환불 자격을 확인하고 원결제를 전액 환불한다. 성공하면 이용권 기간을 원복한다.
+점주 소유의 결제에 대해 환불 자격을 확인하고, 저장된 PortOne 결제 ID로 `POST /payments/{portonePaymentId}/cancel`을 호출하여 전액 취소를 요청한다. 환불 자격은 최신 이용권, 획득 후 24시간 이내(경계 포함), 전액 환불이라는 기존 업무 규칙을 따른다.
+
+같은 StockFlow 요청 키로 다시 요청하면 기존 환불 행을 확인한다. 확정된 결과는 그대로 반환하며, 결과가 미확정이면 PortOne 결제 및 취소 내역을 조회한다. 동일 요청에 새로운 취소를 시작하지 않는다. 재확인 시 환불 자격을 다시 판단하여 이미 접수한 요청을 폐기하지 않는다.
+
+신규 환불 시도에는 서버가 고유한 PortOne 멱등 키를 생성하여 `refund.portone_idempotency_key`에 저장한다. 외부 취소 요청에는 해당 키를 PortOne 규격에 맞춰 전달한다. 기존 시도의 확정 실패 이후 새로운 환불을 요청할 때는 새로운 StockFlow 요청 키와 새로운 PortOne 멱등 키를 사용한다.
+
+PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 취소 시도의 금액 및 원결제의 전액 취소 여부까지 확인한다. 해당 시도에 대한 전액 취소 성공을 확인한 경우에만 환불을 `SUCCEEDED`로 기록하고 이용권 기간을 원복한다. `FAILED`가 확정되면 환불 상태를 `FAILED`로 기록하고 이용권을 유지한다. 취소 요청 진행 중(`REQUESTED`), 통신 오류 또는 결과 미확정이면 `PENDING`을 유지하고 `503 PAYMENT_RESULT_UNCONFIRMED`를 반환한다.
 
 기능 BIL-002 · 접근 계정의 소유 데이터에 접근하는 점주.
 
@@ -2589,7 +2615,7 @@
 |---|---|---|---|---|
 | 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
 | 경로 | `paymentId` | 정수 | 필수 | 64비트 양의 정수 · StockFlow 결제 식별자 |
-| 요청 헤더 | `Idempotency-Key` | 문자열 | 필수 | 1~100자 |
+| 요청 헤더 | `Idempotency-Key` | 문자열 | 필수 | 1~100자 · StockFlow 환불 시도를 식별하는 키 |
 
 #### 응답 필드
 
@@ -2616,9 +2642,9 @@
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 404 | `RESOURCE_NOT_FOUND` | 경로 또는 리소스가 없거나 현재 계정의 소유 범위를 벗어남 |
 | 409 | `REFUND_NOT_ELIGIBLE` | 최신 이용권 전액 환불 또는 24시간 조건을 충족하지 못함 |
-| 409 | `BILLING_OPERATION_IN_PROGRESS` | 이 점주 계정의 다른 승인 또는 환불 결과가 미확정임 |
+| 409 | `BILLING_OPERATION_IN_PROGRESS` | 이 점주 계정의 다른 결제 또는 환불이 처리 중임 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
-| 503 | `PAYMENT_RESULT_UNCONFIRMED` | 결제사 결과를 확정할 수 없어 동일 요청으로 재확인이 필요함 |
+| 503 | `PAYMENT_RESULT_UNCONFIRMED` | PortOne 취소 결과를 확정할 수 없음. 기존 환불 요청 키로 재확인함 |
 
 ---
 
@@ -2637,7 +2663,7 @@
 | 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
 
 #### 응답 필드
-
+ 
 | 위치 | 필드 | 타입 | 반환 조건 | 값과 의미 |
 |---|---|---|---|---|
 | 응답 상태 | 200 | 정수 | 필수 | 정상 조회 또는 처리 완료 |
