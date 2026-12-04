@@ -356,6 +356,43 @@ class SocialLoginIntegrationTest {
         mvc.perform(get("/api/auth/private-social")).andExpect(status().isUnauthorized());
     }
 
+    @Test void unsupportedSocialMethodsDoNotConsumeStateOrCreateAccountsAndSessions() throws Exception {
+        for (String provider : List.of("google", "naver")) {
+            var started = start(provider);
+            var context = new SocialFlows.Context(started.cookie.getValue(), started.state, provider);
+            long ownersBefore = jdbc.queryForObject("SELECT COUNT(*) FROM owner", Long.class);
+            int sessionsBefore = redis.keys("stockflow:login:*").size();
+            String code = UUID.randomUUID().toString();
+            if (provider.equals("google")) {
+                var claims = new HashMap<>(google(UUID.randomUUID().toString(), "method@example.test"));
+                claims.put("nonce", started.nonce); CODES.put(code, claims);
+            } else NAVER.set(naver(UUID.randomUUID().toString(), "method@example.test"));
+            for (String endpoint : List.of("callback", "start")) {
+                for (var method : List.of(org.springframework.http.HttpMethod.POST, org.springframework.http.HttpMethod.PUT,
+                        org.springframework.http.HttpMethod.PATCH, org.springframework.http.HttpMethod.DELETE,
+                        org.springframework.http.HttpMethod.OPTIONS, org.springframework.http.HttpMethod.HEAD)) {
+                    var result = mvc.perform(request(method, URI.create(settings.origin() + "/api/auth/social/" + provider + "/" + endpoint))
+                                    .cookie(started.cookie).param("state", started.state).param("code", code))
+                            .andExpect(status().isMethodNotAllowed()).andExpect(header().string(HttpHeaders.ALLOW, "GET"))
+                            .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE)).andExpect(header().doesNotExist(HttpHeaders.LOCATION));
+                    if (method != org.springframework.http.HttpMethod.HEAD) {
+                        result.andExpect(jsonPath("$.status").value(405)).andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"))
+                                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()))
+                                .andExpect(jsonPath("$.errors").isEmpty()).andExpect(jsonPath("$.traceId").isNotEmpty());
+                    }
+                    assertThat(flows.current(context, "authorize")).isTrue();
+                    assertThat(flows.load(context.browser(), provider, context.flow())).isNotNull();
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM owner", Long.class)).isEqualTo(ownersBefore);
+                    assertThat(redis.keys("stockflow:login:*").size()).isEqualTo(sessionsBefore);
+                }
+            }
+            // 잘못된 메서드를 거절한 뒤에도 원래 GET 콜백에서 상태를 사용할 수 있다.
+            owner(callback(started, provider.equals("google") ? google(UUID.randomUUID().toString(), "valid-method@example.test")
+                    : naver(UUID.randomUUID().toString(), "valid-method@example.test")));
+            CODES.remove(code);
+        }
+    }
+
     @Test void callbackBehindHttpsTerminatingProxyUsesConfiguredOrigin() throws Exception {
         var started = start("google");
         String code = UUID.randomUUID().toString();

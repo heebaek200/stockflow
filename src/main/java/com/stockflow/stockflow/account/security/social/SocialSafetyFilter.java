@@ -30,7 +30,12 @@ public final class SocialSafetyFilter extends OncePerRequestFilter {
             String start = SocialAuthorizationRequests.provider(request, "start");
             String callback = SocialAuthorizationRequests.provider(request, "callback");
             String provider = start == null ? callback : start;
-            if ("GET".equals(request.getMethod()) && provider != null) {
+            if (provider != null && !"GET".equals(request.getMethod())) {
+                response.setHeader(HttpHeaders.ALLOW, "GET");
+                handlers.internal(response, ErrorCode.METHOD_NOT_ALLOWED);
+                return;
+            }
+            if (provider != null) {
                 if (!Set.of("google", "naver").contains(provider)) { handlers.internal(response, ErrorCode.RESOURCE_NOT_FOUND); return; }
                 if (clients.findByRegistrationId(provider) == null) { handlers.internal(response, ErrorCode.INTERNAL_ERROR); return; }
                 if (callback != null && !validCallback(request)) {
