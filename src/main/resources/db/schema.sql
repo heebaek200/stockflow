@@ -267,8 +267,7 @@ CREATE TABLE payment (
   , provider_code         VARCHAR(32)  NOT NULL
   , request_key           VARCHAR(100) NOT NULL
   , merchant_order_id     VARCHAR(64)  NOT NULL
-  , provider_payment_id   VARCHAR(200) NULL
-  , checkout_redirect_url TEXT         NULL
+  , provider_payment_id   VARCHAR(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NULL
   , amount                BIGINT       NOT NULL
   , status                VARCHAR(32)  NOT NULL
   , failure_code          VARCHAR(32)  NULL
@@ -290,15 +289,17 @@ CREATE TABLE entitlement (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 CREATE TABLE refund (
-    id                 BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY
-  , payment_id         BIGINT       NOT NULL
-  , request_key        VARCHAR(100) NOT NULL
-  , provider_refund_id VARCHAR(128) NULL
-  , amount             BIGINT       NOT NULL
-  , status             VARCHAR(32)  NOT NULL
-  , requested_at       DATETIME(6)  NOT NULL
-  , resolved_at        DATETIME(6)  NULL
+    id                          BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY
+  , payment_id                  BIGINT       NOT NULL
+  , request_key                 VARCHAR(100) NOT NULL
+  , portone_idempotency_key     VARCHAR(100) NOT NULL
+  , provider_refund_id          VARCHAR(128) NULL
+  , amount                      BIGINT       NOT NULL
+  , status                      VARCHAR(32)  NOT NULL
+  , requested_at                DATETIME(6)  NOT NULL
+  , resolved_at                 DATETIME(6)  NULL
   , CONSTRAINT uq_refund_payment_id_request_key UNIQUE (payment_id, request_key)
+  , CONSTRAINT uq_refund_portone_idempotency_key UNIQUE (portone_idempotency_key)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 CREATE TABLE notification (
