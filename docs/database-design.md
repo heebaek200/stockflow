@@ -7,8 +7,8 @@
 | 계정·점포 | 8 |
 | 품목·재고·발주 | 9 |
 | 추천·분석 | 5 |
-| 결제·이용권·알림 | 5 |
-| **합계** | **27** |
+| 결제·이용권·알림 | 6 |
+| **합계** | **28** |
 
 ## DB 환경과 스키마 관리
 
@@ -85,6 +85,7 @@ erDiagram
     item ||--o{ recommendation_snapshot : records
     item ||--o| turnover_setting : defines
     owner ||--o{ payment : makes
+    payment_provider_code ||--o{ payment : classifies
     owner o|--o| payment : processing_approval
     owner o|--o| refund : processing_refund
     payment ||--o| entitlement : grants
@@ -436,6 +437,12 @@ erDiagram
 
 `UNIQUE (area_code, sales_band, size_band, item_key, base_unit, period_start, period_end, source_key)`. 참조 시작일은 종료일 이하여야 한다.
 
+### `payment_provider_code` · 결제사 코드
+
+| 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
+|---|---|---|---|---|---|
+| `code` | 결제사 코드 | `VARCHAR(32)` | 불가 | — | PK · `COLLATE utf8mb4_0900_ai_ci` · CHECK (`KAKAOPAY`, `TOSS_PAY`, 이력 전용 `TOSS_PAYMENTS`) |
+
 ### `payment` · 결제
 
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
@@ -454,7 +461,7 @@ erDiagram
 
 `merchant_order_id`는 기존 컬럼명을 유지하고 PortOne 결제 준비 시 백엔드가 생성한 `paymentId`를 저장한다. 이 값은 PortOne 결제 조회 및 취소 API에 사용한다. StockFlow 내부 결제 식별자는 `id`다.
 
-결제사 코드 테이블 `payment_provider_code`의 `code`는 `VARCHAR(32)`, `utf8mb4_0900_ai_ci` 기본 키다. DB는 `KAKAOPAY`, `TOSS_PAY`, 이력 전용 `TOSS_PAYMENTS` 세 값만 허용한다. 기존 직접 연동 거래의 주문번호를 PortOne 결제 ID로 확인 없이 사용하지 않는다.
+기존 직접 연동 거래의 주문번호를 PortOne 결제 ID로 확인 없이 사용하지 않는다.
 
 `provider_payment_id`에는 PortOne 응답의 거래 식별자 `transactionId`가 제공되는 경우 저장한다. 이는 외부 거래 추적용이며 PortOne 결제 조회·취소의 기준 식별자는 `merchant_order_id`다.
 

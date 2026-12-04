@@ -505,7 +505,7 @@ extensions:
     business.alerts.channels: [header_bell, owner_email]
     business.alerts.stock-disable-channel-scope: independent_header_and_email_switches_for_stock_notifications_only
     database.engine: {version: "8.4", personalAndCi: docker_mysql, sharedDevDemoProduction: separate_amazon_rds_mysql_environments, h2: false}
-    database.schema-management: {mechanism: hibernate_ddl_auto, flyway: false}
+    database.schema-management: {mechanism: hibernate_ddl_auto, commonConstraintManager: CommonSchema, flyway: false, portOneMigration: {strategy: expand_contract, environments: [shared_dev, demo, production], preserveV001: true, scripts: src/main/resources/db/migration/}}
     database.ddl-auto-by-profile: {localDisposable: create, ciDisposable: create, sharedDev: update, demo: validate, production: validate, demoAndProductionSchema: reviewed_sql_before_deploy, commonConstraints: src/main/resources/db/constraints/}
     database.seed-loading-method: {path: src/main/resources/db/data.sql, execution: manual_after_schema_ready, environments: [shared_dev, demo], startupAutoLoad: false, production: excluded}
     database.model-and-scope: {ownerStaff: separate_entities_one_to_many, storeStaff: one_store_per_staff_same_owner, orderReceipt: independent_no_direct_link, inventory: per_store_item_balance_and_separate_change_history_in_one_transaction}
@@ -583,7 +583,7 @@ extensions:
     api.analytics-and-settings-contract: {dashboardMonths: 6, currentPartialMonth: included, settings: [stock_alerts, seasons, reorder, turnover]}
     api.collection-query: {historyDefaultSize: 20, historyFilters: [korean_date_range_inclusive, item_id], sort: recorded_time_then_id_descending, notifications: pagination_without_date_or_item_filter}
     api.recommendation-contract: {quantityZero: no_additional_order_needed, quantityNull: insufficient_data, aiFailure: return_basic_explanation_and_quantity}
-    api.billing-contract: {endpoints: [prepare, approve, detail, refund], refundPublicStates: [SUCCEEDED, FAILED], retryConfirmedFailure: new_key, retryUnconfirmed: same_key, applyRefundOnce: true}
+    api.billing-contract: {endpoints: [prepare, approve, checkout_cancellation, checkout_failure, list, detail, refund], paymentRecovery: same_portone_payment_id_and_request_driven_lookup, refundPublicStates: [SUCCEEDED, FAILED], retryConfirmedFailure: new_key, retryUnconfirmed: lookup_only_with_same_key, applyRefundOnce: true}
     api.inventory-write-contract: {scope: store, resources: [receipts, sales, stocktakes], stocktakeVersion: expectedVersion, conflicts: [INSUFFICIENT_STOCK, STOCKTAKE_STALE]}
     api.notification-read-contract: {scope: current_owner_visible_header_notifications, actions: [list, read_one, read_all], unreadCount: global_across_pages}
     requirements.scope:
