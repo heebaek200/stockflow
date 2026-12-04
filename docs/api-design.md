@@ -2664,7 +2664,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
 
 #### 응답 필드
-
+ 
 | 위치 | 필드 | 타입 | 반환 조건 | 값과 의미 |
 |---|---|---|---|---|
 | 응답 상태 | 200 | 정수 | 필수 | 정상 조회 또는 처리 완료 |
