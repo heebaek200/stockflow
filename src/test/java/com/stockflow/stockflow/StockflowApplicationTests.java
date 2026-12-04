@@ -175,7 +175,9 @@ class StockflowApplicationTests {
         assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).startsWith("8.4.");
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
-                """, Integer.class)).isEqualTo(27);
+                """, Integer.class)).isEqualTo(28);
+        assertThat(jdbc.queryForList("SELECT code FROM payment_provider_code ORDER BY code", String.class))
+                .containsExactly("KAKAOPAY", "TOSS_PAY", "TOSS_PAYMENTS");
         String email = UUID.randomUUID() + "@example.test";
         String insert = """
                 INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
