@@ -3,6 +3,7 @@ package com.stockflow.stockflow.account;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.stockflow.stockflow.StockflowApplication;
+import com.stockflow.stockflow._core.config.AuthSettings;
 import com.stockflow.stockflow.account.security.*;
 import java.net.URI;
 import java.net.http.*;
@@ -32,6 +33,7 @@ class StaffMultiServerIntegrationTest {
     @Autowired com.stockflow.stockflow.account.service.AccountService accounts;
     @Autowired LoginSessions sessions;
     @Autowired AccessTokens tokens;
+    @Autowired AuthSettings authSettings;
     @LocalServerPort int firstPort;
     ConfigurableApplicationContext second;
     int secondPort;
@@ -198,7 +200,7 @@ class StaffMultiServerIntegrationTest {
 
     int refresh(int port, String cookie) throws Exception {
         return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/auth/refresh"))
-                .header("Origin", "https://localhost:5173").header("Cookie", "stockflow_refresh=" + cookie)
+                .header("Origin", authSettings.origin().toString()).header("Cookie", "stockflow_refresh=" + cookie)
                 .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 }

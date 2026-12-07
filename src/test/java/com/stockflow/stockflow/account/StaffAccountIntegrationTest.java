@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.stockflow.stockflow._core.config.AuthSettings;
 import com.stockflow.stockflow.account.security.*;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,7 @@ class StaffAccountIntegrationTest {
     @Autowired LoginSessions sessions;
     @Autowired AccessTokens tokens;
     @Autowired ObjectMapper json;
+    @Autowired AuthSettings authSettings;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Autowired com.stockflow.stockflow.account.service.StaffService staffService;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
@@ -206,18 +208,18 @@ class StaffAccountIntegrationTest {
         try {
             mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
                     .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
-            mvc.perform(post("/api/auth/refresh").header("Origin", "https://localhost:5173")
+            mvc.perform(post("/api/auth/refresh").header("Origin", authSettings.origin().toString())
                     .cookie(new jakarta.servlet.http.Cookie("stockflow_refresh", login.refreshCookie())))
                     .andExpect(status().isInternalServerError());
         } finally { org.mockito.Mockito.reset(authentication); }
-        mvc.perform(post("/api/auth/refresh").header("Origin", "https://localhost:5173")
+        mvc.perform(post("/api/auth/refresh").header("Origin", authSettings.origin().toString())
                 .cookie(new jakarta.servlet.http.Cookie("stockflow_refresh", login.refreshCookie())))
                 .andExpect(status().isOk());
         var legacy = sessions.start(member, AccountRole.STAFF);
         redis.opsForHash().delete("stockflow:login:" + legacy.principal().sessionId(), "authVersion");
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + tokens.issue(legacy.principal()).accessToken()))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/auth/refresh").header("Origin", "https://localhost:5173")
+        mvc.perform(post("/api/auth/refresh").header("Origin", authSettings.origin().toString())
                 .cookie(new jakarta.servlet.http.Cookie("stockflow_refresh", legacy.refreshCookie())))
                 .andExpect(status().isUnauthorized());
     }
@@ -234,7 +236,7 @@ class StaffAccountIntegrationTest {
         try {
             mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
                     .andExpect(status().isInternalServerError());
-            mvc.perform(post("/api/auth/refresh").header("Origin", "https://localhost:5173")
+            mvc.perform(post("/api/auth/refresh").header("Origin", authSettings.origin().toString())
                     .cookie(new jakarta.servlet.http.Cookie("stockflow_refresh", login.refreshCookie())))
                     .andExpect(status().isInternalServerError());
             String loginId = jdbc.queryForObject("SELECT login_id FROM staff WHERE id=?", String.class, member);
@@ -245,7 +247,7 @@ class StaffAccountIntegrationTest {
         } finally { org.mockito.Mockito.reset(redis); }
         assertThat(jdbc.queryForObject("SELECT auth_version FROM staff WHERE id=?", Long.class, member)).isEqualTo(1);
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token)).andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/auth/refresh").header("Origin", "https://localhost:5173")
+        mvc.perform(post("/api/auth/refresh").header("Origin", authSettings.origin().toString())
                 .cookie(new jakarta.servlet.http.Cookie("stockflow_refresh", login.refreshCookie())))
                 .andExpect(status().isUnauthorized());
     }
@@ -331,7 +333,7 @@ class StaffAccountIntegrationTest {
     }
 
     private void assertRefreshRejected(jakarta.servlet.http.Cookie cookie) throws Exception {
-        mvc.perform(post("/api/auth/refresh").header("Origin", "https://localhost:5173").cookie(cookie))
+        mvc.perform(post("/api/auth/refresh").header("Origin", authSettings.origin().toString()).cookie(cookie))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
                 .andExpect(header().doesNotExist("Set-Cookie"));
     }
