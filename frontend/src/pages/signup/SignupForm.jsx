@@ -1,15 +1,13 @@
-import { MOCK_VERIFICATION_CODE } from '../../../mocks/fixtures.js'
 import { FormError } from '../../components/forms/FormError.jsx'
-import { TextField } from '../../components/forms/TextField.jsx'
+import { EmailVerificationFields } from '../../components/forms/EmailVerificationFields.jsx'
 import { Button } from '../../components/ui/Button.jsx'
-import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { SignupDetails } from './SignupDetails.jsx'
 
 const submitLabels = { email: '확인 코드 받기', code: '코드 확인', details: '가입' }
 
 /** 현재 가입 단계에 맞는 입력 항목을 표시하고 입력값을 가입 훅에 전달한다. */
 export function SignupForm({ signup }) {
-  const { email, verificationId, step, pending, error, changeEmail, sendCode, verifyCode, submitDetails } = signup
+  const { step, pending, error, sendCode, verifyCode, submitDetails } = signup
   const fields = error?.fields ?? {}
 
   function submit(event) {
@@ -22,17 +20,7 @@ export function SignupForm({ signup }) {
 
   return (
     <form onSubmit={submit} className="panel">
-      <TextField label="이메일" type="email" name="email" autoComplete="email" required maxLength={254}
-        value={email} error={fields.email} disabled={pending} onChange={event => changeEmail(event.target.value)} />
-      {step === 'code' && (
-        <>
-          {import.meta.env.DEV && import.meta.env.MODE === 'mock' && (
-            <StatusMessage>목 이메일 확인 코드 {MOCK_VERIFICATION_CODE}</StatusMessage>
-          )}
-          <TextField key={verificationId} label="이메일 확인 코드" name="code" inputMode="numeric" autoComplete="one-time-code"
-            maxLength={6} pattern="[0-9]{6}" required error={fields.code} />
-        </>
-      )}
+      <EmailVerificationFields verification={signup} />
       {step === 'details' && <SignupDetails errors={fields} />}
       <FormError error={error} />
       <div className="flex flex-wrap gap-3">

@@ -35,3 +35,8 @@ export function refreshLogin() {
 export function logout(accessToken) {
   return request('/api/auth/logout', { method: 'POST', accessToken })
 }
+
+/** 확인된 이메일과 브라우저의 일회성 소셜 가입 쿠키로 가입을 마친다. */
+export function completeSocialSignup({ email, verificationToken }) {
+  return request('/api/auth/social/complete', { method: 'POST', body: { email, verificationToken } })
+}

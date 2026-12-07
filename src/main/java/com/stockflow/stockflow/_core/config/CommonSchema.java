@@ -272,9 +272,11 @@ public class CommonSchema implements InitializingBean {
 
     /** 공통 제약 SQL의 표현식을 연산자 우선순위에 따라 비교한다. */
     private static final class SchemaExpression {
+        // RDS는 동일한 ASCII 업무 코드를 latin1 문자열 리터럴로 표시할 수 있다.
+        private static final String ASCII_CODE = "[A-Za-z0-9_]+";
         private static final Pattern TOKEN = Pattern.compile(
-                "\\s*(?:(?:_utf8mb4)?('(?:''|\\\\.|[^'\\\\])*')"
-                        + "|_utf8mb4\\\\'([^'\\\\]*)\\\\'"
+                "\\s*(?:(?:_utf8mb4|_latin1(?='" + ASCII_CODE + "'))?('(?:''|\\\\.|[^'\\\\])*')"
+                        + "|(?:_utf8mb4|_latin1(?=\\\\'" + ASCII_CODE + "\\\\'))\\\\'([^'\\\\]*)\\\\'"
                         + "|(\\x60\\w+\\x60|[A-Za-z_]\\w*|[0-9]+(?:\\.[0-9]+)?|<>|!=|<=|>=|[(),=<>+*/%-]))");
         private final List<String> tokens;
         private int position;
