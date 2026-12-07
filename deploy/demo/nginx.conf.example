@@ -4,6 +4,7 @@ server {
     listen 443 ssl;
     server_name localhost __DEMO_IPV4__;
     root /var/www/stockflow;
+    access_log /var/log/nginx/stockflow-access.log stockflow_safe;
 
     ssl_certificate /etc/letsencrypt/live/stockflow-demo-ip/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/stockflow-demo-ip/privkey.pem;

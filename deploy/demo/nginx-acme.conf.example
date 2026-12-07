@@ -1,7 +1,8 @@
 # 인증서 발급 전부터 유지하는 HTTP 서버다.
 server {
-    listen 80;
+    listen 80 default_server;
     server_name __DEMO_IPV4__;
+    access_log /var/log/nginx/stockflow-access.log stockflow_safe;
 
     location ^~ /.well-known/acme-challenge/ {
         root /var/www/acme;

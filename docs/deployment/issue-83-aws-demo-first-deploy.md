@@ -197,7 +197,16 @@
    if ($LASTEXITCODE -ne 0) { throw '프런트엔드 의존성 설치 실패' }
    npm run build --prefix frontend
    if ($LASTEXITCODE -ne 0) { throw '프런트엔드 빌드 실패' }
-   jar tf build/libs/stockflow-0.0.1-SNAPSHOT.jar | Select-String 'PortOneSchema\.class|db/migration/V00[23]__'
+   $jarEntries = jar tf build/libs/stockflow-0.0.1-SNAPSHOT.jar
+   if ($LASTEXITCODE -ne 0) { throw '실행 JAR의 파일 목록을 읽을 수 없습니다.' }
+   $requiredEntries = @(
+     'BOOT-INF/classes/com/stockflow/stockflow/_core/config/PortOneSchema.class'
+     'BOOT-INF/classes/db/migration/V002__portone_expand.sql'
+     'BOOT-INF/classes/db/migration/V003__portone_contract.sql'
+   )
+   foreach ($entry in $requiredEntries) {
+     if ($jarEntries -cnotcontains $entry) { throw "실행 JAR 필수 파일 누락: $entry" }
+   }
 
    $registry = '<ECR_REGISTRY_HOST>'
    $image = "$registry/stockflow-demo:$sha"
@@ -207,9 +216,10 @@
      docker login --username AWS --password-stdin $registry
    if ($LASTEXITCODE -ne 0) { throw 'ECR 로그인 실패' }
    docker push $image
+   if ($LASTEXITCODE -ne 0) { throw 'ECR 이미지 업로드 실패' }
    ```
 
-   `docker push`에 표시된 태그와 전체 다이제스트를 기록한다. 같은 태그가 이미 존재하면 기존 다이제스트를 대조한다. 변경 불가 태그의 이미지를 재빌드해서 덮어쓰지 않는다.
+   `docker push` 성공 후 표시된 태그와 전체 다이제스트를 기록한다. 같은 태그가 이미 존재하면 기존 다이제스트를 대조한다. 변경 불가 태그의 이미지를 재빌드해서 덮어쓰지 않는다. 정상 JAR는 통과했고, 필수 파일이 빠지거나 JAR가 없거나 손상된 경우와 모의 푸시 실패는 로컬에서 중단되는 것을 확인했다.
 
 ### EC2 준비와 기준 스키마 적용
 
@@ -221,6 +231,7 @@
    ssh -i $key $server 'mkdir -p ~/stockflow-demo/{sql,tls,frontend}'
    scp -i $key deploy/demo/compose.yaml deploy/demo/backend.env.example `
      deploy/demo/nginx-acme.conf.example deploy/demo/nginx.conf.example `
+     deploy/demo/nginx-logging.conf.example `
      deploy/demo/certbot-deploy-hook.sh "${server}:~/stockflow-demo/"
    scp -i $key src/main/resources/db/schema.sql `
      src/main/resources/db/constraints/V001__common_constraints.sql "${server}:~/stockflow-demo/sql/"
@@ -335,10 +346,16 @@ sudo docker run --rm -it \
    elastic_ip='<ELASTIC_IPV4>'
    sudo install -d -m 0755 /var/www/stockflow /var/www/acme/.well-known/acme-challenge
    sudo cp -a frontend/. /var/www/stockflow/
+   sudo install -m 0644 nginx-logging.conf.example /etc/nginx/conf.d/00-stockflow-logging.conf
+   if [ "$(readlink /etc/nginx/sites-enabled/default)" = /etc/nginx/sites-available/default ]; then
+     sudo unlink /etc/nginx/sites-enabled/default
+   fi
    sed "s/__DEMO_IPV4__/$elastic_ip/g" nginx-acme.conf.example |
      sudo tee /etc/nginx/conf.d/stockflow-acme.conf >/dev/null
    sudo nginx -t && sudo systemctl reload nginx
    ```
+
+   시연 전용 서버의 Ubuntu 기본 사이트 링크만 비활성화한다. 별도 기본 사이트가 이미 구성된 경우 `nginx -t`가 실패하면 기존 설정과 충돌하는지 확인한 뒤 진행한다.
 
 2. **AWS 콘솔**에서 EC2 보안 그룹의 TCP `80`을 공개한다. 검증 경로만 파일을 제공하고 일반 HTTP 요청은 `404`로 차단한다. **EC2 SSH 터미널**에서 시험 발급이 통과하면 신뢰 가능한 인증서를 발급한 후 HTTPS 설정을 설치한다.
 
@@ -373,6 +390,13 @@ sudo docker run --rm -it \
 | HTTP `/.well-known/acme-challenge/<검증 파일>` | `200`, 지정한 파일 본문 | 30단계 확인 |
 | HTTPS `/login` | `200`, 로그인 화면 | 32단계 확인 |
 | HTTPS `/api/auth/me` (미인증) | `401` | 32단계 확인 |
+
+### Nginx 로그
+
+HTTP와 HTTPS는 `/var/log/nginx/stockflow-access.log`에 시각, 메서드, 처리된 경로(`$uri`), 프로토콜, 상태 코드, 응답 크기, 처리 시간을 기록한다. 전체 요청 줄, 쿼리, Referer, 쿠키, Authorization 및 요청 본문은 접근 로그 형식에서 제외한다. SPA 내부 리다이렉트가 발생하면 요청한 경로 대신 `/index.html`이 기록될 수 있다. [Nginx 접근 로그 형식](https://nginx.org/en/docs/http/ngx_http_log_module.html)
+
+- **로컬 확인** · 격리된 Nginx에서 설정 검사, 일반 HTTP 차단, ACME 파일 응답, HTTPS 화면과 API 프록시가 통과했다. 백엔드 연결 실패로 `502`가 발생했을 때도 접근 로그에는 경로·상태·처리 시간이 남았고 가상 쿼리 및 인증 헤더 값은 남지 않았다.
+- **남은 위험과 적용** · 같은 `502` 요청의 Nginx 오류 로그에는 가상 쿼리와 Referer 값이 남았다. 오류 로그의 열람·보존을 제한하고 공유 전 값을 가린다. 실제 AWS Nginx 예제 적용 및 재검증은 대기 중이다. 실제 OAuth를 열기 전 [#89](https://github.com/heebaek200/stockflow/issues/89)에서 오류 로그 노출을 처리하고 재검증한다.
 
 ### 검증 범위
 
