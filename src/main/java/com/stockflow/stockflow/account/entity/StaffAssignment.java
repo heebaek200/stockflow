@@ -58,4 +58,29 @@ public class StaffAssignment {
     @UpdateTimestamp(source = SourceType.DB)
     @Column(name = "updated_at", nullable = false, columnDefinition = "DATETIME(6)")
     private LocalDateTime updatedAt;
+
+    /** 계정 생성과 같은 트랜잭션에서 고정 소속과 독립 권한을 설정한다. */
+    public static StaffAssignment create(Staff staff, Store store, boolean dashboard, boolean receipt) {
+        StaffAssignment assignment = new StaffAssignment();
+        assignment.staff = staff;
+        assignment.store = store;
+        assignment.canViewDashboard = dashboard;
+        assignment.canCorrectReceipt = receipt;
+        return assignment;
+    }
+
+    /** 삭제 직전 또는 직후의 배정·권한 상태를 이력에 보존한다. */
+    public tools.jackson.databind.JsonNode permissions() {
+        return tools.jackson.databind.node.JsonNodeFactory.instance.objectNode()
+                .put("assignmentActive", deletedAt == null)
+                .put("canViewDashboard", canViewDashboard)
+                .put("canCorrectReceipt", canCorrectReceipt);
+    }
+
+    /** 계정 삭제에 수반해 활성 배정을 닫으며 기존 회수 시각은 보존한다. */
+    public void delete(LocalDateTime now) {
+        if (deletedAt == null) deletedAt = now;
+        canViewDashboard = false;
+        canCorrectReceipt = false;
+    }
 }
