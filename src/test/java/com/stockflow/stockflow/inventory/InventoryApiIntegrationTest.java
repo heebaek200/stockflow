@@ -80,6 +80,27 @@ class InventoryApiIntegrationTest {
         createItem(createStore(fixture.login()));
     }
 
+    /** 실제 목록 쿼리가 점포 범위, ID 정렬과 두 번째 페이지의 오프셋을 적용하는지 확인한다. */
+    @Test
+    void pagesActiveItemsWithMySqlLimitAndOffset() throws Exception {
+        StoreFixture fixture = createStore();
+        long first = createItem(fixture);
+        postItem(fixture, ITEM_JSON.replace("원두", "우유")).andExpect(status().isCreated());
+        createItem(createStore(fixture.login()));
+
+        // size=1이면 두 번째 요청에서 실제 목록 쿼리에 0이 아닌 OFFSET이 전달된다.
+        mvc.perform(get(items(fixture)).param("page", "0").param("size", "1")
+                        .header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].name").value("우유"))
+                .andExpect(jsonPath("$.data.totalElements").value(2));
+        mvc.perform(get(items(fixture)).param("page", "1").param("size", "1")
+                        .header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(is(first), Long.class))
+                .andExpect(jsonPath("$.data.totalElements").value(2));
+    }
+
     /** 두 요청이 동시에 0을 초기화해도 수량 0의 변동과 새 버전이 한 번만 기록되는지 확인한다. */
     @Test
     void recordsZeroInitialStockOnlyOnceUnderConcurrentAndRepeatedRequests() throws Exception {
