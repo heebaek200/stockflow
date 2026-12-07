@@ -8,7 +8,8 @@
     "dev": "vite",
     "dev:mock": "vite --mode mock",
     "build": "vite build",
-    "test": "node --test"
+    "test": "node --test",
+    "test:routing": "node --test scripts/check-public-routing.mjs"
   },
   "dependencies": { "react": "^19.3.0", "react-dom": "^19.3.0" },
   "devDependencies": {

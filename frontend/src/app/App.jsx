@@ -6,6 +6,7 @@ import { StatusMessage } from '../components/ui/StatusMessage.jsx'
 import { Button } from '../components/ui/Button.jsx'
 import { AccountPage } from '../pages/account/AccountPage.jsx'
 import { LoginPage } from '../pages/login/LoginPage.jsx'
+import { SocialAuthPanel } from '../pages/login/SocialAuthPanel.jsx'
 import { NotFoundPage } from '../pages/NotFoundPage.jsx'
 import { SignupPage } from '../pages/signup/SignupPage.jsx'
 import { routes } from './routes.js'
@@ -21,10 +22,10 @@ const pages = {
 export function App() {
   const auth = useSyncExternalStore(subscribeSession, getSessionSnapshot)
   const publicPage = ['/', routes.login, routes.signup].includes(location.pathname)
-  const path = auth.status === 'anonymous' && auth.generation ? routes.login
+  const path = auth.status === 'anonymous' && auth.generation && !publicPage ? routes.login
     : auth.status === 'authenticated' && publicPage ? routes.account : location.pathname
   useEffect(() => {
-    if ((auth.status === 'checking' && !auth.error) || (location.pathname === routes.account && !auth.generation)) {
+    if ((auth.status === 'checking' && !auth.error) || (auth.status !== 'social' && location.pathname === routes.account && !auth.generation)) {
       void restoreSession().catch(() => {})
     }
   }, [auth.generation, auth.recovery])
@@ -36,6 +37,8 @@ export function App() {
   // Remount the entire screen and layout only when the login changes, clearing all account-scoped state.
   return (
     <AppLayout key={`${auth.generation ?? 'signed-out'}:${auth.status === 'anonymous' ? 'ended' : 'active'}`}>
+      {auth.notice && <StatusMessage error={auth.notice.kind === 'failed'}>{auth.notice.message}</StatusMessage>}
+      {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>
       {checking ? <>
         <StatusMessage>계정 정보를 확인하는 중입니다.</StatusMessage>
         <FormError error={auth.error} />
@@ -45,6 +48,7 @@ export function App() {
         {!checking && <FormError error={auth.error} />}
         {(!checking || auth.account) && <Page account={auth.account} />}
       </div>
+      </>}
     </AppLayout>
   )
 }

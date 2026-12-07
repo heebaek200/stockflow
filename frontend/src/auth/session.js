@@ -1,4 +1,4 @@
-import { login, logout, refreshLogin } from '../api/authApi.js'
+import { completeSocialSignup, login, logout, refreshLogin } from '../api/authApi.js'
 import { request } from '../api/http.js'
 import { ApiError } from '../api/ApiError.js'
 
@@ -6,6 +6,9 @@ const metadataKey = 'stockflow.auth.state'
 const lockName = 'stockflow.auth.cookie'
 const channel = new BroadcastChannel(lockName)
 const listeners = new Set()
+const socialTabKey = 'stockflow.auth.social'
+const tabStorage = globalThis.sessionStorage
+let initialization, socialNotice
 let session, verification
 let snapshot = { status: 'anonymous', generation: undefined }
 
@@ -13,17 +16,25 @@ function metadata() {
   try {
     const value = JSON.parse(localStorage.getItem(metadataKey))
     return value && typeof value.generation === 'string' && Number.isInteger(value.version)
-      && ['ready', 'rotating', 'recoverable', 'ended'].includes(value.status) ? value : undefined
+      && ['ready', 'rotating', 'recoverable', 'ended', 'social'].includes(value.status) ? value : undefined
   } catch { return undefined }
 }
 
 function update(next) {
-  snapshot = next
+  snapshot = { ...next, notice: socialNotice }
   listeners.forEach(listener => listener())
 }
 
 function synchronize() {
   const current = metadata()
+  if (current?.status === 'social') {
+    const social = { ...current.social, owned: tabStorage.getItem(socialTabKey) === current.social.id }
+    if (snapshot.status !== 'social' || JSON.stringify(snapshot.social) !== JSON.stringify(social)) {
+      session = verification = undefined
+      update({ generation: current.generation, status: 'social', social })
+    }
+    return current
+  }
   const same = current?.generation === snapshot.generation
   const uncertain = current?.uncertain || current?.status === 'recoverable'
   const error = current?.status === 'recoverable' ? recoveryRequired() : undefined
@@ -58,6 +69,12 @@ function recoveryRequired() {
   return new ApiError(0, { code: 'AUTH_RECOVERY_REQUIRED', message: '인증 상태를 다시 확인해 주세요.' })
 }
 
+function requireNoSocial(current = synchronize()) {
+  if (current?.status === 'social') {
+    throw new ApiError(0, { code: 'SOCIAL_AUTH_PENDING', message: '소셜 인증이 진행 중입니다. 완료하거나 로그인 상태를 복구해 주세요.' })
+  }
+}
+
 // This claim coordinates browser state only; the server still verifies the JWT and permissions.
 function tokenSid(token) {
   try {
@@ -70,7 +87,7 @@ function tokenSid(token) {
 
 function requireGeneration(generation, allowUncertain = false) {
   const current = synchronize()
-  if (!current || current.generation !== generation || current.status === 'ended'
+  if (!current || current.generation !== generation || current.status === 'ended' || current.status === 'social'
     || (!allowUncertain && current.uncertain)) throw changed()
   return current
 }
@@ -175,6 +192,7 @@ function refresh(generation, rejectedToken, observedVersion = metadata()?.versio
   const observedStatus = metadata()?.status
   return navigator.locks.request(lockName, async () => {
     let current = synchronize()
+    requireNoSocial(current)
     if (generation) requireGeneration(generation, true)
     if (current?.status === 'ended') throw new ApiError(401, { code: 'UNAUTHENTICATED' })
     // Requests already queued behind a failed attempt do not each launch another recovery.
@@ -218,6 +236,7 @@ export function subscribeSession(listener) {
 /** Restore a cookie-backed login before mounting a protected screen. */
 export async function restoreSession() {
   const current = synchronize()
+  requireNoSocial(current)
   const active = validSession() || await refresh(current?.generation)
   if (snapshot.error) verification = undefined
   await verifyAccount(active)
@@ -227,6 +246,8 @@ export async function restoreSession() {
 export async function signIn(role, credentials) {
   const active = await navigator.locks.request(lockName, async () => {
     const previous = synchronize(), previousSnapshot = snapshot
+    requireNoSocial(previous)
+    socialNotice = undefined
     const pending = { ...(previous ?? { generation: crypto.randomUUID(), version: -1 }),
       attempt: crypto.randomUUID(), status: 'rotating', uncertain: true }
     // Persist uncertainty BEFORE the cookie-changing request, including when this tab later closes.
@@ -246,6 +267,7 @@ export async function signIn(role, credentials) {
 /** Bind a request and its single retry to one login, and discard late results. */
 export async function requestWithSession(call) {
   synchronize()
+  requireNoSocial()
   if (snapshot.status !== 'authenticated') throw changed()
   const generation = snapshot.generation
   const active = validSession() || await refresh(generation)
@@ -284,6 +306,7 @@ export async function requestWithSession(call) {
 export function signOut() {
   const generation = synchronize()?.generation
   return navigator.locks.request(lockName, async () => {
+    requireNoSocial()
     if (generation) requireGeneration(generation)
     try {
       await logout(validSession()?.accessToken)
@@ -292,4 +315,122 @@ export function signOut() {
     }
     endLogin(generation)
   })
+}
+
+/** 외부 화면으로 이동하기 전에 모든 탭의 이전 인증 세대와 업무 요청을 차단한다. */
+export async function startSocial(provider) {
+  if (!['google', 'naver'].includes(provider)) throw new ApiError(400, { code: 'INVALID_REQUEST', message: '지원하지 않는 소셜 제공자입니다.' })
+  await navigator.locks.request(lockName, () => {
+    requireNoSocial()
+    const id = crypto.randomUUID()
+    tabStorage.setItem(socialTabKey, id)
+    socialNotice = undefined
+    store({ generation: crypto.randomUUID(), version: -1, status: 'social', uncertain: true,
+      social: { id, phase: 'authorizing', expiresAt: Date.now() + 10 * 60 * 1000 } })
+    // 이동 이후에는 잠금 대신 공유 진행 상태가 로그인·갱신·업무 요청을 막는다.
+    location.assign(`/api/auth/social/${provider}/start`)
+  })
+}
+
+function requireSocial(id, { live = false, owned = false } = {}) {
+  const current = synchronize()
+  if (current?.status !== 'social' || current.social.id !== id) throw changed()
+  if (live && current.social.expiresAt <= Date.now()) {
+    throw new ApiError(0, { code: 'SOCIAL_AUTH_EXPIRED', message: '소셜 인증 시간이 만료되었습니다. 로그인 상태를 복구하거나 인증을 다시 시작해 주세요.' })
+  }
+  if (owned && tabStorage.getItem(socialTabKey) !== id) throw changed()
+  return current
+}
+
+/** 반드시 쿠키를 조회한다. 이전 메모리 토큰이나 다른 탭의 토큰을 복구에 사용하지 않는다. */
+async function recoverSocialCookie(current, expectLogin = false) {
+  const id = current.social.id
+  const pending = { ...current, social: { ...current.social, phase: 'recovering', operation: crypto.randomUUID() } }
+  store(pending)
+  try {
+    const data = await refreshLogin()
+    requireSocial(id)
+    return publish(data, pending)
+  } catch (error) {
+    requireSocial(id)
+    if (unauthenticated(error)) {
+      if (expectLogin) socialNotice = { kind: 'failed', message: '소셜 로그인 상태를 확인할 수 없습니다. Google 또는 네이버로 다시 시도해 주세요.' }
+      store({ generation: current.generation, version: -1, status: 'ended' })
+      return undefined
+    }
+    store({ ...pending, social: { ...pending.social, phase: 'recoverable' } })
+    update({ ...snapshot, error })
+    throw error
+  }
+}
+
+/** 중단·만료 또는 취소·실패 뒤 기존 쿠키를 재확인한다. 다른 탭에서도 명시적으로 복구할 수 있다. */
+export async function recoverSocial(id) {
+  const active = await navigator.locks.request(lockName, () => recoverSocialCookie(requireSocial(id)))
+  if (active) await verifyAccount(active)
+}
+
+/** 가입 완료 응답이 불확실하면 POST를 반복하지 않고 쿠키 복구를 먼저 시도한다. */
+export async function completeSocial(id, proof) {
+  const active = await navigator.locks.request(lockName, async () => {
+    const current = requireSocial(id, { live: true, owned: true })
+    if (current.social.phase !== 'email') throw changed()
+    const pending = { ...current, social: { ...current.social, phase: 'completing' } }
+    store(pending)
+    try {
+      const data = await completeSocialSignup(proof)
+      requireSocial(id)
+      return publish(data, pending)
+    } catch (error) {
+      requireSocial(id)
+      if (!error.status || error.status >= 500 || error.status < 400) {
+        socialNotice = { kind: 'uncertain', message: '가입 완료 응답을 확인하지 못해 로그인 상태를 확인했습니다. 로그인되지 않았다면 소셜 인증을 다시 시작해 주세요.' }
+        return recoverSocialCookie(pending)
+      }
+      const phase = error.status === 401 ? 'expired' : 'email'
+      store({ ...current, social: { ...current.social, phase } })
+      throw error
+    }
+  })
+  if (active) await verifyAccount(active)
+}
+
+/** React 화면을 띄우기 전에 반환 쿼리를 한 번 소비하고 새로고침의 공유 진행 상태를 복원한다. */
+export function initializeSocialAuth() {
+  if (initialization) return initialization
+  const current = synchronize()
+  const params = new URLSearchParams(location.search)
+  if (!params.has('social')) {
+    if (current?.status === 'social' && ['completing', 'recovering'].includes(current.social.phase)) {
+      initialization = recoverSocial(current.social.id)
+      return initialization
+    }
+    return Promise.resolve()
+  }
+  const values = params.getAll('social')
+  const result = values.length === 1 ? values[0] : undefined
+  params.delete('social')
+  const query = params.toString()
+  history.replaceState(null, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`)
+  initialization = navigator.locks.request(lockName, async () => {
+    const latest = synchronize()
+    if (location.pathname !== '/login' || latest?.status !== 'social'
+      || current?.social?.id !== latest.social.id || tabStorage.getItem(socialTabKey) !== latest.social.id) {
+      socialNotice = { kind: 'failed', message: '현재 소셜 인증의 반환 결과를 확인할 수 없습니다. 다시 시작해 주세요.' }
+      update({ ...snapshot })
+      return
+    }
+    if (latest.social.expiresAt <= Date.now()) return
+    if (result === 'email_required' && latest.social.phase === 'authorizing') {
+      store({ ...latest, social: { ...latest.social, phase: 'email', expiresAt: Date.now() + 20 * 60 * 1000 } })
+      return
+    }
+    if (latest.social.phase !== 'authorizing') return
+    const kind = ['success', 'cancelled', 'failed'].includes(result) ? result : 'failed'
+    socialNotice = kind === 'success' ? undefined : { kind, message: kind === 'cancelled'
+      ? '소셜 인증을 취소했습니다. 기존 로그인 상태를 다시 확인했습니다.'
+      : '소셜 인증에 실패했습니다. Google 또는 네이버로 다시 시도해 주세요.' }
+    return recoverSocialCookie(latest, kind === 'success')
+  }).then(async active => { if (active) await verifyAccount(active) })
+  return initialization
 }
