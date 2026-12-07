@@ -3,6 +3,7 @@ import { signIn } from '../../auth/session.js'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { AccountTypeTabs } from './AccountTypeTabs.jsx'
 import { LoginForm } from './LoginForm.jsx'
+import { SocialButtons } from '../../components/forms/SocialButtons.jsx'
 
 /** 로그인 역할을 관리하고 인증에 성공하면 내 계정 화면으로 이동한다. */
 export function LoginPage() {
@@ -25,6 +26,7 @@ export function LoginPage() {
       <h1 className="page-title">로그인</h1>
       <AccountTypeTabs role={role} pending={pending} onChange={changeRole} />
       <LoginForm key={role} role={role} pending={pending} error={error} onLogin={login} />
+      {role === 'owner' && <SocialButtons disabled={pending} />}
     </section>
   )
 }

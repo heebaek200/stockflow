@@ -28,8 +28,8 @@ flowchart TD
 
 | 화면 | 경로 | 기능 | 접근 | 주요 동작과 상태 | 와이어프레임 |
 |---|---|---|---|---|---|
-| 로그인 | `/login` | ACC-001 · ACC-002 | 공개 | 점주·점원 탭, 소셜 인증과 취소·실패 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/login.html) |
-| 점주 가입 | `/signup` | ACC-001 | 공개 | 가입 이메일 검증 후 제출, 소셜 이메일 누락 시 확인 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/signup.html) |
+| 로그인 | `/login` | ACC-001 · ACC-002 | 공개 | 점주·점원 탭, 점주 소셜 인증, 진행·취소·실패·만료, 추가 이메일 확인, 로그인 상태 복구 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/login.html) |
+| 점주 가입 | `/signup` | ACC-001 | 공개 | 직접 가입 및 Google·네이버 인증 시작 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/signup.html) |
 | 첫 설정 | `/onboarding` | STR-004 | 점주 | 점포·품목·초기 재고·추천·알림 단계 진행 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/onboarding.html) |
 | 점포 선택·등록 | `/stores` | STR-001 | 점주 | 현재 점포 선택, 점포 추가, 3D 실패 시 카드로 선택 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/stores.html) |
 | 점포 대시보드 | `/stores/:storeId/dashboard` | ANA-001 · ANA-002 · REC-001 | 점주·대시보드 권한 점원 | 최근 6개월 매출·판매량, 품목 회전율. 점주만 일별 소비 입력 마감·해제 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/dashboard.html) |
@@ -54,7 +54,9 @@ flowchart TD
 
 | 대상 | 표시·제어 |
 |---|---|
-| 점주 직접 가입 | 이메일 확인 후 제출한다. 이메일을 수정하면 다시 확인한다. 소셜 취소는 점주 탭으로, 이메일 누락은 확인 화면으로 이어진다. |
+| 점주 직접 가입 | 이메일 확인 후 가입 정보를 제출한다. 이메일 수정 시 다시 확인한다. |
+| 점주 소셜 인증 | 인증 진행 중 다른 탭에는 진행 상태를 표시한다. 화면 기한은 API 설계서의 쿠키 유효 기간을 기준으로 하며 새로고침으로 연장하지 않는다. 취소·실패 후 유효한 로그인이 없으면 점주 탭으로 돌아간다. 중단·만료 시 복구 또는 재시작을 제공한다. |
+| 점주 소셜 추가 가입 | 인증 시작 탭에서 기존 이메일 확인 UI를 재사용하며 이름·비밀번호는 요구하지 않는다. 이메일 수정 또는 새로고침 시 다시 확인한다. |
 | 실입고·판매·출고·실사 | 품목을 선택하면 현재고를 보여 준다. 실입고는 여러 품목을 한 건으로 받는다. 판매 기본 단가가 있으면 예상 금액을 제시한다. 선택 입력인 금액을 비운 채 저장하면 0원을 표시한다. |
 | 실사 충돌 | 이전 입력을 유지한다. 최근 재고와 변동 결과를 다시 조회해 표시하고 사용자가 재확인하면 최신 버전으로 저장한다. |
 | 목록 | [API 조회 계약](api-design.md#이력-목록-공통-조회)의 페이지와 검색 조건을 사용한다. 페이지 전환 시 필터를 유지하고 필터 변경 시 첫 페이지로 이동한다. 이력이 없으면 빈 상태를 표시한다. |

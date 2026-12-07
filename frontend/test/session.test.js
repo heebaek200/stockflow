@@ -22,13 +22,27 @@ async function browser(context) {
   const tabs = new Map()
   const held = []
   const accounts = new Map()
+  const requests = []
+  let cookieValid = true, brokenComplete = false, completeFailure
   context.mock.method(globalThis, 'fetch', async (path, options) => {
+    requests.push({ path, body: options.body && JSON.parse(options.body) })
+    if (path === '/api/auth/social/complete') {
+      if (completeFailure) return Response.json({ code: completeFailure.code }, { status: completeFailure.status })
+      account = '소셜 점주'
+      serverSid = crypto.randomUUID()
+      cookieValid = true
+      if (brokenComplete) { brokenComplete = false; throw new TypeError('응답 유실') }
+      const accessToken = `e30.${Buffer.from(JSON.stringify({ sid: serverSid, sub: account })).toString('base64url')}.test`
+      accounts.set(accessToken, account)
+      return Response.json({ data: { accessToken, expiresIn: 900 } }, { status: 201 })
+    }
     if (path.endsWith('/login') || path.endsWith('/refresh')) {
       if (path.endsWith('/login')) {
         account = JSON.parse(options.body).email
         serverSid = crypto.randomUUID()
       } else {
         refreshes++
+        if (!cookieValid) return Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 })
         if (refreshFailure) {
           const failure = refreshFailure
           refreshFailure = undefined
@@ -55,6 +69,8 @@ async function browser(context) {
   }
   install('localStorage', { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) })
   install('window', events)
+  install('location', { pathname: '/login', search: '', hash: '', assign(path) { this.destination = path } })
+  install('history', { replaceState(_state, _unused, path) { location.search = new URL(path, 'https://localhost').search } })
   install('navigator', { locks: { request: (_name, action) => {
     const result = queue.then(action)
     queue = result.catch(() => {})
@@ -79,13 +95,27 @@ async function browser(context) {
       else delete globalThis[name]
     }
   })
-  const tab = async () => {
+  const tab = async (reloaded) => {
+    const tabStorage = reloaded ? tabs.get(reloaded).storage : new Map()
+    if (!originals.has('sessionStorage')) install('sessionStorage', undefined)
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+      getItem: key => tabStorage.get(key) ?? null,
+      setItem: (key, value) => tabStorage.set(key, value),
+      removeItem: key => tabStorage.delete(key),
+    } })
     const module = await import(`../src/auth/session.js?tab=${crypto.randomUUID()}`)
+    channels.at(-1).storage = tabStorage
     tabs.set(module, channels.at(-1))
     return module
   }
   return {
     tab,
+    requests,
+    socialLogin(name = '소셜 점주') { account = name; serverSid = crypto.randomUUID(); cookieValid = true },
+    expireCookie() { cookieValid = false },
+    loseCompleteResponse() { brokenComplete = true },
+    rejectComplete(status, code) { completeFailure = { status, code } },
+    returnTo(tab, result) { location.search = `?social=${result}`; return tab.initializeSocialAuth() },
     login: (tab, email) => tab.signIn('owner', { email, password: 'password' }),
     get refreshes() { return refreshes },
     failLoginAfterCookie() { brokenLogin = true },
@@ -470,4 +500,222 @@ test('a current-token business retry 401 confirms validity without a third busin
   assert.equal(env.refreshes, 2)
   assert.notEqual(env.metadata().status, 'ended')
   assert.equal(a.getSessionSnapshot().status, 'authenticated')
+})
+
+test('소셜 시작은 두 탭의 인증 변경과 업무 요청을 차단하고 이전 응답을 버린다', async context => {
+  const env = await browser(context), a = await env.tab(), b = await env.tab()
+  await env.login(a, 'A')
+  await tick()
+  const late = deferred()
+  const old = a.requestWithSession(() => late.promise)
+  const rejected = assert.rejects(old, error => error.code === 'SESSION_CHANGED')
+  await tick()
+  await b.startSocial('google')
+  await tick()
+  assert.equal(location.destination, '/api/auth/social/google/start')
+  assert.equal(a.getSessionSnapshot().status, 'social')
+  const before = env.requests.length
+  for (const action of [() => env.login(a, 'B'), () => a.signOut(), () => a.restoreSession(),
+    () => a.requestWithSession(() => assert.fail('업무 요청 실행')), () => a.startSocial('naver')]) {
+    await assert.rejects(action(), error => error.code === 'SOCIAL_AUTH_PENDING')
+  }
+  assert.equal(env.requests.length, before)
+  late.resolve('이전 계정 정보')
+  await rejected
+})
+
+test('소셜 성공은 남아 있는 A 토큰 대신 새 쿠키의 B 계정을 확인하며 중복 복구하지 않는다', async context => {
+  const env = await browser(context), a = await env.tab()
+  await env.login(a, 'A')
+  const generation = a.getSessionSnapshot().generation
+  await a.startSocial('naver')
+  env.socialLogin('B')
+  const reloaded = await env.tab(a)
+  location.search = '?social=success'
+  await Promise.all([reloaded.initializeSocialAuth(), reloaded.initializeSocialAuth()])
+  assert.equal(location.search, '')
+  assert.equal(env.refreshes, 1)
+  assert.equal(reloaded.getSessionSnapshot().account.accountId, 'B')
+  assert.notEqual(reloaded.getSessionSnapshot().generation, generation)
+  assert.equal(env.requests.at(-1).path, '/api/auth/me')
+})
+
+for (const result of ['cancelled', 'failed']) {
+  test(`소셜 ${result} 반환은 기존 쿠키를 재확인하고 세션을 복구한다`, async context => {
+    const env = await browser(context), a = await env.tab()
+    await env.login(a, 'A')
+    await a.startSocial('google')
+    await env.returnTo(a, result)
+    assert.equal(env.refreshes, 1)
+    assert.equal(a.getSessionSnapshot().account.accountId, 'A')
+    assert.equal(a.getSessionSnapshot().notice.kind, result)
+  })
+
+  test(`소셜 ${result} 복구 안내는 같은 흐름에 유지하고 다른 탭의 새 로그인 세대에서 제거한다`, async context => {
+    const env = await browser(context), a = await env.tab(), b = await env.tab()
+    await env.login(a, 'A')
+    await a.startSocial('google')
+    await env.returnTo(a, result)
+    const recovered = a.getSessionSnapshot()
+    assert.equal(recovered.status, 'authenticated')
+    assert.equal(recovered.account.accountId, 'A')
+    assert.equal(recovered.notice.kind, result)
+    await a.requestWithSession(async () => '동일 세대 요청')
+    assert.equal(a.getSessionSnapshot().notice.kind, result)
+
+    await env.login(b, 'B')
+    await tick()
+    const switched = a.getSessionSnapshot()
+    assert.notEqual(switched.generation, recovered.generation)
+    assert.equal(switched.account.accountId, 'B')
+    assert.equal(switched.notice, undefined)
+    await a.requestWithSession(async () => '새 세대 요청')
+    assert.equal(a.getSessionSnapshot().notice, undefined)
+  })
+}
+
+test('취소 시 기존 쿠키가 만료됐으면 익명 상태로 돌아가고 재시작할 수 있다', async context => {
+  const env = await browser(context), a = await env.tab()
+  await a.startSocial('google')
+  env.expireCookie()
+  await env.returnTo(a, 'cancelled')
+  assert.equal(a.getSessionSnapshot().status, 'anonymous')
+  await a.startSocial('naver')
+  assert.equal(location.destination, '/api/auth/social/naver/start')
+})
+
+test('이메일 누락 상태는 새로고침해도 20분 기한을 연장하지 않고 완료 요청만 로그인에 사용한다', async context => {
+  const env = await browser(context), a = await env.tab()
+  let now = Date.now()
+  context.mock.method(Date, 'now', () => now)
+  await a.startSocial('google')
+  await env.returnTo(a, 'email_required')
+  const social = a.getSessionSnapshot().social
+  assert.equal(social.phase, 'email')
+  assert.equal(social.expiresAt, now + 20 * 60 * 1000)
+  now += 60000
+  const reloaded = await env.tab(a)
+  await reloaded.initializeSocialAuth()
+  assert.equal(reloaded.getSessionSnapshot().social.expiresAt, social.expiresAt)
+  assert.equal(env.refreshes, 0)
+  await reloaded.completeSocial(social.id, { email: 'owner@example.com', verificationToken: '확인 증명' })
+  assert.equal(reloaded.getSessionSnapshot().account.accountId, '소셜 점주')
+  assert.deepEqual(env.requests.find(item => item.path.endsWith('/social/complete')).body,
+    { email: 'owner@example.com', verificationToken: '확인 증명' })
+  assert.equal(env.requests.at(-1).path, '/api/auth/me')
+  assert.ok(!JSON.stringify(env.metadata()).includes('accessToken'))
+  assert.ok(!JSON.stringify(env.metadata()).includes('확인 증명'))
+})
+
+test('가입 완료 응답 유실은 POST를 재전송하지 않고 새 쿠키를 복구한다', async context => {
+  const env = await browser(context), a = await env.tab()
+  await a.startSocial('naver')
+  await env.returnTo(a, 'email_required')
+  env.loseCompleteResponse()
+  await a.completeSocial(a.getSessionSnapshot().social.id, { email: 'a@example.com', verificationToken: 'proof' })
+  assert.equal(env.requests.filter(item => item.path.endsWith('/social/complete')).length, 1)
+  assert.equal(env.refreshes, 1)
+  assert.equal(a.getSessionSnapshot().account.accountId, '소셜 점주')
+})
+
+for (const [phase, minutes] of [['authorizing', 10], ['email', 20]]) {
+  test(`${phase} 기한 만료 시 완료 요청을 차단하고 명시적으로 쿠키 복구할 수 있다`, async context => {
+    const env = await browser(context), a = await env.tab()
+    let now = Date.now()
+    context.mock.method(Date, 'now', () => now)
+    await env.login(a, 'A')
+    await a.startSocial('google')
+    if (phase === 'email') await env.returnTo(a, 'email_required')
+    const social = a.getSessionSnapshot().social
+    now += minutes * 60 * 1000
+    await assert.rejects(a.completeSocial(social.id, {}), error => error.code === 'SOCIAL_AUTH_EXPIRED')
+    assert.equal(env.requests.filter(item => item.path.endsWith('/social/complete')).length, 0)
+    await a.recoverSocial(social.id)
+    assert.equal(a.getSessionSnapshot().account.accountId, 'A')
+  })
+}
+
+test('교체된 소셜 흐름의 늦은 반환은 최신 흐름을 변경하지 않는다', async context => {
+  const env = await browser(context), a = await env.tab(), b = await env.tab()
+  await a.startSocial('google')
+  const old = a.getSessionSnapshot().social.id
+  env.expireCookie()
+  await b.recoverSocial(old)
+  await b.startSocial('naver')
+  const latest = b.getSessionSnapshot().social.id
+  await env.returnTo(a, 'success')
+  assert.equal(env.metadata().social.id, latest)
+  assert.equal(env.metadata().social.phase, 'authorizing')
+  assert.equal(env.refreshes, 1)
+})
+
+test('조작되거나 시작 기록 없는 성공 쿼리는 로그인 복구를 실행하지 않는다', async context => {
+  const env = await browser(context), a = await env.tab()
+  await env.returnTo(a, 'success')
+  assert.equal(env.refreshes, 0)
+  assert.equal(a.getSessionSnapshot().status, 'anonymous')
+})
+
+for (const [status, code, phase] of [[400, 'EMAIL_VERIFICATION_INVALID', 'email'], [401, 'UNAUTHENTICATED', 'expired'], [403, 'ACCESS_DENIED', 'email']]) {
+  test(`소셜 가입 ${code} 오류는 로그인하지 않고 복구 가능한 단계에 남는다`, async context => {
+    const env = await browser(context), a = await env.tab()
+    await a.startSocial('google')
+    await env.returnTo(a, 'email_required')
+    const id = a.getSessionSnapshot().social.id
+    env.rejectComplete(status, code)
+    await assert.rejects(a.completeSocial(id, { email: 'a@example.com', verificationToken: 'proof' }), error => error.code === code)
+    assert.equal(a.getSessionSnapshot().status, 'social')
+    assert.equal(a.getSessionSnapshot().social.phase, phase)
+    assert.equal(env.refreshes, 0)
+  })
+}
+
+test('복구 통신 실패는 인증 차단을 유지하며 사용자가 다시 확인할 수 있다', async context => {
+  const env = await browser(context), a = await env.tab()
+  await env.login(a, 'A')
+  await a.startSocial('google')
+  const id = a.getSessionSnapshot().social.id
+  env.failRefresh('network')
+  await assert.rejects(env.returnTo(a, 'failed'))
+  assert.equal(a.getSessionSnapshot().social.phase, 'recoverable')
+  await assert.rejects(env.login(a, 'B'), error => error.code === 'SOCIAL_AUTH_PENDING')
+  await a.recoverSocial(id)
+  assert.equal(a.getSessionSnapshot().account.accountId, 'A')
+})
+
+test('가입 완료 중 탭을 닫고 다시 열면 POST 대신 쿠키를 우선 복구한다', async context => {
+  const env = await browser(context), a = await env.tab()
+  await a.startSocial('google')
+  await env.returnTo(a, 'email_required')
+  const current = env.metadata()
+  localStorage.setItem('stockflow.auth.state', JSON.stringify({ ...current, social: { ...current.social, phase: 'completing' } }))
+  env.socialLogin('완료된 계정')
+  const reloaded = await env.tab(a)
+  await reloaded.initializeSocialAuth()
+  assert.equal(reloaded.getSessionSnapshot().account.accountId, '완료된 계정')
+  assert.equal(env.refreshes, 1)
+  assert.equal(env.requests.filter(item => item.path.endsWith('/social/complete')).length, 0)
+})
+
+test('성공 반환의 쿠키가 무효하면 로그인 실패 안내와 두 제공자 재시작 상태로 돌아간다', async context => {
+  const env = await browser(context), a = await env.tab()
+  await a.startSocial('naver')
+  env.expireCookie()
+  await env.returnTo(a, 'success')
+  assert.equal(a.getSessionSnapshot().status, 'anonymous')
+  assert.equal(a.getSessionSnapshot().notice.kind, 'failed')
+})
+
+test('같은 계정 쿠키를 복구한 뒤에도 소셜 시작 전의 업무 결과는 폐기한다', async context => {
+  const env = await browser(context), a = await env.tab()
+  await env.login(a, 'A')
+  const late = deferred()
+  const old = a.requestWithSession(() => late.promise)
+  const rejected = assert.rejects(old, error => error.code === 'SESSION_CHANGED')
+  await tick()
+  await a.startSocial('google')
+  await env.returnTo(a, 'cancelled')
+  late.resolve('이전 결과')
+  await rejected
+  assert.equal(a.getSessionSnapshot().account.accountId, 'A')
 })

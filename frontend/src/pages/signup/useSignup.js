@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ApiError } from '../../api/ApiError.js'
-import { confirmVerification, createOwner, sendVerification } from '../../api/authApi.js'
-import { useRequestState } from '../../hooks/useRequestState.js'
+import { createOwner } from '../../api/authApi.js'
+import { useEmailVerification } from '../../hooks/useEmailVerification.js'
 
 function validatePassword(password) {
   if ([...password].length < 8 || new TextEncoder().encode(password).length > 72) {
@@ -15,41 +15,16 @@ function validatePassword(password) {
 
 /** 가입 폼의 진행 단계를 관리하고 코드 요청·확인·가입에 맞는 API를 각각 호출한다. */
 export function useSignup() {
-  const [email, setEmail] = useState('')
-  const [verificationId, setVerificationId] = useState('')
-  const [verificationToken, setVerificationToken] = useState('')
+  const verification = useEmailVerification()
   const [complete, setComplete] = useState(false)
-  const { pending, error, run, clearError } = useRequestState()
-  const step = verificationToken ? 'details' : verificationId ? 'code' : 'email'
-
-  function changeEmail(nextEmail) {
-    setEmail(nextEmail)
-    setVerificationId('')
-    setVerificationToken('')
-    clearError()
-  }
-
-  function sendCode() {
-    return run(async () => {
-      const result = await sendVerification(email)
-      setVerificationId(result.verificationId)
-    })
-  }
-
-  function verifyCode(code) {
-    return run(async () => {
-      const result = await confirmVerification(verificationId, code)
-      setVerificationToken(result.verificationToken)
-    })
-  }
 
   function submitDetails(displayName, password) {
-    return run(async () => {
+    return verification.submit(async ({ email, verificationToken }) => {
       validatePassword(password)
       await createOwner({ email, displayName, password, verificationToken })
       setComplete(true)
     })
   }
 
-  return { email, verificationId, step, pending, error, complete, changeEmail, sendCode, verifyCode, submitDetails }
+  return { ...verification, complete, submitDetails }
 }
