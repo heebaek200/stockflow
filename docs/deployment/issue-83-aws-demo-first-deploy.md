@@ -220,6 +220,25 @@
 
 PortOne `contract`와 실제 SMTP 연동은 현재 검증 결과에 포함되지 않는다. `preview-3`는 최초 수동 배포 검증 이미지다. 팀 재현은 저장소의 `Dockerfile`과 수정된 스키마 검증기를 기준으로 JAR와 이미지를 다시 빌드한다.
 
+## 일일 운영
+
+[AWS 시연 환경 운영 매뉴얼](aws-demo-operations.md)에 퇴근 중지, 출근 복구, 완료 기준을 기록한다.
+
+## 검증 스크린샷
+
+공개 공유용으로 필요한 화면만 남겼다. 계정 ID, 실제 IP, RDS 엔드포인트 및 보안 그룹 식별자가 보이는 부분은 잘라내거나 가렸다.
+
+| 단계 | 증빙 |
+| --- | --- |
+| ECR 구성과 이미지 업로드 | [비공개 저장소·태그 변경 불가](../qa/infrastructure/issue-83/evidence/06-private-ecr.png), [수정 이미지의 태그·다이제스트](../qa/infrastructure/issue-83/evidence/25-ecr-push.png) |
+| 빌드와 산출물 검증 | [Gradle·Vite 빌드](../qa/infrastructure/issue-83/evidence/09-build.png), [재빌드한 JAR의 PortOne 클래스와 SQL](../qa/infrastructure/issue-83/evidence/16-jar-contents.png) |
+| RDS 연결과 초기 스키마 | [TLS 연결 후 MySQL 버전·DB 이름](../qa/infrastructure/issue-83/evidence/14-rds-tls.png), [초기 테이블 목록](../qa/infrastructure/issue-83/evidence/15-rds-schema.png), [앱 전용 DB 권한](../qa/infrastructure/issue-83/evidence/23-rds-app-user.png) |
+| PortOne 전환 | [전환 전 스냅샷](../qa/infrastructure/issue-83/evidence/19-rds-snapshot.png), [확장·검증 성공](../qa/infrastructure/issue-83/evidence/20-portone-expand-verify.png) |
+| 백엔드와 Redis | [Redis 컨테이너와 PONG](../qa/infrastructure/issue-83/evidence/21-redis.png), [Spring Boot 기동과 API 401](../qa/infrastructure/issue-83/evidence/26-backend-start.png), [preview-3·demo·Redis PONG](../qa/infrastructure/issue-83/evidence/27-backend-runtime.png) |
+| 화면 배포와 프록시 | [HTML·JS·CSS 업로드](../qa/infrastructure/issue-83/evidence/28-frontend-upload.png), [Nginx 내부 라우팅 결과](../qa/infrastructure/issue-83/evidence/29-nginx-routing.png) |
+| 외부 HTTPS | [HTTP 인증 검증 파일 접근](../qa/infrastructure/issue-83/evidence/30-acme-webroot.png), [IP 인증서 발급](../qa/infrastructure/issue-83/evidence/31-ip-certificate.png), [HTTPS 화면·API 응답](../qa/infrastructure/issue-83/evidence/32-https.png), [브라우저 로그인 화면](../qa/infrastructure/issue-83/evidence/32-login-ui.png), [Certbot 모의 갱신 및 Nginx 재로드](../qa/infrastructure/issue-83/evidence/33-cert-renewal.png) |
+| 외부 노출 제한 | [외부 TCP 포트 연결 결과](../qa/infrastructure/issue-83/evidence/34-external-ports.png), [RDS 퍼블릭 액세스 비활성](../qa/infrastructure/issue-83/evidence/35-rds-private.png), [RDS 3306 인바운드 규칙](../qa/infrastructure/issue-83/evidence/35-rds-ingress.png) |
+
 ## 트러블슈팅
 
 ### PortOne 파일이 빠진 JAR
