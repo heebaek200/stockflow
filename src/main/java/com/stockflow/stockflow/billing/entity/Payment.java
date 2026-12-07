@@ -26,9 +26,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/**
- * 결제 테이블의 영속 상태를 관리한다.
- */
+// 결제 테이블의 영속 상태를 관리
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
@@ -102,7 +100,7 @@ public class Payment {
         Objects.requireNonNull(requestedAt, "requestedAt");
 
         if (amount <= 0) {
-            throw new IllegalArgumentException("amount must be positive");
+            throw new IllegalArgumentException("결제 금액은 0보다 커야 합니다.");
         }
 
         Payment payment = new Payment();
@@ -122,7 +120,6 @@ public class Payment {
             String providerPaymentId,
             LocalDateTime approvedAt
     ) {
-        Objects.requireNonNull(providerPaymentId, "providerPaymentId");
         Objects.requireNonNull(approvedAt, "approvedAt");
 
         if (this.status != PaymentStatus.PENDING) {

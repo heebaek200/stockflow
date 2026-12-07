@@ -12,21 +12,26 @@ import org.springframework.web.client.RestClient;
 public class PortOnePaymentClient {
 
     private final RestClient restClient;
+    private final String storeId;
 
     public PortOnePaymentClient(
             RestClient.Builder builder,
-            @Value("${portone.api-secret:${PORTONE_API_SECRET}}") String apiSecret
+            @Value("${PORTONE_STORE_ID:}") String storeId,
+            @Value("${PORTONE_API_SECRET:}") String apiSecret
     ) {
-        this.restClient = builder
-                .baseUrl("https://api.portone.io")
-                .defaultHeader(
-                        HttpHeaders.AUTHORIZATION,
-                        "PortOne " + apiSecret
-                )
-                .build();
+        this.storeId = storeId;
+        RestClient.Builder configured = builder.baseUrl("https://api.portone.io");
+        if (apiSecret != null && !apiSecret.isBlank()) {
+            configured.defaultHeader(HttpHeaders.AUTHORIZATION, "PortOne " + apiSecret);
+        }
+        this.restClient = configured.build();
     }
 
-    // PortOne 결제 정보를 조회한다.
+    public String storeId() {
+        return storeId;
+    }
+
+    // PortOne 결제 정보를 조회
     public Optional<PortOnePaymentResponse> getPayment(String paymentId) {
 
         try {

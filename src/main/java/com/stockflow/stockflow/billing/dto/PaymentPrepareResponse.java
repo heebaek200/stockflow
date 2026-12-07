@@ -11,7 +11,7 @@ public record PaymentPrepareResponse(
         Checkout checkout
 ) {
 
-    // PortOne SDK 결제창 호출에 필요한 정보를 전달함
+    // PortOne SDK 결제창 호출에 필요한 정보를 전달
     public record Checkout(
             String storeId,
             String channelKey,

@@ -1,6 +1,6 @@
 package com.stockflow.stockflow.billing.enums;
 
-/** PaymentStatus의 저장 또는 공개 코드다. */
+// PaymentStatus의 저장 또는 공개 코드다.
 public enum PaymentStatus {
     PENDING, APPROVED, FAILED
 }

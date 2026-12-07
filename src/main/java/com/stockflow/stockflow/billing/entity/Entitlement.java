@@ -19,7 +19,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** 이용권 테이블의 영속 상태를 관리한다. */
+// 이용권 테이블의 영속 상태를 관리
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
@@ -49,7 +49,7 @@ public class Entitlement {
     private LocalDateTime expiresAt;
 
 
-    // 결제 한 건에 연결된 이용권을 생성한다.
+    // 결제 한 건에 연결된 이용권을 생성
     public static Entitlement grant(
             Payment payment,
             EntitlementPeriod period

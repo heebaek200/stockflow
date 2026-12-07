@@ -1,4 +1,132 @@
 package com.stockflow.stockflow.billing.controller;
 
+import com.stockflow.stockflow._core.error.ApiResponse;
+import com.stockflow.stockflow._core.error.BusinessException;
+import com.stockflow.stockflow._core.error.ErrorCode;
+import com.stockflow.stockflow.account.security.AccountPrincipal;
+import com.stockflow.stockflow.account.security.AccountRole;
+import com.stockflow.stockflow.billing.dto.PaymentListResponse;
+import com.stockflow.stockflow.billing.dto.PaymentPrepareRequest;
+import com.stockflow.stockflow.billing.dto.PaymentPrepareResponse;
+import com.stockflow.stockflow.billing.dto.PaymentResponse;
+import com.stockflow.stockflow.billing.enums.PaymentProvider;
+import com.stockflow.stockflow.billing.service.PaymentApprovalPersistenceException;
+import com.stockflow.stockflow.billing.service.PaymentService;
+import java.util.List;
+import org.slf4j.MDC;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+// 점주 결제 준비, 결과 확인, 결제 내역 API를 제공
+@RestController
+@RequestMapping(path = "/api/payments", produces = MediaType.APPLICATION_JSON_VALUE)
 public class PaymentController {
+
+    private final PaymentService payments;
+
+    public PaymentController(PaymentService payments) {
+        this.payments = payments;
+    }
+
+    // 서버가 금액을 확정한 새 결제 또는 기존 멱등 결과를 반환
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<PaymentPrepareResponse>> prepare(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @RequestHeader(name = "Idempotency-Key", required = false) String requestKey,
+            @RequestBody @jakarta.validation.Valid PaymentPrepareRequest request
+    ) {
+        PaymentService.Preparation result = payments.prepare(
+                ownerId(principal),
+                requestKey,
+                PaymentProvider.valueOf(request.provider())
+        );
+        return ResponseEntity.status(result.httpStatus())
+                .body(ApiResponse.success(result.httpStatus(), result.response()));
+    }
+
+    // PortOne 조회 결과를 확인해 결제를 확정
+    @PostMapping("/{paymentId}/approve")
+    public ResponseEntity<ApiResponse<PaymentResponse>> approve(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @PathVariable long paymentId
+    ) {
+        return success(payments.confirm(ownerId(principal), paymentId));
+    }
+
+    // 사용자 취소 응답을 계기로 PortOne 결과를 확인
+    @PostMapping("/{paymentId}/checkout-cancellation")
+    public ResponseEntity<ApiResponse<PaymentResponse>> checkoutCancellation(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @PathVariable long paymentId
+    ) {
+        return success(payments.confirm(ownerId(principal), paymentId));
+    }
+
+    // 결제창 오류 응답을 계기로 PortOne 결과를 확인
+    @PostMapping("/{paymentId}/checkout-failure")
+    public ResponseEntity<ApiResponse<PaymentResponse>> checkoutFailure(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @PathVariable long paymentId
+    ) {
+        return success(payments.confirm(ownerId(principal), paymentId));
+    }
+
+    // 점주 결제 내역을 페이지 단위로 조회
+    @GetMapping
+    public ResponseEntity<ApiResponse<PaymentListResponse>> list(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return success(payments.list(ownerId(principal), page, size));
+    }
+
+    // 점주 소유 결제의 저장된 결과를 조회
+    @GetMapping("/{paymentId}")
+    public ResponseEntity<ApiResponse<PaymentResponse>> detail(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @PathVariable long paymentId
+    ) {
+        return success(payments.detail(ownerId(principal), paymentId));
+    }
+
+    // PG 승인 후 내부 저장이 실패한 경우 계약된 안내 문구를 반환
+    @ExceptionHandler(PaymentApprovalPersistenceException.class)
+    public ResponseEntity<ApiResponse<Void>> approvalPersistenceFailure(
+            PaymentApprovalPersistenceException ignored
+    ) {
+        return ResponseEntity.status(ErrorCode.INTERNAL_ERROR.status())
+                .body(new ApiResponse<>(
+                        ErrorCode.INTERNAL_ERROR.status(),
+                        ErrorCode.INTERNAL_ERROR.name(),
+                        "문의해주세요.",
+                        null,
+                        List.of(),
+                        MDC.get("traceId")
+                ));
+    }
+
+    private static long ownerId(AccountPrincipal principal) {
+        if (principal == null) {
+            throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+        }
+        if (principal.role() != AccountRole.OWNER) {
+            throw new BusinessException(ErrorCode.ACCESS_DENIED);
+        }
+        return principal.accountId();
+    }
+
+    private static <T> ResponseEntity<ApiResponse<T>> success(T data) {
+        return ResponseEntity.ok(ApiResponse.success(200, data));
+    }
 }

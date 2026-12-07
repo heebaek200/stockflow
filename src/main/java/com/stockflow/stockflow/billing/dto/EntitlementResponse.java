@@ -1,4 +1,11 @@
 package com.stockflow.stockflow.billing.dto;
 
-public class EntitlementResponse {
+import java.time.OffsetDateTime;
+
+// 결제 한 건으로 부여한 이용권 기간을 반환
+public record EntitlementResponse(
+        OffsetDateTime acquiredAt,
+        OffsetDateTime startsAt,
+        OffsetDateTime expiresAt
+) {
 }

@@ -20,7 +20,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** 환불 테이블의 영속 상태를 관리한다. */
+// 환불 테이블의 영속 상태를 관리
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
@@ -41,7 +41,7 @@ public class Refund {
     @Column(name = "request_key", nullable = false, length = 100)
     private String requestKey;
 
-    // 구버전과 공존하는 동안 NULL을 허용한다. 최종 NOT NULL 및 UNIQUE는 마이그레이션이 관리한다.
+    // 구버전과 공존하는 동안 NULL을 허용 최종 NOT NULL 및 UNIQUE는 마이그레이션이 관리
     @Column(name = "portone_idempotency_key", length = 100)
     private String portOneIdempotencyKey;
 
