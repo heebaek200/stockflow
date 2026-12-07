@@ -4,8 +4,12 @@ import java.util.List;
 import org.slf4j.MDC;
 
 /** HTTP 응답 상태와 본문을 같은 상태 값으로 표현하는 공통 DTO다. */
-public record ApiResponse<T>(int status, String code, String message, T data,
-                             List<FieldError> errors, String traceId) {
+public record ApiResponse<T>(int status,
+                             String code,
+                             String message,
+                             T data,
+                             List<FieldError> errors,
+                             String traceId) {
 
     /** 하나의 입력 위치에 대응하는 안전한 오류 정보다. */
     public record FieldError(String field, FieldErrorCode code, String message) {}

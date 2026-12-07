@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -130,6 +131,151 @@ class StockflowApplicationTests {
         mvc.perform(post("/api/auth/refresh").header(HttpHeaders.ORIGIN, origin).cookie(rotated))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
                 .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+    }
+
+    @Test
+    void ownerCanCreateFirstStoreWithoutAnEntitlement() throws Exception {
+        String email = UUID.randomUUID() + "@example.test";
+        jdbc.update("""
+                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, 'EMAIL', 'test-hash', '매장 생성 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, email);
+        long ownerId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
+        String token = tokens.issue(sessions.start(ownerId, AccountRole.OWNER).principal()).accessToken();
+
+        mvc.perform(post("/api/stores")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"  \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("name"));
+
+        ResultActions response = mvc.perform(post("/api/stores")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"첫 매장","areaCode":"seoul-gangnam","salesBand":"MEDIUM","sizeBand":"SMALL"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value(201))
+                .andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.id").isNumber())
+                .andExpect(jsonPath("$.data.name").value("첫 매장"))
+                .andExpect(jsonPath("$.data.areaCode").value("seoul-gangnam"))
+                .andExpect(jsonPath("$.data.salesBand").value("MEDIUM"))
+                .andExpect(jsonPath("$.data.sizeBand").value("SMALL"))
+                .andExpect(jsonPath("$.errors").isEmpty());
+
+        long storeId = data(response).get("id").asLong();
+        assertThat(jdbc.queryForObject("SELECT owner_id FROM store WHERE id = ?", Long.class, storeId))
+                .isEqualTo(ownerId);
+        ResultActions secondResponse = mvc.perform(post("/api/stores")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"두 번째 매장\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.name").value("두 번째 매장"))
+                .andExpect(jsonPath("$.data.areaCode").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.salesBand").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.sizeBand").value(org.hamcrest.Matchers.nullValue()));
+        long secondStoreId = data(secondResponse).get("id").asLong();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM store WHERE owner_id = ?", Integer.class, ownerId))
+                .isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM entitlement WHERE owner_id = ?", Integer.class, ownerId))
+                .isZero();
+        mvc.perform(get("/api/stores/" + storeId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("첫 매장"))
+                .andExpect(jsonPath("$.data.areaCode").value("seoul-gangnam"));
+        mvc.perform(get("/api/stores/" + secondStoreId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("두 번째 매장"))
+                .andExpect(jsonPath("$.data.areaCode").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void storeListDetailsAndUpdatesStayWithinOwnerScope() throws Exception {
+        String ownerEmail = UUID.randomUUID() + "@example.test";
+        String otherOwnerEmail = UUID.randomUUID() + "@example.test";
+        jdbc.update("""
+                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, 'EMAIL', 'test-hash', '점포 소유 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+                       (?, 'EMAIL', 'test-hash', '다른 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, ownerEmail, otherOwnerEmail);
+        long ownerId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, ownerEmail);
+        long otherOwnerId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, otherOwnerEmail);
+        String ownerToken = tokens.issue(sessions.start(ownerId, AccountRole.OWNER).principal()).accessToken();
+        String otherOwnerToken = tokens.issue(sessions.start(otherOwnerId, AccountRole.OWNER).principal()).accessToken();
+        String staffToken = tokens.issue(sessions.start(ownerId, AccountRole.STAFF).principal()).accessToken();
+
+        mvc.perform(post("/api/stores")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + staffToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"점원 요청 매장\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        long firstStoreId = data(postJson("/api/stores", """
+                {"name":"매장 A","areaCode":"area-a","salesBand":"LOW","sizeBand":"SMALL"}
+                """, ownerToken).andExpect(status().isCreated())).get("id").asLong();
+        long secondStoreId = data(postJson("/api/stores", """
+                {"name":"매장 B","areaCode":"area-b","salesBand":"HIGH","sizeBand":"LARGE"}
+                """, ownerToken).andExpect(status().isCreated())).get("id").asLong();
+
+        mvc.perform(get("/api/stores?page=0&size=1").header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(secondStoreId))
+                .andExpect(jsonPath("$.data.page").value(0))
+                .andExpect(jsonPath("$.data.size").value(1))
+                .andExpect(jsonPath("$.data.totalElements").value(2));
+        mvc.perform(get("/api/stores?page=0&size=101")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("size"));
+        mvc.perform(get("/api/stores?page=21474836&size=100")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(0))
+                .andExpect(jsonPath("$.data.page").value(21474836))
+                .andExpect(jsonPath("$.data.size").value(100));
+        mvc.perform(get("/api/stores?page=21474837&size=100")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("page"));
+
+        mvc.perform(get("/api/stores/" + firstStoreId).header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("매장 A"));
+        mvc.perform(put("/api/stores/" + firstStoreId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"매장 A 수정","areaCode":"area-a2","salesBand":"MEDIUM","sizeBand":"MEDIUM"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("매장 A 수정"))
+                .andExpect(jsonPath("$.data.areaCode").value("area-a2"));
+
+        mvc.perform(get("/api/stores/" + firstStoreId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherOwnerToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        mvc.perform(put("/api/stores/" + firstStoreId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherOwnerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"타 점주 변경\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        mvc.perform(get("/api/stores/" + firstStoreId).header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("매장 A 수정"));
+        mvc.perform(get("/api/stores/" + secondStoreId).header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("매장 B"));
     }
 
     @Test
@@ -298,6 +444,13 @@ class StockflowApplicationTests {
 
     private ResultActions postJson(String path, String body) throws Exception {
         return mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions postJson(String path, String body, String accessToken) throws Exception {
+        return mvc.perform(post(path)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
     }
 
     private JsonNode data(ResultActions actions) throws Exception {
