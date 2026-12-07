@@ -1,0 +1,38 @@
+services:
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    networks:
+      - redis-private
+
+  backend:
+    image: ${DEMO_IMAGE:?Set DEMO_IMAGE in the Compose .env file}
+    env_file:
+      - path: ./backend.env
+        format: raw
+    environment:
+      SPRING_PROFILES_ACTIVE: demo
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - type: bind
+        source: ./tls/rds.p12
+        target: /tls/rds.p12
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - default
+      - redis-private
+    restart: unless-stopped
+
+networks:
+  redis-private:
+    internal: true
+
+volumes:
+  redis-data:

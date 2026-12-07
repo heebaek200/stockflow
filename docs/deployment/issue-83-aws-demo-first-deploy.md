@@ -81,7 +81,7 @@
 ## 15. 초기 스키마 및 공통 제약 적용
 
 - 비어 있는 `stockflow` DB에 `schema.sql`, `V001__common_constraints.sql`을 순서대로 적용했다. 두 명령이 성공했고 `SHOW TABLES`에서 생성된 테이블을 확인했다.
-- 배포 이미지의 JAR 구성 문제와 재빌드 결과는 [PortOne 파일이 빠진 JAR](#portone-파일이-빠진-jar) 참조.
+- 배포 이미지의 JAR 구성 문제와 재빌드 결과는 [PortOne 파일이 빠진 JAR](#portone-jar) 참조.
 
 ## 16. 배포용 JAR 재빌드
 
@@ -102,7 +102,14 @@
 ## 20. PortOne 스키마 확장 및 검증
 
 - EC2의 `preview-2` 이미지에서 RDS TLS 서버 인증을 사용해 `PortOneSchema`의 `expand`와 `verify` 성공 메시지를 확인했다.
-- `contract`는 새 앱의 기동과 스키마 검증 이후 별도로 실행한다.
+
+| 단계 | 시연 DB 상태 |
+| --- | --- |
+| `expand` | 완료 |
+| `verify` | 전환 도구의 스키마 검증 완료. `demo` 앱 기동은 26단계에서 별도 확인 |
+| `contract` | 미실행 |
+
+시연 환경에서 구버전 복귀는 검증하지 않았다. 백업과 복구 절차를 확인하고 구버전 쓰기·복귀 기간이 끝난 뒤 `contract`를 실행한다. 정리 후 새 앱 기동과 스키마 정합성을 다시 검증할 때까지 신규 PortOne 결제 쓰기를 개방하지 않는다. [PortOne DB 전환 계약](https://github.com/heebaek200/stockflow/blob/be10be6b33e6c85bda163deaabcbd7bf16e4d218/README.md#portone-db-전환) · [시연 결제·환불 검증 #89](https://github.com/heebaek200/stockflow/issues/89)
 
 ## 21. 시연용 Redis 실행
 
@@ -120,11 +127,12 @@
 ## 24. 백엔드 기동 확인
 
 - `demo` 백엔드에서 앱 전용 계정으로 RDS MySQL 8.4.11 연결에 성공했다.
-- 백엔드 기동은 [RDS CHECK 제약 검증 실패](#rds-check-제약-검증-실패) 수정 이미지로 재검증한다.
+- 백엔드 기동은 [RDS CHECK 제약 검증 실패](#rds-check-validation) 수정 이미지로 재검증한다.
 
 ## 25. 스키마 검증기 수정 이미지 업로드
 
 - 2026년 12월 7일, ECR `stockflow-demo`에서 태그 `0f674bf71752730f37ac1a28c9b876bab130d100-preview-3`의 이미지 인덱스를 확인했다. 콘솔에 표시된 다이제스트 접두사는 `sha256:aa1dfb32cf872bc227`이다.
+- 태그의 SHA는 빌드 당시 기준 HEAD다. 이미지에는 당시 미커밋 상태였던 스키마 검증기 수정도 포함됐으므로, 해당 SHA를 체크아웃하는 것만으로 `preview-3`의 소스를 재현할 수 없다.
 
 ## 26. 수정 이미지 적용 후 백엔드 재검증
 
@@ -173,41 +181,198 @@
 
 ## 첫 배포 재현 절차
 
-1. **AWS** · 같은 VPC에 EC2 1대와 비공개 RDS MySQL 8.4를 구성하고 EC2에 탄력적 IPv4와 ECR 풀 전용 역할을 연결한다. EC2 인바운드는 관리자 IP의 TCP `22`, 공개 TCP `80`·`443`을 허용한다. RDS의 TCP `3306`은 앱 EC2에 연결된 보안 그룹을 소스로 허용한다.
-2. **빌드** · 검증기 수정과 `Dockerfile`이 포함된 소스에서 `./gradlew.bat bootJar --rerun-tasks`, `npm ci --prefix frontend`, `npm run build --prefix frontend`를 실행한다. PortOne 진입 클래스와 V002·V003 SQL이 실행 JAR에 들어 있는지 확인한다. `docker build --platform linux/amd64 -t <ECR 이미지 URI>:<태그> .`로 패키징하고 비공개 ECR에 푸시한다. 팀 재배포에서는 커밋과 이미지 태그·다이제스트를 함께 기록한다.
-3. **DB** · 빈 `stockflow` DB에 [초기 스키마](../../src/main/resources/db/schema.sql)와 [V001](../../src/main/resources/db/constraints/V001__common_constraints.sql)을 순서대로 적용한다. 전환 전 스냅샷을 만들고 [PortOne 전환 지침](../../README.md#portone-db-전환)에 따라 `expand`와 `verify`를 완료한다. `stockflow_app`에 TLS를 요구하고 `stockflow.*`의 조회·등록·수정·삭제 권한만 부여한다.
-4. **백엔드** · RDS CA를 PKCS12 신뢰 저장소로 변환해 백엔드에 읽기 전용으로 마운트한다. `DB_URL`은 `sslMode=VERIFY_IDENTITY`와 해당 신뢰 저장소를 지정한다. `backend.env`는 EC2에서만 만들고 파일 권한을 `0600`으로 설정한다. `DB_USERNAME`, `DB_PASSWORD`, `APP_ORIGIN=https://<탄력적 IPv4>`, 독립적으로 생성한 JWT 서명 키와 이메일 검증 키를 [환경 설정](../../src/main/resources/application.yaml)의 변수명으로 주입한다. SMTP 실연동 전에는 기동 검증에 사용한 `MAIL_HOST=127.0.0.1`, `MAIL_FROM=stockflow@example.test`를 사용한다.
-5. **Compose** · `~/stockflow-demo/compose.yaml`에 아래 구성을 적용하고 `sudo docker compose up -d`를 실행한다. EC2에서 ECR 다운로드가 필요하면 먼저 `aws ecr get-login-password`의 출력을 `sudo docker login --password-stdin`으로 전달한다. 기동 로그에서 `demo`와 `Started StockflowApplication`을 확인한다.
+아래는 수동 배포에서 확인된 명령과 설정을 재현 순서로 정리한 것이다. 저장소의 `deploy/demo/`는 같은 구성의 **배포 예제**다. 로컬에서 Compose 설정을 검사하고, 임시 인증서와 테스트 백엔드로 Nginx의 HTTP 차단·ACME 응답·HTTPS 라우팅을 확인했다. 예제 전체로 새 AWS 환경을 구축하는 검증은 대기 중이다. `<...>`는 대상 환경의 값으로 바꾼다.
 
-   ```yaml
-   services:
-     redis:
-       image: redis:7.4-alpine
-       command: ["redis-server", "--appendonly", "yes"]
-       volumes: ["redis-data:/data"]
-       networks: [redis-private]
-       restart: unless-stopped
-     backend:
-       image: <ECR 이미지 URI>:<태그>
-       env_file:
-         - path: ./backend.env
-           format: raw
-       environment:
-         SPRING_PROFILES_ACTIVE: demo
-         REDIS_URL: redis://redis:6379
-       volumes: ["./tls/rds.p12:/tls/rds.p12:ro"]
-       ports: ["127.0.0.1:8080:8080"]
-       networks: [default, redis-private]
-       restart: unless-stopped
-   networks:
-     redis-private:
-       internal: true
-   volumes:
-     redis-data:
+### AWS 준비와 이미지 업로드
+
+1. **시드니 AWS 콘솔**에서 2~7단계 및 13단계 설정을 따른다. Ubuntu 24.04 `amd64` EC2와 비공개 단일 AZ RDS MySQL 8.4를 같은 VPC에 두고 `stockflow` DB를 생성한다. RDS 자동 EC2 연결을 선택하고, 퍼블릭 액세스가 `아니요`이며 `3306` 소스가 앱 EC2 보안 그룹인지 확인한다. EC2에 탄력적 IPv4와 ECR Pull 역할을 연결한다. SSH `22`는 관리자 IP(/32)로 제한하며 `80`·`443`은 Nginx 적용 단계에서 연다. 비공개 ECR `stockflow-demo`의 태그는 변경 불가로 설정한다.
+2. **로컬 PowerShell, 저장소 루트**에서 깨끗한 작업 트리인지 확인하고 빌드한다. Gradle과 Vite 빌드가 성공하고, 실행 JAR에 `PortOneSchema.class` 및 V002·V003 전환 SQL이 들어 있는지 확인한다.
+
+   ```powershell
+   if (git status --porcelain) { throw '커밋되지 않은 변경이 있습니다.' }
+   $sha = git rev-parse HEAD
+   .\gradlew.bat bootJar --rerun-tasks
+   if ($LASTEXITCODE -ne 0) { throw 'JAR 빌드 실패' }
+   npm ci --prefix frontend
+   if ($LASTEXITCODE -ne 0) { throw '프런트엔드 의존성 설치 실패' }
+   npm run build --prefix frontend
+   if ($LASTEXITCODE -ne 0) { throw '프런트엔드 빌드 실패' }
+   jar tf build/libs/stockflow-0.0.1-SNAPSHOT.jar | Select-String 'PortOneSchema\.class|db/migration/V00[23]__'
+
+   $registry = '<ECR_REGISTRY_HOST>'
+   $image = "$registry/stockflow-demo:$sha"
+   docker build --platform linux/amd64 -t $image .
+   if ($LASTEXITCODE -ne 0) { throw '이미지 빌드 실패' }
+   aws ecr get-login-password --region ap-southeast-2 --profile '<PUSH_PROFILE>' |
+     docker login --username AWS --password-stdin $registry
+   if ($LASTEXITCODE -ne 0) { throw 'ECR 로그인 실패' }
+   docker push $image
    ```
 
-6. **웹과 TLS** · `frontend/dist` 산출물을 EC2의 `/var/www/stockflow`에 배치한다. Nginx의 TCP `80` 서버는 `/.well-known/acme-challenge/`를 `/var/www/acme`에서 제공한다. Certbot 5.4 이상에서 `certonly --preferred-profile shortlived --webroot -w /var/www/acme --ip-address <탄력적 IPv4> --cert-name stockflow-demo-ip`를 실행한다. TCP `443` 서버에 발급받은 `fullchain.pem`과 `privkey.pem`을 지정하고, `/`에 `try_files $uri $uri/ /index.html`, `/api/`에 `proxy_pass http://127.0.0.1:8080;`를 적용한다. `nginx -t` 후 설정을 다시 읽힌다. 갱신 배포 훅에도 Nginx 설정 검사와 재로드를 등록한다.
-7. **검증** · 외부 PC에서 인증서 검증을 유지해 HTTPS `/login`이 `200`, 미인증 `/api/auth/me`가 `401`인지 확인한다. EC2 앱 컨테이너에서 Redis `PING`의 `+PONG`, RDS TLS 연결과 스키마 검증 성공, 외부 `8080`·`6379` 차단을 확인한다. `certbot renew --cert-name stockflow-demo-ip --dry-run --run-deploy-hooks`로 인증서 갱신을 시험한다.
+   `docker push`에 표시된 태그와 전체 다이제스트를 기록한다. 같은 태그가 이미 존재하면 기존 다이제스트를 대조한다. 변경 불가 태그의 이미지를 재빌드해서 덮어쓰지 않는다.
+
+### EC2 준비와 기준 스키마 적용
+
+1. **로컬 PowerShell**에서 서버 디렉터리를 만든 뒤 예제와 산출물을 전송한다. EC2에는 Docker Engine, Compose 2.30 이상, AWS CLI v2가 필요하다.
+
+   ```powershell
+   $key = '<SSH_PRIVATE_KEY_PATH>'
+   $server = 'ubuntu@<ELASTIC_IPV4>'
+   ssh -i $key $server 'mkdir -p ~/stockflow-demo/{sql,tls,frontend}'
+   scp -i $key deploy/demo/compose.yaml deploy/demo/backend.env.example `
+     deploy/demo/nginx-acme.conf.example deploy/demo/nginx.conf.example `
+     deploy/demo/certbot-deploy-hook.sh "${server}:~/stockflow-demo/"
+   scp -i $key src/main/resources/db/schema.sql `
+     src/main/resources/db/constraints/V001__common_constraints.sql "${server}:~/stockflow-demo/sql/"
+   scp -i $key -r frontend/dist/index.html frontend/dist/assets "${server}:~/stockflow-demo/frontend/"
+   ```
+
+2. **EC2 SSH 터미널**에서 IAM 역할로 ECR에 로그인한 후 이미지를 내려받는다. 이후 EC2 명령은 같은 셸에서 실행한다. 다이제스트가 업로드 기록과 일치하면 `.env`에 이미지 주소를 기록한다. 이 파일은 Compose 변수용이며 `backend.env`와 역할이 다르다.
+
+   ```bash
+   cd ~/stockflow-demo
+   registry='<ECR_REGISTRY_HOST>'
+   image="$registry/stockflow-demo:<IMAGE_TAG>"
+   set -o pipefail
+   aws ecr get-login-password --region ap-southeast-2 |
+     sudo docker login --username AWS --password-stdin "$registry" &&
+     sudo docker pull "$image"
+   ```
+
+   ```bash
+   printf 'DEMO_IMAGE=%s\n' "$image" > .env
+   rds_host='<RDS_ENDPOINT>'
+   curl -fsSL https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o tls/rds-ca.pem
+   chmod 0644 tls/rds-ca.pem
+
+   mysql_demo() {
+     sudo docker run --rm -it \
+       --mount "type=bind,source=$PWD/tls/rds-ca.pem,target=/rds-ca.pem,readonly" \
+       --mount "type=bind,source=$PWD/sql,target=/sql,readonly" \
+       --entrypoint mysql mysql:8.4 -h "$rds_host" -P 3306 -u admin -p \
+       --ssl-mode=VERIFY_IDENTITY --ssl-ca=/rds-ca.pem --database=stockflow "$@"
+   }
+   mysql_demo -e 'SELECT VERSION(), DATABASE();'
+   mysql_demo -e 'SELECT COUNT(*) AS table_count FROM information_schema.tables WHERE table_schema = DATABASE();'
+   ```
+
+3. TLS 접속으로 MySQL `8.4.x`와 `stockflow`를 확인하고, **빈 DB(`table_count = 0`)에서만** 아래를 실행한다. 실패하면 실제 적용 상태를 먼저 조사한다.
+
+   ```bash
+   mysql_demo -e 'source /sql/schema.sql' &&
+     mysql_demo -e 'source /sql/V001__common_constraints.sql' &&
+     mysql_demo -e 'SHOW TABLES;'
+   ```
+
+   **RDS 콘솔**에서 `database-stockflow` 스냅샷을 생성하고 `사용 가능`을 확인한다. [RDS CA 번들 안내](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)
+
+### RDS 신뢰 저장소와 PortOne 전환
+
+**EC2 SSH 터미널, `~/stockflow-demo`**에서 CA 번들을 Java가 읽는 PKCS12로 변환한다. 아래처럼 공개 CA만 담은 파일을 `0644`로 설치하고 읽기 전용으로 마운트하면 이미지의 UID/GID `10001:10001`이 읽을 수 있다. `changeit`은 공개 CA 저장소의 형식상 암호이며 DB 암호가 아니다.
+
+```bash
+sudo docker run --rm --user "$(id -u):$(id -g)" \
+  --mount "type=bind,source=$PWD/tls,target=/tls" \
+  --entrypoint /bin/bash "$image" -euc '
+    work=$(mktemp -d)
+    awk "/-----BEGIN CERTIFICATE-----/{n++} n{print > (\"$work/ca-\" n \".pem\")}" /tls/rds-ca.pem
+    for cert in "$work"/ca-*.pem; do
+      keytool -importcert -noprompt -alias "${cert##*/}" -file "$cert" \
+        -keystore "$work/rds.p12" -storetype PKCS12 -storepass changeit >/dev/null
+    done
+    install -m 0644 "$work/rds.p12" /tls/rds.p12
+  '
+```
+
+같은 위치에서 실행 JAR의 `PropertiesLauncher`로 `expand`와 `verify`를 실행한다. 관리자 암호는 프롬프트에서만 입력한다. 두 단계의 `PortOne schema phase completed` 출력이 완료 기준이다. `contract`는 20단계에 기록한 조건을 따른다.
+
+```bash
+sudo docker run --rm -it \
+  --mount "type=bind,source=$PWD/tls/rds.p12,target=/tls/rds.p12,readonly" \
+  --entrypoint /bin/bash "$image" -euc '
+    export DB_URL="jdbc:mysql://$1:3306/stockflow?sslMode=VERIFY_IDENTITY&trustCertificateKeyStoreUrl=file:/tls/rds.p12&trustCertificateKeyStoreType=PKCS12&trustCertificateKeyStorePassword=changeit"
+    export DB_USERNAME=admin
+    IFS= read -rsp "RDS admin password: " DB_PASSWORD
+    printf "\n"
+    export DB_PASSWORD
+    for phase in expand verify; do
+      java -Dloader.main=com.stockflow.stockflow._core.config.PortOneSchema \
+        -cp /app/app.jar org.springframework.boot.loader.launch.PropertiesLauncher "$phase"
+    done
+  ' stockflow-schema "$rds_host"
+```
+
+### 앱 계정과 Compose 기동
+
+1. **EC2에서 `mysql_demo`로 연 MySQL 프롬프트**에서 아래를 한 문장씩 실행한다. 생성된 암호는 승인된 비밀 저장 위치에 보관하고 출력은 증빙에서 제외한다. RDS 보안 그룹 제한을 함께 유지한다.
+
+   ```sql
+   CREATE USER 'stockflow_app'@'%' IDENTIFIED BY RANDOM PASSWORD REQUIRE SSL;
+   GRANT SELECT, INSERT, UPDATE, DELETE ON stockflow.* TO 'stockflow_app'@'%';
+   SHOW GRANTS FOR 'stockflow_app'@'%';
+   ```
+
+2. **EC2 SSH 터미널**에서 `test ! -e backend.env && install -m 0600 backend.env.example backend.env`로 새 환경 파일을 만든다. `nano backend.env`에서 `DB_URL`의 `<RDS_ENDPOINT>`, `DB_PASSWORD`, `APP_ORIGIN`의 `<ELASTIC_IPV4>`를 채운다. `JWT_SIGNING_KEY_BASE64`와 `EMAIL_VERIFICATION_KEY_BASE64`는 `openssl rand -base64 32`로 각각 별도 생성한다. Compose의 `format: raw`에서는 값을 따옴표로 감싸지 않는다. SMTP 예시 값은 기동 확인용이며 외부 연동값은 #89에서 설정한다.
+3. `sudo docker compose config --quiet`로 설정을 확인한 후 기동한다. `demo`, `Started StockflowApplication`, DB 연결 성공, Redis `PONG`을 확인한다. 로그·증빙에 비밀값이나 접속 식별자를 남기지 않는다.
+
+   ```bash
+   sudo docker compose up -d redis &&
+     sudo docker compose exec -T redis redis-cli PING
+   sudo docker compose up -d --no-deps backend
+   sudo docker compose logs --tail 100 backend
+   sudo docker compose exec -T backend timeout 5 bash -c \
+     'exec 3<>/dev/tcp/redis/6379 && printf "PING\r\n" >&3 && head -n 1 <&3'
+   ```
+
+### Nginx와 IP 인증서 적용
+
+1. **EC2 SSH 터미널**에서 Nginx와 Certbot을 설치한다. Certbot Snap이 이미 있다면 설치를 반복하지 않고 버전 `5.4` 이상인지 확인한다. IP에는 실제 탄력적 IPv4를 입력한다.
+
+   ```bash
+   sudo apt update && sudo apt install -y nginx
+   sudo snap install --classic certbot
+   /snap/bin/certbot --version
+   elastic_ip='<ELASTIC_IPV4>'
+   sudo install -d -m 0755 /var/www/stockflow /var/www/acme/.well-known/acme-challenge
+   sudo cp -a frontend/. /var/www/stockflow/
+   sed "s/__DEMO_IPV4__/$elastic_ip/g" nginx-acme.conf.example |
+     sudo tee /etc/nginx/conf.d/stockflow-acme.conf >/dev/null
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+
+2. **AWS 콘솔**에서 EC2 보안 그룹의 TCP `80`을 공개한다. 검증 경로만 파일을 제공하고 일반 HTTP 요청은 `404`로 차단한다. **EC2 SSH 터미널**에서 시험 발급이 통과하면 신뢰 가능한 인증서를 발급한 후 HTTPS 설정을 설치한다.
+
+   ```bash
+   sudo /snap/bin/certbot certonly --dry-run --preferred-profile shortlived \
+     --webroot -w /var/www/acme --ip-address "$elastic_ip" --cert-name stockflow-demo-ip &&
+   sudo /snap/bin/certbot certonly --preferred-profile shortlived \
+     --webroot -w /var/www/acme --ip-address "$elastic_ip" --cert-name stockflow-demo-ip
+
+   sed "s/__DEMO_IPV4__/$elastic_ip/g" nginx.conf.example |
+     sudo tee /etc/nginx/conf.d/stockflow-demo.conf >/dev/null
+   sudo nginx -t && sudo systemctl reload nginx
+   sudo install -d /etc/letsencrypt/renewal-hooks/deploy
+   sed 's/\r$//' certbot-deploy-hook.sh |
+     sudo tee /etc/letsencrypt/renewal-hooks/deploy/reload-stockflow-nginx >/dev/null
+   sudo chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/reload-stockflow-nginx
+   sudo /snap/bin/certbot renew --cert-name stockflow-demo-ip --dry-run --run-deploy-hooks
+   systemctl list-timers --all 'snap.certbot.renew.timer'
+   ```
+
+   `fullchain.pem` 발급, `nginx -t`, 모의 갱신, 예약 타이머를 확인한다. **AWS 콘솔**에서 TCP `443`을 추가한 뒤, 외부 PC에서 아래 기준으로 검증한다. [Certbot IP 인증서 안내](https://letsencrypt.org/2026/03/11/shorter-certs-certbot)
+
+### HTTP 접근 정책과 검증
+
+외부 PC에서 `curl.exe -sS -o NUL -w '%{http_code}\n' '<URL>'`로 상태를 확인한다. 리다이렉트를 따라가거나 TLS 검증을 끄지 않는다. ACME는 EC2의 `/var/www/acme/.well-known/acme-challenge/`에 만든 검증 파일을 HTTP로 요청해 본문까지 대조한다.
+
+| 요청 | 기대 결과 | 기존 시연 환경 |
+| --- | --- | --- |
+| HTTP `/` | `404` | 검증 대기 |
+| HTTP `/login` | `404` | 검증 대기 |
+| HTTP `/api/auth/me` | `404` | 검증 대기 |
+| HTTP `/.well-known/acme-challenge/<검증 파일>` | `200`, 지정한 파일 본문 | 30단계 확인 |
+| HTTPS `/login` | `200`, 로그인 화면 | 32단계 확인 |
+| HTTPS `/api/auth/me` (미인증) | `401` | 32단계 확인 |
 
 ### 검증 범위
 
@@ -218,7 +383,18 @@
 | DB·Redis 접근 | EC2의 RDS TLS 연결, 앱 컨테이너의 Redis `+PONG`, 외부 `6379`·`8080` 접속 실패, RDS `3306` 소스가 `ec2-rds-1`로 제한됨 |
 | 인증서 운영 | 예약 타이머, 모의 갱신 및 Nginx 재로드 성공 |
 
-PortOne `contract`와 실제 SMTP 연동은 현재 검증 결과에 포함되지 않는다. `preview-3`는 최초 수동 배포 검증 이미지다. 팀 재현은 저장소의 `Dockerfile`과 수정된 스키마 검증기를 기준으로 JAR와 이미지를 다시 빌드한다.
+### 외부 연동 제약
+
+- Google 웹 OAuth는 공개 IP 주소를 콜백 호스트로 허용하지 않는다. 현재 탄력적 IPv4의 TLS 인증서는 HTTPS만 보장한다. Google 연동 시 사용 권한이 있는 도메인 또는 서브도메인에 HTTPS를 적용하고 `APP_ORIGIN`과 일치하는 `/api/auth/social/google/callback`을 등록한다. 도메인 연결, DNS와 콜백 등록은 [#89](https://github.com/heebaek200/stockflow/issues/89)에서 진행한다. [Google 리디렉션 URI 검증 규칙](https://developers.google.com/identity/protocols/oauth2/web-server#uri-validation)
+- 네이버는 등록한 서비스 URL 및 콜백과 실제 요청의 일치를 검증한다. 현재 IP 주소의 허용 여부는 미검증으로 두고 #89에서 별도 확인한다. SMTP 실발송도 #89의 검증 범위다. [네이버 로그인 개발 가이드](https://developers.naver.com/docs/login/devguide)
+
+### 배포 버전 기록
+
+정식 이미지는 미커밋 변경이 없는 소스에서 빌드한다. 백엔드와 프런트엔드의 기준 커밋을 각각 기록하고, ECR의 전체 이미지 인덱스 다이제스트를 EC2 다운로드 결과와 대조한다. 자동 배포에서 같은 기록을 남기는 작업은 [#84](https://github.com/heebaek200/stockflow/issues/84)에서 다룬다.
+
+| 배포 일시(KST) | 백엔드 기준 Git SHA | 작업 트리 상태 | ECR 태그 | 이미지 인덱스 다이제스트 | 프런트엔드 기준 Git SHA | 검증 결과 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-07 11:07 기동 확인 | `0f674bf71752730f37ac1a28c9b876bab130d100` | 검증기 수정과 Dockerfile 미커밋 | `0f674bf71752730f37ac1a28c9b876bab130d100-preview-3` | `sha256:aa1dfb32cf872bc227…` (캡처에 보이는 접두사) | 당시 미기록 | 26~35단계 참조 |
 
 ## 일일 운영
 
@@ -240,6 +416,8 @@ PortOne `contract`와 실제 SMTP 연동은 현재 검증 결과에 포함되지
 | 외부 노출 제한 | [외부 TCP 포트 연결 결과](../qa/infrastructure/issue-83/evidence/34-external-ports.png), [RDS 퍼블릭 액세스 비활성](../qa/infrastructure/issue-83/evidence/35-rds-private.png), [RDS 3306 인바운드 규칙](../qa/infrastructure/issue-83/evidence/35-rds-ingress.png) |
 
 ## 트러블슈팅
+
+<a id="portone-jar"></a>
 
 ### PortOne 파일이 빠진 JAR
 
@@ -263,9 +441,11 @@ PortOne `contract`와 실제 SMTP 연동은 현재 검증 결과에 포함되지
 - **조치와 결과** · `backend.env`의 `DB_PASSWORD`를 설정하고 백엔드 컨테이너를 재생성했다. `HikariPool-1 - Start completed`와 MySQL `8.4.11`을 확인해 인증 문제를 해결했다.
 - **재발 방지** · 환경변수 변경 후 컨테이너를 재생성한다. 준비 완료는 Spring Boot 시작 로그와 API 응답으로 판정한다.
 
+<a id="rds-check-validation"></a>
+
 ### RDS CHECK 제약 검증 실패
 
 - **증상과 근거** · DB 연결 성공 후 `CommonSchema`에서 `Unsupported schema expression`이 발생했다. `information_schema.check_constraints`에서 `_latin1` 문자열 표기가 있는 제약 16개를 확인했다. 첫 실패 제약인 `chk_owner_signup_method_code`의 허용값은 V001과 같았고, 기존 검증기는 해당 접두사를 처리하지 못했다.
-- **조치** · [스키마 검증기](../../src/main/java/com/stockflow/stockflow/_core/config/CommonSchema.java)가 `_latin1`로 표시된 ASCII 업무 코드를 비교할 수 있도록 수정했다. 기존 RDS 스키마와 `demo` 검증을 유지한다.
-- **검증 결과** · [표현식 회귀 테스트](../../src/test/java/com/stockflow/stockflow/_core/config/CommonSchemaExpressionTests.java)에서 동일한 코드의 두 표기 형식은 통과하고, 값이 달라지거나 지원 범위 밖의 리터럴이면 실패하는 것을 확인했다. 로컬 테스트 6개, 격리된 MySQL 8.4 스키마 테스트 15개, `bootJar`가 통과했다.
+- **조치** · [스키마 검증기](https://github.com/heebaek200/stockflow/blob/be10be6b33e6c85bda163deaabcbd7bf16e4d218/src/main/java/com/stockflow/stockflow/_core/config/CommonSchema.java)가 `_latin1`로 표시된 ASCII 업무 코드를 비교할 수 있도록 수정했다. 기존 RDS 스키마와 `demo` 검증을 유지한다.
+- **검증 결과** · [표현식 회귀 테스트](https://github.com/heebaek200/stockflow/blob/be10be6b33e6c85bda163deaabcbd7bf16e4d218/src/test/java/com/stockflow/stockflow/_core/config/CommonSchemaExpressionTests.java)에서 동일한 코드의 두 표기 형식은 통과하고, 값이 달라지거나 지원 범위 밖의 리터럴이면 실패하는 것을 확인했다. 로컬 테스트 6개, 격리된 MySQL 8.4 스키마 테스트 15개, `bootJar`가 통과했다.
 - **EC2 재검증 완료** · 기존 RDS 스키마를 유지한 상태에서 `preview-3`가 `demo` 프로파일로 기동했고, 미인증 `/api/auth/me`가 `401`을 반환했다.
