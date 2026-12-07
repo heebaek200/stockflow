@@ -92,8 +92,7 @@ JWT의 남은 유효 시간과 관계없이 보호 API는 요청을 거부합니
 기본 로컬 주소라면 `https://localhost:5173/api/auth/social/google/callback`과
 `https://localhost:5173/api/auth/social/naver/callback`입니다. Google 앱이 테스트 모드이면 테스트 사용자도 등록합니다.
 네이버는 애플리케이션의 서비스 URL·콜백 URL과 제공 정보의 이메일·이름 설정을 확인합니다.
-브라우저에서 `/api/auth/social/google/start` 또는 `/api/auth/social/naver/start`로 이동하면 인증을 시작합니다.
-콜백 이후 화면 및 인증 관리자 연결은 #26에서 구현합니다. 자동 테스트는 모의 제공자를 사용하므로 실제 Client Secret 없이 실행할 수 있습니다.
+`/login`의 점주 탭 또는 `/signup`에서 Google·네이버 로그인 버튼을 선택하여 소셜 인증을 시작합니다. 백엔드의 모의 제공자 자동 테스트는 실제 Client Secret 없이 실행할 수 있습니다.
 
 #### 프런트엔드 실행
 

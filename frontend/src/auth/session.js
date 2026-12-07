@@ -25,8 +25,10 @@ function update(next) {
   listeners.forEach(listener => listener())
 }
 
-function synchronize() {
+function synchronize(preserveSocialNotice = false) {
   const current = metadata()
+  const same = current?.generation === snapshot.generation
+  if (!same && !preserveSocialNotice) socialNotice = undefined
   if (current?.status === 'social') {
     const social = { ...current.social, owned: tabStorage.getItem(socialTabKey) === current.social.id }
     if (snapshot.status !== 'social' || JSON.stringify(snapshot.social) !== JSON.stringify(social)) {
@@ -35,7 +37,6 @@ function synchronize() {
     }
     return current
   }
-  const same = current?.generation === snapshot.generation
   const uncertain = current?.uncertain || current?.status === 'recoverable'
   const error = current?.status === 'recoverable' ? recoveryRequired() : undefined
   if (!same || (current?.status === 'ended' && snapshot.status !== 'anonymous')
@@ -50,10 +51,10 @@ function synchronize() {
   return current
 }
 
-function store(current) {
+function store(current, preserveSocialNotice = false) {
   if (current) localStorage.setItem(metadataKey, JSON.stringify(current))
   else localStorage.removeItem(metadataKey)
-  synchronize()
+  synchronize(preserveSocialNotice)
   channel.postMessage({ kind: 'state' })
 }
 
@@ -160,12 +161,12 @@ window.addEventListener('storage', event => {
   channel.postMessage({ kind: 'request' })
 })
 
-function publish(data, previous) {
+function publish(data, previous, preserveSocialNotice = false) {
   const sid = tokenSid(data?.accessToken)
   const same = previous?.sid === sid
   const generation = same ? previous.generation : crypto.randomUUID()
   const version = same ? previous.version + 1 : 0
-  store({ generation, version, sid, status: 'ready', attempt: previous?.attempt })
+  store({ generation, version, sid, status: 'ready', attempt: previous?.attempt }, preserveSocialNotice)
   session = { generation, version, sid, accessToken: data.accessToken, expiresAt: Date.now() + data.expiresIn * 1000 }
   channel.postMessage({ kind: 'token', session })
   return session
@@ -350,7 +351,8 @@ async function recoverSocialCookie(current, expectLogin = false) {
   try {
     const data = await refreshLogin()
     requireSocial(id)
-    return publish(data, pending)
+    // 같은 소셜 흐름의 쿠키 복구가 새 세대를 발급해도 취소·실패 안내는 이어간다.
+    return publish(data, pending, true)
   } catch (error) {
     requireSocial(id)
     if (unauthenticated(error)) {

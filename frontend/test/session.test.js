@@ -550,6 +550,28 @@ for (const result of ['cancelled', 'failed']) {
     assert.equal(a.getSessionSnapshot().account.accountId, 'A')
     assert.equal(a.getSessionSnapshot().notice.kind, result)
   })
+
+  test(`소셜 ${result} 복구 안내는 같은 흐름에 유지하고 다른 탭의 새 로그인 세대에서 제거한다`, async context => {
+    const env = await browser(context), a = await env.tab(), b = await env.tab()
+    await env.login(a, 'A')
+    await a.startSocial('google')
+    await env.returnTo(a, result)
+    const recovered = a.getSessionSnapshot()
+    assert.equal(recovered.status, 'authenticated')
+    assert.equal(recovered.account.accountId, 'A')
+    assert.equal(recovered.notice.kind, result)
+    await a.requestWithSession(async () => '동일 세대 요청')
+    assert.equal(a.getSessionSnapshot().notice.kind, result)
+
+    await env.login(b, 'B')
+    await tick()
+    const switched = a.getSessionSnapshot()
+    assert.notEqual(switched.generation, recovered.generation)
+    assert.equal(switched.account.accountId, 'B')
+    assert.equal(switched.notice, undefined)
+    await a.requestWithSession(async () => '새 세대 요청')
+    assert.equal(a.getSessionSnapshot().notice, undefined)
+  })
 }
 
 test('취소 시 기존 쿠키가 만료됐으면 익명 상태로 돌아가고 재시작할 수 있다', async context => {
