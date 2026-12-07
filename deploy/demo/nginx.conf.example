@@ -1,0 +1,25 @@
+# IP 인증서 발급 후 설치하는 HTTPS 및 내부 확인용 서버다.
+server {
+    listen 127.0.0.1:8081;
+    listen 443 ssl;
+    server_name localhost __DEMO_IPV4__;
+    root /var/www/stockflow;
+    access_log /var/log/nginx/stockflow-access.log stockflow_safe;
+
+    ssl_certificate /etc/letsencrypt/live/stockflow-demo-ip/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/stockflow-demo-ip/privkey.pem;
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /assets/ {
+        try_files $uri =404;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
