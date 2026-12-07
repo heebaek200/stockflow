@@ -29,6 +29,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping(path = "/api/stores", produces = MediaType.APPLICATION_JSON_VALUE)
 public class StoreApiController {
 
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final int MAX_PAGE = Integer.MAX_VALUE / MAX_PAGE_SIZE;
+
     private final StoreService stores;
 
     public StoreApiController(StoreService stores) {
@@ -78,14 +81,14 @@ public class StoreApiController {
     }
 
     private static int validatePage(long page) {
-        if (page < 0 || page > Integer.MAX_VALUE) {
+        if (page < 0 || page > MAX_PAGE) {
             throw new InvalidFieldException("page", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
         }
         return (int) page;
     }
 
     private static int validateSize(long size) {
-        if (size < 1 || size > 100) {
+        if (size < 1 || size > MAX_PAGE_SIZE) {
             throw new InvalidFieldException("size", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
         }
         return (int) size;

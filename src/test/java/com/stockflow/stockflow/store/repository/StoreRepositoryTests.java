@@ -61,8 +61,8 @@ class StoreRepositoryTests {
     private long insertOwner(String email) {
         LocalDateTime now = LocalDateTime.parse("2026-12-04T00:00:00");
         jdbc.update("""
-                INSERT INTO owner (email, signup_method, display_name, created_at, updated_at)
-                VALUES (?, 'EMAIL', '테스트 점주', ?, ?)
+                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, 'EMAIL', 'test-hash', '테스트 점주', ?, ?)
                 """, email, now, now);
         return jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
     }

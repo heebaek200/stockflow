@@ -12,7 +12,7 @@ import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.account.repository.OwnerRepository;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.AccountRole;
-import com.stockflow.stockflow.billing.repository.EntitlementRepository;
+import com.stockflow.stockflow.billing.service.EntitlementService;
 import com.stockflow.stockflow.store.dto.StoreRequest;
 import com.stockflow.stockflow.store.entity.Store;
 import com.stockflow.stockflow.store.repository.StoreRepository;
@@ -34,14 +34,14 @@ class StoreServiceTests {
 
     private final StoreRepository stores = mock(StoreRepository.class);
     private final OwnerRepository owners = mock(OwnerRepository.class);
-    private final EntitlementRepository entitlements = mock(EntitlementRepository.class);
+    private final EntitlementService entitlements = mock(EntitlementService.class);
     private final StoreService service = new StoreService(stores, owners, entitlements, CLOCK);
 
     @Test
     void createsStoreForOwnerBeforeFirstEntitlement() {
         Owner owner = Owner.directSignup("first-store@example.test", "점주", "hash");
         when(owners.findById(OWNER_ID)).thenReturn(Optional.of(owner));
-        when(entitlements.existsByOwnerId(OWNER_ID)).thenReturn(false);
+        when(entitlements.hasEntitlementHistory(OWNER_ID)).thenReturn(false);
         when(stores.save(any(Store.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Store created = service.create(new AccountPrincipal(OWNER_ID, AccountRole.OWNER, "session"),
@@ -139,7 +139,7 @@ class StoreServiceTests {
         var alertTimeBefore = existing.getStockAlertTime();
         var headerAlertBefore = existing.getStockHeaderEnabled();
         var emailAlertBefore = existing.getStockEmailEnabled();
-        when(entitlements.existsByOwnerId(OWNER_ID)).thenReturn(false);
+        when(entitlements.hasEntitlementHistory(OWNER_ID)).thenReturn(false);
         when(stores.findByIdAndOwnerId(70L, OWNER_ID)).thenReturn(Optional.of(existing));
 
         Store updated = service.update(ownerPrincipal(), 70L,
@@ -162,8 +162,8 @@ class StoreServiceTests {
 
     private void givenExpiredEntitlement() {
         var now = CLOCK.instant().atZone(ZoneOffset.UTC).toLocalDateTime();
-        when(entitlements.existsByOwnerId(OWNER_ID)).thenReturn(true);
-        when(entitlements.existsByOwnerIdAndStartsAtLessThanEqualAndExpiresAtAfter(OWNER_ID, now, now))
+        when(entitlements.hasEntitlementHistory(OWNER_ID)).thenReturn(true);
+        when(entitlements.hasActiveUnrefundedEntitlement(OWNER_ID, now))
                 .thenReturn(false);
     }
 
