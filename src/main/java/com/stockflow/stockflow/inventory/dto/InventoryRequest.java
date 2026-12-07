@@ -24,9 +24,9 @@ public final class InventoryRequest {
 
         /** JSON 숫자가 정수인지 확인한 뒤 경고 기준의 순서를 검사한다. */
         public ItemValues validated() {
-            Long price = nonNegativeInteger(defaultSaleUnitPrice, "defaultSaleUnitPrice");
-            Long shortage = nonNegativeInteger(shortageThreshold, "shortageThreshold");
-            Long overstock = nonNegativeInteger(overstockThreshold, "overstockThreshold");
+            Long price = requiredNullableInteger(defaultSaleUnitPrice, "defaultSaleUnitPrice");
+            Long shortage = requiredNullableInteger(shortageThreshold, "shortageThreshold");
+            Long overstock = requiredNullableInteger(overstockThreshold, "overstockThreshold");
 
             if (shortage != null && overstock != null && shortage > overstock) {
                 throw new InvalidFieldException("shortageThreshold", FieldErrorCode.INVALID_VALUE,
@@ -51,6 +51,15 @@ public final class InventoryRequest {
             }
             return value;
         }
+    }
+
+    /** 필드가 요청에 포함됐는지 확인한다. JSON null은 허용한다. */
+    private static Long requiredNullableInteger(JsonNode value, String field) {
+        if (value == null || value.isMissingNode()) {
+            throw new InvalidFieldException(field, FieldErrorCode.REQUIRED,
+                    "필드를 포함해 주세요. 값이 없으면 null을 지정할 수 있습니다.");
+        }
+        return nonNegativeInteger(value, field);
     }
 
     /** null을 허용하는 필드의 값이 있으면 음이 아닌 64비트 정수인지 검사한다. */

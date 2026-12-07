@@ -15,9 +15,13 @@ import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.account.security.AccessTokens;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.security.LoginSessions;
+import com.stockflow.stockflow.inventory.entity.Item;
+import com.stockflow.stockflow.inventory.entity.StockBalance;
 import com.stockflow.stockflow.inventory.entity.StockMovement;
+import com.stockflow.stockflow.inventory.entity.Stocktake;
 import com.stockflow.stockflow.inventory.enums.MovementType;
 import com.stockflow.stockflow.inventory.service.StockChangeService;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,8 +43,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -48,7 +55,8 @@ import tools.jackson.databind.ObjectMapper;
 @EnabledIfEnvironmentVariable(named = "RUN_FOUNDATION_INTEGRATION", matches = "true")
 class InventoryApiIntegrationTest {
     private static final String ITEM_JSON = """
-            {"name":"원두","baseUnit":"G","itemKind":"INGREDIENT","shortageThreshold":10,"overstockThreshold":30}
+            {"name":"원두","baseUnit":"G","itemKind":"INGREDIENT","defaultSaleUnitPrice":null,
+             "shortageThreshold":10,"overstockThreshold":30}
             """;
 
     @Autowired MockMvc mvc;
@@ -58,6 +66,8 @@ class InventoryApiIntegrationTest {
     @Autowired AccessTokens tokens;
     @Autowired StockChangeService changes;
     @Autowired TransactionTemplate transaction;
+    @Autowired PlatformTransactionManager transactionManager;
+    @Autowired EntityManager entityManager;
 
     private final List<Long> owners = new ArrayList<>();
     private final List<LoginSessions.Login> logins = new ArrayList<>();
@@ -134,6 +144,38 @@ class InventoryApiIntegrationTest {
                 """, Long.class, item, fixture.login().principal().accountId())).isEqualTo(1);
     }
 
+    /** 공통 변경 서비스를 두 트랜잭션에서 직접 호출해 마지막 재고의 동시 차감을 확인한다. */
+    @Test
+    void allowsOnlyOneConcurrentDeductionOfTheLastUnit() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        initialStock(fixture, item, 1).andExpect(status().isCreated());
+        long initialVersion = balanceValue(item, "version");
+        long initialMovementCount = movementCount(item);
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            Future<Boolean> first = workers.submit(() -> deductLastUnit(fixture, item, ready, start));
+            Future<Boolean> second = workers.submit(() -> deductLastUnit(fixture, item, ready, start));
+            boolean bothTransactionsReady = ready.await(10, TimeUnit.SECONDS);
+            start.countDown();
+            assertThat(bothTransactionsReady).isTrue();
+            assertThat(List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+
+        assertThat(balanceValue(item, "quantity")).isZero();
+        assertThat(balanceValue(item, "version")).isEqualTo(initialVersion + 1);
+        assertThat(movementCount(item)).isEqualTo(initialMovementCount + 1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*)
+                FROM stock_movement m JOIN stock_balance b ON b.id = m.stock_balance_id
+                WHERE b.item_id = ? AND m.balance_version = ? AND m.movement_type = 'OTHER_ISSUE'
+                  AND m.quantity_before = 1 AND m.quantity_delta = -1 AND m.quantity_after = 0
+                """, Long.class, item, initialVersion + 1)).isEqualTo(1);
+    }
+
     /** 이력이 생긴 품목은 단위를 잠그고 논리 삭제 뒤에도 과거 변동을 보존한다. */
     @Test
     void locksTheBaseUnitAndKeepsHistoryAfterSoftDelete() throws Exception {
@@ -168,6 +210,87 @@ class InventoryApiIntegrationTest {
         createItem(fixture);
     }
 
+    /** 삭제된 품목은 유효한 원본만 정정·취소할 수 있고 삭제 상태는 유지된다. */
+    @Test
+    void permitsValidRevisionsForDeletedItemsWithoutReopeningThem() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        long original = recordReceipt(fixture, item);
+        StoreFixture otherStore = createStore(fixture.login());
+        long otherOriginal = recordReceipt(otherStore, createItem(otherStore));
+        grantEntitlement(fixture.login().principal().accountId());
+        mvc.perform(delete(items(fixture) + "/{id}", item)
+                        .header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isNoContent());
+
+        assertThatThrownBy(() -> reviseReceipt(fixture, item, otherOriginal, MovementType.CORRECTION, -20))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
+        assertThatThrownBy(() -> recordReceipt(fixture, item))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
+        assertThat(balanceValue(item, "quantity")).isEqualTo(100);
+
+        reviseReceipt(fixture, item, original, MovementType.CORRECTION, -20);
+        assertThat(balanceValue(item, "quantity")).isEqualTo(80);
+        reviseReceipt(fixture, item, original, MovementType.CANCELLATION, -80);
+        assertThat(balanceValue(item, "quantity")).isZero();
+        assertThatThrownBy(() -> reviseReceipt(fixture, item, original, MovementType.CANCELLATION, -80))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.code()).isEqualTo(ErrorCode.CONFLICT));
+        assertThat(balanceValue(item, "version")).isEqualTo(3);
+        assertThat(movementCount(item)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM item WHERE id = ?",
+                Boolean.class, item)).isTrue();
+    }
+
+    /** 이미 조회한 품목이 다른 트랜잭션에서 삭제되면 신규 재고 변동을 거절한다. */
+    @Test
+    void rejectsNewMovementWhenAnAlreadyLoadedItemIsDeletedByAnotherTransaction() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+            Item loaded = entityManager.find(Item.class, item);
+            assertThat(loaded.getDeletedAt()).isNull();
+            // 삭제를 별도 트랜잭션에서 먼저 커밋해 기존 관리 객체의 상태를 오래되게 만든다.
+            independentTransaction().executeWithoutResult(other -> jdbc.update(
+                    "UPDATE item SET deleted_at = UTC_TIMESTAMP(6) WHERE id = ?", item));
+            changes.apply(fixture.login().principal(), fixture.storeId(), item,
+                    MovementType.RECEIPT, 1, Instant.now(), StockMovement.Source.none());
+        })).isInstanceOfSatisfying(BusinessException.class,
+                error -> assertThat(error.code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
+        assertThat(balanceValue(item, "version")).isZero();
+        assertThat(movementCount(item)).isZero();
+    }
+
+    /** 실사 버전 비교와 수량 차이 계산이 잠근 현재고를 기준으로 이뤄지는지 확인한다. */
+    @Test
+    void checksStocktakeVersionAgainstLatestLockedBalanceAndDerivesTheDelta() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        initialStock(fixture, item, 5).andExpect(status().isCreated());
+        long balanceId = jdbc.queryForObject("SELECT id FROM stock_balance WHERE item_id = ?", Long.class, item);
+
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+            StockBalance loaded = entityManager.find(StockBalance.class, balanceId);
+            assertThat(loaded.getVersion()).isEqualTo(1);
+            independentTransaction().executeWithoutResult(other -> applyDelta(fixture, item, -1));
+            applyStocktake(fixture, item, balanceId, 1, 7);
+        })).isInstanceOfSatisfying(BusinessException.class,
+                error -> assertThat(error.code()).isEqualTo(ErrorCode.STOCKTAKE_STALE));
+        assertThat(balanceValue(item, "quantity")).isEqualTo(4);
+        assertThat(balanceValue(item, "version")).isEqualTo(2);
+        assertThat(movementCount(item)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM stocktake WHERE stock_balance_id = ?",
+                Long.class, balanceId)).isZero();
+
+        StockMovement movement = transaction.execute(status -> applyStocktake(fixture, item, balanceId, 2, 7));
+        assertThat(movement.getQuantityDelta()).isEqualTo(3);
+        assertThat(balanceValue(item, "quantity")).isEqualTo(7);
+        assertThat(balanceValue(item, "version")).isEqualTo(3);
+        assertThat(movementCount(item)).isEqualTo(3);
+    }
+
     /** JWT가 유효해도 점포 범위를 벗어난 요청과 점원의 재고 쓰기를 거부한다. */
     @Test
     void enforcesOwnershipStaffAssignmentAndActiveEntitlement() throws Exception {
@@ -199,6 +322,64 @@ class InventoryApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":4}"))
                 .andExpect(status().isForbidden());
         assertThat(movementCount(item)).isZero();
+    }
+
+    /** 필수 nullable 필드의 명시적 null은 등록과 수정에서 허용한다. */
+    @Test
+    void acceptsExplicitNullForRequiredNullableItemFields() throws Exception {
+        StoreFixture fixture = createStore();
+        String explicitNulls = """
+                {"name":"우유","baseUnit":"ML","itemKind":"INGREDIENT","defaultSaleUnitPrice":null,
+                 "shortageThreshold":null,"overstockThreshold":null}
+                """;
+        postItem(fixture, explicitNulls).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.defaultSaleUnitPrice").hasJsonPath())
+                .andExpect(jsonPath("$.data.shortageThreshold").hasJsonPath())
+                .andExpect(jsonPath("$.data.overstockThreshold").hasJsonPath());
+
+        long item = createItem(fixture);
+        mvc.perform(put(items(fixture) + "/{id}", item).header(HttpHeaders.AUTHORIZATION, fixture.authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content(explicitNulls.replace("우유", "원두")))
+                .andExpect(status().isOk());
+        // 응답뿐 아니라 DB에서 명시적 null이 기존 경고 기준을 비웠는지 확인한다.
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM item
+                WHERE id = ? AND default_sale_unit_price IS NULL
+                  AND shortage_threshold IS NULL AND overstock_threshold IS NULL
+                """, Long.class, item)).isEqualTo(1);
+    }
+
+    /** POST·PUT에서 필수 nullable 필드를 하나씩 생략해 오류와 기존 설정 보존을 확인한다. */
+    @Test
+    void rejectsOmittedNullableItemFieldsWithoutOverwritingExistingValues() throws Exception {
+        StoreFixture fixture = createStore();
+        String settings = ITEM_JSON.replace("\"defaultSaleUnitPrice\":null", "\"defaultSaleUnitPrice\":100");
+        byte[] body = postItem(fixture, settings).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsByteArray();
+        long item = json.readTree(body).get("data").get("id").asLong();
+
+        for (String field : List.of("defaultSaleUnitPrice", "shortageThreshold", "overstockThreshold")) {
+            ObjectNode request = (ObjectNode) json.readTree(settings);
+            request.remove(field);
+            request.put("name", "누락 검증 품목");
+            postItem(fixture, json.writeValueAsString(request)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors[0].field").value(field))
+                    .andExpect(jsonPath("$.errors[0].code").value("REQUIRED"));
+
+            mvc.perform(put(items(fixture) + "/{id}", item)
+                            .header(HttpHeaders.AUTHORIZATION, fixture.authorization())
+                            .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(request)))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors[0].field").value(field))
+                    .andExpect(jsonPath("$.errors[0].code").value("REQUIRED"));
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM item WHERE id = ? AND name = '원두'
+                  AND default_sale_unit_price = 100 AND shortage_threshold = 10 AND overstock_threshold = 30
+                """, Long.class, item)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM item WHERE store_id = ?",
+                Long.class, fixture.storeId())).isEqualTo(1);
     }
 
     /** JSON 소수의 정수 변환과 잘못된 경고 기준의 저장을 방지한다. */
@@ -247,8 +428,18 @@ class InventoryApiIntegrationTest {
             sessions.revoke(login.principal());
         }
         for (long owner : owners) {
+            // 정정·취소 행이 원본 변동을 참조하므로 원본보다 먼저 삭제한다.
             jdbc.update("""
                     DELETE m FROM stock_movement m JOIN stock_balance b ON b.id = m.stock_balance_id
+                    JOIN store s ON s.id = b.store_id
+                    WHERE s.owner_id = ? AND m.revises_movement_id IS NOT NULL
+                    """, owner);
+            jdbc.update("""
+                    DELETE m FROM stock_movement m JOIN stock_balance b ON b.id = m.stock_balance_id
+                    JOIN store s ON s.id = b.store_id WHERE s.owner_id = ?
+                    """, owner);
+            jdbc.update("""
+                    DELETE t FROM stocktake t JOIN stock_balance b ON b.id = t.stock_balance_id
                     JOIN store s ON s.id = b.store_id WHERE s.owner_id = ?
                     """, owner);
             jdbc.update("DELETE FROM stock_balance WHERE store_id IN (SELECT id FROM store WHERE owner_id = ?)", owner);
@@ -270,6 +461,65 @@ class InventoryApiIntegrationTest {
             throw new IllegalStateException("동시 초기화 시작 신호가 도착하지 않았습니다.");
         }
         return initialStock(fixture, item, 0).andReturn().getResponse().getStatus();
+    }
+
+    /** 초기 재고 API의 점포 잠금을 거치지 않고 각 작업자의 트랜잭션에서 1개를 차감한다. */
+    private boolean deductLastUnit(StoreFixture fixture, long item, CountDownLatch ready, CountDownLatch start) {
+        try {
+            transaction.executeWithoutResult(status -> {
+                ready.countDown();
+                try {
+                    if (!start.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("동시 차감 시작 신호가 도착하지 않았습니다.");
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("동시 차감 준비가 중단됐습니다.", interrupted);
+                }
+                applyDelta(fixture, item, -1);
+            });
+            return true;
+        } catch (BusinessException denied) {
+            assertThat(denied.code()).isEqualTo(ErrorCode.INSUFFICIENT_STOCK);
+            return false;
+        }
+    }
+
+    /** 서로 다른 트랜잭션의 커밋 결과가 필요한 검증에 사용한다. */
+    private TransactionTemplate independentTransaction() {
+        TransactionTemplate independent = new TransactionTemplate(transactionManager);
+        independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return independent;
+    }
+
+    /** 입고 API 없이 정정·취소 검증에 필요한 입고 원본을 만든다. */
+    private long recordReceipt(StoreFixture fixture, long item) {
+        return transaction.execute(status -> changes.apply(fixture.login().principal(), fixture.storeId(),
+                item, MovementType.RECEIPT, 100, Instant.now(), StockMovement.Source.none()).getId());
+    }
+
+    /** 지정한 입고 원본에 정정 또는 취소 변동을 기록한다. */
+    private void reviseReceipt(StoreFixture fixture, long item, long original, MovementType type, long delta) {
+        transaction.executeWithoutResult(status -> {
+            StockMovement reference = entityManager.getReference(StockMovement.class, original);
+            changes.apply(fixture.login().principal(), fixture.storeId(), item, type, delta, Instant.now(),
+                    new StockMovement.Source(null, null, reference, "실입고 수량 확인", null, null));
+        });
+    }
+
+    /** 실사 API 없이 시작 버전과 실물 수량을 저장하고 공통 변경 서비스를 호출한다. */
+    private StockMovement applyStocktake(StoreFixture fixture, long item, long balance, long version, long counted) {
+        jdbc.update("""
+                INSERT INTO stocktake (stock_balance_id, counted_quantity, expected_version,
+                                       counted_at, actor_type, actor_owner_id)
+                VALUES (?, ?, ?, UTC_TIMESTAMP(6), 'OWNER', ?)
+                """, balance, counted, version, fixture.login().principal().accountId());
+        long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        Stocktake stocktake = entityManager.getReference(Stocktake.class, id);
+        // 실제 증감량을 잠금 안에서 계산하는지 확인하기 위해 미리 계산된 값과 다른 값으로 호출한다.
+        return changes.apply(fixture.login().principal(), fixture.storeId(), item,
+                MovementType.STOCKTAKE_ADJUSTMENT, 99, Instant.now(),
+                new StockMovement.Source(null, stocktake, null, null, null, null));
     }
 
     private void applyDelta(StoreFixture fixture, long item, long delta) {

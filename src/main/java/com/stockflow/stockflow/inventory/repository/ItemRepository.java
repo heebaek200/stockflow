@@ -38,4 +38,14 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     List<Item> findActivePage(@Param("storeId") long storeId,
                               @Param("size") long size, @Param("offset") long offset);
 
+    /** 품목 행을 잠그고 DB의 현재 삭제 상태만 읽는다. 0은 활성, 1은 삭제 상태다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT CASE WHEN i.deletedAt IS NULL THEN 0 ELSE 1 END
+        FROM Item i
+        WHERE i.store.id = :storeId AND i.id = :itemId
+        """)
+    Optional<Integer> findLockedDeletionFlag(@Param("storeId") long storeId,
+                                             @Param("itemId") long itemId);
+
 }
