@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+
+# Deploy a digest-pinned release from ECR. SSM supplies the arguments on the demo host.
+backend_digest=$1
+frontend_digest=$2
+origin=$3
+mode=$4
+[[ "$backend_digest" =~ ^sha256:[0-9a-f]{64}$ && "$frontend_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+[[ "$origin" =~ ^https://[A-Za-z0-9.-]+$ ]]
+[[ "$mode" == deploy || "$mode" == test-rollback ]]
+
+cd /home/ubuntu/stockflow-demo
+exec 9>/var/lock/stockflow-demo-deploy.lock
+flock -n 9 || { echo 'Another StockFlow deployment is in progress.'; exit 1; }
+
+web_root=/var/www/stockflow
+[[ -d "$web_root" && ! -L "$web_root" && -s "$web_root/index.html" ]]
+work=$(mktemp -d /var/www/.stockflow-release.XXXXXX)
+: > "$work/deploy.log"
+override="$work/backend.yaml"
+stage=baseline
+backend_switched=false
+candidate=
+archive_container=
+
+# Write only the image override so the original Compose environment and networks are reused.
+write_override() {
+  printf 'services:\n  backend:\n    image: "%s"\n' "$1" > "$2"
+}
+
+# Check the actual HTTP status while preserving HTTPS hostname and certificate validation.
+expect_status() {
+  local expected=$1 url=$2
+  shift 2
+  [[ $(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "$@" "$url") == "$expected" ]]
+}
+
+# Wait for Spring startup. An authenticated-only endpoint must return 401 for this request.
+wait_backend() {
+  local endpoint=$1 attempt
+  for ((attempt = 0; attempt < 30; attempt++)); do
+    if expect_status 401 "$endpoint/api/auth/me"; then return 0; fi
+    sleep 2
+  done
+  return 1
+}
+
+# Restore the two old components if promotion has started. Leave a failed run failed after recovery.
+finish() {
+  local status=$? restored=true
+  trap - EXIT INT TERM
+  set +e
+  if [[ -d "$work/docker-config" ]]; then rm -f "$work/docker-config/config.json"; fi
+  if [[ -n "$candidate" ]]; then docker rm -f "$candidate" > /dev/null 2>&1; fi
+  if [[ -n "$archive_container" ]]; then docker rm -f "$archive_container" > /dev/null 2>&1; fi
+  if (( status != 0 )); then
+    printf 'Deploy failed at %s. Local details: %s/deploy.log\n' "$stage" "$work"
+    if [[ -d "$work/previous-frontend" ]]; then
+      if [[ -e "$web_root" ]]; then mv -T "$web_root" "$work/failed-frontend" || restored=false; fi
+      mv -T "$work/previous-frontend" "$web_root" || restored=false
+    fi
+    if [[ "$backend_switched" == true ]]; then
+      docker compose -f compose.yaml -f "$work/previous-backend.yaml" up -d --no-deps --pull never backend \
+        >> "$work/deploy.log" 2>&1 && wait_backend http://127.0.0.1:8080 || restored=false
+      if [[ "$restored" == true ]] &&
+        [[ $(docker inspect --format '{{.Image}}' "$(docker compose ps -q backend)") == "$previous_id" ]] &&
+        expect_status 200 "$origin/login" --connect-to '::127.0.0.1:' &&
+        expect_status 401 "$origin/api/auth/me" --connect-to '::127.0.0.1:'; then
+        echo 'Rollback verified: /login 200, /api/auth/me 401.'
+      else
+        echo 'Rollback could not be verified. Check the server locally.'
+      fi
+    fi
+  fi
+  exit "$status"
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+previous_container=$(docker compose ps -q backend)
+previous_image=$(docker inspect --format '{{.Config.Image}}' "$previous_container")
+[[ "$previous_image" =~ ^[0-9]{12}\.dkr\.ecr\.ap-southeast-2\.amazonaws\.com/stockflow-demo[:@] ]]
+previous_id=$(docker inspect --format '{{.Image}}' "$previous_container")
+[[ $(docker image inspect --format '{{.Id}}' "$previous_image") == "$previous_id" ]]
+repository=${previous_image%%/stockflow-demo*}/stockflow-demo
+backend_image="$repository@$backend_digest"
+frontend_image="$repository@$frontend_digest"
+write_override "$previous_image" "$work/previous-backend.yaml"
+expect_status 200 "$origin/login" --connect-to '::127.0.0.1:'
+expect_status 401 "$origin/api/auth/me" --connect-to '::127.0.0.1:'
+
+stage=pull-images
+mkdir "$work/docker-config"
+aws ecr get-login-password --region ap-southeast-2 | docker --config "$work/docker-config" login \
+  --username AWS --password-stdin "${repository%/*}" >> "$work/deploy.log" 2>&1
+docker --config "$work/docker-config" pull "$backend_image" >> "$work/deploy.log" 2>&1
+docker --config "$work/docker-config" pull "$frontend_image" >> "$work/deploy.log" 2>&1
+docker --config "$work/docker-config" logout "${repository%/*}" >> "$work/deploy.log" 2>&1
+if [[ "$mode" == test-rollback && $(docker image inspect --format '{{.Id}}' "$backend_image") == "$previous_id" ]]; then
+  echo 'Choose a compatible commit that builds a different backend image for the rollback test.'
+  exit 1
+fi
+
+stage=verify-schema-and-startup
+write_override "$backend_image" "$override"
+candidate=$(docker compose -f compose.yaml -f "$override" run -d --no-deps --pull never -T \
+  --publish 127.0.0.1::8080 backend 2>> "$work/deploy.log")
+candidate_address=$(docker port "$candidate" 8080/tcp)
+[[ "$candidate_address" =~ ^127\.0\.0\.1:[0-9]+$ ]]
+if ! wait_backend "http://$candidate_address"; then
+  docker logs --tail 120 "$candidate" >> "$work/deploy.log" 2>&1
+  exit 1
+fi
+docker rm -f "$candidate" >> "$work/deploy.log" 2>&1
+candidate=
+echo 'Candidate started against the existing demo schema.'
+
+stage=prepare-frontend
+archive_container=$(docker create "$frontend_image" /unused)
+docker cp "$archive_container:/frontend.tar.gz" "$work/frontend.tar.gz"
+docker rm "$archive_container" >> "$work/deploy.log" 2>&1
+archive_container=
+mkdir "$work/next-frontend"
+tar -xzf "$work/frontend.tar.gz" --no-same-owner -C "$work/next-frontend"
+[[ -s "$work/next-frontend/index.html" ]]
+chmod -R a+rX "$work/next-frontend"
+
+stage=switch-backend
+backend_switched=true
+docker compose -f compose.yaml -f "$override" up -d --no-deps --pull never backend >> "$work/deploy.log" 2>&1
+if ! wait_backend http://127.0.0.1:8080; then
+  docker compose logs --no-color --tail 120 backend >> "$work/deploy.log" 2>&1
+  exit 1
+fi
+
+stage=switch-frontend
+mv -T "$web_root" "$work/previous-frontend"
+mv -T "$work/next-frontend" "$web_root"
+
+stage=verify-https
+expect_status 200 "$origin/login" --connect-to '::127.0.0.1:'
+expect_status 401 "$origin/api/auth/me" --connect-to '::127.0.0.1:'
+if [[ "$mode" == test-rollback ]]; then
+  stage=controlled-rollback-test
+  exit 1
+fi
+printf 'Deploy verified: /login 200, /api/auth/me 401. Recovery files: %s\n' "$work"

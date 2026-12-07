@@ -5,6 +5,7 @@
 | 항목 | 현재 대상 |
 | --- | --- |
 | 구성 및 최초 검증 | [#83 AWS 시연 환경 첫 배포](issue-83-aws-demo-first-deploy.md) |
+| 수동 배포 및 장애 복구 | [#84 배포와 복구 검증](issue-84-aws-demo-cicd.md#deploy-and-recover) |
 | AWS 리전 | 시드니 `ap-southeast-2` |
 | EC2 | `stockflow-server-1` |
 | RDS | `database-stockflow` |
@@ -13,7 +14,7 @@
 
 ## 퇴근 직전 · 서비스 중지
 
-1. 시연 환경을 사용하는 팀원이 없는지 확인한다. EC2에 SSH로 접속해 백엔드와 Redis를 순서대로 중지하고 두 서비스가 종료됐는지 확인한다.
+1. 시연 환경을 사용하는 팀원이 없는지 확인한다. **Actions → Demo deployment**에 대기 또는 진행 중인 실행이 있으면 끝날 때까지 기다린다. Actions가 실패하거나 취소된 경우에는 시드니 리전 **Systems Manager → Run Command**에서 해당 실행의 원격 명령도 종료됐는지 확인한다. EC2에 SSH로 접속해 백엔드와 Redis를 순서대로 중지한다.
 
    ```bash
    cd ~/stockflow-demo &&
@@ -38,7 +39,7 @@
      sudo docker compose exec -T redis redis-cli PING
    ```
 
-3. 백엔드와 Nginx를 시작한다. 백엔드 로그에 `Started StockflowApplication`이 표시되는지 확인하고 인증서 갱신 필요 여부를 점검한다.
+3. 백엔드와 Nginx를 시작한다. `docker compose start backend`로 중지 직전 컨테이너를 재시작한다. 컨테이너가 삭제된 경우에는 [#84 백엔드 재생성 절차](issue-84-aws-demo-cicd.md#recreate-backend)에서 마지막 정상 버전을 확인한다. 백엔드 로그에 `Started StockflowApplication`이 표시되는지 확인하고 인증서 갱신 필요 여부를 점검한다.
 
    ```bash
    sudo docker compose start backend
@@ -47,7 +48,8 @@
    sudo /snap/bin/certbot renew --cert-name stockflow-demo-ip
    ```
 
-4. 로컬 PC에서 기존 HTTPS 주소의 `/login`이 `200`, 미인증 `/api/auth/me`가 `401`을 반환하면 완료다. TLS 오류가 나면 EC2에서 `sudo /snap/bin/certbot certificates`로 만료일을 확인하고 HTTP `80`의 ACME 경로와 Nginx 상태를 점검한다.
+4. 로컬 PC에서 기존 HTTPS 주소의 `/login`이 `200`, 미인증 `/api/auth/me`가 `401`을 반환하면 서비스 복구 완료다. TLS 오류가 나면 EC2에서 `sudo /snap/bin/certbot certificates`로 만료일을 확인하고 HTTP `80`의 ACME 경로와 Nginx 상태를 점검한다.
+5. 새 배포를 시작하기 전에 **Systems Manager → Fleet Manager → 관리형 노드**에서 `stockflow-server-1`의 Ping 상태가 `Online`인지 확인한다. 목록에서 빠졌으면 [#84 SSM 연결 진단](issue-84-aws-demo-cicd.md#ssm-setup)을 참조한다.
 
 ## 중지 중 비용과 제한
 
@@ -64,18 +66,18 @@
 
 ## 시연 종료 후 리소스 정리
 
-시연 종료와 데이터 보존 기간을 팀에서 확정한 뒤 진행한다. 계정과 리전을 확인하고 #83에서 만든 리소스만 목록에 포함한다. 보존하기로 한 데이터·스냅샷·이미지는 복구에 필요한 경로와 만료일을 기록한다.
+시연 종료와 데이터 보존 기간을 팀에서 확정한 뒤 진행한다. 계정과 리전을 확인하고 #83·#84에서 만든 프로젝트 전용 리소스를 목록에 포함한다. 보존하기로 한 데이터·스냅샷·이미지는 복구에 필요한 경로와 만료일을 기록한다.
 
 | 순서 | 대상 | 종료 확인 |
 | --- | --- | --- |
-| 1 | 앱 사용을 마무리하고 승인된 DB·Redis 데이터와 배포 증빙을 보관한다. | 보관 대상, 담당자, 삭제 승인 확인 |
+| 1 | 배포 실행을 마무리하고 승인된 DB·Redis 데이터, 배포 증빙과 EC2 복구 파일을 보관한다. | 보관 대상, 담당자, 삭제 승인 확인 |
 | 2 | 프로젝트 EC2를 종료한다. 남은 EBS 볼륨·스냅샷을 확인하고 보존 대상 이외는 제거한다. | EC2 종료, 미사용 프로젝트 EBS 볼륨·스냅샷 확인 |
 | 3 | 시연 탄력적 IPv4를 연결 해제하고 릴리스한다. | 프로젝트 탄력적 IP 할당 없음 |
 | 4 | 시연 RDS를 삭제한다. 최종 스냅샷·자동 백업 보존 여부는 사전 결정에 따른다. 수동 스냅샷과 보존된 자동 백업은 별도로 확인한다. | RDS 삭제, 보존 대상 이외의 스냅샷과 백업 없음 |
 | 5 | 프로젝트 ECR의 이미지와 저장소를 정리한다. | 보관 결정에 해당하지 않는 프로젝트 이미지와 저장소 없음 |
-| 6 | 연결이 해제된 프로젝트 전용 IAM 역할·인스턴스 프로파일·보안 그룹을 정리한다. 프로젝트 전용으로 추가한 유료 리소스도 확인한다. | 전용 리소스 누락 여부와 Billing의 잔여 비용 확인 |
+| 6 | 프로젝트 전용 IAM 역할·인스턴스 프로파일·보안 그룹과 GitHub 시연 배포 시크릿 3개를 정리한다. | 배포 역할 `stockflow-demo-github-deploy`와 `DEMO_AWS_ROLE_ARN`, `DEMO_EC2_INSTANCE_ID`, `DEMO_HTTPS_ORIGIN` 제거 확인 |
 
-공유 리소스, 기본 VPC 및 기본 보안 그룹은 삭제 대상에서 제외한다. 배포 이슈에서 추가한 리소스는 해당 이슈의 자원 목록과 함께 확인한다.
+공유 리소스, 기본 VPC 및 기본 보안 그룹은 삭제 대상에서 제외한다. GitHub OIDC 공급자를 신뢰하는 다른 IAM 역할이 있으면 공급자를 보존한다. 프로젝트 전용으로 추가한 유료 리소스와 Billing의 잔여 비용을 확인한다. [AWS OIDC 공급자 삭제 영향](https://docs.aws.amazon.com/IAM/latest/APIReference/API_DeleteOpenIDConnectProvider.html)
 
 ## 운영 검증 및 변경 이력
 
@@ -84,3 +86,4 @@
 | 관련 이슈 | 적용·검증 일시(KST) | 변경 및 검증 결과 | 증빙 |
 | --- | --- | --- | --- |
 | [#83](issue-83-aws-demo-first-deploy.md) | 대기 | 첫 중지·복구 검증 대기 | 중지 상태 및 복구 후 HTTPS 응답 캡처 |
+| [#84](issue-84-aws-demo-cicd.md) | 2026-12-07 | SSM 등록·콘솔 명령과 배포 전 HTTPS 확인. 자동 배포와 중지 후 재개 검증 대기 | [배포 전 HTTPS 확인](issue-84-aws-demo-cicd.md#https-baseline) |
