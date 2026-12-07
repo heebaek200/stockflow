@@ -22,8 +22,11 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     long countByStore_IdAndDeletedAtIsNull(long storeId);
 
     /**
-     * 활성 품목을 ID 내림차순으로 조회한다.
-     * 64비트 페이지 계약을 유지하기 위해 MySQL OFFSET에 long 값을 바인딩한다.
+     * 현재 점포의 활성 품목을 ID 내림차순으로 한 페이지 조회한다.
+     *
+     * REST API의 페이지 번호는 64비트 정수다. JPA 표준 페이징의
+     * {@code setFirstResult(int)}는 32비트 오프셋을 받으므로,
+     * 계산한 오프셋을 {@code long}으로 유지해 MySQL {@code LIMIT/OFFSET}에 바인딩한다.
      */
     @Query(value = """
         SELECT i.*
