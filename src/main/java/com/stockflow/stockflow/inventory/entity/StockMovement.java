@@ -98,4 +98,41 @@ public class StockMovement {
 
     @Column(name = "sales_amount_delta")
     private Long salesAmountDelta;
+
+    /** 현재고 변경 결과와 작업자, 후속 업무의 원본 참조를 한 변동 행에 기록한다. */
+    public static StockMovement record(StockBalance balance, MovementType type,
+                                       long before, long delta, LocalDate businessDate, LocalDateTime occurredAt,
+                                       ActorType actorType, Owner owner, Staff staff, Source source) {
+        StockMovement movement = new StockMovement();
+        movement.stockBalance = balance;
+        movement.balanceVersion = balance.getVersion();
+        movement.movementType = type;
+        movement.quantityBefore = before;
+        movement.quantityDelta = delta;
+        movement.quantityAfter = balance.getQuantity();
+        movement.businessDate = businessDate;
+        movement.occurredAt = occurredAt;
+        movement.actorType = actorType;
+        movement.actorOwner = owner;
+        movement.actorStaff = staff;
+        movement.receiptLine = source.receiptLine();
+        movement.stocktake = source.stocktake();
+        movement.revisesMovement = source.revisesMovement();
+        movement.reason = source.reason();
+        movement.saleUnitPriceSnapshot = source.saleUnitPriceSnapshot();
+        movement.salesAmountDelta = source.salesAmountDelta();
+        return movement;
+    }
+
+    /** 입고·실사·정정·판매처럼 별도 근거가 필요한 변동의 참조를 담는다. */
+    public record Source(StockReceiptLine receiptLine, Stocktake stocktake,
+                         StockMovement revisesMovement, String reason,
+                         Long saleUnitPriceSnapshot, Long salesAmountDelta) {
+
+        /** 초기 재고처럼 연결할 원본 기록이 없는 변동에 사용한다. */
+        public static Source none() {
+            return new Source(null, null, null, null, null, null);
+        }
+    }
+
 }
