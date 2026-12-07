@@ -26,7 +26,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-// 결제 테이블의 영속 상태를 관리
+/** 결제 테이블의 영속 상태를 관리 */
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
@@ -115,7 +115,7 @@ public class Payment {
         return payment;
     }
 
-    // PortOne에서 결제 성공을 확인한 후 결제 상태를 승인으로 변경
+    /** PortOne에서 결제 성공을 확인한 후 결제 상태를 승인으로 변경 */
     public void approve(
             String providerPaymentId,
             LocalDateTime approvedAt
@@ -132,7 +132,7 @@ public class Payment {
         this.failureCode = null;
     }
 
-    // 결제 실패 또는 사용자 취소가 확정되면 실패 상태로 변경
+    /** 결제 실패 또는 사용자 취소가 확정되면 실패 상태로 변경 */
     public void fail(PaymentFailureCode failureCode) {
         Objects.requireNonNull(failureCode, "failureCode");
 

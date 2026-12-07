@@ -26,6 +26,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -35,7 +36,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClientException;
 
-// BIL-001 결제 준비, 결과 확인 및 조회를 제공
+/** BIL-001 결제 준비, 결과 확인 및 조회를 제공 */
 @Service
 public class PaymentService {
 
@@ -75,7 +76,7 @@ public class PaymentService {
         this.clock = clock;
     }
 
-    // 서버가 금액과 PortOne 주문 ID를 정해 결제 준비를 저장
+    /** 서버가 금액과 PortOne 주문 ID를 정해 결제 준비를 저장 */
     public Preparation prepare(long ownerId, String requestKey, PaymentProvider provider) {
         validateRequestKey(requestKey);
         PaymentProviderChannel channel = channel(provider);
@@ -105,7 +106,7 @@ public class PaymentService {
         return new Preparation(response, prepared.created() ? 201 : 200);
     }
 
-    // 승인·사용자 취소·결제창 실패 요청을 모두 PortOne 조회로 판정
+    /** 승인·사용자 취소·결제창 실패 요청을 모두 PortOne 조회로 판정 */
     public PaymentResponse confirm(long ownerId, long paymentId) {
         Payment payment = transactions.findForConfirmation(ownerId, paymentId);
         if (payment.getStatus() != PaymentStatus.PENDING) {
@@ -118,7 +119,7 @@ public class PaymentService {
         return response(applyExternalResult(payment, external));
     }
 
-    // 점주의 결제 목록을 계약된 최신 요청 순서로 반환
+    /** 점주의 결제 목록을 계약된 최신 요청 순서로 반환 */
     @Transactional(readOnly = true)
     public PaymentListResponse list(long ownerId, int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
@@ -136,7 +137,7 @@ public class PaymentService {
         );
     }
 
-    // 점주 소유 결제 한 건의 저장된 결과를 반환
+    /** 점주 소유 결제 한 건의 저장된 결과를 반환 */
     @Transactional(readOnly = true)
     public PaymentResponse detail(long ownerId, long paymentId) {
         Payment payment = payments.findByIdAndOwner_Id(paymentId, ownerId)
@@ -145,7 +146,7 @@ public class PaymentService {
     }
 
     private Payment reconcilePendingPrepare(Payment payment, PaymentProviderChannel channel) {
-        var externalResult = query(payment);
+        Optional<PortOnePaymentResponse> externalResult = query(payment);
         if (externalResult.isEmpty()) {
             // PortOne 조회 404는 실패 판정이 아니다. 같은 paymentId로 결제창 재시도를 허용
             return payment;
@@ -196,7 +197,7 @@ public class PaymentService {
         throw new BusinessException(ErrorCode.PAYMENT_RESULT_UNCONFIRMED);
     }
 
-    private java.util.Optional<PortOnePaymentResponse> query(Payment payment) {
+    private Optional<PortOnePaymentResponse> query(Payment payment) {
         try {
             return portOne.getPayment(payment.getMerchantOrderId());
         } catch (RestClientException failure) {

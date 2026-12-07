@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// 현재 점주 이용권 상태 API를 제공
+/** 현재 점주 이용권 상태 API를 제공 */
 @RestController
 @RequestMapping(path = "/api/entitlements", produces = MediaType.APPLICATION_JSON_VALUE)
 public class EntitlementController {
@@ -25,6 +25,7 @@ public class EntitlementController {
         this.entitlements = entitlements;
     }
 
+    /** 로그인한 점주의 현재 이용권 상태를 조회 */
     @GetMapping("/current")
     public ResponseEntity<ApiResponse<CurrentEntitlementResponse>> current(
             @AuthenticationPrincipal AccountPrincipal principal

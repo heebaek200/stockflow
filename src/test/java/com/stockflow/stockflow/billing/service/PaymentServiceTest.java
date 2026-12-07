@@ -18,6 +18,7 @@ import com.stockflow.stockflow.billing.client.KakaoPayClient;
 import com.stockflow.stockflow.billing.client.PortOnePaymentResponse;
 import com.stockflow.stockflow.billing.client.TossPayClient;
 import com.stockflow.stockflow.billing.client.dto.PortOnePaymentClient;
+import com.stockflow.stockflow.billing.dto.PaymentListResponse;
 import com.stockflow.stockflow.billing.dto.PaymentPrepareResponse;
 import com.stockflow.stockflow.billing.dto.PaymentResponse;
 import com.stockflow.stockflow.billing.entity.Payment;
@@ -318,7 +319,7 @@ class PaymentServiceTest {
         when(payments.findAllByOwner_IdOrderByRequestedAtDescIdDesc(eq(OWNER_ID), any(PageRequest.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(2, 25), 0));
 
-        var result = service.list(OWNER_ID, 2, 25);
+        PaymentListResponse result = service.list(OWNER_ID, 2, 25);
 
         assertThat(result.items()).isEmpty();
         assertThat(result.page()).isEqualTo(2);

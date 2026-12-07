@@ -12,11 +12,12 @@ import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.billing.dto.CurrentEntitlementResponse;
-import com.stockflow.stockflow.billing.dto.PaymentPrepareResponse;
 import com.stockflow.stockflow.billing.dto.PaymentPrepareRequest;
+import com.stockflow.stockflow.billing.dto.PaymentPrepareResponse;
 import com.stockflow.stockflow.billing.enums.EntitlementState;
 import com.stockflow.stockflow.billing.enums.PaymentProvider;
 import com.stockflow.stockflow.billing.enums.PaymentStatus;
+import com.stockflow.stockflow.billing.service.EntitlementService;
 import com.stockflow.stockflow.billing.service.PaymentApprovalPersistenceException;
 import com.stockflow.stockflow.billing.service.PaymentService;
 import java.util.List;
@@ -87,8 +88,8 @@ class BillingControllerAuthorizationTest {
 
     @Test
     void 점주는_만료된_이용권_상태도_현재_조회_API에서_확인할_수_있다() {
-        var entitlementService = mock(com.stockflow.stockflow.billing.service.EntitlementService.class);
-        var entitlementController = new EntitlementController(entitlementService);
+        EntitlementService entitlementService = mock(EntitlementService.class);
+        EntitlementController entitlementController = new EntitlementController(entitlementService);
         AccountPrincipal owner = new AccountPrincipal(7L, AccountRole.OWNER, "owner-session");
         org.mockito.Mockito.when(entitlementService.current(7L))
                 .thenReturn(new CurrentEntitlementResponse(EntitlementState.INACTIVE, null));
@@ -101,7 +102,7 @@ class BillingControllerAuthorizationTest {
 
     @Test
     void PG_승인_후_저장_실패는_계약된_500_안내로_변환한다() {
-        var response = controller.approvalPersistenceFailure(
+        ResponseEntity<ApiResponse<Void>> response = controller.approvalPersistenceFailure(
                 new PaymentApprovalPersistenceException(new IllegalStateException("internal"))
         );
         ApiResponse<?> body = response.getBody();

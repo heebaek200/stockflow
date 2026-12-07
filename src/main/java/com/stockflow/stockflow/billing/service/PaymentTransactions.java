@@ -16,7 +16,7 @@ import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// 결제와 점주의 처리 중 참조를 하나의 DB 트랜잭션에서 갱신
+/** 결제와 점주의 처리 중 참조를 하나의 DB 트랜잭션에서 갱신 */
 @Service
 public class PaymentTransactions {
 
@@ -37,7 +37,7 @@ public class PaymentTransactions {
         this.entitlements = entitlements;
     }
 
-    // 점주와 기존 요청을 잠근 뒤 새 결제 또는 멱등 응답을 결정
+    /** 점주와 기존 요청을 잠근 뒤 새 결제 또는 멱등 응답을 결정 */
     @Transactional
     public PreparedPayment prepare(
             long ownerId,
@@ -76,7 +76,7 @@ public class PaymentTransactions {
         return new PreparedPayment(payment, true);
     }
 
-    // 소유 결제를 잠금 조회하고, 처리 중 참조가 맞는지 확인
+    /** 소유 결제를 잠금 조회하고, 처리 중 참조가 맞는지 확인 */
     @Transactional
     public Payment findForConfirmation(long ownerId, long paymentId) {
         Owner owner = lockOwner(ownerId);
@@ -88,7 +88,7 @@ public class PaymentTransactions {
         return payment;
     }
 
-    // PG 승인 결과와 이용권을 같은 트랜잭션에서 확정
+    /** PG 승인 결과와 이용권을 같은 트랜잭션에서 확정 */
     @Transactional
     public Payment approve(long ownerId, long paymentId, String transactionId, LocalDateTime approvedAt) {
         Owner owner = lockOwner(ownerId);
@@ -105,7 +105,7 @@ public class PaymentTransactions {
         return payment;
     }
 
-    // PG의 확정 실패 또는 취소와 처리 중 참조 해제를 께 저장
+    /** PG의 확정 실패 또는 취소와 처리 중 참조 해제를 함께 저장 */
     @Transactional
     public Payment fail(
             long ownerId,

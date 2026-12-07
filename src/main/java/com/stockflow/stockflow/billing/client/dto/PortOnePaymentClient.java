@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
+/** PortOne 결제 조회 API와 통신 */
 @Component
 public class PortOnePaymentClient {
 
@@ -27,11 +28,12 @@ public class PortOnePaymentClient {
         this.restClient = configured.build();
     }
 
+    /** PortOne 상점 식별자를 반환 */
     public String storeId() {
         return storeId;
     }
 
-    // PortOne 결제 정보를 조회
+    /** PortOne 결제 정보를 조회 */
     public Optional<PortOnePaymentResponse> getPayment(String paymentId) {
 
         try {

@@ -1,6 +1,6 @@
 package com.stockflow.stockflow.billing.service;
 
-// PortOne 결제가 승인된 뒤 내부 저장이 실패했음을 API 계층에 알린다.
+/** PortOne 결제가 승인된 뒤 내부 저장이 실패했음을 API 계층에 알린다. */
 public class PaymentApprovalPersistenceException extends RuntimeException {
 
     public PaymentApprovalPersistenceException(Throwable cause) {

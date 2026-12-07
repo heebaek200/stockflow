@@ -62,7 +62,7 @@ class EntitlementServiceTest {
     @Test
     void 현재_응답은_상태와_최종_만료_시각을_함께_반환한다() {
         LocalDateTime expiresAt = LocalDateTime.of(2027, 1, 6, 12, 0);
-        when(repository.findLatestActiveExpiresAt(1L, LocalDateTime.ofInstant(NOW, ZoneOffset.UTC)))
+        when(repository.findLatestUnexpiredExpiresAt(1L, LocalDateTime.ofInstant(NOW, ZoneOffset.UTC)))
                 .thenReturn(expiresAt);
 
         CurrentEntitlementResponse response = service.current(1L);
@@ -81,11 +81,11 @@ class EntitlementServiceTest {
         assertThat(service.grantOnce(payment, LocalDateTime.ofInstant(NOW, ZoneOffset.UTC)))
                 .isSameAs(existing);
         verify(repository, never()).save(any(Entitlement.class));
-        verify(repository, never()).findLatestActiveExpiresAt(any(), any());
+        verify(repository, never()).findLatestUnexpiredExpiresAt(any(), any());
     }
 
     @Test
-    void 새_이용권은_같은_결제와_점주에_연결해_저장한다() {
+    void 아직_시작하지_않은_연장_이용권의_최종_만료부터_새_기간을_부여한다() {
         Payment payment = mock(Payment.class);
         Owner owner = mock(Owner.class);
         LocalDateTime acquiredAt = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC);
@@ -94,7 +94,7 @@ class EntitlementServiceTest {
         when(payment.getOwner()).thenReturn(owner);
         when(owner.getId()).thenReturn(1L);
         when(repository.findByPaymentId(26L)).thenReturn(Optional.empty());
-        when(repository.findLatestActiveExpiresAt(1L, acquiredAt)).thenReturn(latestExpiresAt);
+        when(repository.findLatestUnexpiredExpiresAt(1L, acquiredAt)).thenReturn(latestExpiresAt);
         when(repository.save(any(Entitlement.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Entitlement saved = service.grantOnce(payment, acquiredAt);

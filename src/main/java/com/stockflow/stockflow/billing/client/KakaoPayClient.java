@@ -4,7 +4,7 @@ import com.stockflow.stockflow.billing.enums.PaymentProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-// 카카오페이 테스트 채널 설정을 제공
+/** 카카오페이 테스트 채널 설정을 제공 */
 @Component
 public class KakaoPayClient implements PaymentProviderChannel {
 

@@ -18,7 +18,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// 이용권 기간을 부여하고 현재 이용권 상태를 계산
+/** 이용권 기간을 부여하고 현재 이용권 상태를 계산 */
 @Service
 public class EntitlementService {
 
@@ -30,7 +30,7 @@ public class EntitlementService {
         this.clock = clock;
     }
 
-    // 같은 결제에 이용권이 없을 때만 30일 기간을 생성
+    /** 같은 결제에 이용권이 없을 때만 30일 기간을 생성 */
     @Transactional
     public Entitlement grantOnce(Payment payment, LocalDateTime acquiredAt) {
         if (payment.getId() == null) {
@@ -39,13 +39,13 @@ public class EntitlementService {
 
         return entitlements.findByPaymentId(payment.getId()).orElseGet(() -> {
             Long ownerId = payment.getOwner().getId();
-            LocalDateTime latestActiveExpiresAt = entitlements.findLatestActiveExpiresAt(ownerId, acquiredAt);
-            EntitlementPeriod period = EntitlementPeriod.grant(acquiredAt, latestActiveExpiresAt);
+            LocalDateTime latestUnexpiredExpiresAt = entitlements.findLatestUnexpiredExpiresAt(ownerId, acquiredAt);
+            EntitlementPeriod period = EntitlementPeriod.grant(acquiredAt, latestUnexpiredExpiresAt);
             return entitlements.save(Entitlement.grant(payment, period));
         });
     }
 
-    // 이용권이 유효한 점주는 ACTIVE, 만료 이력이 있는 점주는 INACTIVE다.
+    /** 이용권이 유효한 점주는 ACTIVE, 만료 이력이 있는 점주는 INACTIVE로 반환 */
     @Transactional(readOnly = true)
     public EntitlementState state(long ownerId) {
         LocalDateTime now = now();
@@ -57,18 +57,18 @@ public class EntitlementService {
                 : EntitlementState.NOT_PURCHASED;
     }
 
-    // 현재 이용권 상태와 유효 기간의 최종 만료 시각을 반환
+    /** 현재 이용권 상태와 환불되지 않은 기간의 최종 만료 시각을 반환 */
     @Transactional(readOnly = true)
     public CurrentEntitlementResponse current(long ownerId) {
         LocalDateTime now = now();
-        LocalDateTime finalExpiresAt = entitlements.findLatestActiveExpiresAt(ownerId, now);
+        LocalDateTime finalExpiresAt = entitlements.findLatestUnexpiredExpiresAt(ownerId, now);
         return new CurrentEntitlementResponse(
                 state(ownerId),
                 offset(finalExpiresAt)
         );
     }
 
-    // 결제 응답에 포할 해당 결제의 이용권 기간을 조회
+    /** 결제 응답에 포함할 해당 결제의 이용권 기간을 조회 */
     @Transactional(readOnly = true)
     public EntitlementResponse responseFor(Payment payment) {
         return entitlements.findByPaymentId(payment.getId())
@@ -79,14 +79,14 @@ public class EntitlementService {
                 .orElse(null);
     }
 
-    // 환불되지 않은 이용권 중 시작 시각이 가장 늦은 이용권을 반환
+    /** 환불되지 않은 이용권 중 시작 시각이 가장 늦은 이용권을 반환 */
     @Transactional(readOnly = true)
     public Entitlement latestUnrefunded(long ownerId) {
         List<Entitlement> latest = entitlements.findLatestUnrefundedByOwnerId(ownerId, PageRequest.of(0, 1));
         return latest.isEmpty() ? null : latest.getFirst();
     }
 
-    // 현재 시각을 저장 규칙인 UTC LocalDateTime으로 변환
+    /** 현재 시각을 저장 규칙인 UTC LocalDateTime으로 변환 */
     public LocalDateTime now() {
         return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
     }

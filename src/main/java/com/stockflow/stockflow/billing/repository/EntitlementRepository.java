@@ -12,11 +12,11 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-// 이용권의 기본 저장 및 조회를 제공
+/** 이용권의 기본 저장 및 조회를 제공 */
 public interface EntitlementRepository
         extends JpaRepository<Entitlement, Long> {
 
-    // 점주의 이용권 전체 조회
+    /** 점주의 이용권 전체 조회 */
     @Query("""
             SELECT e
             FROM Entitlement e
@@ -27,7 +27,7 @@ public interface EntitlementRepository
             @Param("ownerId") Long ownerId
     );
 
-    // 현재 사용 가능하고 환불 완료되지 않은 이용권 조회
+    /** 현재 사용 가능하고 환불 완료되지 않은 이용권 조회 */
     @Query("""
             SELECT e
             FROM Entitlement e
@@ -47,12 +47,11 @@ public interface EntitlementRepository
             @Param("now") LocalDateTime now
     );
 
-    // 유효한 이용권의 최종 만료 시각을 조회
+    /** 아직 만료되지 않은 환불 제외 이용권 중 가장 늦은 만료 시각을 조회 */
     @Query("""
             SELECT MAX(e.expiresAt)
             FROM Entitlement e
             WHERE e.owner.id = :ownerId
-              AND e.startsAt <= :now
               AND e.expiresAt > :now
               AND NOT EXISTS (
                   SELECT r.id
@@ -61,18 +60,18 @@ public interface EntitlementRepository
                     AND r.status = com.stockflow.stockflow.billing.enums.RefundStatus.SUCCEEDED
               )
             """)
-    LocalDateTime findLatestActiveExpiresAt(
+    LocalDateTime findLatestUnexpiredExpiresAt(
             @Param("ownerId") Long ownerId,
             @Param("now") LocalDateTime now
     );
 
-    // 결제 한 건으로 이미 이용권을 만들었는지 확인
+    /** 결제 한 건으로 이미 이용권을 만들었는지 확인 */
     boolean existsByPayment_Id(Long paymentId);
 
-    // 점주가 과거에 이용권을 받은 적이 있는지 확인
+    /** 점주가 과거에 이용권을 받은 적이 있는지 확인 */
     boolean existsByOwner_Id(Long ownerId);
 
-    // 전액 환불되지 않은 이용권 중 시작 시각이 가장 늦은 건을 조회
+    /** 전액 환불되지 않은 이용권 중 시작 시각이 가장 늦은 건을 조회 */
     @Query("""
             SELECT e
             FROM Entitlement e
@@ -90,7 +89,7 @@ public interface EntitlementRepository
             Pageable pageable
     );
 
-    // 특정 결제에 연결된 이용권 조회
+    /** 특정 결제에 연결된 이용권 조회 */
     @Query("""
             SELECT e
             FROM Entitlement e
@@ -100,7 +99,7 @@ public interface EntitlementRepository
             @Param("paymentId") Long paymentId
     );
 
-    // 이용권 연장 시 점주의 이용권 행 잠금
+    /** 이용권 연장 시 점주의 이용권 행을 잠금 조회 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT e

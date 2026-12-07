@@ -20,7 +20,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-// 환불 테이블의 영속 상태를 관리
+/** 환불 테이블의 영속 상태를 관리 */
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity

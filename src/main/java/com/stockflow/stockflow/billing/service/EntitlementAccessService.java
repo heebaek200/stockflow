@@ -6,7 +6,7 @@ import com.stockflow.stockflow.billing.enums.EntitlementState;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// 다른 기능에서 재사용할 이용권 상태 및 접근 판정을 제공
+/** 다른 기능에서 재사용할 이용권 상태 및 접근 판정을 제공 */
 @Service
 public class EntitlementAccessService {
 
@@ -16,17 +16,19 @@ public class EntitlementAccessService {
         this.entitlements = entitlements;
     }
 
+    /** 점주의 이용권 상태를 반환 */
     @Transactional(readOnly = true)
     public EntitlementState state(long ownerId) {
         return entitlements.state(ownerId);
     }
 
+    /** 점주에게 활성 이용권이 있는지 확인 */
     @Transactional(readOnly = true)
     public boolean hasActiveEntitlement(long ownerId) {
         return state(ownerId) == EntitlementState.ACTIVE;
     }
 
-    // 유효한 이용권이 필요한 기능에서 공통으로 호출
+    /** 유효한 이용권이 필요한 기능에서 공통으로 호출 */
     @Transactional(readOnly = true)
     public void requireActiveEntitlement(long ownerId) {
         if (!hasActiveEntitlement(ownerId)) {
@@ -34,13 +36,13 @@ public class EntitlementAccessService {
         }
     }
 
-    // 첫 결제 전 설정 또는 활성 이용권이 있는 점주의 설정 접근 여부다.
+    /** 첫 결제 전 설정 또는 활성 이용권이 있는 점주의 설정 접근 여부를 반환 */
     @Transactional(readOnly = true)
     public boolean canAccessInitialSetup(long ownerId) {
         return state(ownerId) != EntitlementState.INACTIVE;
     }
 
-    // 첫 결제 전 점주와 이용권이 활성인 점주는 허용하고 만료된 점주는 거절
+    /** 첫 결제 전 점주와 활성 이용권 점주는 허용하고 만료 점주는 거절 */
     @Transactional(readOnly = true)
     public void requireInitialSetupAccess(long ownerId) {
         if (!canAccessInitialSetup(ownerId)) {
