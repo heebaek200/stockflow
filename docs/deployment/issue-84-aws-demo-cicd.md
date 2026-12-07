@@ -474,6 +474,25 @@ curl.exe -sS -o NUL -w '/api/auth/me %{http_code}\n' "$origin/api/auth/me"
 3. 워크플로가 `main`에 병합됐으면 **Actions → Demo deployment → Run workflow**에서 브랜치 `main`, `commit`에 전체 SHA, `mode`에 `deploy`를 지정한다. [GitHub Actions 수동 실행](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 4. 실행이 성공하면 Summary에서 CI 실행, 빌드 산출물과 체크섬, ECR 태그·다이제스트, 서버와 공개 HTTPS 결과를 확인한다. 실행 URL, 후보 SHA, `/login 200`, `/api/auth/me 401`이 보이는 증빙을 기록한다.
 
+### 후속 배포 검증 및 추적 기준
+
+- 서비스 전환 전 후보 백엔드를 `demo` 프로파일로 기동해 Hibernate, 공통 제약, PortOne 스키마를 확인한다. 시연 Redis는 `docker compose exec -T redis redis-cli PING`의 `PONG`으로 확인한다. Redis의 앱 세션 동작은 로그인 검증에 포함한다.
+- EC2와 GitHub Runner에서 `/login`의 `200`, 미인증 `/api/auth/me`의 `401`을 확인한다. 제공된 `index.html`이 직접 참조하는 동일 출처의 JS·CSS는 각각 `200`과 해당 리소스의 `Content-Type`이 필요하다. 누락된 리소스와 `200 text/html` fallback은 실패로 처리한다.
+- Runner의 공개 HTTPS 검사는 최초 1회와 재시도 2회까지 실행한다. 최종 실패 시 Actions를 실패 처리하고, EC2의 전환 결과와 수동 복구 필요 여부, 복구 디렉터리와 [복구 절차](#manual-recovery)를 Summary에 남긴다. 공개 HTTPS 검사 실패 후의 복구는 운영자가 수행한다.
+- 배포 대상 SHA와 발급된 SSM Command ID는 Actions 로그와 Summary에 남긴다. 조회한 `Status`, `StatusDetails`, `ResponseCode`와 서버가 보고한 실패 단계, 로그 및 복구 디렉터리 경로를 기록한다. 조회 실패나 대기 시간 초과 시에는 Command ID와 마지막으로 확인한 상태 및 조회 실패 원인을 기록한다. 원문 stderr와 앱 로그는 EC2에 보관한다.
+- 시연 계정으로 로그인한 뒤 해당 점포의 기존 품목 재고를 조회한다. 인증된 `/api/auth/me`와 `GET /api/stores/{storeId}/items/{itemId}/stock`에서 `200`과 해당 계정·품목 데이터를 확인한다. [REST API 계약](../api-design.md)
+
+| 배포 결과 | 운영자 조치 |
+|---|---|
+| 전환 전 실패 | 기존 버전을 유지하고 실패 단계의 로그를 확인한다. |
+| EC2에서 이전 버전 복구 확인 | 추가 전환 없이 복구된 버전의 공개 HTTPS를 확인한다. |
+| EC2 전환 완료 후 공개 검사 최종 실패 | 신규 버전이 적용된 상태로 기록한다. 원인을 확인하고 복구가 필요하면 기존 수동 복구 절차를 실행한다. |
+| 복구 실패 또는 SSM 결과 미확인 | 서버 상태를 미확인으로 기록한다. Run Command와 EC2에서 실제 버전을 확인한 뒤 복구 여부를 결정한다. |
+
+후속 구현에서는 정상 배포, CI·스키마 실패 시 전환 차단, 정적 리소스 누락·HTML fallback, 공개 HTTPS 일시·최종 실패, SSM 조회 실패·타임아웃, `test-rollback` 복구와 민감정보 비노출을 검증한다.
+
+<a id="manual-recovery"></a>
+
 ### 실패 확인 및 복구
 
 - 새 백엔드는 기존 앱과 다른 루프백 포트에서 `demo` 프로파일로 먼저 기동한다. 스키마 검사 또는 기동이 실패하면 서비스 전환 전에 중단한다. 스키마 변경은 배포 워크플로 밖에서 승인된 절차로 적용한다.
@@ -522,7 +541,7 @@ cd ~/stockflow-demo && sudo test -r "$image_override" &&
 
 이미지가 로컬에 없으면 [#83의 ECR 로그인·다운로드 절차](issue-83-aws-demo-first-deploy.md)를 따라 위 설정의 이미지를 내려받는다. 12단계를 다시 실행한다.
 
-로컬에서 `actionlint`와 Bash 구문 검사를 통과했다. 모의 AWS·Docker 응답으로 정상 전환, 스키마 검증 실패 시 기존 버전 유지, 전환 후 실패 시 이전 이미지와 프런트엔드 복원을 확인했다. GitHub Actions의 역할 인수, ECR 업로드, 실제 서비스 배포와 복구는 검증 대기다.
+기준 커밋 `743129a`에서 `actionlint`와 Bash 구문 검사를 통과했다. 모의 AWS·Docker 응답으로 정상 전환, 스키마 검증 실패 시 기존 버전 유지, 전환 후 실패 시 이전 이미지와 프런트엔드 복원을 확인했다. 후속 배포 검증 기준의 구현과 실제 AWS에서의 역할 인수·업로드·배포·복구는 검증 대기다.
 
 ## 트러블슈팅
 
