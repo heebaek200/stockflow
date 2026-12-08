@@ -77,10 +77,22 @@ public class StaffAssignment {
                 .put("canCorrectReceipt", canCorrectReceipt);
     }
 
-    /** 계정 삭제에 수반해 활성 배정을 닫으며 기존 회수 시각은 보존한다. */
+    /** 배정을 회수하며 재요청 또는 계정 삭제 시 기존 회수 시각은 보존한다. */
     public void delete(LocalDateTime now) {
         if (deletedAt == null) deletedAt = now;
         canViewDashboard = false;
         canCorrectReceipt = false;
+    }
+
+    /** 고정된 점포를 유지하고 복원 시 선택한 권한을 적용한다. */
+    public void restore(boolean dashboard, boolean receipt) {
+        deletedAt = null;
+        changePermissions(dashboard, receipt);
+    }
+
+    /** 활성 배정의 독립 권한을 변경한다. 활성 여부와 이력은 서비스에서 검사한다. */
+    public void changePermissions(boolean dashboard, boolean receipt) {
+        canViewDashboard = dashboard;
+        canCorrectReceipt = receipt;
     }
 }
