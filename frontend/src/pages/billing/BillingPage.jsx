@@ -67,30 +67,59 @@ function formatAmount(amount) {
     return `${Number(amount ?? 0).toLocaleString('ko-KR')}원`
 }
 
-function readPrepareAttempt(provider) {
-    try {
-        const saved = JSON.parse(sessionStorage.getItem(PREPARE_KEY))
-        if (saved?.provider === provider && saved?.requestKey) return saved
-    } catch {
-        // 저장된 요청 키가 잘못된 경우 새 결제 시도 키를 만든다.
-    }
+function prepareStorageKey(accountId) {
+    return `${PREPARE_KEY}.${accountId}`
+}
 
-    const attempt = {
-        provider,
-        requestKey: crypto.randomUUID(),
+function readPrepareAttempts(accountId) {
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(prepareStorageKey(accountId)))
+        return saved && typeof saved === 'object' ? saved : {}
+    } catch {
+        return {}
     }
-    sessionStorage.setItem(PREPARE_KEY, JSON.stringify(attempt))
+}
+
+/**
+ * 계정과 결제사별 준비 요청 키를 재사용한다.
+ * 결제사 전환이나 재요청으로 같은 논리 결제가 새 요청으로 바뀌지 않게 한다.
+ */
+function readPrepareAttempt(accountId, provider) {
+    const attempts = readPrepareAttempts(accountId)
+    if (attempts[provider]?.requestKey) return attempts[provider]
+
+    const attempt = { provider, requestKey: crypto.randomUUID() }
+    sessionStorage.setItem(
+        prepareStorageKey(accountId),
+        JSON.stringify({ ...attempts, [provider]: attempt }),
+    )
     return attempt
 }
 
-function clearPrepareAttempt(paymentId) {
-    try {
-        const saved = JSON.parse(sessionStorage.getItem(PREPARE_KEY))
-        if (String(saved?.paymentId) === String(paymentId)) {
-            sessionStorage.removeItem(PREPARE_KEY)
+function savePrepareAttempt(accountId, attempt) {
+    const attempts = readPrepareAttempts(accountId)
+    sessionStorage.setItem(
+        prepareStorageKey(accountId),
+        JSON.stringify({ ...attempts, [attempt.provider]: attempt }),
+    )
+}
+
+/**
+ * 서버에서 승인 또는 실패가 확정된 결제의 준비 정보만 제거한다.
+ * 다른 결제사나 계정의 진행 중인 요청 키는 보존한다.
+ */
+function clearPrepareAttempt(paymentId, accountId) {
+    const attempts = readPrepareAttempts(accountId)
+    let changed = false
+    for (const [provider, attempt] of Object.entries(attempts)) {
+        if (String(attempt?.paymentId) === String(paymentId)) {
+            delete attempts[provider]
+            changed = true
         }
-    } catch {
-        sessionStorage.removeItem(PREPARE_KEY)
+    }
+
+    if (changed) {
+        sessionStorage.setItem(prepareStorageKey(accountId), JSON.stringify(attempts))
     }
 
     sessionStorage.removeItem(`${PAYMENT_REF_PREFIX}${paymentId}`)
@@ -148,8 +177,8 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
     const [pending, setPending] = useState(false)
     const handledReturn = useRef(false)
 
-    const refreshPage = useCallback(async (targetPage = 0) => {
-        setError(null)
+    const refreshPage = useCallback(async (targetPage = 0, { preserveFeedback = false } = {}) => {
+        if (!preserveFeedback) setError(null)
         setHistoryLoading(true)
 
         try {
@@ -181,6 +210,10 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
         return payment
     }, [refreshPage])
 
+    /**
+     * 서버에 결제 결과를 확인하고 상세·목록·이용권을 갱신한다.
+     * 결과 미확정이면 PENDING을 실패로 단정하지 않고 재확인할 수 있도록 상세와 목록을 다시 조회한다.
+     */
     const confirmAndRefresh = useCallback(async (paymentId, action) => {
         setPending(true)
         setError(null)
@@ -188,7 +221,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
         try {
             const payment = await confirmPaymentResult(paymentId, action)
             if (payment.status === 'APPROVED' || payment.status === 'FAILED') {
-                clearPrepareAttempt(paymentId)
+                clearPrepareAttempt(paymentId, account?.accountId)
             }
             setSelectedPayment(payment)
             setMessage(
@@ -202,16 +235,32 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
             return payment
         } catch (requestError) {
             setError(requestError)
+            const resultUnconfirmed = requestError.code === 'PAYMENT_RESULT_UNCONFIRMED'
             setMessage(
-                requestError.code === 'PAYMENT_RESULT_UNCONFIRMED'
+                resultUnconfirmed
                     ? '결제 결과를 확인 중입니다. 잠시 후 같은 결제 건을 다시 확인해 주세요.'
                     : '',
             )
+
+            if (resultUnconfirmed) {
+                try {
+                    const payment = await getPayment(paymentId)
+                    setSelectedPayment(payment)
+                } catch {
+                    // 상세 조회가 실패해도 원래의 미확정 오류와 재확인 안내를 유지한다.
+                }
+
+                try {
+                    await refreshPage(0, { preserveFeedback: true })
+                } catch {
+                    // 목록 조회가 실패해도 원래의 미확정 오류와 재확인 안내를 유지한다.
+                }
+            }
             return null
         } finally {
             setPending(false)
         }
-    }, [refreshPage])
+    }, [account?.accountId, refreshPage])
 
     useEffect(() => {
         if (
@@ -225,6 +274,10 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
 
         handledReturn.current = true
 
+        /**
+         * 반환 경로와 PG 식별자를 서버 저장 정보와 대조한 뒤 결제 결과를 확인한다.
+         * URL 값만으로 성공을 표시하지 않고, 대조가 안 되면 서버 상태만 보여준다.
+         */
         async function handleReturn() {
             const internalPaymentId = returnParams.paymentId
             const expectedProvider = slugProviders[returnParams.provider]
@@ -281,7 +334,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
                 // 취소·실패를 추측하지 않고 동일 결제를 서버에서 재확인한다.
                 await confirmAndRefresh(internalPaymentId, 'approve')
             } else {
-                clearPrepareAttempt(internalPaymentId)
+                clearPrepareAttempt(internalPaymentId, account?.accountId)
                 setMessage(`서버 결제 상태: ${getPaymentStatus(payment.status, payment.failureCode)}`)
                 await refreshPage()
             }
@@ -290,6 +343,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
 
         void handleReturn().catch(setError)
     }, [
+        account?.accountId,
         account?.role,
         invalidReturnPath,
         returnParams,
@@ -297,6 +351,10 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
         refreshPage,
     ])
 
+    /**
+     * 저장된 준비 키로 서버에서 결제를 준비하고 PG 창을 연 뒤 서버에 결과를 확인한다.
+     * 응답이 불확실하거나 다른 결제가 진행 중이면 실패로 새 결제를 만들지 않고 기존 결제 확인을 안내한다.
+     */
     async function startPayment() {
         if (pending) return
 
@@ -305,16 +363,16 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
         setMessage('결제를 준비하고 있습니다.')
 
         try {
-            const attempt = readPrepareAttempt(provider)
+            const attempt = readPrepareAttempt(account.accountId, provider)
             const prepared = await preparePayment(provider, attempt.requestKey)
-            sessionStorage.setItem(
-                PREPARE_KEY,
-                JSON.stringify({ ...attempt, paymentId: String(prepared.paymentId) }),
-            )
+            savePrepareAttempt(account.accountId, {
+                ...attempt,
+                paymentId: String(prepared.paymentId),
+            })
 
             if (!prepared.checkout) {
                 if (prepared.status === 'APPROVED' || prepared.status === 'FAILED') {
-                    clearPrepareAttempt(prepared.paymentId)
+                    clearPrepareAttempt(prepared.paymentId, account.accountId)
                 }
                 setMessage(
                     `기존 결제의 서버 상태: ${getPaymentStatus(prepared.status)}`,
@@ -368,7 +426,19 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
 
         } catch (requestError) {
             setError(requestError)
-            setMessage('')
+            const operationInProgress = requestError.code === 'BILLING_OPERATION_IN_PROGRESS'
+            setMessage(
+                operationInProgress
+                    ? '이전 결제가 아직 처리 중입니다. 결제 내역에서 해당 결제를 찾아 같은 결제 결과를 다시 확인해 주세요.'
+                    : '',
+            )
+            if (operationInProgress) {
+                try {
+                    await refreshPage(0, { preserveFeedback: true })
+                } catch {
+                    // 기존 결제 안내와 요청 오류를 유지한다.
+                }
+            }
         } finally {
             setPending(false)
         }
@@ -383,7 +453,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
             setSelectedPayment(payment)
             setMessage(
                 payment.status === 'PENDING'
-                    ? '결제 상태가 처리 중입니다. 서버에 같은 결제 건을 재확인할 수 있습니다.'
+                    ? '결제 결과를 확인하고 있어요. 결제를 완료했다면 아래 버튼을 눌러 상태를 확인해 주세요. 확인이 끝날 때까지 새 결제를 시작하지 마세요.'
                     : '',
             )
         } catch (requestError) {
@@ -393,6 +463,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
         }
     }
 
+    /** PENDING 결제만 기존 결제 ID로 다시 확인해 새 결제 및 중복 이용권 지급을 막는다. */
     async function reconcilePayment(paymentId) {
         await confirmAndRefresh(paymentId, 'approve')
     }
@@ -488,8 +559,8 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
                 )}
             </section>
 
-            <section className="panel" aria-labelledby="payment-history-title">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+            <section className="panel min-w-0 w-full" aria-labelledby="payment-history-title">
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
                     <h2 id="payment-history-title" className="text-xl font-bold">
                         결제 내역
                     </h2>
@@ -512,7 +583,13 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
                 ) : payments.length === 0 ? (
                     <p className="text-sm text-[#52645a]">결제 내역이 없습니다.</p>
                 ) : (
-                    <div className="overflow-x-auto">
+                    <div className="min-w-0 space-y-3">
+                    {payments.some((payment) => payment.status === 'PENDING') && (
+                        <StatusMessage>
+                            결제 결과를 확인하고 있어요. 결제를 완료했다면 아래 버튼을 눌러 상태를 확인해 주세요. 확인이 끝날 때까지 새 결제를 시작하지 마세요.
+                        </StatusMessage>
+                    )}
+                    <div className="w-full min-w-0 max-w-full overflow-x-auto">
                         <table className="w-full min-w-[620px] border-collapse text-left text-sm">
                             <thead>
                             <tr className="border-b border-[#dce4dc] text-[#52645a]">
@@ -536,7 +613,22 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
                                     </td>
                                     <td className="p-3">{formatAmount(payment.amount)}</td>
                                     <td className="p-3">
-                                        {getPaymentStatus(payment.status, payment.failureCode)}
+                                        <div className="grid justify-items-start gap-2">
+                                            <span>{getPaymentStatus(payment.status, payment.failureCode)}</span>
+                                            {payment.status === 'PENDING' && (
+                                                <button
+                                                    type="button"
+                                                    className="rounded-lg border border-[#9cb6a3] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#204d35] disabled:opacity-50"
+                                                    disabled={pending}
+                                                    aria-label={`결제 ${payment.paymentId} 같은 결제 결과 다시 확인`}
+                                                    onClick={() => {
+                                                        void reconcilePayment(payment.paymentId)
+                                                    }}
+                                                >
+                                                    {pending ? '확인 중…' : '같은 결제 결과 다시 확인'}
+                                                </button>
+                                            )}
+                                        </div>
                                     </td>
                                     <td className="p-3">
                                         {payment.entitlement
@@ -559,6 +651,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
                             ))}
                             </tbody>
                         </table>
+                    </div>
                     </div>
                 )}
 
