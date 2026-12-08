@@ -17,10 +17,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     /** 같은 점주의 준비 키에 해당하는 결제를 잠금 조회 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
-            SELECT p
-            FROM Payment p
-            WHERE p.owner.id = :ownerId
-              AND p.requestKey = :requestKey
+            select p
+            from Payment p
+            where p.owner.id = :ownerId
+              and p.requestKey = :requestKey
             """)
     Optional<Payment> findByOwnerAndRequestKeyForUpdate(
             @Param("ownerId") Long ownerId,
@@ -29,10 +29,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     /** 점주의 동일한 결제 준비 요청을 조회 */
     @Query("""
-            SELECT p
-            FROM Payment p
-            WHERE p.owner.id = :ownerId
-              AND p.requestKey = :requestKey
+            select p
+            from Payment p
+            where p.owner.id = :ownerId
+              and p.requestKey = :requestKey
             """)
     Optional<Payment> findByOwnerAndRequestKey(
             @Param("ownerId") Long ownerId,
@@ -42,10 +42,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     /** 점주 소유의 결제를 잠금 조회 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
-            SELECT p
-            FROM Payment p
-            WHERE p.id = :paymentId
-              AND p.owner.id = :ownerId
+            select p
+            from Payment p
+            where p.id = :paymentId
+              and p.owner.id = :ownerId
             """)
     Optional<Payment> findByIdAndOwnerIdForUpdate(
             @Param("paymentId") Long paymentId,
@@ -57,10 +57,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     /** PG사 거래 식별자로 결제를 조회 */
     @Query("""
-            SELECT p
-            FROM Payment p
-            WHERE p.providerCode = :providerCode
-              AND p.providerPaymentId = :providerPaymentId
+            select p
+            from Payment p
+            where p.providerCode = :providerCode
+              and p.providerPaymentId = :providerPaymentId
             """)
     Optional<Payment> findByProviderPaymentId(
             @Param("providerCode") PaymentProvider providerCode,
