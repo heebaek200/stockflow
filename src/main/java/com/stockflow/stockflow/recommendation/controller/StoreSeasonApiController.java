@@ -10,9 +10,7 @@ import com.stockflow.stockflow.recommendation.service.StoreSeasonService;
 import com.stockflow.stockflow.recommendation.service.StoreSeasonService.SeasonDraft;
 import com.stockflow.stockflow.recommendation.service.StoreSeasonService.SeasonList;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import java.time.DateTimeException;
 import java.time.MonthDay;
 import java.util.ArrayList;
@@ -59,25 +57,48 @@ public class StoreSeasonApiController {
         }
     }
 
-    /** 목록 전체를 입력받고 각 행의 월·일을 검증한다. */
+    /** 목록 전체를 입력받고 각 시즌의 이름과 월·일을 검증한다. */
     public record SeasonRequest(@NotNull List<@NotNull @Valid SeasonBody> seasons) {
         private List<SeasonDraft> toDrafts() {
             List<SeasonDraft> drafts = new ArrayList<>(seasons.size());
             for (int index = 0; index < seasons.size(); index++) {
                 SeasonBody row = seasons.get(index);
                 String field = "seasons[" + index + "].";
+                String name = parseName(row.name(), field + "name");
                 MonthDay start = parseDate(row.startMonth(), row.startDay(), field + "start");
                 MonthDay end = parseDate(row.endMonth(), row.endDay(), field + "end");
-                drafts.add(new SeasonDraft(row.name(), start, end));
+                drafts.add(new SeasonDraft(name, start, end));
             }
             return drafts;
         }
     }
 
-    /** 시즌 이름과 월·일을 JSON 요청으로 받는다. */
-    public record SeasonBody(@NotBlank @Size(max = 50) String name,
+    /** Jackson이 숫자나 불리언을 문자열로 바꾸기 전에 원래 JSON 타입을 확인할 수 있게 받는다. */
+    public record SeasonBody(JsonNode name,
                              JsonNode startMonth, JsonNode startDay,
                              JsonNode endMonth, JsonNode endDay) {}
+
+    /** 문자열 타입을 확인한 뒤 이름의 필수값과 길이를 검증한다. */
+    private static String parseName(JsonNode value, String field) {
+        if (value == null || value.isMissingNode() || value.isNull()) {
+            throw new InvalidFieldException(field, FieldErrorCode.REQUIRED, "시즌 이름을 입력해 주세요.");
+        }
+
+        // 숫자 123과 불리언 true는 요청 형식 오류로 처리한다. 문자열 "123"은 허용한다.
+        if (!value.isString()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+
+        String name = value.stringValue();
+        if (name.isBlank()) {
+            throw new InvalidFieldException(field, FieldErrorCode.REQUIRED, "시즌 이름을 입력해 주세요.");
+        }
+        if (name.length() > 50) {
+            throw new InvalidFieldException(field, FieldErrorCode.OUT_OF_RANGE,
+                    "시즌 이름은 50자 이하여야 합니다.");
+        }
+        return name;
+    }
 
     /** 월·일의 정수 범위와 실제 달력의 유효성을 검사한다. */
     private static MonthDay parseDate(JsonNode month, JsonNode day, String prefix) {

@@ -3,6 +3,7 @@ package com.stockflow.stockflow.inventory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -44,6 +45,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -665,6 +668,69 @@ class InventoryApiIntegrationTest {
         mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.seasons.length()").value(1))
                 .andExpect(jsonPath("$.data.seasons[0].name").value("봄"));
+    }
+
+    /** 시즌 이름이 문자열이 아니면 목록 전체를 거절하고 기존 설정을 유지한다. */
+    @ParameterizedTest
+    @ValueSource(strings = {"123", "true"})
+    void rejectsNonStringSeasonNamesWithoutReplacingExistingSeasons(String nameToken) throws Exception {
+        StoreFixture fixture = createStore();
+        grantEntitlement(fixture.login().principal().accountId());
+        String path = "/api/stores/" + fixture.storeId() + "/settings/seasons";
+        saveSeasons(fixture, path, """
+                {"seasons":[{"name":"기존 여름","startMonth":6,"startDay":1,"endMonth":8,"endDay":31}]}
+                """).andExpect(status().isOk());
+
+        // 잘못된 이름 앞에 유효한 행을 넣어도 목록 일부가 먼저 반영되지 않아야 한다.
+        ResultActions invalid = saveSeasons(fixture, path, """
+                {"seasons":[
+                    {"name":"가을","startMonth":9,"startDay":1,"endMonth":11,"endDay":30},
+                    {"name":%s,"startMonth":3,"startDay":1,"endMonth":5,"endDay":31}
+                ]}
+                """.formatted(nameToken));
+        ResultActions current = mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()));
+
+        assertAll(
+                () -> invalid.andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.code").value("INVALID_REQUEST")),
+                () -> current.andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.seasons.length()").value(1))
+                        .andExpect(jsonPath("$.data.seasons[0].name").value("기존 여름"))
+                        .andExpect(jsonPath("$.data.seasons[0].startMonth").value(6))
+                        .andExpect(jsonPath("$.data.seasons[0].startDay").value(1))
+                        .andExpect(jsonPath("$.data.seasons[0].endMonth").value(8))
+                        .andExpect(jsonPath("$.data.seasons[0].endDay").value(31)));
+    }
+
+    /** JSON 문자열은 숫자 모양이어도 허용하며 이름의 길이와 필수값 제약은 유지한다. */
+    @Test
+    void acceptsStringSeasonNamesAndPreservesNameValidation() throws Exception {
+        StoreFixture fixture = createStore();
+        grantEntitlement(fixture.login().principal().accountId());
+        String path = "/api/stores/" + fixture.storeId() + "/settings/seasons";
+        String request = """
+                {"seasons":[{"name":%s,"startMonth":3,"startDay":1,"endMonth":5,"endDay":31}]}
+                """;
+
+        saveSeasons(fixture, path, request.formatted("\"123\""))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.seasons[0].name").value("123"));
+        String longestAllowed = "가".repeat(50);
+        saveSeasons(fixture, path, request.formatted(json.writeValueAsString(longestAllowed)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.seasons[0].name").value(longestAllowed));
+        saveSeasons(fixture, path, request.formatted(json.writeValueAsString(longestAllowed + "가")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("seasons[0].name"))
+                .andExpect(jsonPath("$.errors[0].code").value("OUT_OF_RANGE"));
+        for (String missingValue : List.of("\"   \"", "null")) {
+            saveSeasons(fixture, path, request.formatted(missingValue))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors[0].field").value("seasons[0].name"))
+                    .andExpect(jsonPath("$.errors[0].code").value("REQUIRED"));
+        }
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.seasons[0].name").value(longestAllowed));
     }
 
     /** 첫 결제 전에는 조회만 가능하고, 다른 점주는 조회하거나 교체할 수 없다. */
