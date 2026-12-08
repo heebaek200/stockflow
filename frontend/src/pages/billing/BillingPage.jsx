@@ -83,6 +83,19 @@ function readPrepareAttempt(provider) {
     return attempt
 }
 
+function clearPrepareAttempt(paymentId) {
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(PREPARE_KEY))
+        if (String(saved?.paymentId) === String(paymentId)) {
+            sessionStorage.removeItem(PREPARE_KEY)
+        }
+    } catch {
+        sessionStorage.removeItem(PREPARE_KEY)
+    }
+
+    sessionStorage.removeItem(`${PAYMENT_REF_PREFIX}${paymentId}`)
+}
+
 function savePaymentReference(paymentId, provider, providerPaymentId) {
     sessionStorage.setItem(
         `${PAYMENT_REF_PREFIX}${paymentId}`,
@@ -113,19 +126,19 @@ function getConfirmationAction(result) {
 function getReturnQuery() {
     const params = new URLSearchParams(location.search)
     const paymentIds = params.getAll('paymentId')
-    const codes = params.getAll('code')
 
     return {
         providerPaymentId:
             paymentIds.length === 1 ? paymentIds[0] : undefined,
-        code: codes.length === 1 ? codes[0] : undefined,
-        hasDuplicateValues: paymentIds.length > 1 || codes.length > 1,
+        hasDuplicateValues: paymentIds.length > 1,
     }
 }
 
-export function BillingPage({ account, returnParams }) {
+export function BillingPage({ account, returnParams, invalidReturnPath = false }) {
     const [provider, setProvider] = useState('KAKAOPAY')
     const [payments, setPayments] = useState([])
+    const [historyLoading, setHistoryLoading] = useState(true)
+    const [historyLoaded, setHistoryLoaded] = useState(false)
     const [page, setPage] = useState(0)
     const [totalElements, setTotalElements] = useState(0)
     const [currentEntitlement, setCurrentEntitlement] = useState(null)
@@ -135,25 +148,31 @@ export function BillingPage({ account, returnParams }) {
     const [pending, setPending] = useState(false)
     const handledReturn = useRef(false)
 
-    const refreshPage = useCallback(async (targetPage = page) => {
+    const refreshPage = useCallback(async (targetPage = 0) => {
         setError(null)
+        setHistoryLoading(true)
 
-        const [paymentResult, entitlementResult] = await Promise.all([
-            getPayments({ page: targetPage, size: PAGE_SIZE }),
-            getCurrentEntitlement(),
-        ])
+        try {
+            const [paymentResult, entitlementResult] = await Promise.all([
+                getPayments({ page: targetPage, size: PAGE_SIZE }),
+                getCurrentEntitlement(),
+            ])
 
-        setPayments(paymentResult.items ?? [])
-        setPage(paymentResult.page ?? targetPage)
-        setTotalElements(paymentResult.totalElements ?? 0)
-        setCurrentEntitlement(entitlementResult)
-    }, [page])
+            setPayments(paymentResult.items ?? [])
+            setPage(paymentResult.page ?? targetPage)
+            setTotalElements(paymentResult.totalElements ?? 0)
+            setCurrentEntitlement(entitlementResult)
+            setHistoryLoaded(true)
+        } finally {
+            setHistoryLoading(false)
+        }
+    }, [])
 
     useEffect(() => {
-        if (account?.role !== 'OWNER') return
+        if (account?.role !== 'OWNER' || invalidReturnPath) return
 
         void refreshPage(0).catch(setError)
-    }, [account?.role, refreshPage])
+    }, [account?.role, invalidReturnPath, refreshPage])
 
     const showServerPayment = useCallback(async (paymentId) => {
         const payment = await getPayment(paymentId)
@@ -168,6 +187,9 @@ export function BillingPage({ account, returnParams }) {
 
         try {
             const payment = await confirmPaymentResult(paymentId, action)
+            if (payment.status === 'APPROVED' || payment.status === 'FAILED') {
+                clearPrepareAttempt(paymentId)
+            }
             setSelectedPayment(payment)
             setMessage(
                 payment.status === 'APPROVED'
@@ -192,7 +214,12 @@ export function BillingPage({ account, returnParams }) {
     }, [refreshPage])
 
     useEffect(() => {
-        if (!returnParams || handledReturn.current || account?.role !== 'OWNER') {
+        if (
+            !returnParams ||
+            invalidReturnPath ||
+            handledReturn.current ||
+            account?.role !== 'OWNER'
+        ) {
             return
         }
 
@@ -212,6 +239,10 @@ export function BillingPage({ account, returnParams }) {
                 return
             }
 
+            const query = getReturnQuery()
+            // PG가 반환한 쿼리는 필요한 식별자를 읽은 뒤 주소창에서 제거한다.
+            history.replaceState(null, '', routes.billing)
+
             // 소유 결제인지 서버에서 먼저 확인한다. URL의 provider는 성공 근거가 아니다.
             let payment
             try {
@@ -229,7 +260,6 @@ export function BillingPage({ account, returnParams }) {
                 return
             }
 
-            const query = getReturnQuery()
             const savedReference = readPaymentReference(internalPaymentId)
 
             if (
@@ -247,20 +277,21 @@ export function BillingPage({ account, returnParams }) {
             }
 
             if (payment.status === 'PENDING') {
-                const action = getConfirmationAction({ code: query.code })
-                await confirmAndRefresh(internalPaymentId, action)
+                // 모바일 반환의 outcome은 result로 고정이다. 쿼리 코드로
+                // 취소·실패를 추측하지 않고 동일 결제를 서버에서 재확인한다.
+                await confirmAndRefresh(internalPaymentId, 'approve')
             } else {
+                clearPrepareAttempt(internalPaymentId)
                 setMessage(`서버 결제 상태: ${getPaymentStatus(payment.status, payment.failureCode)}`)
                 await refreshPage()
             }
 
-            // 반환 쿼리값을 브라우저 주소창에 계속 남겨 두지 않는다.
-            history.replaceState(null, '', routes.billing)
         }
 
         void handleReturn().catch(setError)
     }, [
         account?.role,
+        invalidReturnPath,
         returnParams,
         confirmAndRefresh,
         refreshPage,
@@ -276,8 +307,15 @@ export function BillingPage({ account, returnParams }) {
         try {
             const attempt = readPrepareAttempt(provider)
             const prepared = await preparePayment(provider, attempt.requestKey)
+            sessionStorage.setItem(
+                PREPARE_KEY,
+                JSON.stringify({ ...attempt, paymentId: String(prepared.paymentId) }),
+            )
 
             if (!prepared.checkout) {
+                if (prepared.status === 'APPROVED' || prepared.status === 'FAILED') {
+                    clearPrepareAttempt(prepared.paymentId)
+                }
                 setMessage(
                     `기존 결제의 서버 상태: ${getPaymentStatus(prepared.status)}`,
                 )
@@ -308,8 +346,8 @@ export function BillingPage({ account, returnParams }) {
                     ).toString(),
                 })
             } catch {
-                // SDK 오류 문자열은 사용자에게 노출하지 않고 서버에서 실제 결과를 확인한다.
-                checkoutResult = { code: 'CHECKOUT_ERROR' }
+                // 응답 누락·통신 오류를 실패로 단정하지 않고 approve로 재확인한다.
+                checkoutResult = undefined
             }
 
             if (
@@ -323,14 +361,11 @@ export function BillingPage({ account, returnParams }) {
                 return
             }
 
-            const confirmed = await confirmAndRefresh(
+            await confirmAndRefresh(
                 prepared.paymentId,
                 getConfirmationAction(checkoutResult),
             )
 
-            if (confirmed?.status === 'APPROVED' || confirmed?.status === 'FAILED') {
-                sessionStorage.removeItem(PREPARE_KEY)
-            }
         } catch (requestError) {
             setError(requestError)
             setMessage('')
@@ -360,6 +395,21 @@ export function BillingPage({ account, returnParams }) {
 
     async function reconcilePayment(paymentId) {
         await confirmAndRefresh(paymentId, 'approve')
+    }
+
+    if (invalidReturnPath) {
+        return (
+            <section className="space-y-5">
+                <h1 className="page-title">결제 반환 오류</h1>
+                <StatusMessage error>
+                    결제 반환 주소가 올바르지 않습니다. 이 주소만으로 결제 완료 여부를 판단하지 않았습니다.
+                    결제 내역에서 서버에 저장된 상태를 확인해 주세요.
+                </StatusMessage>
+                <a className="text-[#204d35] underline" href={routes.billing}>
+                    결제 내역으로 이동
+                </a>
+            </section>
+        )
     }
 
     if (account && account.role !== 'OWNER') {
@@ -455,7 +505,11 @@ export function BillingPage({ account, returnParams }) {
                     </button>
                 </div>
 
-                {payments.length === 0 ? (
+                {historyLoading ? (
+                    <p className="text-sm text-[#52645a]">결제 내역을 불러오는 중입니다.</p>
+                ) : !historyLoaded ? (
+                    <p className="text-sm text-[#52645a]">결제 내역을 불러오지 못했습니다. 다시 시도해 주세요.</p>
+                ) : payments.length === 0 ? (
                     <p className="text-sm text-[#52645a]">결제 내역이 없습니다.</p>
                 ) : (
                     <div className="overflow-x-auto">

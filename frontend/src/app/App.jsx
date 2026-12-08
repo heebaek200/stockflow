@@ -31,12 +31,15 @@ export function App() {
   const returnMatch = pathname.match(
       /^\/billing\/return\/(kakaopay|toss-pay)\/([1-9]\d*)\/result$/,
   )
-  const isBillingReturn = Boolean(returnMatch)
+  const isBillingReturnPath =
+      pathname === routes.billingReturn ||
+      pathname.startsWith(`${routes.billingReturn}/`)
+  const isInvalidBillingReturn = isBillingReturnPath && !returnMatch
   const publicPage = ['/', routes.login, routes.signup].includes(pathname)
   const protectedPage =
       pathname === routes.account ||
       pathname === routes.billing ||
-      isBillingReturn
+      isBillingReturnPath
 
   const path =
       auth.status === 'anonymous' && auth.generation && !publicPage
@@ -62,7 +65,7 @@ export function App() {
     }
   }, [path])
 
-  const Page = isBillingReturn
+  const Page = isBillingReturnPath
       ? BillingPage
       : Object.hasOwn(pages, path)
           ? pages[path]
@@ -120,6 +123,7 @@ export function App() {
                 {!checking && (
                     <Page
                         account={auth.account}
+                        invalidReturnPath={isInvalidBillingReturn}
                         returnParams={
                           returnMatch
                               ? {
