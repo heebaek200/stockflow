@@ -1001,6 +1001,162 @@ class InventoryApiIntegrationTest {
                 Long.class, itemId);
     }
 
+    /** 실제 점포 등록의 기본값을 확인하고 첫 결제 전에도 두 채널을 독립적으로 저장한다. */
+    @Test
+    void createsDefaultStockAlertsAndUpdatesChannelsIndependentlyBeforeFirstPayment() throws Exception {
+        StoreFixture fixture = createStore();
+        byte[] created = mvc.perform(post("/api/stores").header(HttpHeaders.AUTHORIZATION, fixture.authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"알림 설정 점포\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsByteArray();
+        long storeId = json.readTree(created).path("data").path("id").longValue();
+        String path = stockAlertsPath(storeId);
+
+        expectStockAlerts(path, fixture, true, true, "09:00");
+        saveStockAlerts(path, fixture.authorization(), stockAlertsRequest(false, true, "00:00"))
+                .andExpect(status().isOk());
+        expectStockAlerts(path, fixture, false, true, "00:00");
+        saveStockAlerts(path, fixture.authorization(), stockAlertsRequest(true, false, "23:59"))
+                .andExpect(status().isOk());
+        expectStockAlerts(path, fixture, true, false, "23:59");
+        expectStockAlerts(stockAlertsPath(fixture.storeId()), fixture, true, true, "09:00");
+    }
+
+    /** 시각 범위·형식과 JSON 타입 오류가 기존 채널 또는 시각을 바꾸지 않는지 확인한다. */
+    @Test
+    void rejectsInvalidStockAlertRequestsWithoutChangingStoredSettings() throws Exception {
+        StoreFixture fixture = createStore();
+        String path = stockAlertsPath(fixture.storeId());
+        saveStockAlerts(path, fixture.authorization(), stockAlertsRequest(false, true, "16:45"))
+                .andExpect(status().isOk());
+
+        for (String invalidTime : List.of("24:00", "09:60", "9:00", "09:00:00")) {
+            saveStockAlerts(path, fixture.authorization(), stockAlertsRequest(true, false, invalidTime))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors[0].field").value("dailySendAt"))
+                    .andExpect(jsonPath("$.errors[0].code").value("INVALID_FORMAT"));
+        }
+        ObjectNode stringFlag = stockAlertsRequest(true, false, "10:00").put("headerEnabled", "false");
+        ObjectNode numericFlag = stockAlertsRequest(true, false, "10:00").put("emailEnabled", 1);
+        ObjectNode numericTime = stockAlertsRequest(true, false, "10:00").put("dailySendAt", 900);
+        for (ObjectNode invalidBody : List.of(stringFlag, numericFlag, numericTime)) {
+            saveStockAlerts(path, fixture.authorization(), invalidBody).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        ObjectNode missingTime = stockAlertsRequest(true, false, "10:00");
+        missingTime.remove("dailySendAt");
+        saveStockAlerts(path, fixture.authorization(), missingTime).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("dailySendAt"))
+                .andExpect(jsonPath("$.errors[0].code").value("REQUIRED"));
+
+        expectStockAlerts(path, fixture, false, true, "16:45");
+    }
+
+    /** 같은 JSON 키가 반복되면 마지막 값이 유효하더라도 저장된 설정을 유지한다. */
+    @ParameterizedTest
+    @ValueSource(strings = {"headerEnabled", "emailEnabled", "dailySendAt"})
+    void rejectsDuplicateStockAlertFieldsWithoutChangingStoredSettings(String duplicateField) throws Exception {
+        StoreFixture fixture = createStore();
+        String path = stockAlertsPath(fixture.storeId());
+        saveStockAlerts(path, fixture.authorization(), stockAlertsRequest(false, true, "16:45"))
+                .andExpect(status().isOk());
+
+        // 객체 매퍼로 요청을 만들면 중복 키가 사라지므로 원문 JSON을 그대로 보낸다.
+        String body = """
+                {"%s":"ignored","headerEnabled":true,"emailEnabled":false,"dailySendAt":"10:00"}
+                """.formatted(duplicateField);
+        ResultActions invalid = mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization())
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+
+        assertAll(
+                () -> invalid.andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.code").value("INVALID_REQUEST")),
+                () -> expectStockAlerts(path, fixture, false, true, "16:45"));
+    }
+
+    /** 배정된 점원과 다른 점주의 접근을 막고, 이용권 만료 후에는 소유 점주의 읽기만 허용한다. */
+    @Test
+    void restrictsStockAlertAccessByRoleOwnershipAndEntitlement() throws Exception {
+        StoreFixture fixture = createStore();
+        StoreFixture foreign = createStore();
+        long ownerId = fixture.login().principal().accountId();
+        grantEntitlement(ownerId);
+        grantEntitlement(foreign.login().principal().accountId());
+        String staff = authorization(startLogin(createStaff(ownerId, fixture.storeId()), AccountRole.STAFF));
+        String path = stockAlertsPath(fixture.storeId());
+        ObjectNode update = stockAlertsRequest(false, false, "11:30");
+        saveStockAlerts(path, fixture.authorization(), update).andExpect(status().isOk());
+
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, foreign.authorization()))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        saveStockAlerts(path, foreign.authorization(), stockAlertsRequest(true, true, "12:30"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, staff))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        saveStockAlerts(path, staff, stockAlertsRequest(true, true, "12:30"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        assertThat(jdbc.update("UPDATE entitlement SET starts_at = ?, expires_at = ? WHERE owner_id = ?",
+                now.minusDays(2), now.minusHours(1), ownerId)).isEqualTo(1);
+        saveStockAlerts(path, fixture.authorization(), stockAlertsRequest(true, true, "12:30"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        expectStockAlerts(path, fixture, false, false, "11:30");
+    }
+
+    /** 품목 API의 임계값과 기준 단위가 후속 알림이 읽는 품목 행과 일치한다. */
+    @Test
+    void keepsUpdatedItemThresholdsInTheInventoryBaseUnit() throws Exception {
+        StoreFixture fixture = createStore();
+        long itemId = createItem(fixture);
+        String path = items(fixture) + "/" + itemId;
+        ObjectNode thresholds = (ObjectNode) json.readTree(ITEM_JSON);
+        thresholds.put("shortageThreshold", 12).put("overstockThreshold", 40);
+        mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(thresholds)))
+                .andExpect(status().isOk());
+
+        thresholds.put("shortageThreshold", 41);
+        mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(thresholds)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("shortageThreshold"));
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.baseUnit").value("G"))
+                .andExpect(jsonPath("$.data.shortageThreshold").value(12))
+                .andExpect(jsonPath("$.data.overstockThreshold").value(40));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM item WHERE id = ? AND store_id = ?
+                  AND base_unit = 'G' AND shortage_threshold = 12 AND overstock_threshold = 40
+                """, Long.class, itemId, fixture.storeId())).isEqualTo(1);
+    }
+
+    private static String stockAlertsPath(long storeId) {
+        return "/api/stores/" + storeId + "/settings/stock-alerts";
+    }
+
+    private ObjectNode stockAlertsRequest(boolean headerEnabled, boolean emailEnabled, String dailySendAt) {
+        return json.createObjectNode().put("headerEnabled", headerEnabled)
+                .put("emailEnabled", emailEnabled).put("dailySendAt", dailySendAt);
+    }
+
+    private ResultActions saveStockAlerts(String path, String authorization, ObjectNode body) throws Exception {
+        return mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)));
+    }
+
+    private void expectStockAlerts(String path, StoreFixture fixture, boolean headerEnabled,
+                                   boolean emailEnabled, String dailySendAt) throws Exception {
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.headerEnabled").value(headerEnabled))
+                .andExpect(jsonPath("$.data.emailEnabled").value(emailEnabled))
+                .andExpect(jsonPath("$.data.dailySendAt").value(dailySendAt));
+    }
+
     /** 테스트에서 추가한 데이터와 Redis 로그인만 정리한다. */
     @AfterEach
     void removeFixtures() {

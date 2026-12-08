@@ -73,7 +73,7 @@ class StoreServiceTests {
     void rejectsUpdatingExistingStoreForExpiredOwnerWithoutChangingIt() {
         givenExpiredEntitlement();
         Store existing = store("기존 매장");
-        when(stores.findByIdAndOwnerId(70L, OWNER_ID)).thenReturn(Optional.of(existing));
+        when(stores.findLockedByIdAndOwnerId(70L, OWNER_ID)).thenReturn(Optional.of(existing));
 
         assertThatThrownBy(() -> service.update(ownerPrincipal(), 70L,
                 new StoreRequest("변경 요청", "new-area", "HIGH", "LARGE")))
@@ -134,7 +134,7 @@ class StoreServiceTests {
         var alertTimeBefore = existing.getStockAlertTime();
         var headerAlertBefore = existing.getStockHeaderEnabled();
         var emailAlertBefore = existing.getStockEmailEnabled();
-        when(stores.findByIdAndOwnerId(70L, OWNER_ID)).thenReturn(Optional.of(existing));
+        when(stores.findLockedByIdAndOwnerId(70L, OWNER_ID)).thenReturn(Optional.of(existing));
 
         Store updated = service.update(ownerPrincipal(), 70L,
                 new StoreRequest("변경 이름", "busan-haeundae", "HIGH", "LARGE"));
