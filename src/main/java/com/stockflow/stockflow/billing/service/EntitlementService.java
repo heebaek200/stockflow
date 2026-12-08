@@ -95,4 +95,12 @@ public class EntitlementService {
     private static OffsetDateTime offset(LocalDateTime value) {
         return value == null ? null : value.atOffset(ZoneOffset.UTC);
     }
+
+    public boolean hasEntitlementHistory(long ownerId) {
+        return entitlements.existsByOwnerId(ownerId);
+    }
+
+    public boolean hasActiveUnrefundedEntitlement(long ownerId, LocalDateTime now) {
+        return entitlements.existsActiveUnrefundedByOwnerId(ownerId, now);
+    }
 }
