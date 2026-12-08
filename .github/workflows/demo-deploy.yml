@@ -154,6 +154,7 @@ jobs:
       - name: Verify Run Command on the demo instance
         env:
           DEMO_INSTANCE_ID: ${{ secrets.DEMO_EC2_INSTANCE_ID }}
+          DEPLOY_COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
           if [[ ! "$DEMO_INSTANCE_ID" =~ ^i-[0-9a-f]+$ ]]; then
@@ -161,21 +162,25 @@ jobs:
             exit 1
           fi
 
-          command_id=$(aws ssm send-command --document-name AWS-RunShellScript \
+          printf 'AWS preflight commit: %s\n' "$DEPLOY_COMMIT" | tee -a "$GITHUB_STEP_SUMMARY"
+          if ! command_id=$(aws ssm send-command --document-name AWS-RunShellScript \
             --instance-ids "$DEMO_INSTANCE_ID" --timeout-seconds 60 \
             --parameters '{"commands":["echo stockflow-ssm-ok"],"executionTimeout":["30"]}' \
-            --query 'Command.CommandId' --output text)
-          echo "::add-mask::$command_id"
-          if ! aws ssm wait command-executed --command-id "$command_id" --instance-id "$DEMO_INSTANCE_ID"; then
-            aws ssm get-command-invocation --command-id "$command_id" --instance-id "$DEMO_INSTANCE_ID" \
-              --query '{Status:Status,Details:StatusDetails,ExitCode:ResponseCode}' --output json
+            --query 'Command.CommandId' --output text 2>/dev/null); then
+            echo 'AWS preflight failed to send Run Command.' | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-
-          output=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$DEMO_INSTANCE_ID" \
-            --query StandardOutputContent --output text)
-          if [[ "$output" != 'stockflow-ssm-ok' ]]; then
-            echo '::error::The demo instance returned unexpected output.'
+          printf 'Preflight SSM Command ID: %s\n' "$command_id" | tee -a "$GITHUB_STEP_SUMMARY"
+          aws ssm wait command-executed --command-id "$command_id" --instance-id "$DEMO_INSTANCE_ID" 2>/dev/null || true
+          if ! invocation=$(aws ssm get-command-invocation --command-id "$command_id" \
+            --instance-id "$DEMO_INSTANCE_ID" --output json 2>/dev/null); then
+            echo 'AWS preflight could not retrieve the Run Command result.' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          jq -c '{Status, StatusDetails, ResponseCode}' <<< "$invocation" | tee -a "$GITHUB_STEP_SUMMARY"
+          if ! jq -e '.Status == "Success" and .ResponseCode == 0 and (.StandardOutputContent | rtrimstr("\n")) == "stockflow-ssm-ok"' \
+            <<< "$invocation" > /dev/null; then
+            echo 'AWS preflight Run Command failed or returned unexpected output.' | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           echo 'AWS OIDC and Run Command verified.' >> "$GITHUB_STEP_SUMMARY"
@@ -281,53 +286,122 @@ jobs:
           DEMO_INSTANCE_ID: ${{ secrets.DEMO_EC2_INSTANCE_ID }}
           DEMO_ORIGIN: ${{ secrets.DEMO_HTTPS_ORIGIN }}
           DEPLOY_MODE: ${{ inputs.mode }}
+          DEPLOY_COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
+          report() { printf '%s\n' "$*" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          recovery_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/deployment/issue-84-aws-demo-cicd.md#manual-recovery"
+          report "Deploy commit: $DEPLOY_COMMIT"
+          report "[Manual recovery procedure]($recovery_url)"
           if [[ ! "$DEMO_ORIGIN" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
-            echo '::error::Set DEMO_HTTPS_ORIGIN to the public HTTPS origin without a trailing slash.'
+            report 'Failed stage: preflight. Set DEMO_HTTPS_ORIGIN to the HTTPS origin without a trailing slash.'
             exit 1
           fi
-          jq -n --rawfile script deploy/demo/deploy-release.sh \
+          jq -n --rawfile script deploy/demo/deploy-release.sh --rawfile probe deploy/demo/verify-demo-https.sh \
             --arg backend "$BACKEND_DIGEST" --arg frontend "$FRONTEND_DIGEST" \
             --arg origin "$DEMO_ORIGIN" --arg mode "$DEPLOY_MODE" \
-            '{commands: ["#!/usr/bin/env bash", ("set -- " + ([$backend, $frontend, $origin, $mode] | @sh)), $script], executionTimeout: ["900"]}' \
+            '{commands: ["#!/usr/bin/env bash", ("set -- " + ([$backend, $frontend, $origin, $mode] | @sh)), $probe, $script], executionTimeout: ["900"]}' \
             > "$RUNNER_TEMP/stockflow-ssm-params.json"
 
-          command_id=$(aws ssm send-command --document-name AWS-RunShellScript \
-            --instance-ids "$DEMO_INSTANCE_ID" --timeout-seconds 60 \
-            --parameters "file://$RUNNER_TEMP/stockflow-ssm-params.json" --query 'Command.CommandId' --output text)
-          echo "::add-mask::$command_id"
           invocation="$RUNNER_TEMP/stockflow-ssm-result.json"
-          for ((attempt = 0; attempt < 198; attempt++)); do
-            if aws ssm get-command-invocation --command-id "$command_id" --instance-id "$DEMO_INSTANCE_ID" \
-              > "$invocation" 2> "$RUNNER_TEMP/stockflow-ssm-error.txt"; then
-              status=$(jq -r '.Status' "$invocation")
+          aws_error="$RUNNER_TEMP/stockflow-ssm-error.txt"
+          aws_error_code() {
+            sed -nE 's/^.*An error occurred \(([[:alnum:]_.:-]+)\) when calling .*$/\1/p' "$aws_error" | head -n 1
+          }
+
+          if ! command_id=$(AWS_MAX_ATTEMPTS=1 aws ssm send-command --document-name AWS-RunShellScript \
+            --instance-ids "$DEMO_INSTANCE_ID" --timeout-seconds 60 \
+            --parameters "file://$RUNNER_TEMP/stockflow-ssm-params.json" --query 'Command.CommandId' --output text \
+            2> "$aws_error") || [[ ! "$command_id" =~ ^[0-9a-f-]{36}$ ]]; then
+            error_code=$(aws_error_code)
+            report "Failed stage: ssm-submit. Run Command submission unconfirmed (${error_code:-no command ID received}). Check Systems Manager before retrying."
+            exit 1
+          fi
+          report "SSM Command ID: $command_id"
+
+          report_status() {
+            report "SSM Status: $status | StatusDetails: $details | ResponseCode: $response_code"
+          }
+          report_server_result() {
+            local output recovery_dir failed_stage
+            output=$(jq -r '.StandardOutputContent // ""' "$invocation")
+            recovery_dir=$(sed -nE 's|^DEPLOY_RECOVERY_DIR=(/var/www/\.stockflow-release\.[A-Za-z0-9]{6})$|\1|p' <<< "$output" | tail -n 1)
+            failed_stage=$(sed -nE 's/^DEPLOY_FAILED_STAGE=([a-z-]+)$/\1/p' <<< "$output" | tail -n 1)
+            result=$(sed -nE 's/^DEPLOY_RESULT=(deployed|before-switch|rolled-back|rollback-unverified)$/\1/p' <<< "$output" | tail -n 1)
+            if [[ -n "$recovery_dir" ]]; then
+              report "Recovery directory: $recovery_dir"
+              report "EC2 log: $recovery_dir/deploy.log"
+              printf 'recovery-dir=%s\n' "$recovery_dir" >> "$GITHUB_OUTPUT"
+            fi
+            if [[ -n "$failed_stage" ]]; then report "Failed stage: $failed_stage"; fi
+          }
+
+          status=Unavailable details=Unavailable response_code=Unavailable result=
+          deadline=$((SECONDS + 975))
+          while (( SECONDS < deadline )); do
+            if AWS_MAX_ATTEMPTS=1 aws ssm get-command-invocation --command-id "$command_id" --instance-id "$DEMO_INSTANCE_ID" \
+              --cli-connect-timeout 5 --cli-read-timeout 8 > "$invocation" 2> "$aws_error"; then
+              IFS=$'\t' read -r status details response_code <<< "$(jq -r \
+                '[.Status // "Unavailable", .StatusDetails // "Unavailable", (.ResponseCode // "Unavailable" | tostring)] | @tsv' "$invocation")"
               case "$status" in
                 Pending|InProgress|Delayed|Cancelling) ;;
                 *)
-                  jq -r '.StandardOutputContent' "$invocation" | tee -a "$GITHUB_STEP_SUMMARY"
-                  printf 'Run Command status: %s\n' "$status" >> "$GITHUB_STEP_SUMMARY"
-                  [[ "$status" == Success ]]
-                  exit
+                  report_status
+                  report_server_result
+                  if [[ "$status" == Success && "$response_code" == 0 && "$result" == deployed ]]; then
+                    report 'EC2 switched to the new release and passed its HTTPS checks.'
+                    echo 'result=deployed' >> "$GITHUB_OUTPUT"
+                    exit 0
+                  fi
+                  case "$result" in
+                    before-switch) report 'Deployment failed before switching. The previous release is still in place.' ;;
+                    rolled-back)
+                      report 'Rollback verified on EC2. The previous release is in place.'
+                      echo 'result=rolled-back' >> "$GITHUB_OUTPUT"
+                      ;;
+                    rollback-unverified) report 'Rollback could not be verified. Check EC2 and recover manually if needed.' ;;
+                    *) report 'Server state unconfirmed. Check Systems Manager and EC2 before deciding whether to recover.' ;;
+                  esac
+                  exit 1
                   ;;
               esac
-            elif ! grep -q 'InvocationDoesNotExist' "$RUNNER_TEMP/stockflow-ssm-error.txt"; then
-              cat "$RUNNER_TEMP/stockflow-ssm-error.txt" >&2
-              exit 1
+            else
+              error_code=$(aws_error_code)
+              if [[ "$error_code" != InvocationDoesNotExist ]]; then
+                report_status
+                report "Failed stage: ssm-lookup. Run Command result lookup failed (${error_code:-AWS CLI request failed}). Server state unconfirmed."
+                exit 1
+              fi
             fi
             sleep 5
           done
-          echo '::error::Timed out waiting for the EC2 command. Check its status in AWS Systems Manager.'
+          report_status
+          report 'Failed stage: ssm-wait. Timed out waiting for the Run Command result. Server state unconfirmed. Check Systems Manager before retrying.'
           exit 1
 
       - name: Verify public HTTPS from the runner
-        if: ${{ !cancelled() && steps.release.outcome != 'skipped' }}
+        if: ${{ !cancelled() && (steps.release.outputs.result == 'deployed' || steps.release.outputs.result == 'rolled-back') }}
         env:
           DEMO_ORIGIN: ${{ secrets.DEMO_HTTPS_ORIGIN }}
+          RELEASE_RESULT: ${{ steps.release.outputs.result }}
+          RECOVERY_DIR: ${{ steps.release.outputs.recovery-dir }}
         run: |
           set -euo pipefail
-          [[ "$DEMO_ORIGIN" =~ ^https://[A-Za-z0-9.-]+$ ]]
-          login_status=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "$DEMO_ORIGIN/login")
-          auth_status=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "$DEMO_ORIGIN/api/auth/me")
-          printf 'Public HTTPS: /login %s, /api/auth/me %s\n' "$login_status" "$auth_status" | tee -a "$GITHUB_STEP_SUMMARY"
-          [[ "$login_status" == 200 && "$auth_status" == 401 ]]
+          source deploy/demo/verify-demo-https.sh
+          for attempt in 1 2 3; do
+            echo "Public HTTPS check $attempt/3"
+            if verify_demo_https "$DEMO_ORIGIN" | tee -a "$GITHUB_STEP_SUMMARY"; then exit 0; fi
+            if (( attempt < 3 )); then sleep 5; fi
+          done
+
+          recovery_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/deployment/issue-84-aws-demo-cicd.md#manual-recovery"
+          {
+            echo 'Public HTTPS failed after three attempts.'
+            if [[ "$RELEASE_RESULT" == deployed ]]; then
+              echo 'The new release remains applied on EC2. Investigate public access and use manual recovery if the release needs to be reverted.'
+            else
+              echo 'EC2 already restored the previous release. Investigate public access before changing the server again.'
+            fi
+            printf 'Recovery directory: %s\n[Manual recovery procedure](%s)\n' "${RECOVERY_DIR:-Unavailable}" "$recovery_url"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1

@@ -3,6 +3,9 @@ set -Eeuo pipefail
 umask 077
 
 # Deploy a digest-pinned release from ECR. SSM supplies the arguments on the demo host.
+if ! declare -F verify_demo_https > /dev/null; then
+  source "$(dirname -- "$0")/verify-demo-https.sh"
+fi
 backend_digest=$1
 frontend_digest=$2
 origin=$3
@@ -19,6 +22,8 @@ web_root=/var/www/stockflow
 [[ -d "$web_root" && ! -L "$web_root" && -s "$web_root/index.html" ]]
 work=$(mktemp -d /var/www/.stockflow-release.XXXXXX)
 : > "$work/deploy.log"
+exec 2>> "$work/deploy.log"
+printf 'DEPLOY_RECOVERY_DIR=%s\n' "$work"
 override="$work/backend.yaml"
 stage=baseline
 backend_switched=false
@@ -56,7 +61,7 @@ finish() {
   if [[ -n "$candidate" ]]; then docker rm -f "$candidate" > /dev/null 2>&1; fi
   if [[ -n "$archive_container" ]]; then docker rm -f "$archive_container" > /dev/null 2>&1; fi
   if (( status != 0 )); then
-    printf 'Deploy failed at %s. Local details: %s/deploy.log\n' "$stage" "$work"
+    printf 'DEPLOY_FAILED_STAGE=%s\n' "$stage"
     if [[ -d "$work/previous-frontend" ]]; then
       if [[ -e "$web_root" ]]; then mv -T "$web_root" "$work/failed-frontend" || restored=false; fi
       mv -T "$work/previous-frontend" "$web_root" || restored=false
@@ -66,12 +71,13 @@ finish() {
         >> "$work/deploy.log" 2>&1 && wait_backend http://127.0.0.1:8080 || restored=false
       if [[ "$restored" == true ]] &&
         [[ $(docker inspect --format '{{.Image}}' "$(docker compose ps -q backend)") == "$previous_id" ]] &&
-        expect_status 200 "$origin/login" --connect-to '::127.0.0.1:' &&
-        expect_status 401 "$origin/api/auth/me" --connect-to '::127.0.0.1:'; then
-        echo 'Rollback verified: /login 200, /api/auth/me 401.'
+        verify_demo_https "$origin" --connect-to '::127.0.0.1:' >> "$work/deploy.log" 2>&1; then
+        echo 'DEPLOY_RESULT=rolled-back'
       else
-        echo 'Rollback could not be verified. Check the server locally.'
+        echo 'DEPLOY_RESULT=rollback-unverified'
       fi
+    else
+      echo 'DEPLOY_RESULT=before-switch'
     fi
   fi
   exit "$status"
@@ -89,8 +95,12 @@ repository=${previous_image%%/stockflow-demo*}/stockflow-demo
 backend_image="$repository@$backend_digest"
 frontend_image="$repository@$frontend_digest"
 write_override "$previous_image" "$work/previous-backend.yaml"
-expect_status 200 "$origin/login" --connect-to '::127.0.0.1:'
-expect_status 401 "$origin/api/auth/me" --connect-to '::127.0.0.1:'
+if ! verify_demo_https "$origin" --connect-to '::127.0.0.1:' >> "$work/deploy.log" 2>&1; then
+  exit 1
+fi
+
+stage=verify-redis
+[[ $(docker compose exec -T redis redis-cli PING 2>> "$work/deploy.log") == PONG ]]
 
 stage=pull-images
 mkdir "$work/docker-config"
@@ -141,10 +151,11 @@ mv -T "$web_root" "$work/previous-frontend"
 mv -T "$work/next-frontend" "$web_root"
 
 stage=verify-https
-expect_status 200 "$origin/login" --connect-to '::127.0.0.1:'
-expect_status 401 "$origin/api/auth/me" --connect-to '::127.0.0.1:'
+if ! verify_demo_https "$origin" --connect-to '::127.0.0.1:' >> "$work/deploy.log" 2>&1; then
+  exit 1
+fi
 if [[ "$mode" == test-rollback ]]; then
   stage=controlled-rollback-test
   exit 1
 fi
-printf 'Deploy verified: /login 200, /api/auth/me 401. Recovery files: %s\n' "$work"
+echo 'DEPLOY_RESULT=deployed'

@@ -51,6 +51,8 @@
 4. 로컬 PC에서 기존 HTTPS 주소의 `/login`이 `200`, 미인증 `/api/auth/me`가 `401`을 반환하면 서비스 복구 완료다. TLS 오류가 나면 EC2에서 `sudo /snap/bin/certbot certificates`로 만료일을 확인하고 HTTP `80`의 ACME 경로와 Nginx 상태를 점검한다.
 5. 새 배포를 시작하기 전에 **Systems Manager → Fleet Manager → 관리형 노드**에서 `stockflow-server-1`의 Ping 상태가 `Online`인지 확인한다. 목록에서 빠졌으면 [#84 SSM 연결 진단](issue-84-aws-demo-cicd.md#ssm-setup)을 참조한다.
 
+Actions가 배포 실패 또는 서버 상태 미확인을 보고하면 Summary의 SSM Command ID로 Run Command를 확인한다. 공개 HTTPS 검사만 실패한 경우 EC2에 적용된 버전과 복구 디렉터리를 먼저 확인한다. [#84 수동 복구](issue-84-aws-demo-cicd.md#manual-recovery)
+
 ## 중지 중 비용과 제한
 
 - EC2·RDS 인스턴스 실행 시간 요금은 중지된다. EBS, RDS 스토리지·백업, ECR 이미지 보관, 탄력적 IPv4의 요금은 남을 수 있다. [EC2](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html) · [RDS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_StopInstance.html) · [ECR](https://aws.amazon.com/ecr/pricing/) · [퍼블릭 IPv4](https://aws.amazon.com/vpc/pricing/)

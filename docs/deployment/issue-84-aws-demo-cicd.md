@@ -474,10 +474,10 @@ curl.exe -sS -o NUL -w '/api/auth/me %{http_code}\n' "$origin/api/auth/me"
 3. 워크플로가 `main`에 병합됐으면 **Actions → Demo deployment → Run workflow**에서 브랜치 `main`, `commit`에 전체 SHA, `mode`에 `deploy`를 지정한다. [GitHub Actions 수동 실행](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 4. 실행이 성공하면 Summary에서 CI 실행, 빌드 산출물과 체크섬, ECR 태그·다이제스트, 서버와 공개 HTTPS 결과를 확인한다. 실행 URL, 후보 SHA, `/login 200`, `/api/auth/me 401`이 보이는 증빙을 기록한다.
 
-### 후속 배포 검증 및 추적 기준
+### 배포 검증 및 추적 기준
 
 - 서비스 전환 전 후보 백엔드를 `demo` 프로파일로 기동해 Hibernate, 공통 제약, PortOne 스키마를 확인한다. 시연 Redis는 `docker compose exec -T redis redis-cli PING`의 `PONG`으로 확인한다. Redis의 앱 세션 동작은 로그인 검증에 포함한다.
-- EC2와 GitHub Runner에서 `/login`의 `200`, 미인증 `/api/auth/me`의 `401`을 확인한다. 제공된 `index.html`이 직접 참조하는 동일 출처의 JS·CSS는 각각 `200`과 해당 리소스의 `Content-Type`이 필요하다. 누락된 리소스와 `200 text/html` fallback은 실패로 처리한다.
+- EC2와 GitHub Runner에서 `/login`의 `200`, 미인증 `/api/auth/me`의 `401`을 확인한다. 제공된 `index.html`이 직접 참조하는 동일 출처의 JS·CSS는 각각 `200`과 해당 리소스의 `Content-Type`이 필요하다. 누락된 리소스와 `200 text/html` fallback은 실패로 처리한다. 검증에는 두 환경에 설치된 `curl`과 `python3`를 사용한다.
 - Runner의 공개 HTTPS 검사는 최초 1회와 재시도 2회까지 실행한다. 최종 실패 시 Actions를 실패 처리하고, EC2의 전환 결과와 수동 복구 필요 여부, 복구 디렉터리와 [복구 절차](#manual-recovery)를 Summary에 남긴다. 공개 HTTPS 검사 실패 후의 복구는 운영자가 수행한다.
 - 배포 대상 SHA와 발급된 SSM Command ID는 Actions 로그와 Summary에 남긴다. 조회한 `Status`, `StatusDetails`, `ResponseCode`와 서버가 보고한 실패 단계, 로그 및 복구 디렉터리 경로를 기록한다. 조회 실패나 대기 시간 초과 시에는 Command ID와 마지막으로 확인한 상태 및 조회 실패 원인을 기록한다. 원문 stderr와 앱 로그는 EC2에 보관한다.
 - 시연 계정으로 로그인한 뒤 해당 점포의 기존 품목 재고를 조회한다. 인증된 `/api/auth/me`와 `GET /api/stores/{storeId}/items/{itemId}/stock`에서 `200`과 해당 계정·품목 데이터를 확인한다. [REST API 계약](../api-design.md)
@@ -489,14 +489,12 @@ curl.exe -sS -o NUL -w '/api/auth/me %{http_code}\n' "$origin/api/auth/me"
 | EC2 전환 완료 후 공개 검사 최종 실패 | 신규 버전이 적용된 상태로 기록한다. 원인을 확인하고 복구가 필요하면 기존 수동 복구 절차를 실행한다. |
 | 복구 실패 또는 SSM 결과 미확인 | 서버 상태를 미확인으로 기록한다. Run Command와 EC2에서 실제 버전을 확인한 뒤 복구 여부를 결정한다. |
 
-후속 구현에서는 정상 배포, CI·스키마 실패 시 전환 차단, 정적 리소스 누락·HTML fallback, 공개 HTTPS 일시·최종 실패, SSM 조회 실패·타임아웃, `test-rollback` 복구와 민감정보 비노출을 검증한다.
-
 <a id="manual-recovery"></a>
 
 ### 실패 확인 및 복구
 
 - 새 백엔드는 기존 앱과 다른 루프백 포트에서 `demo` 프로파일로 먼저 기동한다. 스키마 검사 또는 기동이 실패하면 서비스 전환 전에 중단한다. 스키마 변경은 배포 워크플로 밖에서 승인된 절차로 적용한다.
-- 시연 환경을 사용하는 팀원이 없을 때 호환되는 다른 백엔드 이미지를 만드는 CI 통과 커밋으로 `test-rollback` 모드를 실행한다. 이 모드는 백엔드와 프런트엔드 전환 직후 의도한 실패를 발생시킨다. Actions 실행은 실패로 남고, Summary에 `Rollback verified`와 공개 HTTPS의 `/login 200`, `/api/auth/me 401`이 표시되면 복구가 확인된다.
+- 시연 환경을 사용하는 팀원이 없을 때 호환되는 다른 백엔드 이미지를 만드는 CI 통과 커밋으로 `test-rollback` 모드를 실행한다. 이 모드는 백엔드와 프런트엔드 전환 직후 의도한 실패를 발생시킨다. Actions 실행은 실패로 남고, Summary에 `Rollback verified on EC2`와 공개 HTTPS 검증 성공이 표시되면 복구가 확인된다.
 - 실패한 실행의 **Deploy and check the demo environment → Apply images through Run Command**에서 실패 단계를 확인한다. Summary에 표시된 복구 디렉터리의 `deploy.log`는 EC2 SSH로 조회한다. 현재 백엔드 로그는 `cd ~/stockflow-demo && sudo docker compose logs --tail 120 backend`로 확인한다. RDS 주소와 연결 설정은 외부 증빙에서 제외한다.
 - `Rollback could not be verified`가 나오거나 전환 후 공개 HTTPS 검사가 실패하면 Actions와 Run Command 실행이 끝난 뒤 EC2에서 확인한다. 실패한 실행의 Summary에 표시된 `/var/www/.stockflow-release.…` 경로를 아래 프롬프트에 입력한다. 기존 백엔드는 `previous-backend.yaml`로 재기동한다. `previous-frontend`가 남아 있으면 현재 파일을 별도 경로에 보관하고 이전 파일을 복원한다.
 
@@ -541,7 +539,14 @@ cd ~/stockflow-demo && sudo test -r "$image_override" &&
 
 이미지가 로컬에 없으면 [#83의 ECR 로그인·다운로드 절차](issue-83-aws-demo-first-deploy.md)를 따라 위 설정의 이미지를 내려받는다. 12단계를 다시 실행한다.
 
-기준 커밋 `743129a`에서 `actionlint`와 Bash 구문 검사를 통과했다. 모의 AWS·Docker 응답으로 정상 전환, 스키마 검증 실패 시 기존 버전 유지, 전환 후 실패 시 이전 이미지와 프런트엔드 복원을 확인했다. 후속 배포 검증 기준의 구현과 실제 AWS에서의 역할 인수·업로드·배포·복구는 검증 대기다.
+### 후속 구현 검증 결과
+
+| 환경 | 확인 결과 |
+|---|---|
+| 로컬 검사 | `actionlint`, Bash 구문 및 `git diff --check` 통과 |
+| 모의 배포 | 정상 전환, CI·스키마 실패 시 전환 차단, 정적 리소스 누락·HTML fallback 거절, 전환 후 정적 리소스 실패 및 `test-rollback`에서 이전 백엔드·프런트엔드 복구 |
+| 모의 공개 HTTPS·SSM | 일시 실패 후 재시도 성공, 최종 실패 시 전환·복구 상태별 안내, SSM 제출·실행·조회 실패와 원격·조회 타임아웃 추적. 모의 오류 원문·응답 본문·인스턴스 ID가 Actions 출력에 포함되지 않음을 확인 |
+| 실제 AWS | GitHub Actions 역할 인수, ECR 업로드, 정상 배포, 복구, 시연 계정 로그인과 인증 재고 조회 검증 대기 |
 
 ## 트러블슈팅
 
