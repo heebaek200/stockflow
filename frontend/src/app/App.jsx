@@ -10,9 +10,11 @@ import { SocialAuthPanel } from '../pages/login/SocialAuthPanel.jsx'
 import { NotFoundPage } from '../pages/NotFoundPage.jsx'
 import { SignupPage } from '../pages/signup/SignupPage.jsx'
 import { routes } from './routes.js'
+import { PaymentSmokeTest } from '../pages/billing/PaymentSmokeTest.jsx'
 
 const pages = {
   '/': LoginPage,
+  [routes.billingTest]: PaymentSmokeTest,
   [routes.login]: LoginPage,
   [routes.signup]: SignupPage,
   [routes.account]: AccountPage,

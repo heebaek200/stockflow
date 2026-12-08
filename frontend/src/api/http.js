@@ -1,12 +1,13 @@
 import { ApiError } from './ApiError.js'
 
 /** 동일 출처에 JSON을 요청하고 공통 API 응답의 데이터 필드를 꺼내 반환한다. */
-export async function request(path, { method = 'GET', body, accessToken } = {}) {
+export async function request(path, { method = 'GET', body, accessToken, headers = {} } = {}) {
   let response
   try {
     response = await fetch(path, {
       method,
       headers: {
+        ...headers,
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
