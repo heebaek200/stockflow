@@ -13,6 +13,8 @@ import static org.mockito.Mockito.when;
 
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
+import com.stockflow.stockflow._core.error.FieldErrorCode;
+import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.billing.client.KakaoPayClient;
 import com.stockflow.stockflow.billing.client.PortOnePaymentResponse;
@@ -299,9 +301,10 @@ class PaymentServiceTest {
     @Test
     void 잘못된_페이지_요청은_입력_오류로_거절한다() {
         assertThatThrownBy(() -> service.list(OWNER_ID, -1, 20))
-                .isInstanceOf(BusinessException.class)
-                .extracting(exception -> ((BusinessException) exception).code())
-                .isEqualTo(ErrorCode.VALIDATION_FAILED);
+                .isInstanceOf(InvalidFieldException.class)
+                .extracting(exception -> ((InvalidFieldException) exception).error())
+                .extracting(error -> error.field(), error -> error.code())
+                .containsExactly("page", FieldErrorCode.OUT_OF_RANGE);
     }
 
     @Test

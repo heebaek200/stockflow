@@ -3,6 +3,8 @@ package com.stockflow.stockflow.billing.controller;
 import com.stockflow.stockflow._core.error.ApiResponse;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
+import com.stockflow.stockflow._core.error.FieldErrorCode;
+import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.billing.dto.PaymentListResponse;
@@ -31,6 +33,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping(path = "/api/payments", produces = MediaType.APPLICATION_JSON_VALUE)
 public class PaymentController {
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final long MAX_PAGE = Integer.MAX_VALUE / MAX_PAGE_SIZE;
 
     private final PaymentService payments;
 
@@ -85,10 +89,12 @@ public class PaymentController {
     @GetMapping
     public ResponseEntity<ApiResponse<PaymentListResponse>> list(
             @AuthenticationPrincipal AccountPrincipal principal,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "0") long page,
+            @RequestParam(defaultValue = "20") long size
     ) {
-        return success(payments.list(ownerId(principal), page, size));
+        int pageIndex = validatePage(page);
+        int pageSize = validateSize(size);
+        return success(payments.list(ownerId(principal), pageIndex, pageSize));
     }
 
     /** 점주 소유 결제의 저장된 결과를 조회 */
@@ -128,5 +134,19 @@ public class PaymentController {
 
     private static <T> ResponseEntity<ApiResponse<T>> success(T data) {
         return ResponseEntity.ok(ApiResponse.success(200, data));
+    }
+
+    private static int validatePage(long page) {
+        if (page < 0 || page > MAX_PAGE) {
+            throw new InvalidFieldException("page", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
+        }
+        return (int) page;
+    }
+
+    private static int validateSize(long size) {
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new InvalidFieldException("size", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
+        }
+        return (int) size;
     }
 }

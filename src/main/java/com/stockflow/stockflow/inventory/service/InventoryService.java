@@ -8,7 +8,7 @@ import com.stockflow.stockflow.account.entity.StaffAssignment;
 import com.stockflow.stockflow.account.repository.StaffAssignmentRepository;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.AccountRole;
-import com.stockflow.stockflow.billing.service.EntitlementService;
+import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.inventory.dto.InventoryRequest.ItemValues;
 import com.stockflow.stockflow.inventory.dto.InventoryResponse;
 import com.stockflow.stockflow.inventory.entity.Item;
@@ -46,7 +46,7 @@ public class InventoryService {
     private final StoreRepository stores;
     private final StaffAssignmentRepository assignments;
     private final StoreOnboardingStepRepository steps;
-    private final EntitlementService entitlements;
+    private final EntitlementAccessService entitlements;
     private final StockChangeService changes;
     private final Clock clock;
 
@@ -193,23 +193,19 @@ public class InventoryService {
         if (assignment.getStaff().getOwner().getId() != ownerId) {
             throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
         }
-        if (!entitlements.hasActiveUnrefundedEntitlement(ownerId, nowUtc())) {
+        if (!entitlements.hasActiveEntitlement(ownerId)) {
             throw new BusinessException(ErrorCode.ACCESS_DENIED);
         }
     }
 
     /** 첫 이용권 전에는 설정을 허용하고, 이후에는 유효한 이용권을 요구한다. */
     private void requireSetupEntitlement(long ownerId) {
-        if (entitlements.hasEntitlementHistory(ownerId)) {
-            requireActiveEntitlement(ownerId);
-        }
+        entitlements.requireInitialSetupAccess(ownerId);
     }
 
     /** 활성 이용권이 필요한 쓰기 작업의 접근 조건을 확인한다. */
     private void requireActiveEntitlement(long ownerId) {
-        if (!entitlements.hasActiveUnrefundedEntitlement(ownerId, nowUtc())) {
-            throw new BusinessException(ErrorCode.ENTITLEMENT_REQUIRED);
-        }
+        entitlements.requireActiveEntitlement(ownerId);
     }
 
     /** 점주 전용 API에 점원이 접근하면 공통 권한 오류를 반환한다. */

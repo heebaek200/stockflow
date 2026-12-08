@@ -2,6 +2,8 @@ package com.stockflow.stockflow.billing.service;
 
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
+import com.stockflow.stockflow._core.error.FieldErrorCode;
+import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.billing.client.PaymentProviderChannel;
 import com.stockflow.stockflow.billing.client.PortOnePaymentResponse;
 import com.stockflow.stockflow.billing.client.dto.PortOnePaymentClient;
@@ -44,6 +46,8 @@ public class PaymentService {
     private static final String ORDER_NAME = "StockFlow 이용권 30일";
     private static final String CURRENCY = "KRW";
     private static final String CHECKOUT_CURRENCY = "CURRENCY_KRW";
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final int MAX_PAGE = Integer.MAX_VALUE / MAX_PAGE_SIZE;
 
     private final PaymentTransactions transactions;
     private final PaymentRepository payments;
@@ -122,8 +126,11 @@ public class PaymentService {
     /** 점주의 결제 목록을 계약된 최신 요청 순서로 반환 */
     @Transactional(readOnly = true)
     public PaymentListResponse list(long ownerId, int page, int size) {
-        if (page < 0 || size < 1 || size > 100) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        if (page < 0 || page > MAX_PAGE) {
+            throw new InvalidFieldException("page", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new InvalidFieldException("size", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
         }
         Page<Payment> result = payments.findAllByOwner_IdOrderByRequestedAtDescIdDesc(
                 ownerId,
