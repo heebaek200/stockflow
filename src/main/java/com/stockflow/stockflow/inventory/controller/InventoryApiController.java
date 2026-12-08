@@ -28,6 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 @RequestMapping(path = "/api/stores/{storeId}/items", produces = MediaType.APPLICATION_JSON_VALUE)
 public class InventoryApiController {
+    private static final int MAX_PAGE = 21_474_836;
+
     private final InventoryService inventory;
 
     /** 활성 품목을 페이지 단위로 조회한다. */
@@ -36,9 +38,9 @@ public class InventoryApiController {
             @AuthenticationPrincipal AccountPrincipal principal, @PathVariable long storeId,
             @RequestParam(defaultValue = "0") long page, @RequestParam(defaultValue = "20") long size) {
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
-        requireRange("page", page, 0, Long.MAX_VALUE);
+        requireRange("page", page, 0, MAX_PAGE);
         requireRange("size", size, 1, 100);
-        return ApiResponse.success(200, inventory.list(principal, storeId, page, size));
+        return ApiResponse.success(200, inventory.list(principal, storeId, (int) page, (int) size));
     }
 
     /** 품목을 등록하고 생성한 품목 정보를 반환한다. */

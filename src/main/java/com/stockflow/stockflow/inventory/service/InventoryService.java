@@ -30,6 +30,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,15 +52,16 @@ public class InventoryService {
 
     /** 요청 점포의 활성 품목만 조회하고 페이지 적용 전 건수를 돌려준다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public InventoryResponse.ItemPage list(AccountPrincipal principal, long storeId, long page, long size) {
+    public InventoryResponse.ItemPage list(AccountPrincipal principal, long storeId, int page, int size) {
         requireReadAccess(principal, storeId);
         long total = items.countByStore_IdAndDeletedAtIsNull(storeId);
 
-        // 유효 범위를 먼저 확인해 큰 페이지 번호를 곱할 때 오버플로가 나지 않게 한다.
+        // 결과 범위 밖의 유효한 페이지는 목록 쿼리 없이 전체 건수를 유지해 반환한다.
         if (total == 0 || page > (total - 1) / size) {
             return new InventoryResponse.ItemPage(List.of(), page, size, total);
         }
-        List<InventoryResponse.ItemView> result = items.findActivePage(storeId, size, page * size).stream()
+        List<InventoryResponse.ItemView> result = items
+                .findByStore_IdAndDeletedAtIsNullOrderByIdDesc(storeId, PageRequest.of(page, size)).stream()
                 .map(InventoryResponse.ItemView::from).toList();
         return new InventoryResponse.ItemPage(result, page, size, total);
     }

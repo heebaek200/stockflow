@@ -82,16 +82,31 @@ class InventoryApiIntegrationTest {
 
         postItem(fixture, ITEM_JSON.replace("원두", " 원두 "))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
-        mvc.perform(get(items(fixture)).param("page", Long.toString(Long.MAX_VALUE)).param("size", "100")
-                        .header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty())
-                .andExpect(jsonPath("$.data.totalElements").value(1));
         createItem(createStore(fixture.login()));
+    }
+
+    /** 공통 페이지 상한의 빈 결과와 상한을 초과한 요청 오류를 확인한다. */
+    @Test
+    void enforcesTheSharedItemPageLimit() throws Exception {
+        StoreFixture fixture = createStore();
+        createItem(fixture);
+
+        mvc.perform(get(items(fixture)).param("page", "21474836").param("size", "100")
+                        .header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.totalElements").value(1));
+        mvc.perform(get(items(fixture)).param("page", "21474837").param("size", "1")
+                        .header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("page"))
+                .andExpect(jsonPath("$.errors[0].code").value("OUT_OF_RANGE"));
     }
 
     /** 실제 목록 쿼리가 점포 범위, ID 정렬과 두 번째 페이지의 오프셋을 적용하는지 확인한다. */
     @Test
-    void pagesActiveItemsWithMySqlLimitAndOffset() throws Exception {
+    void pagesActiveItemsWithJpaPaging() throws Exception {
         StoreFixture fixture = createStore();
         long first = createItem(fixture);
         postItem(fixture, ITEM_JSON.replace("원두", "우유")).andExpect(status().isCreated());
