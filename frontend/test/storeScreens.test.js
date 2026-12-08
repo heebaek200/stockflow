@@ -15,12 +15,17 @@ if (!globalThis.navigator?.locks) Object.defineProperty(globalThis, 'navigator',
 })
 
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom' })
-const [{ StoreDashboardPage }, { StoreSettingsPage }, { StoreOnboardingGuidePage }, { AppLayout }] = await Promise.all([
+const [{ App }, { StoreDashboardPage }, { StoreSettingsPage }, { StoreOnboardingGuidePage }, { AppLayout }] = await Promise.all([
+  vite.ssrLoadModule('/src/app/App.jsx'),
   vite.ssrLoadModule('/src/pages/stores/StoreDashboardPage.jsx'),
   vite.ssrLoadModule('/src/pages/stores/StoreSettingsPage.jsx'),
   vite.ssrLoadModule('/src/pages/stores/StoreOnboardingGuidePage.jsx'),
   vite.ssrLoadModule('/src/components/layout/AppLayout.jsx'),
 ])
+
+test('application entrypoint loads with store and billing route modules', () => {
+  assert.equal(typeof App, 'function')
+})
 
 test('dashboard renders the documented analytics wireframe with empty values and no API requests', () => {
   const html = renderToStaticMarkup(React.createElement(StoreDashboardPage, { store: { name: '테스트점' }, storeId: '21' }))
