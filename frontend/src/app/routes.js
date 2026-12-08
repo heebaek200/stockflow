@@ -48,7 +48,6 @@ export const routes = {
   storeDashboard: storeId => `/stores/${storeId}/dashboard`,
   storeOnboarding: storeId => `/stores/${storeId}/onboarding`,
   storeSettings: storeId => `/stores/${storeId}/settings`,
-}
   billing: '/billing',
   billingReturn: '/billing/return',
 }
