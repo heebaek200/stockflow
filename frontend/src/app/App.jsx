@@ -1,56 +1,139 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { getSessionSnapshot, restoreSession, subscribeSession } from '../auth/session.js'
+import {
+  getSessionSnapshot,
+  restoreSession,
+  subscribeSession,
+} from '../auth/session.js'
 import { AppLayout } from '../components/layout/AppLayout.jsx'
 import { FormError } from '../components/forms/FormError.jsx'
 import { StatusMessage } from '../components/ui/StatusMessage.jsx'
 import { Button } from '../components/ui/Button.jsx'
 import { AccountPage } from '../pages/account/AccountPage.jsx'
+import { BillingPage } from '../pages/billing/BillingPage.jsx'
 import { LoginPage } from '../pages/login/LoginPage.jsx'
 import { SocialAuthPanel } from '../pages/login/SocialAuthPanel.jsx'
 import { NotFoundPage } from '../pages/NotFoundPage.jsx'
 import { SignupPage } from '../pages/signup/SignupPage.jsx'
 import { routes } from './routes.js'
-import { PaymentSmokeTest } from '../pages/billing/PaymentSmokeTest.jsx'
 
 const pages = {
   '/': LoginPage,
-  [routes.billingTest]: PaymentSmokeTest,
   [routes.login]: LoginPage,
   [routes.signup]: SignupPage,
   [routes.account]: AccountPage,
+  [routes.billing]: BillingPage,
 }
 
 /** 현재 경로에 해당하는 페이지를 공통 레이아웃 안에 표시한다. */
 export function App() {
   const auth = useSyncExternalStore(subscribeSession, getSessionSnapshot)
-  const publicPage = ['/', routes.login, routes.signup].includes(location.pathname)
-  const path = auth.status === 'anonymous' && auth.generation && !publicPage ? routes.login
-    : auth.status === 'authenticated' && publicPage ? routes.account : location.pathname
+  const pathname = location.pathname
+  const returnMatch = pathname.match(
+      /^\/billing\/return\/(kakaopay|toss-pay)\/([1-9]\d*)\/result$/,
+  )
+  const isBillingReturn = Boolean(returnMatch)
+  const publicPage = ['/', routes.login, routes.signup].includes(pathname)
+  const protectedPage =
+      pathname === routes.account ||
+      pathname === routes.billing ||
+      isBillingReturn
+
+  const path =
+      auth.status === 'anonymous' && auth.generation && !publicPage
+          ? routes.login
+          : auth.status === 'authenticated' && publicPage
+              ? routes.account
+              : pathname
+
   useEffect(() => {
-    if ((auth.status === 'checking' && !auth.error) || (auth.status !== 'social' && location.pathname === routes.account && !auth.generation)) {
+    if (
+        (auth.status === 'checking' && !auth.error) ||
+        (protectedPage &&
+            auth.status !== 'social' &&
+            !auth.generation)
+    ) {
       void restoreSession().catch(() => {})
     }
-  }, [auth.generation, auth.recovery])
+  }, [auth.generation, auth.recovery, auth.status, auth.error, protectedPage])
+
   useEffect(() => {
-    if (location.pathname !== path) history.replaceState(null, '', path)
+    if (location.pathname !== path) {
+      history.replaceState(null, '', path)
+    }
   }, [path])
-  const Page = Object.hasOwn(pages, path) ? pages[path] : NotFoundPage
-  const checking = auth.status === 'checking' || (path === routes.account && auth.status !== 'authenticated')
-  // Remount the entire screen and layout only when the login changes, clearing all account-scoped state.
+
+  const Page = isBillingReturn
+      ? BillingPage
+      : Object.hasOwn(pages, path)
+          ? pages[path]
+          : NotFoundPage
+
+  const checking =
+      auth.status === 'checking' ||
+      (protectedPage && auth.status !== 'authenticated')
+
   return (
-    <AppLayout key={`${auth.generation ?? 'signed-out'}:${auth.status === 'anonymous' ? 'ended' : 'active'}`}>
-      {auth.notice && <StatusMessage error={auth.notice.kind === 'failed'}>{auth.notice.message}</StatusMessage>}
-      {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>
-      {checking ? <>
-        <StatusMessage>계정 정보를 확인하는 중입니다.</StatusMessage>
-        <FormError error={auth.error} />
-        {auth.error && <Button onClick={() => { void restoreSession().catch(() => {}) }}>다시 확인</Button>}
-      </> : null}
-      <div hidden={checking} inert={checking ? true : undefined}>
-        {!checking && <FormError error={auth.error} />}
-        {(!checking || auth.account) && <Page account={auth.account} />}
-      </div>
-      </>}
-    </AppLayout>
+      <AppLayout
+          key={`${auth.generation ?? 'signed-out'}:${
+              auth.status === 'anonymous' ? 'ended' : 'active'
+          }`}
+      >
+        {auth.notice && (
+            <StatusMessage error={auth.notice.kind === 'failed'}>
+              {auth.notice.message}
+            </StatusMessage>
+        )}
+
+        {auth.status === 'social' ? (
+            <SocialAuthPanel auth={auth} />
+        ) : (
+            <>
+              {checking && (
+                  <>
+                    {auth.status === 'anonymous' ? (
+                        <>
+                          <StatusMessage error>로그인이 필요합니다.</StatusMessage>
+                          <a className="text-[#204d35] underline" href={routes.login}>
+                            로그인으로 이동
+                          </a>
+                        </>
+                    ) : (
+                        <>
+                          <StatusMessage>계정 정보를 확인하는 중입니다.</StatusMessage>
+                          <FormError error={auth.error} />
+                          {auth.error && (
+                              <Button
+                                  onClick={() => {
+                                    void restoreSession().catch(() => {})
+                                  }}
+                              >
+                                다시 확인
+                              </Button>
+                          )}
+                        </>
+                    )}
+                  </>
+              )}
+
+              <div hidden={checking} inert={checking ? true : undefined}>
+                {!checking && <FormError error={auth.error} />}
+                {!checking && (
+                    <Page
+                        account={auth.account}
+                        returnParams={
+                          returnMatch
+                              ? {
+                                provider: returnMatch[1],
+                                paymentId: returnMatch[2],
+                                outcome: 'result',
+                              }
+                              : null
+                        }
+                    />
+                )}
+              </div>
+            </>
+        )}
+      </AppLayout>
   )
 }

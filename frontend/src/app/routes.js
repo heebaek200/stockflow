@@ -3,5 +3,6 @@ export const routes = {
   login: '/login',
   signup: '/signup',
   account: '/account',
-  billingTest: '/billing-test',
+  billing: '/billing',
+  billingReturn: '/billing/return',
 }
