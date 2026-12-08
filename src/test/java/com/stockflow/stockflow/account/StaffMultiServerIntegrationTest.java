@@ -123,13 +123,13 @@ class StaffMultiServerIntegrationTest {
         } finally { org.mockito.Mockito.reset(loginPasswords); }
     }
 
-    @Test void missingProductionEntitlementIntegrationNeverAllowsManagement() {
+    @Test void ownerWithoutEntitlementNeverAllowsManagement() {
         long member = fixture();
         long owner = jdbc.queryForObject("SELECT owner_id FROM staff WHERE id=?", Long.class, member);
         var principal = sessions.start(owner, AccountRole.OWNER).principal();
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.resetPassword(principal, member, "changed-password"))
                 .isInstanceOfSatisfying(com.stockflow.stockflow._core.error.BusinessException.class,
-                        error -> assertThat(error.code()).isEqualTo(com.stockflow.stockflow._core.error.ErrorCode.INTERNAL_ERROR));
+                        error -> assertThat(error.code()).isEqualTo(com.stockflow.stockflow._core.error.ErrorCode.ENTITLEMENT_REQUIRED));
         assertThat(jdbc.queryForObject("SELECT auth_version FROM staff WHERE id=?", Long.class, member)).isZero();
     }
 
