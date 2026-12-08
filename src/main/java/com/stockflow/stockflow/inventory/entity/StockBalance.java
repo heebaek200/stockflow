@@ -59,4 +59,13 @@ public class StockBalance {
     @UpdateTimestamp(source = SourceType.DB)
     @Column(name = "updated_at", nullable = false, columnDefinition = "DATETIME(6)")
     private LocalDateTime updatedAt;
+
+    /** 품목 등록 시 수량 0의 현재고 행을 만든다. */
+    public static StockBalance open(Item item) {
+        StockBalance balance = new StockBalance();
+        balance.store = item.getStore();
+        balance.item = item;
+        return balance;
+    }
+
 }

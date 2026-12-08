@@ -59,4 +59,17 @@ public class StaffAssignmentEvent {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "current_permissions", nullable = false)
     private JsonNode currentPermissions;
+
+    /** 점주의 최초 배정 또는 계정 삭제에 따른 변경 이력을 생성한다. */
+    public static StaffAssignmentEvent record(StaffAssignment assignment, Owner actor, LocalDateTime now,
+            JsonNode previous) {
+        StaffAssignmentEvent event = new StaffAssignmentEvent();
+        event.assignment = assignment;
+        event.actorType = ActorType.OWNER;
+        event.actorOwner = actor;
+        event.occurredAt = now;
+        event.previousPermissions = previous;
+        event.currentPermissions = assignment.permissions();
+        return event;
+    }
 }

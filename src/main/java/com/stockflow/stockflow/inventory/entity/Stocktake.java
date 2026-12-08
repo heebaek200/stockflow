@@ -58,4 +58,19 @@ public class Stocktake {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "actor_staff_id")
     private Staff actorStaff;
+
+    /** 잠근 현재고의 실사 시작 버전, 실물 수량, 작업자를 기록한다. */
+    public static Stocktake record(StockBalance balance, long countedQuantity,
+                                   long expectedVersion, LocalDateTime countedAt,
+                                   ActorType actorType, Owner owner, Staff staff) {
+        Stocktake stocktake = new Stocktake();
+        stocktake.stockBalance = balance;
+        stocktake.countedQuantity = countedQuantity;
+        stocktake.expectedVersion = expectedVersion;
+        stocktake.countedAt = countedAt;
+        stocktake.actorType = actorType;
+        stocktake.actorOwner = owner;
+        stocktake.actorStaff = staff;
+        return stocktake;
+    }
 }

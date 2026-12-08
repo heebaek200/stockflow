@@ -1,4 +1,3 @@
-
 package com.stockflow.stockflow.billing.repository;
 
 import com.stockflow.stockflow.billing.entity.Entitlement;
@@ -27,26 +26,6 @@ public interface EntitlementRepository
             @Param("ownerId") Long ownerId
     );
 
-    /** 현재 사용 가능하고 환불 완료되지 않은 이용권 조회 */
-    @Query("""
-            select e
-            from Entitlement e
-            where e.owner.id = :ownerId
-              and e.startsAt <= :now
-              and e.expiresAt > :now
-              and not exists (
-                  select r.id
-                  from Refund r
-                  where r.payment.id = e.payment.id
-                    and r.status = com.stockflow.stockflow.billing.enums.RefundStatus.SUCCEEDED
-              )
-            order by e.expiresAt desc
-            """)
-    List<Entitlement> findActiveEntitlements(
-            @Param("ownerId") Long ownerId,
-            @Param("now") LocalDateTime now
-    );
-
     /** 아직 만료되지 않은 환불 제외 이용권 중 가장 늦은 만료 시각을 조회 */
     @Query("""
             select max(e.expiresAt)
@@ -66,10 +45,10 @@ public interface EntitlementRepository
     );
 
     /** 결제 한 건으로 이미 이용권을 만들었는지 확인 */
-    boolean existsByPayment_Id(Long paymentId);
+    boolean existsByPaymentId(Long paymentId);
 
     /** 점주가 과거에 이용권을 받은 적이 있는지 확인 */
-    boolean existsByOwner_Id(Long ownerId);
+    boolean existsByOwnerId(Long ownerId);
 
     /** 전액 환불되지 않은 이용권 중 시작 시각이 가장 늦은 건을 조회 */
     @Query("""
@@ -110,4 +89,22 @@ public interface EntitlementRepository
     List<Entitlement> findAllByOwnerIdForUpdate(
             @Param("ownerId") Long ownerId
     );
+
+    @Query("""
+        select case when count(e) > 0 then true else false end
+        from Entitlement e
+        where e.owner.id = :ownerId
+          and e.startsAt <= :now
+          and e.expiresAt > :now
+          and not exists (
+              select r.id
+              from Refund r
+              where r.payment.id = e.payment.id
+                and r.status =
+                    com.stockflow.stockflow.billing.enums.RefundStatus.SUCCEEDED
+          )
+        """)
+    boolean existsActiveUnrefundedByOwnerId(
+            @Param("ownerId") long ownerId,
+            @Param("now") LocalDateTime now);
 }

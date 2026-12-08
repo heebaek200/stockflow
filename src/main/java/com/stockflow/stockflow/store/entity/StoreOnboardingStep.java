@@ -56,4 +56,20 @@ public class StoreOnboardingStep {
     @UpdateTimestamp(source = SourceType.DB)
     @Column(name = "updated_at", nullable = false, columnDefinition = "DATETIME(6)")
     private LocalDateTime updatedAt;
+
+    /** 완료 시각을 아직 기록하지 않은 점포의 체크리스트 단계를 만든다. */
+    public static StoreOnboardingStep start(Store store, OnboardingStepCode stepCode) {
+        StoreOnboardingStep step = new StoreOnboardingStep();
+        step.store = store;
+        step.stepCode = stepCode;
+        return step;
+    }
+
+    /** 같은 단계를 다시 완료해도 최초 완료 시각을 유지한다. */
+    public void completeOnce(LocalDateTime completedAt) {
+        if (this.completedAt == null) {
+            this.completedAt = completedAt;
+        }
+    }
+
 }

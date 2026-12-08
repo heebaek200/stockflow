@@ -67,4 +67,23 @@ public class Store {
     @UpdateTimestamp(source = SourceType.DB)
     @Column(name = "updated_at", nullable = false, columnDefinition = "DATETIME(6)")
     private LocalDateTime updatedAt;
+
+    /** 점주의 소유권과 점포 기본 정보로 새 점포를 생성한다. */
+    public static Store create(Owner owner, String name, String areaCode, String salesBand, String sizeBand) {
+        Store store = new Store();
+        store.owner = owner;
+        store.name = name;
+        store.areaCode = areaCode;
+        store.salesBand = salesBand;
+        store.sizeBand = sizeBand;
+        return store;
+    }
+
+    /** 점포의 표시 이름과 상권 분류만 갱신한다. */
+    public void updateBasicInfo(String name, String areaCode, String salesBand, String sizeBand) {
+        this.name = name;
+        this.areaCode = areaCode;
+        this.salesBand = salesBand;
+        this.sizeBand = sizeBand;
+    }
 }

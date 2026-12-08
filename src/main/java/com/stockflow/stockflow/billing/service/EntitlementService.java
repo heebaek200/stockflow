@@ -15,15 +15,25 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.data.domain.PageRequest;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 이용권 기간을 부여하고 현재 이용권 상태를 계산 */
+@RequiredArgsConstructor
 @Service
 public class EntitlementService {
 
     private final EntitlementRepository entitlements;
     private final Clock clock;
+
+    public boolean hasEntitlementHistory(long ownerId) {
+        return entitlements.existsByOwnerId(ownerId);
+    }
+
+    public boolean hasActiveUnrefundedEntitlement(long ownerId, LocalDateTime now) {
+        return entitlements.existsActiveUnrefundedByOwnerId(ownerId, now);
+    }
 
     public EntitlementService(EntitlementRepository entitlements, Clock clock) {
         this.entitlements = entitlements;

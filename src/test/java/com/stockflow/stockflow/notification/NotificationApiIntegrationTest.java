@@ -144,7 +144,7 @@ class NotificationApiIntegrationTest {
     @Test
     void rejectsUnauthenticatedAndStaffRequestsAndReturnsTheExpectedInputErrors() throws Exception {
         long ownerId = createOwner();
-        String staff = authorization(startLogin(ownerId, AccountRole.STAFF));
+        String staff = authorization(startLogin(createStaff(ownerId), AccountRole.STAFF));
         String owner = authorization(startLogin(ownerId, AccountRole.OWNER));
         mvc.perform(get(PATH)).andExpect(status().isUnauthorized());
         mvc.perform(patch(PATH + "/1/read")).andExpect(status().isUnauthorized());
@@ -168,6 +168,8 @@ class NotificationApiIntegrationTest {
         }
         for (long ownerId : owners) {
             jdbc.update("DELETE FROM notification WHERE owner_id = ?", ownerId);
+            jdbc.update("DELETE FROM staff_assignment WHERE staff_id IN (SELECT id FROM staff WHERE owner_id = ?)", ownerId);
+            jdbc.update("DELETE FROM staff WHERE owner_id = ?", ownerId);
             jdbc.update("DELETE FROM store WHERE owner_id = ?", ownerId);
             jdbc.update("DELETE FROM owner WHERE id = ?", ownerId);
         }
@@ -190,6 +192,22 @@ class NotificationApiIntegrationTest {
                 VALUES (?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
                 """, ownerId, name);
         return jdbc.queryForObject("SELECT id FROM store WHERE owner_id = ? AND name = ?", Long.class, ownerId, name);
+    }
+
+    /** 실제 점원·배정과 인증 버전을 사용해 역할 거절을 검증한다. */
+    private long createStaff(long ownerId) {
+        long storeId = createStore(ownerId, "알림 권한 테스트 점포");
+        String loginId = UUID.randomUUID().toString();
+        jdbc.update("""
+                INSERT INTO staff(owner_id, login_id, password_hash, display_name, created_at, updated_at)
+                VALUES (?, ?, 'test-hash', '알림 테스트 점원', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, ownerId, loginId);
+        long staffId = jdbc.queryForObject("SELECT id FROM staff WHERE login_id = ?", Long.class, loginId);
+        jdbc.update("""
+                INSERT INTO staff_assignment(staff_id, store_id, can_view_dashboard, can_correct_receipt, created_at, updated_at)
+                VALUES (?, ?, false, false, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, staffId, storeId);
+        return staffId;
     }
 
     /** 알림 생성기와 독립적으로 조회·읽음 시나리오에 필요한 행을 적재한다. */
