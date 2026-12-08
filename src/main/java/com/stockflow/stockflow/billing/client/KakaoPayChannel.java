@@ -4,19 +4,19 @@ import com.stockflow.stockflow.billing.enums.PaymentProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** 토스페이 테스트 채널 설정을 제공 */
+/** 카카오페이 테스트 채널 설정을 제공 */
 @Component
-public class TossPayClient implements PaymentProviderChannel {
+public class KakaoPayChannel implements PaymentProviderChannel {
 
     private final String channelKey;
 
-    public TossPayClient(@Value("${PORTONE_TOSS_CHANNEL_KEY:}") String channelKey) {
+    public KakaoPayChannel(@Value("${PORTONE_KAKAO_CHANNEL_KEY:}") String channelKey) {
         this.channelKey = channelKey;
     }
 
     @Override
     public PaymentProvider provider() {
-        return PaymentProvider.TOSS_PAY;
+        return PaymentProvider.KAKAOPAY;
     }
 
     @Override

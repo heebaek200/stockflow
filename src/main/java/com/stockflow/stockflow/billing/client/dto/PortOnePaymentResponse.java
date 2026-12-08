@@ -1,4 +1,4 @@
-package com.stockflow.stockflow.billing.client;
+package com.stockflow.stockflow.billing.client.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 

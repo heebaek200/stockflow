@@ -16,10 +16,10 @@ import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.account.entity.Owner;
-import com.stockflow.stockflow.billing.client.KakaoPayClient;
-import com.stockflow.stockflow.billing.client.PortOnePaymentResponse;
-import com.stockflow.stockflow.billing.client.TossPayClient;
-import com.stockflow.stockflow.billing.client.dto.PortOnePaymentClient;
+import com.stockflow.stockflow.billing.client.KakaoPayChannel;
+import com.stockflow.stockflow.billing.client.dto.PortOnePaymentResponse;
+import com.stockflow.stockflow.billing.client.TossPayChannel;
+import com.stockflow.stockflow.billing.client.PortOnePaymentClient;
 import com.stockflow.stockflow.billing.dto.PaymentListResponse;
 import com.stockflow.stockflow.billing.dto.PaymentPrepareResponse;
 import com.stockflow.stockflow.billing.dto.PaymentResponse;
@@ -57,8 +57,8 @@ class PaymentServiceTest {
     private final RefundRepository refunds = mock(RefundRepository.class);
     private final EntitlementService entitlementService = mock(EntitlementService.class);
     private final PortOnePaymentClient portOne = mock(PortOnePaymentClient.class);
-    private final KakaoPayClient kakaoPay = mock(KakaoPayClient.class);
-    private final TossPayClient tossPay = mock(TossPayClient.class);
+    private final KakaoPayChannel kakaoPay = mock(KakaoPayChannel.class);
+    private final TossPayChannel tossPay = mock(TossPayChannel.class);
     private PaymentService service;
 
     @BeforeEach

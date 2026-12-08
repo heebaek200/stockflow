@@ -1,6 +1,6 @@
-package com.stockflow.stockflow.billing.client.dto;
+package com.stockflow.stockflow.billing.client;
 
-import com.stockflow.stockflow.billing.client.PortOnePaymentResponse;
+import com.stockflow.stockflow.billing.client.dto.PortOnePaymentResponse;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
