@@ -23,9 +23,12 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("ci")
-@org.springframework.context.annotation.Import(StaffEntitlementFixture.class)
+@org.springframework.context.annotation.Import(StaffAccountIntegrationTest.StoreProbe.class)
 @EnabledIfEnvironmentVariable(named = "RUN_FOUNDATION_INTEGRATION", matches = "true")
 class StaffAccountIntegrationTest {
+    @Autowired com.stockflow.stockflow.account.service.StaffEntitlementAccess entitlementAccess;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    com.stockflow.stockflow.billing.repository.EntitlementRepository entitlementRepository;
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder passwords;
@@ -42,6 +45,79 @@ class StaffAccountIntegrationTest {
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
     PasswordEncoder creationPasswords;
     private static final String PASSWORD = "valid-password-123";
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "이용권 {0} 상태에서 점원 관리와 인증 정책")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"미구매", "만료", "환불", "조회 장애"})
+    void inactiveEntitlementRejectsManagementWithoutRevokingExistingLogin(String state) throws Exception {
+        assertThat(org.springframework.aop.support.AopUtils.getTargetClass(entitlementAccess))
+                .isEqualTo(com.stockflow.stockflow.account.service.StaffEntitlementAccessAdapter.class);
+        long owner = owner();
+        long member = member(owner);
+        long store = jdbc.queryForObject("SELECT store_id FROM staff_assignment WHERE staff_id=?", Long.class, member);
+        String loginId = jdbc.queryForObject("SELECT login_id FROM staff WHERE id=?", String.class, member);
+        String manager = ownerToken(owner);
+        var login = loginResult(loginId, PASSWORD);
+        String access = json.readTree(login.getResponse().getContentAsString()).get("data").get("accessToken").asString();
+        var refresh = login.getResponse().getCookie("stockflow_refresh");
+        mvc.perform(get("/api/issue27-test/stores/" + store).header("Authorization", "Bearer " + access)).andExpect(status().isOk());
+        if (state.equals("미구매")) jdbc.update("DELETE FROM entitlement WHERE owner_id=?", owner);
+        if (state.equals("만료")) jdbc.update("UPDATE entitlement SET expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE owner_id=?", owner);
+        if (state.equals("환불")) {
+            String key = UUID.randomUUID().toString();
+            jdbc.update("INSERT INTO refund(payment_id,request_key,portone_idempotency_key,amount,status,requested_at,resolved_at) SELECT payment_id,?,?,9900,'SUCCEEDED',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) FROM entitlement WHERE owner_id=?", key, key, owner);
+        }
+        boolean outage = state.equals("조회 장애");
+        if (outage) org.mockito.Mockito.doThrow(new org.springframework.dao.DataAccessResourceFailureException("이용권 조회 장애 주입"))
+                .when(entitlementRepository).existsActiveUnrefundedByOwnerId(org.mockito.ArgumentMatchers.eq(owner), org.mockito.ArgumentMatchers.any());
+        String rejected = "거절-" + UUID.randomUUID();
+        int expected = outage ? 500 : 403;
+        String code = outage ? "INTERNAL_ERROR" : "ENTITLEMENT_REQUIRED";
+        try {
+            mvc.perform(get("/api/issue27-test/stores/" + store).header("Authorization", "Bearer " + access))
+                    .andExpect(status().is(expected)).andExpect(jsonPath("$.code").value(outage ? code : "ACCESS_DENIED"));
+            create(manager, store, rejected, PASSWORD).andExpect(status().is(expected)).andExpect(jsonPath("$.code").value(code));
+            mvc.perform(put("/api/staff/" + member + "/password").header("Authorization", "Bearer " + manager)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"newPassword\":\"reset-password\"}"))
+                    .andExpect(status().is(expected)).andExpect(jsonPath("$.code").value(code));
+            mvc.perform(delete("/api/staff/" + member).header("Authorization", "Bearer " + manager))
+                    .andExpect(status().is(expected)).andExpect(jsonPath("$.code").value(code));
+            mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + access))
+                    .andExpect(status().is(outage ? 500 : 200));
+            if (!outage) {
+                mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + access))
+                        .andExpect(jsonPath("$.data.entitlementActive").value(false));
+            }
+        } finally { org.mockito.Mockito.reset(entitlementRepository); }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM staff WHERE login_id=?", Long.class, rejected)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM staff_assignment WHERE store_id=?", Long.class, store)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM staff_assignment_event e JOIN staff_assignment a ON a.id=e.assignment_id WHERE a.staff_id=?", Long.class, member)).isZero();
+        assertThat(jdbc.queryForObject("SELECT auth_version FROM staff WHERE id=? AND deleted_at IS NULL", Long.class, member)).isZero();
+        assertThat(passwords.matches(PASSWORD, jdbc.queryForObject("SELECT password_hash FROM staff WHERE id=?", String.class, member))).isTrue();
+        var renewed = mvc.perform(post("/api/auth/refresh").header("Origin", authSettings.origin().toString()).cookie(refresh))
+                .andExpect(status().isOk()).andReturn();
+        var renewedRefresh = renewed.getResponse().getCookie("stockflow_refresh");
+        login(loginId, PASSWORD);
+        mvc.perform(put("/api/staff/me/password").header("Authorization", "Bearer " + access)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("currentPassword", PASSWORD, "newPassword", "changed-password"))))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + access)).andExpect(status().isUnauthorized());
+        assertRefreshRejected(renewedRefresh);
+        login(loginId, "changed-password");
+    }
+
+    /** 업무 API를 추가하지 않고 실제 인증 필터와 공통 점포 접근 검사를 연결한다. */
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
+    @org.springframework.web.bind.annotation.RestController
+    static class StoreProbe {
+        private final com.stockflow.stockflow.account.service.StoreAuthorization authorization;
+        StoreProbe(com.stockflow.stockflow.account.service.StoreAuthorization authorization) { this.authorization = authorization; }
+        @org.springframework.web.bind.annotation.GetMapping("/api/issue27-test/stores/{storeId}")
+        Object read(@org.springframework.security.core.annotation.AuthenticationPrincipal AccountPrincipal principal,
+                @org.springframework.web.bind.annotation.PathVariable long storeId) {
+            return authorization.require(principal, storeId, com.stockflow.stockflow.account.service.StoreAuthorization.Permission.STORE_READ);
+        }
+    }
 
     @Test
     void ownerCreatesStaffWithAssignmentAndInitialHistory() throws Exception {
@@ -115,6 +191,8 @@ class StaffAccountIntegrationTest {
         mvc.perform(delete("/api/staff/" + member).header("Authorization", "Bearer " + ownerToken))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + latest)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/issue27-test/stores/" + jdbc.queryForObject("SELECT store_id FROM staff_assignment WHERE staff_id=?", Long.class, member))
+                .header("Authorization", "Bearer " + latest)).andExpect(status().isUnauthorized());
         assertRefreshRejected(latestRefresh);
         assertThat(jdbc.queryForObject("SELECT auth_version FROM staff WHERE id=?", Long.class, member)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT can_view_dashboard OR can_correct_receipt FROM staff_assignment WHERE staff_id=?", Boolean.class, member)).isFalse();
