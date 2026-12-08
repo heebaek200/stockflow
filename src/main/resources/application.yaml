@@ -18,6 +18,8 @@ spring:
     open-in-view: false
     properties:
       hibernate.jdbc.time_zone: UTC
+      # LocalDateTime을 JDBC에 직접 전달해 JVM 시간대에 따른 재변환을 피한다.
+      hibernate.type.java_time_use_direct_jdbc: true
   sql:
     init:
       mode: never

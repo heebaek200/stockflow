@@ -51,4 +51,23 @@ public class StoreUsageDay {
     @UpdateTimestamp(source = SourceType.DB)
     @Column(name = "updated_at", nullable = false, columnDefinition = "DATETIME(6)")
     private LocalDateTime updatedAt;
+
+    /** 점포의 업무일에 첫 마감 상태를 기록한다. */
+    public static StoreUsageDay close(Store store, LocalDate businessDate, LocalDateTime nowUtc) {
+        StoreUsageDay day = new StoreUsageDay();
+        day.store = store;
+        day.businessDate = businessDate;
+        day.closedAt = nowUtc;
+        return day;
+    }
+
+    /** 같은 상태를 다시 저장하면 기존 마감 시각을 유지한다. */
+    public void changeClosure(boolean closed, LocalDateTime nowUtc) {
+        if (closed == (closedAt != null)) {
+            return;
+        }
+
+        // 마감 해제는 상태만 바꾼다. 해당 업무일의 판매·소비 기록은 그대로 남는다.
+        closedAt = closed ? nowUtc : null;
+    }
 }
