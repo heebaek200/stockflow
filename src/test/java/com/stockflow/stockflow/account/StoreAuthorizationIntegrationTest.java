@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.*;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("ci")
-@Import({StaffEntitlementFixture.class, StoreAuthorizationIntegrationTest.Probe.class})
+@Import(StoreAuthorizationIntegrationTest.Probe.class)
 @EnabledIfEnvironmentVariable(named = "RUN_FOUNDATION_INTEGRATION", matches = "true")
 class StoreAuthorizationIntegrationTest {
     @Autowired MockMvc mvc;
@@ -42,15 +42,60 @@ class StoreAuthorizationIntegrationTest {
     @Autowired AccessTokens tokens;
     @Autowired StaffService staff;
     @Autowired StoreAuthorization authorization;
+    @Autowired StaffEntitlementAccess entitlementAccess;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    com.stockflow.stockflow.billing.repository.EntitlementRepository entitlements;
     @Autowired jakarta.persistence.EntityManager entities;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     @LocalServerPort int port;
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "실제 이용권 {0} 상태의 점주·점원 공통 인가")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"유효", "미구매", "만료", "환불", "조회 장애"})
+    void currentEntitlementControlsEveryPermissionWithTheExistingJwt(String state) throws Exception {
+        assertThat(org.springframework.aop.support.AopUtils.getTargetClass(entitlementAccess))
+                .isEqualTo(StaffEntitlementAccessAdapter.class);
+        var f = fixture();
+        String owner = token(f.owner, AccountRole.OWNER), member = token(f.member, AccountRole.STAFF);
+        staff.changePermissions(sessions.start(f.owner, AccountRole.OWNER).principal(), f.member,
+                new com.stockflow.stockflow.account.dto.StaffRequests.Permissions(true, true));
+        for (var permission : StoreAuthorization.Permission.values()) {
+            probe(member, f.store, permission.name()).andExpect(status().isOk());
+        }
+        if (state.equals("미구매")) jdbc.update("DELETE FROM entitlement WHERE owner_id=?", f.owner);
+        if (state.equals("만료")) jdbc.update("UPDATE entitlement SET expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE owner_id=?", f.owner);
+        if (state.equals("환불")) {
+            String key = UUID.randomUUID().toString();
+            jdbc.update("INSERT INTO refund(payment_id,request_key,portone_idempotency_key,amount,status,requested_at,resolved_at) SELECT payment_id,?,?,9900,'SUCCEEDED',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) FROM entitlement WHERE owner_id=?", key, key, f.owner);
+        }
+        boolean outage = state.equals("조회 장애"), active = state.equals("유효");
+        if (outage) org.mockito.Mockito.doThrow(new org.springframework.dao.DataAccessResourceFailureException("이용권 조회 장애 주입"))
+                .when(entitlements).existsActiveUnrefundedByOwnerId(org.mockito.ArgumentMatchers.eq(f.owner), org.mockito.ArgumentMatchers.any());
+        try {
+            mvc.perform(get("/api/stores/" + f.store + "/items").header("Authorization", "Bearer " + member))
+                    .andExpect(status().is(active ? 200 : outage ? 500 : 403));
+            for (var permission : StoreAuthorization.Permission.values()) {
+                boolean operation = permission == StoreAuthorization.Permission.STORE_WRITE || permission == StoreAuthorization.Permission.RECEIPT_CORRECTION;
+                var staffRequest = probe(member, f.store, permission.name());
+                staffRequest.andExpect(status().is(active ? 200 : outage ? 500 : 403));
+                if (!active) staffRequest.andExpect(jsonPath("$.code").value(outage ? "INTERNAL_ERROR" : operation ? "ENTITLEMENT_REQUIRED" : "ACCESS_DENIED"));
+                var ownerRequest = probe(owner, f.store, permission.name());
+                ownerRequest.andExpect(status().is(!operation || active ? 200 : outage ? 500 : 403));
+                if (operation && !active) ownerRequest.andExpect(jsonPath("$.code").value(outage ? "INTERNAL_ERROR" : "ENTITLEMENT_REQUIRED"));
+            }
+        } finally { org.mockito.Mockito.reset(entitlements); }
+        if (outage) {
+            for (var permission : StoreAuthorization.Permission.values()) {
+                probe(member, f.store, permission.name()).andExpect(status().isOk());
+            }
+        }
+    }
 
     @Test void permissionsAreIndependentAndEveryRequestUsesCurrentAssignment() throws Exception {
         var f = fixture();
         var manager = sessions.start(f.owner, AccountRole.OWNER).principal();
         var login = sessions.start(f.member, AccountRole.STAFF);
         String access = tokens.issue(login.principal()).accessToken();
+        mvc.perform(get("/api/stores/" + f.store + "/items").header("Authorization", "Bearer " + access)).andExpect(status().isOk());
         probe(access, f.store, "STORE_READ").andExpect(status().isOk());
         probe(access, f.store, "STORE_WRITE").andExpect(status().isOk());
         probe(access, f.store, "DASHBOARD").andExpect(status().isOk());
@@ -59,10 +104,12 @@ class StoreAuthorizationIntegrationTest {
         probe(access, f.store, "DASHBOARD").andExpect(status().isForbidden());
         probe(access, f.store, "RECEIPT_CORRECTION").andExpect(status().isOk());
         staff.revokeAssignment(manager, f.member);
+        mvc.perform(get("/api/stores/" + f.store + "/items").header("Authorization", "Bearer " + access)).andExpect(status().isNotFound());
         for (String permission : java.util.List.of("STORE_READ", "STORE_WRITE", "DASHBOARD", "RECEIPT_CORRECTION")) {
             probe(access, f.store, permission).andExpect(status().isForbidden());
         }
         staff.restoreAssignment(manager, f.member, new com.stockflow.stockflow.account.dto.StaffRequests.Permissions(true, false));
+        mvc.perform(get("/api/stores/" + f.store + "/items").header("Authorization", "Bearer " + access)).andExpect(status().isOk());
         probe(access, f.store, "DASHBOARD").andExpect(status().isOk());
         probe(access, f.store, "RECEIPT_CORRECTION").andExpect(status().isForbidden());
         assertThat(sessions.isActive(login.principal(), false)).isTrue();
@@ -71,6 +118,10 @@ class StoreAuthorizationIntegrationTest {
     @Test void ownerScopeExpiredStaffAndOwnerReadAndWriteRulesAreDistinct() throws Exception {
         var f = fixture(); var other = fixture();
         String owner = token(f.owner, AccountRole.OWNER), member = token(f.member, AccountRole.STAFF);
+        jdbc.update("INSERT INTO store(owner_id,name,created_at,updated_at) VALUES (?,'동일 점주의 다른 점포',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", f.owner);
+        long unassignedStore = jdbc.queryForObject("SELECT MAX(id) FROM store WHERE owner_id=?", Long.class, f.owner);
+        probe(owner, unassignedStore, "STORE_READ").andExpect(status().isOk());
+        probe(member, unassignedStore, "STORE_READ").andExpect(status().isNotFound());
         probe(owner, other.store, "STORE_READ").andExpect(status().isNotFound());
         probe(member, other.store, "STORE_READ").andExpect(status().isNotFound());
         probe(member, Long.MAX_VALUE, "DASHBOARD").andExpect(status().isNotFound());
@@ -103,7 +154,7 @@ class StoreAuthorizationIntegrationTest {
         var f = fixture();
         String access = token(f.member, AccountRole.STAFF);
         var manager = sessions.start(f.owner, AccountRole.OWNER).principal();
-        try (var second = new SpringApplicationBuilder(StockflowApplication.class, StaffEntitlementFixture.class, Probe.class)
+        try (var second = new SpringApplicationBuilder(StockflowApplication.class, Probe.class)
                 .run("--spring.profiles.active=ci", "--spring.jpa.hibernate.ddl-auto=validate", "--server.port=0")) {
             int otherPort = ((WebServerApplicationContext) second).getWebServer().getPort();
             assertThat(otherPort).isNotEqualTo(port);
@@ -116,6 +167,15 @@ class StoreAuthorizationIntegrationTest {
             for (int server : new int[]{port, otherPort}) {
                 assertThat(http(server, access, f.store, "RECEIPT_CORRECTION")).isEqualTo(200);
                 assertThat(http(server, access, f.store, "DASHBOARD")).isEqualTo(403);
+            }
+            String managerToken = tokens.issue(manager).accessToken();
+            mvc.perform(put("/api/staff/" + f.member + "/permissions").header("Authorization", "Bearer " + managerToken)
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                    .content("{\"canViewDashboard\":true,\"canCorrectReceipt\":false}"))
+                    .andExpect(status().isOk());
+            for (int server : new int[]{port, otherPort}) {
+                assertThat(http(server, access, f.store, "DASHBOARD")).isEqualTo(200);
+                assertThat(http(server, access, f.store, "RECEIPT_CORRECTION")).isEqualTo(403);
             }
         }
     }

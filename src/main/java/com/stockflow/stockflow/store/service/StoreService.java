@@ -10,6 +10,7 @@ import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.store.dto.StoreRequest;
 import com.stockflow.stockflow.store.entity.Store;
 import com.stockflow.stockflow.store.repository.StoreRepository;
+import java.time.LocalTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -54,11 +55,29 @@ public class StoreService {
     /** 점주의 소유 점포를 확인한 뒤 기본 정보와 상권 분류를 갱신한다. */
     @Transactional
     public Store update(AccountPrincipal principal, long storeId, StoreRequest request) {
-        requireOwner(principal);
-        Store store = storeRepository.findByIdAndOwnerId(storeId, principal.accountId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        assertStoreSetupAllowed(principal.accountId());
+        Store store = lockOwnedStoreForSetup(principal, storeId);
         store.updateBasicInfo(request.name(), request.areaCode(), request.salesBand(), request.sizeBand());
+        return store;
+    }
+
+    /** 첫 결제 전이거나 유효 이용권이 있는 소유 점주의 재고 알림 설정을 저장한다. */
+    @Transactional
+    public Store updateStockAlerts(AccountPrincipal principal, long storeId,
+                                   boolean headerEnabled, boolean emailEnabled, LocalTime dailySendAt) {
+        Store store = lockOwnedStoreForSetup(principal, storeId);
+        store.updateStockAlerts(headerEnabled, emailEnabled, dailySendAt);
+        return store;
+    }
+
+    /** 점포 설정 쓰기를 직렬화하고 기존 소유권·이용권 정책을 적용한다. */
+    private Store lockOwnedStoreForSetup(AccountPrincipal principal, long storeId) {
+        requireOwner(principal);
+
+        // 역할을 확인한 후 소유 점포 행만 잠근다. 타 점포 ID는 404로 처리한다.
+        Store store = storeRepository.findLockedByIdAndOwnerId(storeId, principal.accountId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+
+        assertStoreSetupAllowed(principal.accountId());
         return store;
     }
 
