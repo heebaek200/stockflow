@@ -13,7 +13,6 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -24,7 +23,6 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("ci")
-@Import(StaffEntitlementFixture.class)
 @EnabledIfEnvironmentVariable(named = "RUN_FOUNDATION_INTEGRATION", matches = "true")
 class StaffAssignmentIntegrationTest {
     @Autowired MockMvc mvc;
@@ -35,6 +33,39 @@ class StaffAssignmentIntegrationTest {
     @Autowired AuthSettings settings;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
     com.stockflow.stockflow.account.repository.StaffAssignmentEventRepository events;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    com.stockflow.stockflow.billing.repository.EntitlementRepository entitlements;
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "이용권 {0} 상태의 배정 변경 거절과 이력 보존")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"미구매", "만료", "환불", "조회 장애"})
+    void unavailableEntitlementPreservesActiveAndRevokedAssignments(String state) throws Exception {
+        long owner = owner(), store = store(owner), active = member(owner, store), revoked = member(owner, store);
+        String manager = ownerToken(owner);
+        revoke(manager, revoked).andExpect(status().isNoContent());
+        var before = jdbc.queryForList("SELECT * FROM staff_assignment WHERE staff_id IN (?,?) ORDER BY id", active, revoked);
+        var history = jdbc.queryForList("SELECT e.* FROM staff_assignment_event e JOIN staff_assignment a ON a.id=e.assignment_id WHERE a.staff_id IN (?,?) ORDER BY e.id", active, revoked);
+        if (state.equals("미구매")) jdbc.update("DELETE FROM entitlement WHERE owner_id=?", owner);
+        if (state.equals("만료")) jdbc.update("UPDATE entitlement SET expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE owner_id=?", owner);
+        if (state.equals("환불")) {
+            String key = UUID.randomUUID().toString();
+            jdbc.update("INSERT INTO refund(payment_id,request_key,portone_idempotency_key,amount,status,requested_at,resolved_at) SELECT payment_id,?,?,9900,'SUCCEEDED',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) FROM entitlement WHERE owner_id=?", key, key, owner);
+        }
+        boolean outage = state.equals("조회 장애");
+        if (outage) org.mockito.Mockito.doThrow(new org.springframework.dao.DataAccessResourceFailureException("이용권 조회 장애 주입"))
+                .when(entitlements).existsActiveUnrefundedByOwnerId(org.mockito.ArgumentMatchers.eq(owner), org.mockito.ArgumentMatchers.any());
+        try {
+            int expected = outage ? 500 : 403;
+            String code = outage ? "INTERNAL_ERROR" : "ENTITLEMENT_REQUIRED";
+            permissions(manager, active, false, true).andExpect(status().is(expected)).andExpect(jsonPath("$.code").value(code));
+            revoke(manager, active).andExpect(status().is(expected)).andExpect(jsonPath("$.code").value(code));
+            restore(manager, revoked, false, true).andExpect(status().is(expected)).andExpect(jsonPath("$.code").value(code));
+            mvc.perform(get("/api/staff").param("storeId", "" + store).header("Authorization", bearer(manager)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(2));
+        } finally { org.mockito.Mockito.reset(entitlements); }
+        assertThat(jdbc.queryForList("SELECT * FROM staff_assignment WHERE staff_id IN (?,?) ORDER BY id", active, revoked)).isEqualTo(before);
+        assertThat(jdbc.queryForList("SELECT e.* FROM staff_assignment_event e JOIN staff_assignment a ON a.id=e.assignment_id WHERE a.staff_id IN (?,?) ORDER BY e.id", active, revoked)).isEqualTo(history);
+        if (outage) restore(manager, revoked, false, true).andExpect(status().isOk());
+    }
 
     @Test void listFiltersOwnedStoresIncludesRevokedAndExcludesDeletedAccounts() throws Exception {
         long owner = owner(), firstStore = store(owner), secondStore = store(owner);
