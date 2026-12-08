@@ -144,6 +144,11 @@ Windows PowerShell에서는 아래 명령을 실행합니다.
 시연·운영의 신규 DB에는 [초기 스키마](src/main/resources/db/schema.sql)와 [공통 제약 SQL](src/main/resources/db/constraints/)을 순서대로 적용한 뒤
 애플리케이션을 기동합니다. [DB 환경과 스키마 관리](docs/database-design.md#db-환경과-스키마-관리)
 
+점원 인증 버전 `staff.auth_version`은 신규 DB의 `schema.sql`에 포함되어 있으므로 신규 DB에는 V004를 추가 적용하지 않습니다.
+기존 DB는 컬럼 적용 여부를 확인하고, 없다면 [V004 SQL](src/main/resources/db/migration/V004__staff_auth_version.sql)을 한 번 적용합니다. V004는 자동 실행되지 않습니다.
+`ddl-auto=validate` 환경은 애플리케이션 기동 전에 선적용해야 합니다.
+인증 버전 정보가 없는 기존 점원 세션은 재로그인이 필요합니다. 구버전 서버가 인증 요청을 처리하지 않도록 전체 인증 서버를 새 코드로 교체해야 합니다.
+
 공통 제약 SQL이 중간에 실패하면 MySQL의 암묵적 커밋으로 앞선 구문이 이미 적용됐을 수 있습니다. 기동 로그에서 실패한 버전과 제약을 확인한 뒤
 `information_schema`에서 실제 적용 상태를 대조합니다. 공용 개발에서는 `common_schema_history`에서 실패한 버전의 성공 이력 여부도 확인합니다.
 원인을 해결한 뒤 공용 개발 앱을 재기동하고 미적용 구문만 실행된 뒤 성공 이력이 기록되는지 확인합니다. 시연·운영에서는 검토된 복구 SQL을 배포 단계에서 적용한 후

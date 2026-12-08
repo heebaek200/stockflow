@@ -34,6 +34,9 @@ class StaffMultiServerIntegrationTest {
     @Autowired LoginSessions sessions;
     @Autowired AccessTokens tokens;
     @Autowired AuthSettings authSettings;
+    @Autowired jakarta.persistence.EntityManager entities;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
+    @Autowired StaffAuthentication authentication;
     @LocalServerPort int firstPort;
     ConfigurableApplicationContext second;
     int secondPort;
@@ -46,6 +49,21 @@ class StaffMultiServerIntegrationTest {
     }
 
     @AfterAll void stopSecondServer() { if (second != null) second.close(); }
+
+    @Test void authenticationReadsCommittedVersionOutsideTheCallersPersistenceContext() {
+        long member = fixture();
+        var login = sessions.start(member, AccountRole.STAFF);
+        var changer = second.getBean(LoginSessions.class).start(member, AccountRole.STAFF);
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var cached = entities.find(com.stockflow.stockflow.account.entity.Staff.class, member);
+            assertThat(cached.getAuthVersion()).isZero();
+            second.getBean(com.stockflow.stockflow.account.service.StaffService.class)
+                    .changePassword(changer.principal(), "valid-password-123", "changed-password");
+            assertThat(cached.getAuthVersion()).isZero();
+            assertThat(authentication.currentVersion(member)).isEqualTo(1L);
+            assertThat(sessions.isActive(login.principal(), false)).isFalse();
+        });
+    }
 
     @Test void committedPasswordChangeInvalidatesAccessAndRefreshOnBothServers() throws Exception {
         long member = fixture();
