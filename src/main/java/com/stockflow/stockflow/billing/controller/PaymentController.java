@@ -15,6 +15,8 @@ import com.stockflow.stockflow.billing.enums.PaymentProvider;
 import com.stockflow.stockflow.billing.service.PaymentApprovalPersistenceException;
 import com.stockflow.stockflow.billing.service.PaymentService;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -33,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping(path = "/api/payments", produces = MediaType.APPLICATION_JSON_VALUE)
 public class PaymentController {
+    private static final Logger log = LoggerFactory.getLogger(PaymentController.class);
     private static final int MAX_PAGE_SIZE = 100;
     private static final long MAX_PAGE = Integer.MAX_VALUE / MAX_PAGE_SIZE;
 
@@ -109,8 +112,12 @@ public class PaymentController {
     /** PG 승인 후 내부 저장이 실패한 경우 계약된 안내 문구를 반환 */
     @ExceptionHandler(PaymentApprovalPersistenceException.class)
     public ResponseEntity<ApiResponse<Void>> approvalPersistenceFailure(
-            PaymentApprovalPersistenceException ignored
+            PaymentApprovalPersistenceException failure
     ) {
+        Throwable cause = failure.getCause();
+        log.error("Payment approval persistence failed ownerId={} paymentId={} traceId={} causeType={}",
+                failure.ownerId(), failure.paymentId(), MDC.get("traceId"),
+                cause == null ? "unknown" : cause.getClass().getSimpleName());
         return ResponseEntity.status(ErrorCode.INTERNAL_ERROR.status())
                 .body(new ApiResponse<>(
                         ErrorCode.INTERNAL_ERROR.status(),

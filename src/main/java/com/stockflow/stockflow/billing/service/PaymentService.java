@@ -193,7 +193,8 @@ public class PaymentService {
                 if (isProviderPaymentIdDuplicate(failure)) {
                     throw new BusinessException(ErrorCode.CONFLICT);
                 }
-                throw new PaymentApprovalPersistenceException(failure);
+                throw new PaymentApprovalPersistenceException(
+                        payment.getOwner().getId(), payment.getId(), failure);
             }
         }
         if ("FAILED".equals(external.status())) {

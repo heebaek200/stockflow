@@ -103,7 +103,7 @@ class BillingControllerAuthorizationTest {
     @Test
     void PG_승인_후_저장_실패는_계약된_500_안내로_변환한다() {
         ResponseEntity<ApiResponse<Void>> response = controller.approvalPersistenceFailure(
-                new PaymentApprovalPersistenceException(new IllegalStateException("internal"))
+                new PaymentApprovalPersistenceException(7L, 42L, new IllegalStateException("internal"))
         );
         ApiResponse<?> body = response.getBody();
 
