@@ -25,10 +25,12 @@ import com.stockflow.stockflow.billing.service.PaymentTransactions.PreparedPayme
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -48,6 +50,10 @@ public class PaymentService {
     private static final String CHECKOUT_CURRENCY = "CURRENCY_KRW";
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_PAGE = Integer.MAX_VALUE / MAX_PAGE_SIZE;
+    private static final Set<String> PROVIDER_PAYMENT_ID_CONSTRAINTS = Set.of(
+            "uq_payment_provider_code_provider_payment_id",
+            "uq_payment_provider_code"
+    );
 
     private final PaymentTransactions transactions;
     private final PaymentRepository payments;
@@ -184,6 +190,9 @@ public class PaymentService {
             } catch (BusinessException failure) {
                 throw failure;
             } catch (RuntimeException failure) {
+                if (isProviderPaymentIdDuplicate(failure)) {
+                    throw new BusinessException(ErrorCode.CONFLICT);
+                }
                 throw new PaymentApprovalPersistenceException(failure);
             }
         }
@@ -294,6 +303,27 @@ public class PaymentService {
         if (requestKey == null || requestKey.isBlank() || requestKey.length() > 100) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         }
+    }
+
+    private static boolean isProviderPaymentIdDuplicate(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
+                    && isProviderPaymentIdConstraint(violation.getConstraintName())) {
+                return true;
+            }
+            if (cause instanceof SQLException sql && sql.getErrorCode() == 1062) {
+                String message = Objects.toString(sql.getMessage(), "").toLowerCase(java.util.Locale.ROOT);
+                if (PROVIDER_PAYMENT_ID_CONSTRAINTS.stream().anyMatch(message::contains)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isProviderPaymentIdConstraint(String name) {
+        return name != null && PROVIDER_PAYMENT_ID_CONSTRAINTS.stream()
+                .anyMatch(constraint -> name.equals(constraint) || name.endsWith("." + constraint));
     }
 
     private LocalDateTime now() {

@@ -99,6 +99,13 @@ public class PaymentTransactions {
         }
 
         requirePendingOwner(owner, paymentId);
+        if (transactionId != null) {
+            payments.findByProviderPaymentId(payment.getProviderCode(), transactionId)
+                    .filter(existing -> !Objects.equals(existing.getId(), payment.getId()))
+                    .ifPresent(existing -> {
+                        throw new BusinessException(ErrorCode.CONFLICT);
+                    });
+        }
         payment.approve(transactionId, approvedAt);
         entitlements.grantOnce(payment, approvedAt);
         ownerOperations.clearPendingPayment(ownerId, paymentId);

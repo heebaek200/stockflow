@@ -36,7 +36,7 @@ import org.hibernate.type.SqlTypes;
                 columnNames = {"owner_id", "request_key"}
         ),
         @UniqueConstraint(
-                name = "uq_payment_provider_code",
+                name = "uq_payment_provider_code_provider_payment_id",
                 columnNames = {"provider_code", "provider_payment_id"}
         )
 })
