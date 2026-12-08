@@ -81,6 +81,75 @@ public class StaffService {
         member.changePassword(passwords.encode(password));
     }
 
+    /** 조회에는 활성 이용권을 요구하지 않고 소유 점포와 삭제 여부만 제한한다. */
+    @Transactional(readOnly = true)
+    public StaffPage list(AccountPrincipal principal, Long storeId, int page, int size) {
+        if (principal.role() != AccountRole.OWNER) throw new BusinessException(ErrorCode.ACCESS_DENIED);
+        if (storeId != null && stores.findByIdAndOwnerId(storeId, principal.accountId()).isEmpty()) {
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
+        }
+        var result = assignments.findOwnedPage(principal.accountId(), storeId,
+                org.springframework.data.domain.PageRequest.of(page, size));
+        return new StaffPage(result.getContent().stream().map(StaffService::view).toList(), page, size, result.getTotalElements());
+    }
+
+    /** 계정 잠금 후 배정을 잠가 회수·복원·계정 삭제와 직렬화한다. */
+    @Transactional
+    public Created changePermissions(AccountPrincipal principal, long id, Permissions request) {
+        Owner owner = manager(principal);
+        StaffAssignment assignment = ownedAssignment(id, owner.getId());
+        if (assignment.getDeletedAt() != null) throw new BusinessException(ErrorCode.CONFLICT);
+        if (assignment.getCanViewDashboard() != request.canViewDashboard().booleanValue()
+                || assignment.getCanCorrectReceipt() != request.canCorrectReceipt().booleanValue()) {
+            var before = assignment.permissions();
+            assignment.changePermissions(request.canViewDashboard(), request.canCorrectReceipt());
+            events.save(StaffAssignmentEvent.record(assignment, owner, now(), before));
+        }
+        return view(assignment);
+    }
+
+    /** 회수 재요청은 기존 시각과 이력을 유지하고 계정·인증 버전을 변경하지 않는다. */
+    @Transactional
+    public void revokeAssignment(AccountPrincipal principal, long id) {
+        Owner owner = manager(principal);
+        StaffAssignment assignment = ownedAssignment(id, owner.getId());
+        if (assignment.getDeletedAt() == null) {
+            var before = assignment.permissions();
+            LocalDateTime now = now();
+            assignment.delete(now);
+            events.save(StaffAssignmentEvent.record(assignment, owner, now, before));
+        }
+    }
+
+    /** 원래 점포의 배정 행을 복원하고 요청한 두 권한을 새로 적용한다. */
+    @Transactional
+    public Created restoreAssignment(AccountPrincipal principal, long id, Permissions request) {
+        Owner owner = manager(principal);
+        StaffAssignment assignment = ownedAssignment(id, owner.getId());
+        if (assignment.getDeletedAt() == null) throw new BusinessException(ErrorCode.CONFLICT);
+        var before = assignment.permissions();
+        assignment.restore(request.canViewDashboard(), request.canCorrectReceipt());
+        events.save(StaffAssignmentEvent.record(assignment, owner, now(), before));
+        return view(assignment);
+    }
+
+    private StaffAssignment ownedAssignment(long id, long ownerId) {
+        owned(id, ownerId);
+        StaffAssignment assignment = assignments.findForUpdate(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR));
+        if (assignment.getStore().getOwner().getId() != ownerId) {
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
+        }
+        return assignment;
+    }
+
+    private static Created view(StaffAssignment assignment) {
+        Staff member = assignment.getStaff();
+        boolean active = assignment.getDeletedAt() == null;
+        return new Created(member.getId(), assignment.getStore().getId(), member.getLoginId(), member.getDisplayName(),
+                active, active && assignment.getCanViewDashboard(), active && assignment.getCanCorrectReceipt());
+    }
+
     /** 행 잠금 이후 본인 세션과 현재 비밀번호를 다시 검사해 변경 경합을 차단한다. */
     @Transactional
     public void changePassword(AccountPrincipal principal, String current, String password) {

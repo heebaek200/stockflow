@@ -56,4 +56,17 @@ public class StoreSeason {
     @UpdateTimestamp(source = SourceType.DB)
     @Column(name = "updated_at", nullable = false, columnDefinition = "DATETIME(6)")
     private LocalDateTime updatedAt;
+
+    /** 검증을 마친 시즌 이름과 시작·종료 월일을 저장할 엔티티를 만든다. */
+    public static StoreSeason create(Store store, String name, int startMonth, int startDay,
+                                     int endMonth, int endDay) {
+        StoreSeason season = new StoreSeason();
+        season.store = store;
+        season.name = name;
+        season.startMonth = (short) startMonth;
+        season.startDay = (short) startDay;
+        season.endMonth = (short) endMonth;
+        season.endDay = (short) endDay;
+        return season;
+    }
 }
