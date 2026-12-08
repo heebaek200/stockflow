@@ -53,4 +53,17 @@ public class StockReceipt {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "actor_staff_id")
     private Staff actorStaff;
+
+    /** 실제 입고 시각과 작업자를 담은 입고 헤더를 생성한다. */
+    public static StockReceipt record(Store store, LocalDateTime receivedAt, ActorType actorType,
+                                      Owner owner, Staff staff) {
+        StockReceipt receipt = new StockReceipt();
+        receipt.store = store;
+        receipt.receivedAt = receivedAt;
+        receipt.actorType = actorType;
+        // 인증된 역할에 해당하는 작업자만 저장한다.
+        receipt.actorOwner = owner;
+        receipt.actorStaff = staff;
+        return receipt;
+    }
 }

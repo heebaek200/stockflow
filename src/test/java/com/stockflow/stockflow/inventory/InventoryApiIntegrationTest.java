@@ -1148,6 +1148,252 @@ class InventoryApiIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)));
     }
 
+    /** 역순으로 요청해도 원래 응답 순서와 입고 상세·현재고·변동 연결이 일치한다. */
+    @Test
+    void createsOneReceiptAndLinksBothStockMovementsToItsLines() throws Exception {
+        StoreFixture store = createStore();
+        grantEntitlement(store.login().principal().accountId());
+        long beans = createItem(store);
+        long milk = createReceiptItem(store, "우유");
+
+        var result = postReceipt(store, store.authorization(), "2026-12-08T09:30:00+09:00",
+                receiptInput(milk, 4) + "," + receiptInput(beans, 10))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value(201))
+                .andExpect(jsonPath("$.data.stocks.length()").value(2))
+                .andExpect(jsonPath("$.data.stocks[0].itemId").value(is(milk), Long.class))
+                .andExpect(jsonPath("$.data.stocks[0].quantity").value(4))
+                .andExpect(jsonPath("$.data.stocks[0].version").value(1))
+                .andExpect(jsonPath("$.data.stocks[1].itemId").value(is(beans), Long.class))
+                .andExpect(jsonPath("$.data.stocks[1].quantity").value(10))
+                .andExpect(jsonPath("$.data.stocks[1].version").value(1));
+        long receipt = receiptId(result);
+        long owner = store.login().principal().accountId();
+
+        assertThat(receiptCount(store)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM stock_receipt
+                WHERE id = ? AND actor_type = 'OWNER' AND actor_owner_id = ? AND actor_staff_id IS NULL
+                """, Long.class, receipt, owner)).isEqualTo(1);
+        assertReceiptMovement(receipt, beans, 10);
+        assertReceiptMovement(receipt, milk, 4);
+    }
+
+    /** 잘못된 입력과 품목 범위 위반을 구분하고 어느 품목도 반영하지 않는다. */
+    @Test
+    void rejectsForeignDuplicateInactiveAndInvalidReceiptLines() throws Exception {
+        StoreFixture store = createStore();
+        StoreFixture foreign = createStore();
+        grantEntitlement(store.login().principal().accountId());
+        long first = createItem(store);
+        long inactive = createReceiptItem(store, "삭제할 품목");
+        long foreignItem = createItem(foreign);
+        String time = "2026-12-08T09:30:00+09:00";
+        String firstLine = receiptInput(first, 3);
+        mvc.perform(delete(items(store) + "/{id}", inactive)
+                        .header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isNoContent());
+
+        for (long invalidItem : List.of(foreignItem, inactive, Long.MAX_VALUE, first)) {
+            postReceipt(store, store.authorization(), time, firstLine + "," + receiptInput(invalidItem, 2))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors[0].field").value("items[1].itemId"));
+        }
+        postReceipt(store, store.authorization(), time, firstLine + "," + receiptInput(inactive, 0))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("items[1].quantity"));
+        postReceipt(store, store.authorization(), time,
+                firstLine + ",{\"itemId\":" + inactive + ",\"quantity\":1.5}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        assertThat(receiptCount(store)).isZero();
+        assertThat(balanceValue(first, "quantity")).isZero();
+        assertThat(balanceValue(first, "version")).isZero();
+        assertThat(movementCount(first)).isZero();
+        assertThat(balanceValue(foreignItem, "quantity")).isZero();
+    }
+
+    /** 첫 품목이 실제로 반영된 뒤 둘째 품목에서 오버플로가 나도 전체 저장을 되돌린다. */
+    @Test
+    void rollsBackEarlierReceiptLineWhenSecondStockUpdateOverflows() throws Exception {
+        StoreFixture store = createStore();
+        grantEntitlement(store.login().principal().accountId());
+        long first = createItem(store);
+        long second = createReceiptItem(store, "가득 찬 품목");
+        mvc.perform(post(items(store) + "/{id}/initial-stock", second)
+                        .header(HttpHeaders.AUTHORIZATION, store.authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":" + Long.MAX_VALUE + "}"))
+                .andExpect(status().isCreated());
+
+        postReceipt(store, store.authorization(), "2026-12-08T09:30:00+09:00",
+                receiptInput(first, 3) + "," + receiptInput(second, 1))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("items[1].quantity"));
+
+        assertThat(receiptCount(store)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM stock_receipt_line WHERE item_id IN (?, ?)", Long.class, first, second))
+                .isZero();
+        assertThat(balanceValue(first, "quantity")).isZero();
+        assertThat(balanceValue(first, "version")).isZero();
+        assertThat(movementCount(first)).isZero();
+        assertThat(balanceValue(second, "quantity")).isEqualTo(Long.MAX_VALUE);
+        assertThat(balanceValue(second, "version")).isEqualTo(1);
+        assertThat(movementCount(second)).isEqualTo(1);
+    }
+
+    /** 활성 배정과 이용권을 검사하며 실제 점원 작업자를 보존한다. */
+    @Test
+    void requiresStoreScopeAndEntitlementForReceiptWritesAndStaffReads() throws Exception {
+        StoreFixture store = createStore();
+        StoreFixture foreign = createStore();
+        long owner = store.login().principal().accountId();
+        long staff = createStaff(owner, store.storeId());
+        String staffAuthorization = authorization(startLogin(staff, AccountRole.STAFF));
+        long item = createItem(store);
+        String time = "2026-12-08T09:30:00+09:00";
+        String line = receiptInput(item, 2);
+
+        postReceipt(store, foreign.authorization(), time, line).andExpect(status().isNotFound());
+        postReceipt(foreign, staffAuthorization, time, line).andExpect(status().isNotFound());
+        postReceipt(store, store.authorization(), time, line)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        grantEntitlement(owner);
+        long id = receiptId(postReceipt(store, staffAuthorization, time, line).andExpect(status().isCreated()));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM stock_receipt
+                WHERE id = ? AND actor_type = 'STAFF' AND actor_staff_id = ? AND actor_owner_id IS NULL
+                """, Long.class, id, staff)).isEqualTo(1);
+        mvc.perform(get(receipts(store) + "/{id}", id).header(HttpHeaders.AUTHORIZATION, staffAuthorization))
+                .andExpect(status().isOk());
+        mvc.perform(get(receipts(foreign) + "/{id}", id).header(HttpHeaders.AUTHORIZATION, foreign.authorization()))
+                .andExpect(status().isNotFound());
+
+        // 기존 배정과 JWT를 유지한 채 이용권만 만료시켜 현재 상태가 적용되는지 확인한다.
+        jdbc.update("UPDATE entitlement SET expires_at = UTC_TIMESTAMP(6) - INTERVAL 1 SECOND WHERE owner_id = ?", owner);
+        postReceipt(store, staffAuthorization, time, line)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        mvc.perform(get(receipts(store)).header(HttpHeaders.AUTHORIZATION, staffAuthorization))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mvc.perform(get(receipts(store) + "/{id}", id).header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk());
+        assertThat(receiptCount(store)).isEqualTo(1);
+        assertThat(balanceValue(item, "quantity")).isEqualTo(2);
+    }
+
+    /** KST 양쪽 날짜 경계, 품목 필터, 동일 시각의 정렬 및 빈 페이지 건수를 검증한다. */
+    @Test
+    void filtersAndPagesReceiptHeadersWithoutDroppingSiblingLines() throws Exception {
+        StoreFixture store = createStore();
+        grantEntitlement(store.login().principal().accountId());
+        long beans = createItem(store);
+        long milk = createReceiptItem(store, "우유");
+        String beansLine = receiptInput(beans, 2);
+        String milkLine = receiptInput(milk, 3);
+        String auth = store.authorization();
+
+        postReceipt(store, auth, "2026-12-07T14:59:59.999999Z", beansLine).andExpect(status().isCreated());
+        long first = receiptId(postReceipt(store, auth, "2026-12-07T15:00:00Z", beansLine)
+                .andExpect(status().isCreated()));
+        long second = receiptId(postReceipt(store, auth, "2026-12-08T00:00:00+09:00", beansLine + "," + milkLine)
+                .andExpect(status().isCreated()));
+        postReceipt(store, auth, "2026-12-08T23:59:59+09:00", milkLine).andExpect(status().isCreated());
+        postReceipt(store, auth, "2026-12-09T00:00:00+09:00", beansLine).andExpect(status().isCreated());
+
+        for (int page = 0; page <= 2; page++) {
+            var result = mvc.perform(get(receipts(store)).header(HttpHeaders.AUTHORIZATION, auth)
+                            .param("fromDate", "2026-12-08").param("toDate", "2026-12-08")
+                            .param("itemId", Long.toString(beans)).param("size", "1")
+                            .param("page", Integer.toString(page)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(2));
+            if (page == 0) {
+                result.andExpect(jsonPath("$.data.items[0].id").value(is(second), Long.class))
+                        .andExpect(jsonPath("$.data.items[0].items.length()").value(2));
+            } else if (page == 1) {
+                result.andExpect(jsonPath("$.data.items[0].id").value(is(first), Long.class));
+            } else {
+                result.andExpect(jsonPath("$.data.items").isEmpty());
+            }
+        }
+        mvc.perform(get(receipts(store)).header(HttpHeaders.AUTHORIZATION, auth)
+                        .param("fromDate", "2026-12-08").param("toDate", "2026-12-08"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(3));
+    }
+
+    /** 같은 원본 입고의 최초 수량을 보존하면서 정정 및 취소 증감량을 조회에 반영한다. */
+    @Test
+    void preservesOriginalReceiptQuantityAfterRevisionAndCancellation() throws Exception {
+        StoreFixture store = createStore();
+        grantEntitlement(store.login().principal().accountId());
+        long item = createItem(store);
+        long id = receiptId(postReceipt(store, store.authorization(), "2026-12-08T09:30:00+09:00",
+                receiptInput(item, 10)).andExpect(status().isCreated()));
+        long originalMovement = jdbc.queryForObject("""
+                SELECT m.id FROM stock_movement m JOIN stock_receipt_line l ON l.id = m.receipt_line_id
+                WHERE l.stock_receipt_id = ? AND l.item_id = ?
+                """, Long.class, id, item);
+
+        reviseReceipt(store, item, originalMovement, MovementType.CORRECTION, 7);
+        mvc.perform(get(receipts(store) + "/{id}", id).header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.cancelled").value(false))
+                .andExpect(jsonPath("$.data.items[0].quantity").value(10))
+                .andExpect(jsonPath("$.data.items[0].effectiveQuantity").value(7));
+
+        reviseReceipt(store, item, originalMovement, MovementType.CANCELLATION, 0);
+        mvc.perform(get(receipts(store)).header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].cancelled").value(true))
+                .andExpect(jsonPath("$.data.items[0].items[0].quantity").value(10))
+                .andExpect(jsonPath("$.data.items[0].items[0].effectiveQuantity").value(0));
+    }
+
+    private ResultActions postReceipt(StoreFixture store, String auth, String receivedAt, String lines)
+            throws Exception {
+        return mvc.perform(post(receipts(store)).header(HttpHeaders.AUTHORIZATION, auth)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"receivedAt":"%s","items":[%s]}
+                        """.formatted(receivedAt, lines)));
+    }
+
+    private static String receiptInput(long itemId, long quantity) {
+        return "{\"itemId\":%d,\"quantity\":%d}".formatted(itemId, quantity);
+    }
+
+    private static String receipts(StoreFixture store) {
+        return "/api/stores/" + store.storeId() + "/receipts";
+    }
+
+    private long receiptId(ResultActions actions) throws Exception {
+        return json.readTree(actions.andReturn().getResponse().getContentAsByteArray())
+                .get("data").get("id").asLong();
+    }
+
+    private long createReceiptItem(StoreFixture store, String name) throws Exception {
+        var response = postItem(store, ITEM_JSON.replace("원두", name)).andExpect(status().isCreated());
+        return receiptId(response);
+    }
+
+    private long receiptCount(StoreFixture store) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM stock_receipt WHERE store_id = ?",
+                Long.class, store.storeId());
+    }
+
+    /** 변동이 같은 입고 원본과 현재고 버전을 가리키는지 DB에서 대조한다. */
+    private void assertReceiptMovement(long receipt, long item, long quantity) {
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM stock_receipt_line l
+                JOIN stock_movement m ON m.receipt_line_id = l.id
+                JOIN stock_balance b ON b.id = m.stock_balance_id
+                WHERE l.stock_receipt_id = ? AND l.item_id = ? AND b.item_id = l.item_id
+                  AND l.quantity = ? AND b.quantity = l.quantity AND b.version = m.balance_version
+                  AND m.movement_type = 'RECEIPT' AND m.quantity_delta = l.quantity
+                  AND m.quantity_after = b.quantity AND m.quantity_before = 0
+                """, Long.class, receipt, item, quantity)).isEqualTo(1);
+    }
+
     private void expectStockAlerts(String path, StoreFixture fixture, boolean headerEnabled,
                                    boolean emailEnabled, String dailySendAt) throws Exception {
         mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
@@ -1177,6 +1423,14 @@ class InventoryApiIntegrationTest {
             jdbc.update("""
                     DELETE t FROM stocktake t JOIN stock_balance b ON b.id = t.stock_balance_id
                     JOIN store s ON s.id = b.store_id WHERE s.owner_id = ?
+                    """, owner);
+            // 변동 이력에서 참조가 사라진 뒤 입고 상세와 헤더를 차례로 삭제한다.
+            jdbc.update("""
+                    DELETE l FROM stock_receipt_line l JOIN stock_receipt r ON r.id = l.stock_receipt_id
+                    JOIN store s ON s.id = r.store_id WHERE s.owner_id = ?
+                    """, owner);
+            jdbc.update("""
+                    DELETE r FROM stock_receipt r JOIN store s ON s.id = r.store_id WHERE s.owner_id = ?
                     """, owner);
             jdbc.update("DELETE FROM stock_balance WHERE store_id IN (SELECT id FROM store WHERE owner_id = ?)", owner);
             jdbc.update("""
