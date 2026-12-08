@@ -6,11 +6,13 @@ import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.billing.client.PaymentProviderChannel;
 import com.stockflow.stockflow.billing.client.dto.PortOnePaymentResponse;
+import com.stockflow.stockflow.billing.client.dto.PortOneCancellationResponse;
 import com.stockflow.stockflow.billing.client.PortOnePaymentClient;
 import com.stockflow.stockflow.billing.dto.EntitlementResponse;
 import com.stockflow.stockflow.billing.dto.PaymentListResponse;
 import com.stockflow.stockflow.billing.dto.PaymentPrepareResponse;
 import com.stockflow.stockflow.billing.dto.PaymentResponse;
+import com.stockflow.stockflow.billing.dto.RefundResponse;
 import com.stockflow.stockflow.billing.entity.Entitlement;
 import com.stockflow.stockflow.billing.entity.Payment;
 import com.stockflow.stockflow.billing.entity.Refund;
@@ -22,6 +24,7 @@ import com.stockflow.stockflow.billing.repository.EntitlementRepository;
 import com.stockflow.stockflow.billing.repository.PaymentRepository;
 import com.stockflow.stockflow.billing.repository.RefundRepository;
 import com.stockflow.stockflow.billing.service.PaymentTransactions.PreparedPayment;
+import com.stockflow.stockflow.billing.service.PaymentTransactions.PreparedRefund;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -127,6 +130,64 @@ public class PaymentService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PAYMENT_RESULT_UNCONFIRMED));
         validateExternalPayment(payment, external);
         return response(applyExternalResult(payment, external));
+    }
+
+    /** 최신 이용권의 전액 환불을 접수하고 PortOne에서 확정된 결과만 반영한다. */
+    public RefundResponse refund(long ownerId, long paymentId, String requestKey) {
+        validateRequestKey(requestKey);
+        PreparedRefund prepared = transactions.prepareRefund(
+                ownerId,
+                paymentId,
+                requestKey,
+                UUID.randomUUID().toString(),
+                now()
+        );
+        Refund refund = prepared.refund();
+        if (refund.getStatus() != RefundStatus.PENDING) {
+            return refundResponse(refund);
+        }
+
+        if (!prepared.created()) {
+            return reconcileRefund(prepared.payment(), refund);
+        }
+
+        PortOneCancellationResponse result;
+        try {
+            result = portOne.cancelPayment(
+                    prepared.payment().getMerchantOrderId(),
+                    refundReason(refund),
+                    refund.getPortOneIdempotencyKey()
+            );
+        } catch (RestClientException uncertain) {
+            // 응답 유실 뒤 취소 POST를 반복하지 않고 결제에 기록된 같은 시도를 조회한다.
+            return reconcileRefund(prepared.payment(), refund);
+        }
+
+        PortOneCancellationResponse.Cancellation cancellation =
+                result == null ? null : result.cancellation();
+        if (cancellation == null) {
+            return reconcileRefund(prepared.payment(), refund);
+        }
+
+        String providerRefundId = cancellation.id();
+        if (providerRefundId != null) {
+            refund = transactions.rememberProviderRefundId(
+                    ownerId, paymentId, refund.getId(), providerRefundId);
+        }
+        if (!refundReason(refund).equals(cancellation.reason())
+                || !Objects.equals(refund.getAmount(), cancellation.totalAmount())) {
+            throw new BusinessException(ErrorCode.PAYMENT_RESULT_UNCONFIRMED);
+        }
+
+        if ("FAILED".equals(cancellation.status())) {
+            return refundResponse(transactions.resolveRefund(
+                    ownerId, paymentId, refund.getId(), RefundStatus.FAILED,
+                    providerRefundId, now()));
+        }
+        if (!"SUCCEEDED".equals(cancellation.status())) {
+            throw new BusinessException(ErrorCode.PAYMENT_RESULT_UNCONFIRMED);
+        }
+        return confirmRefundSuccess(prepared.payment(), refund, providerRefundId);
     }
 
     /** 점주의 결제 목록을 계약된 최신 요청 순서로 반환 */
@@ -267,6 +328,76 @@ public class PaymentService {
                 && thisEntitlement != null
                 && Objects.equals(latest.getId(), thisEntitlement.getId())
                 && !now().isAfter(thisEntitlement.getAcquiredAt().plusHours(24));
+    }
+
+    private RefundResponse reconcileRefund(Payment payment, Refund refund) {
+        PortOnePaymentResponse external = query(payment)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PAYMENT_RESULT_UNCONFIRMED));
+        validateExternalPayment(payment, external);
+        PortOnePaymentResponse.Cancellation cancellation = external.cancellations() == null
+                ? null
+                : external.cancellations().stream()
+                        .filter(value -> isSameRefundAttempt(refund, value))
+                        .findFirst()
+                        .orElse(null);
+        if (cancellation == null || !Objects.equals(refund.getAmount(), cancellation.totalAmount())) {
+            throw new BusinessException(ErrorCode.PAYMENT_RESULT_UNCONFIRMED);
+        }
+
+        if ("FAILED".equals(cancellation.status())) {
+            return refundResponse(transactions.resolveRefund(
+                    payment.getOwner().getId(), payment.getId(), refund.getId(), RefundStatus.FAILED,
+                    cancellation.id(), now()));
+        }
+        if (!"SUCCEEDED".equals(cancellation.status())
+                || !"CANCELLED".equals(external.status())
+                || !Objects.equals(payment.getAmount(), external.amount().total())) {
+            throw new BusinessException(ErrorCode.PAYMENT_RESULT_UNCONFIRMED);
+        }
+        return refundResponse(transactions.resolveRefund(
+                payment.getOwner().getId(), payment.getId(), refund.getId(), RefundStatus.SUCCEEDED,
+                cancellation.id(), now()));
+    }
+
+    private RefundResponse confirmRefundSuccess(Payment payment, Refund refund, String providerRefundId) {
+        PortOnePaymentResponse external = query(payment)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PAYMENT_RESULT_UNCONFIRMED));
+        validateExternalPayment(payment, external);
+        PortOnePaymentResponse.Cancellation confirmed = external.cancellations() == null
+                ? null
+                : external.cancellations().stream()
+                        .filter(value -> isSameRefundAttempt(refund, value))
+                        .findFirst()
+                        .orElse(null);
+        if (confirmed == null
+                || !"SUCCEEDED".equals(confirmed.status())
+                || !"CANCELLED".equals(external.status())
+                || !Objects.equals(refund.getAmount(), confirmed.totalAmount())
+                || !Objects.equals(payment.getAmount(), external.amount().total())) {
+            throw new BusinessException(ErrorCode.PAYMENT_RESULT_UNCONFIRMED);
+        }
+        return refundResponse(transactions.resolveRefund(
+                payment.getOwner().getId(), payment.getId(), refund.getId(), RefundStatus.SUCCEEDED,
+                providerRefundId == null ? confirmed.id() : providerRefundId, now()));
+    }
+
+    private static boolean isSameRefundAttempt(
+            Refund refund,
+            PortOnePaymentResponse.Cancellation cancellation
+    ) {
+        if (refund.getProviderRefundId() != null) {
+            return Objects.equals(refund.getProviderRefundId(), cancellation.id());
+        }
+        return Objects.equals(refundReason(refund), cancellation.reason());
+    }
+
+    private static String refundReason(Refund refund) {
+        // A stable opaque marker lets a retry identify this exact cancellation if the first response was lost.
+        return "StockFlow refund " + refund.getPortOneIdempotencyKey();
+    }
+
+    private static RefundResponse refundResponse(Refund refund) {
+        return new RefundResponse(refund.getId(), refund.getPayment().getId(), refund.getStatus());
     }
 
     private PaymentPrepareResponse.Checkout checkout(

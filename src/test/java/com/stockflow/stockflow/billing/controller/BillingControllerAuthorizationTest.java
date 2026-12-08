@@ -14,9 +14,11 @@ import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.billing.dto.CurrentEntitlementResponse;
 import com.stockflow.stockflow.billing.dto.PaymentPrepareRequest;
 import com.stockflow.stockflow.billing.dto.PaymentPrepareResponse;
+import com.stockflow.stockflow.billing.dto.RefundResponse;
 import com.stockflow.stockflow.billing.enums.EntitlementState;
 import com.stockflow.stockflow.billing.enums.PaymentProvider;
 import com.stockflow.stockflow.billing.enums.PaymentStatus;
+import com.stockflow.stockflow.billing.enums.RefundStatus;
 import com.stockflow.stockflow.billing.service.EntitlementService;
 import com.stockflow.stockflow.billing.service.PaymentApprovalPersistenceException;
 import com.stockflow.stockflow.billing.service.PaymentService;
@@ -84,6 +86,30 @@ class BillingControllerAuthorizationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(response.getBody().data().amount()).isEqualTo(9_900L);
         verify(payments).prepare(7L, "retry-key", PaymentProvider.KAKAOPAY);
+    }
+
+    @Test
+    void 점주_환불_요청은_요청키와_점주를_환불_서비스에_전달한다() {
+        AccountPrincipal owner = new AccountPrincipal(7L, AccountRole.OWNER, "owner-session");
+        org.mockito.Mockito.when(payments.refund(7L, 42L, "refund-key"))
+                .thenReturn(new RefundResponse(55L, 42L, RefundStatus.SUCCEEDED));
+
+        ResponseEntity<ApiResponse<RefundResponse>> response = controller.refund(owner, 42L, "refund-key");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().data().status()).isEqualTo(RefundStatus.SUCCEEDED);
+        verify(payments).refund(7L, 42L, "refund-key");
+    }
+
+    @Test
+    void 점원은_환불_API를_호출할_수_없다() {
+        AccountPrincipal staff = new AccountPrincipal(12L, AccountRole.STAFF, "staff-session");
+
+        assertThatThrownBy(() -> controller.refund(staff, 42L, "refund-key"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).code())
+                .isEqualTo(ErrorCode.ACCESS_DENIED);
+        verify(payments, never()).refund(12L, 42L, "refund-key");
     }
 
     @Test

@@ -4,11 +4,16 @@ import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.billing.entity.Payment;
+import com.stockflow.stockflow.billing.entity.Entitlement;
+import com.stockflow.stockflow.billing.entity.Refund;
 import com.stockflow.stockflow.billing.enums.PaymentFailureCode;
 import com.stockflow.stockflow.billing.enums.PaymentProvider;
 import com.stockflow.stockflow.billing.enums.PaymentStatus;
+import com.stockflow.stockflow.billing.enums.RefundStatus;
 import com.stockflow.stockflow.billing.repository.BillingOwnerOperations;
+import com.stockflow.stockflow.billing.repository.EntitlementRepository;
 import com.stockflow.stockflow.billing.repository.PaymentRepository;
+import com.stockflow.stockflow.billing.repository.RefundRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
@@ -22,17 +27,23 @@ public class PaymentTransactions {
 
     private final EntityManager entityManager;
     private final PaymentRepository payments;
+    private final RefundRepository refunds;
+    private final EntitlementRepository entitlementRows;
     private final BillingOwnerOperations ownerOperations;
     private final EntitlementService entitlements;
 
     public PaymentTransactions(
             EntityManager entityManager,
             PaymentRepository payments,
+            RefundRepository refunds,
+            EntitlementRepository entitlementRows,
             BillingOwnerOperations ownerOperations,
             EntitlementService entitlements
     ) {
         this.entityManager = entityManager;
         this.payments = payments;
+        this.refunds = refunds;
+        this.entitlementRows = entitlementRows;
         this.ownerOperations = ownerOperations;
         this.entitlements = entitlements;
     }
@@ -132,6 +143,95 @@ public class PaymentTransactions {
         return payment;
     }
 
+    /** 환불 시도를 멱등 키로 재사용하거나 자격을 잠금 아래 재검증해 저장한다. */
+    @Transactional
+    public PreparedRefund prepareRefund(
+            long ownerId,
+            long paymentId,
+            String requestKey,
+            String portOneIdempotencyKey,
+            LocalDateTime requestedAt
+    ) {
+        Owner owner = lockOwner(ownerId);
+        Payment payment = payments.findByIdAndOwnerIdForUpdate(paymentId, ownerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        Refund existing = refunds.findByPaymentAndRequestKeyForUpdate(paymentId, requestKey).orElse(null);
+        if (existing != null) {
+            if (existing.getStatus() == RefundStatus.PENDING) {
+                requirePendingRefund(owner, existing.getId());
+            }
+            return new PreparedRefund(payment, existing, false);
+        }
+
+        if (owner.getPendingPayment() != null || owner.getPendingRefund() != null) {
+            throw new BusinessException(ErrorCode.BILLING_OPERATION_IN_PROGRESS);
+        }
+        if (payment.getStatus() != PaymentStatus.APPROVED
+                || refunds.existsByPayment_IdAndStatus(paymentId, RefundStatus.PENDING)
+                || refunds.existsByPayment_IdAndStatus(paymentId, RefundStatus.SUCCEEDED)) {
+            throw new BusinessException(ErrorCode.REFUND_NOT_ELIGIBLE);
+        }
+
+        Entitlement latest = entitlements.latestUnrefunded(ownerId);
+        Entitlement target = entitlementRows.findByPaymentId(paymentId).orElse(null);
+        if (latest == null || target == null || !Objects.equals(latest.getId(), target.getId())
+                || requestedAt.isAfter(target.getAcquiredAt().plusHours(24))) {
+            throw new BusinessException(ErrorCode.REFUND_NOT_ELIGIBLE);
+        }
+
+        Refund refund = Refund.pending(
+                payment, requestKey, portOneIdempotencyKey, payment.getAmount(), requestedAt);
+        refund = refunds.saveAndFlush(refund);
+        ownerOperations.markRefundPending(ownerId, refund.getId());
+        return new PreparedRefund(payment, refund, true);
+    }
+
+    /** PortOne 응답에 포함된 취소 ID를 PENDING 환불에만 기록한다. */
+    @Transactional
+    public Refund rememberProviderRefundId(long ownerId, long paymentId, long refundId, String providerRefundId) {
+        Owner owner = lockOwner(ownerId);
+        payments.findByIdAndOwnerIdForUpdate(paymentId, ownerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        Refund refund = refunds.findByIdAndPaymentIdForUpdate(refundId, paymentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        if (refund.getStatus() == RefundStatus.PENDING) {
+            requirePendingRefund(owner, refundId);
+            refund.rememberProviderRefundId(providerRefundId);
+        }
+        return refund;
+    }
+
+    /** 확정 취소 결과와 처리 중 참조를 한 트랜잭션에서 반영한다. */
+    @Transactional
+    public Refund resolveRefund(
+            long ownerId,
+            long paymentId,
+            long refundId,
+            RefundStatus status,
+            String providerRefundId,
+            LocalDateTime resolvedAt
+    ) {
+        Owner owner = lockOwner(ownerId);
+        payments.findByIdAndOwnerIdForUpdate(paymentId, ownerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        Refund refund = refunds.findByIdAndPaymentIdForUpdate(refundId, paymentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        if (refund.getStatus() != RefundStatus.PENDING) {
+            return refund;
+        }
+        requirePendingRefund(owner, refundId);
+
+        if (status == RefundStatus.SUCCEEDED) {
+            refund.succeed(providerRefundId, resolvedAt);
+        } else if (status == RefundStatus.FAILED) {
+            refund.fail(providerRefundId, resolvedAt);
+        } else {
+            throw new IllegalArgumentException("환불 결과는 확정 상태여야 합니다.");
+        }
+        ownerOperations.clearPendingRefund(ownerId, refundId);
+        return refund;
+    }
+
     private Owner lockOwner(long ownerId) {
         Owner owner = entityManager.find(Owner.class, ownerId, LockModeType.PESSIMISTIC_WRITE);
         if (owner == null) {
@@ -149,6 +249,18 @@ public class PaymentTransactions {
         }
     }
 
+    private static void requirePendingRefund(Owner owner, long refundId) {
+        Refund pendingRefund = owner.getPendingRefund();
+        if (pendingRefund == null
+                || !Objects.equals(pendingRefund.getId(), refundId)
+                || owner.getPendingPayment() != null) {
+            throw new BusinessException(ErrorCode.BILLING_OPERATION_IN_PROGRESS);
+        }
+    }
+
     public record PreparedPayment(Payment payment, boolean created) {
+    }
+
+    public record PreparedRefund(Payment payment, Refund refund, boolean created) {
     }
 }

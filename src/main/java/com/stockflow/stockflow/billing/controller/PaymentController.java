@@ -11,6 +11,7 @@ import com.stockflow.stockflow.billing.dto.PaymentListResponse;
 import com.stockflow.stockflow.billing.dto.PaymentPrepareRequest;
 import com.stockflow.stockflow.billing.dto.PaymentPrepareResponse;
 import com.stockflow.stockflow.billing.dto.PaymentResponse;
+import com.stockflow.stockflow.billing.dto.RefundResponse;
 import com.stockflow.stockflow.billing.enums.PaymentProvider;
 import com.stockflow.stockflow.billing.service.PaymentApprovalPersistenceException;
 import com.stockflow.stockflow.billing.service.PaymentService;
@@ -31,7 +32,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 점주 결제 준비, 결과 확인, 결제 내역 API를 제공 */
+/** 점주 결제와 환불 준비·결과 확인·내역 API를 제공 */
 @RestController
 @RequestMapping(path = "/api/payments", produces = MediaType.APPLICATION_JSON_VALUE)
 public class PaymentController {
@@ -107,6 +108,16 @@ public class PaymentController {
             @PathVariable long paymentId
     ) {
         return success(payments.detail(ownerId(principal), paymentId));
+    }
+
+    /** 점주 소유의 적격 결제에 전액 환불을 요청하거나 같은 요청 결과를 재확인한다. */
+    @PostMapping("/{paymentId}/refunds")
+    public ResponseEntity<ApiResponse<RefundResponse>> refund(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @PathVariable long paymentId,
+            @RequestHeader(name = "Idempotency-Key", required = false) String requestKey
+    ) {
+        return success(payments.refund(ownerId(principal), paymentId, requestKey));
     }
 
     /** PG 승인 후 내부 저장이 실패한 경우 계약된 안내 문구를 반환 */
