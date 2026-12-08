@@ -8,7 +8,6 @@ import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.account.entity.Staff;
 import com.stockflow.stockflow.account.enums.ActorType;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
-import com.stockflow.stockflow.inventory.entity.Item;
 import com.stockflow.stockflow.inventory.entity.StockBalance;
 import com.stockflow.stockflow.inventory.entity.StockMovement;
 import com.stockflow.stockflow.inventory.entity.Stocktake;
@@ -16,12 +15,14 @@ import com.stockflow.stockflow.inventory.enums.MovementType;
 import com.stockflow.stockflow.inventory.repository.ItemRepository;
 import com.stockflow.stockflow.inventory.repository.StockBalanceRepository;
 import com.stockflow.stockflow.inventory.repository.StockMovementRepository;
+import com.stockflow.stockflow.inventory.repository.StocktakeRepository;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.function.Function;
 import java.util.List;
 
 import jakarta.persistence.LockModeType;
@@ -39,127 +40,188 @@ public class StockChangeService {
     private final ItemRepository items;
     private final StockBalanceRepository balances;
     private final StockMovementRepository movements;
+    private final StocktakeRepository stocktakes;
     private final EntityManager entityManager;
     private final Clock clock;
 
     /**
-     * 호출 업무의 트랜잭션에서 현재고와 버전을 갱신하고 저장된 변동 이력을 반환한다.
+     * 호출 업무의 트랜잭션에서 현재고를 변경하고 저장된 변동 이력을 반환한다.
      *
-     * 호출자는 점포·품목의 접근 권한과 업무별 입력을 먼저 검증한다.
-     * 이 메서드는 기존 트랜잭션이 필요하다. 수량 증가는 양수, 차감은 음수의 delta를 전달한다.
-     * Source에는 유형에 따라 입고 상세, 실사 기록, 원본 변동과 사유, 매출 정보를 담는다.
-     * 실사는 Source의 실사 기록에 있는 시작 버전과 실물 수량으로 차이를 계산한다.
+     * 호출자는 점포·품목 권한과 업무 입력을 먼저 검증하고, 변동 유형에 필요한 원본 정보를
+     * Source에 담는다. 수량 증가는 양수, 차감은 음수로 전달한다.
+     * 여러 품목을 변경할 때는 품목 ID 오름차순으로 호출하고, 사전 조회한 현재고를 직접 변경하지 않는다.
+     * 실사와 정정·취소는 각각의 전용 메서드로 호출한다.
      *
-     * 품목과 현재고를 이 순서로 잠그고 최신 상태를 확인한다.
-     * 사전 조회는 가능하지만, 갱신 전에 다시 읽으므로 호출자가 대상 엔티티를 직접 변경하면 안 된다.
-     * 여러 품목을 변경할 때는 품목 ID 오름차순으로 호출한다.
-     * 삭제된 품목은 유효한 기존 입고·판매 정정과 취소에만 허용하며 삭제 상태는 유지한다.
-     *
-     * @throws BusinessException 대상이나 원본이 없거나 이미 취소된 경우,
-     *         초기화가 끝났거나 실사 버전이 다르거나 변경 후 재고가 음수인 경우
+     * @throws BusinessException 대상이 없거나, 이미 초기화됐거나, 변경 후 재고가 음수인 경우
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public StockMovement apply(AccountPrincipal principal, long storeId, long itemId,
-                               MovementType type, long delta, Instant occurredAt, StockMovement.Source source) {
-        // 사전 조회한 엔티티 상태에 의존하지 않고 품목 행을 잠그면서 최신 삭제 여부를 읽는다.
-        boolean deleted = items.findLockedDeletionFlag(storeId, itemId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)) == 1;
-
-        // 삭제된 품목의 신규 변경을 막고, 정정·취소는 아래에서 원본과 사유를 검증한다.
-        boolean revision = type == MovementType.CORRECTION || type == MovementType.CANCELLATION;
-        if (deleted && !revision) {
-            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
+                               MovementType type, long delta, Instant occurredAt,
+                               StockMovement.Source source) {
+        if (type == MovementType.STOCKTAKE_ADJUSTMENT
+                || type == MovementType.CORRECTION || type == MovementType.CANCELLATION) {
+            throw new IllegalArgumentException("실사와 정정·취소는 전용 메서드로 호출해야 합니다.");
         }
 
-        // 요청한 점포와 품목에 속한 현재고 행을 찾는다.
-        StockBalance balance = balances.findByStore_IdAndItem_Id(storeId, itemId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-
-        // 사전 조회한 값이 남아 있을 수 있으므로, 행을 잠그면서 최신 수량과 버전을 다시 읽는다.
-        entityManager.refresh(balance, LockModeType.PESSIMISTIC_WRITE);
-
-        if (revision) {
-            // 정정·취소 유형이라도 같은 현재고의 원본인지, 사유가 있는지, 이미 취소됐는지 확인한다.
-            validateRevision(balance, source);
-        }
-
-        // 빈 재고 행과 초기 수량 0을 기록한 재고 행은 이력 유무로 구분한다.
+        StockBalance balance = lockBalance(storeId, itemId, false);
         if (type == MovementType.INITIAL_STOCK) {
             if (delta < 0) {
                 throw new InvalidFieldException("quantity", FieldErrorCode.OUT_OF_RANGE,
                         "초기 수량은 0 이상이어야 합니다.");
             }
+
+            // 초기 수량을 0으로 기록했더라도 변동 이력이 있으면 이미 초기화된 상태다.
             if (balance.getVersion() > 0
                     || movements.findFirstByStockBalance_IdOrderByBalanceVersionDesc(balance.getId()).isPresent()) {
                 throw new BusinessException(ErrorCode.INITIAL_STOCK_ALREADY_STARTED);
             }
         }
 
-        if (type == MovementType.STOCKTAKE_ADJUSTMENT) {
-            delta = stocktakeDelta(balance, source);
+        return persistMovement(balance, type, delta, occurredAt, resolveActor(principal), source);
+    }
+
+    /**
+     * 호출 업무의 트랜잭션에서 품목과 현재고를 잠그고 실사 시작 버전을 검증한다.
+     *
+     * 호출자는 권한과 업무 입력을 먼저 검증하고 시작 버전과 실물 수량을 전달한다.
+     * 검증에 성공하면 실사 기록과 현재고, 변동 이력을 같은 트랜잭션에서 저장한다.
+     *
+     * @throws BusinessException 실사 시작 이후 현재고 버전이 바뀌었으면 STOCKTAKE_STALE
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public StockMovement applyStocktake(AccountPrincipal principal, long storeId, long itemId,
+                                        long expectedVersion, long countedQuantity, Instant countedAt) {
+        StockBalance balance = lockBalance(storeId, itemId, false);
+
+        // 실사 기록을 저장하기 전에 현재고 잠금과 시작 버전 검증을 끝낸다.
+        if (balance.getVersion() != expectedVersion) {
+            throw new BusinessException(ErrorCode.STOCKTAKE_STALE);
+        }
+        if (countedQuantity < 0) {
+            throw new InvalidFieldException("countedQuantity", FieldErrorCode.OUT_OF_RANGE,
+                    "실사 수량은 0 이상이어야 합니다.");
         }
 
+        // 실물 수량과 잠금 이후에 읽은 현재고의 차이를 반영한다.
+        long delta = countedQuantity - balance.getQuantity();
+        Actor actor = resolveActor(principal);
+        Stocktake stocktake = stocktakes.save(Stocktake.record(balance, countedQuantity, expectedVersion,
+                LocalDateTime.ofInstant(countedAt, ZoneOffset.UTC), actor.type(), actor.owner(), actor.staff()));
+
+        StockMovement.Source source = new StockMovement.Source(null, stocktake, null, null, null, null);
+        return persistMovement(balance, MovementType.STOCKTAKE_ADJUSTMENT, delta, countedAt, actor, source);
+    }
+
+    /**
+     * 호출 업무의 트랜잭션에서 유효한 입고·판매 원본을 정정하거나 취소한다.
+     *
+     * 호출자는 권한과 업무 입력을 먼저 검증한다. 원본이 유효하면 삭제된 품목도 처리하며
+     * 품목의 삭제 상태는 유지한다.
+     * 계산 함수는 품목과 현재고가 잠긴 상태에서 같은 트랜잭션으로 실행한다.
+     * 함수 안에서 직전 유효 수량과 매출을 최신 잠금 조회로 읽고 증감량을 계산한다.
+     * 잠금 전에 조회한 값이나 미리 계산한 증감량은 사용하지 않는다.
+     *
+     * @throws BusinessException 원본을 찾을 수 없거나, 이미 취소됐거나, 변경 후 재고가 음수인 경우
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public StockMovement applyRevision(AccountPrincipal principal, long storeId, long itemId,
+                                       MovementType type, long originalId, String reason,
+                                       Instant occurredAt, Function<StockMovement, RevisionDelta> calculate) {
+        if (type != MovementType.CORRECTION && type != MovementType.CANCELLATION) {
+            throw new IllegalArgumentException("정정 또는 취소 유형을 전달해야 합니다.");
+        }
+
+        StockBalance balance = lockBalance(storeId, itemId, true);
+        StockMovement original = requireRevisionOriginal(balance, originalId, reason);
+
+        // 잠금과 원본 검증을 끝낸 뒤 직전 유효 수량과 금액을 기준으로 계산한다.
+        RevisionDelta delta = calculate.apply(original);
+        StockMovement.Source source = new StockMovement.Source(
+                null, null, original, reason, null, delta.salesAmountDelta());
+
+        return persistMovement(balance, type, delta.quantityDelta(),
+                occurredAt, resolveActor(principal), source);
+    }
+
+    /** 현재고와 버전을 갱신하고 같은 트랜잭션에서 변동 이력을 저장한다. */
+    private StockMovement persistMovement(StockBalance balance, MovementType type, long delta,
+                                          Instant occurredAt, Actor actor, StockMovement.Source source) {
         long before = balance.getQuantity();
         long after = quantityAfter(before, delta);
         long expectedVersion = balance.getVersion();
         LocalDateTime updatedAt = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+
+        // 잠금 안에서 확인한 버전을 기준으로 수량을 갱신하고 버전을 1 증가시킨다.
         if (balances.advanceVersion(balance.getId(), expectedVersion, after, updatedAt) != 1) {
             throw new BusinessException(ErrorCode.CONFLICT);
         }
 
-        // JPQL 일괄 UPDATE가 바꾼 수량과 버전을 영속성 컨텍스트에 다시 읽는다.
+        // JPQL UPDATE로 바뀐 수량과 버전을 다시 읽어 새 버전을 변동 이력에 연결한다.
         entityManager.refresh(balance);
-
-        ActorType actorType = switch (principal.role()) {
-            case OWNER -> ActorType.OWNER;
-            case STAFF -> ActorType.STAFF;
-        };
-        Owner owner = actorType == ActorType.OWNER
-                ? entityManager.getReference(Owner.class, principal.accountId()) : null;
-        Staff staff = actorType == ActorType.STAFF
-                ? entityManager.getReference(Staff.class, principal.accountId()) : null;
 
         return movements.save(StockMovement.record(balance, type, before, delta,
                 occurredAt.atZone(BUSINESS_ZONE).toLocalDate(),
                 LocalDateTime.ofInstant(occurredAt, ZoneOffset.UTC),
-                actorType, owner, staff, source));
+                actor.type(), actor.owner(), actor.staff(), source));
     }
 
-    /** 같은 현재고의 입고·판매 원본인지, 이미 취소됐는지 확인한다. */
-    private void validateRevision(StockBalance balance, StockMovement.Source source) {
-        StockMovement reference = source.revisesMovement();
-        if (reference == null || reference.getId() == null) {
-            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
-        }
-        if (source.reason() == null || source.reason().isBlank()) {
+    /** 로그인 계정의 역할에 맞는 작업자 정보를 가져온다. */
+    private Actor resolveActor(AccountPrincipal principal) {
+        ActorType type = switch (principal.role()) {
+            case OWNER -> ActorType.OWNER;
+            case STAFF -> ActorType.STAFF;
+        };
+        Owner owner = type == ActorType.OWNER
+                ? entityManager.getReference(Owner.class, principal.accountId()) : null;
+        Staff staff = type == ActorType.STAFF
+                ? entityManager.getReference(Staff.class, principal.accountId()) : null;
+        return new Actor(type, owner, staff);
+    }
+
+    /** 잠금 안에서 계산한 수량과 매출의 증감값이다. 입고 정정·취소의 매출 증감액은 null이다. */
+    public record RevisionDelta(long quantityDelta, Long salesAmountDelta) {
+    }
+
+    /** 실사와 변동 이력에 함께 기록할 작업자 정보다. */
+    private record Actor(ActorType type, Owner owner, Staff staff) {
+    }
+
+    /** 같은 현재고에 속하는 입고·판매 원본을 확인하고, 이미 취소된 원본은 거절한다. */
+    private StockMovement requireRevisionOriginal(StockBalance balance, long originalId, String reason) {
+        if (reason == null || reason.isBlank()) {
             throw new InvalidFieldException("reason", FieldErrorCode.REQUIRED,
                     "정정·취소 사유를 입력해 주세요.");
         }
 
+        // 잠근 현재고에 속하는 입고·판매 원본만 조회한다.
         StockMovement original = movements.findByIdAndStockBalance_IdAndMovementTypeIn(
-                        reference.getId(), balance.getId(), List.of(MovementType.RECEIPT, MovementType.SALE))
+                        originalId, balance.getId(), List.of(MovementType.RECEIPT, MovementType.SALE))
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
 
+        // 이미 취소한 원본은 다시 정정하거나 취소할 수 없다.
         if (movements.findFirstByRevisesMovement_IdAndMovementType(
                 original.getId(), MovementType.CANCELLATION).isPresent()) {
             throw new BusinessException(ErrorCode.CONFLICT);
         }
+
+        return original;
     }
 
-    /** 잠근 현재고에서 실사 시작 버전을 확인한 뒤 실물 수량과의 차이를 계산한다. */
-    private static long stocktakeDelta(StockBalance balance, StockMovement.Source source) {
-        Stocktake stocktake = source.stocktake();
-        if (stocktake == null || !balance.getId().equals(stocktake.getStockBalance().getId())) {
+    /** 품목과 현재고를 순서대로 잠그고 최신 상태를 반환한다. */
+    private StockBalance lockBalance(long storeId, long itemId, boolean allowDeleted) {
+        // 품목 행을 잠그면서 사전에 조회한 엔티티 대신 DB의 최신 삭제 상태를 읽는다.
+        boolean deleted = items.findLockedDeletionFlag(storeId, itemId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)) == 1;
+        if (deleted && !allowDeleted) {
             throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
         }
-        if (!balance.getVersion().equals(stocktake.getExpectedVersion())) {
-            throw new BusinessException(ErrorCode.STOCKTAKE_STALE);
-        }
-        if (stocktake.getCountedQuantity() < 0) {
-            throw new InvalidFieldException("countedQuantity", FieldErrorCode.OUT_OF_RANGE,
-                    "실사 수량은 0 이상이어야 합니다.");
-        }
-        return stocktake.getCountedQuantity() - balance.getQuantity();
+
+        StockBalance balance = balances.findByStore_IdAndItem_Id(storeId, itemId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+
+        // 이미 조회한 현재고라도 잠금과 함께 수량과 버전을 다시 읽는다.
+        entityManager.refresh(balance, LockModeType.PESSIMISTIC_WRITE);
+        return balance;
     }
 
     /** 출고로 결과가 음수가 되거나 정수 범위를 넘는 변경을 DB 갱신 전에 거절한다. */

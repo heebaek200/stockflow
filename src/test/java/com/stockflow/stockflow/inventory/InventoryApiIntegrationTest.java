@@ -18,7 +18,6 @@ import com.stockflow.stockflow.account.security.LoginSessions;
 import com.stockflow.stockflow.inventory.entity.Item;
 import com.stockflow.stockflow.inventory.entity.StockBalance;
 import com.stockflow.stockflow.inventory.entity.StockMovement;
-import com.stockflow.stockflow.inventory.entity.Stocktake;
 import com.stockflow.stockflow.inventory.enums.MovementType;
 import com.stockflow.stockflow.inventory.service.StockChangeService;
 import jakarta.persistence.EntityManager;
@@ -223,7 +222,7 @@ class InventoryApiIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
                 .andExpect(status().isNoContent());
 
-        assertThatThrownBy(() -> reviseReceipt(fixture, item, otherOriginal, MovementType.CORRECTION, -20))
+        assertThatThrownBy(() -> reviseReceipt(fixture, item, otherOriginal, MovementType.CORRECTION, 80))
                 .isInstanceOfSatisfying(BusinessException.class,
                         error -> assertThat(error.code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
         assertThatThrownBy(() -> recordReceipt(fixture, item))
@@ -231,17 +230,72 @@ class InventoryApiIntegrationTest {
                         error -> assertThat(error.code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
         assertThat(balanceValue(item, "quantity")).isEqualTo(100);
 
-        reviseReceipt(fixture, item, original, MovementType.CORRECTION, -20);
+        reviseReceipt(fixture, item, original, MovementType.CORRECTION, 80);
         assertThat(balanceValue(item, "quantity")).isEqualTo(80);
-        reviseReceipt(fixture, item, original, MovementType.CANCELLATION, -80);
+        reviseReceipt(fixture, item, original, MovementType.CANCELLATION, 0);
         assertThat(balanceValue(item, "quantity")).isZero();
-        assertThatThrownBy(() -> reviseReceipt(fixture, item, original, MovementType.CANCELLATION, -80))
+        assertThatThrownBy(() -> reviseReceipt(fixture, item, original, MovementType.CANCELLATION, 0))
                 .isInstanceOfSatisfying(BusinessException.class,
                         error -> assertThat(error.code()).isEqualTo(ErrorCode.CONFLICT));
         assertThat(balanceValue(item, "version")).isEqualTo(3);
         assertThat(movementCount(item)).isEqualTo(3);
         assertThat(jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM item WHERE id = ?",
                 Boolean.class, item)).isTrue();
+    }
+
+    /** 다른 정정이 먼저 커밋되면 두 번째 요청은 잠금 이후의 유효 수량으로 차이를 계산한다. */
+    @Test
+    void calculatesRevisionDeltaFromTheLatestEffectiveQuantity() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        long original = recordReceipt(fixture, item);
+
+        transaction.executeWithoutResult(status -> {
+            // 두 번째 요청의 스냅샷을 먼저 만들고, 별도 트랜잭션에서 첫 정정을 커밋한다.
+            assertThat(balanceValue(item, "quantity")).isEqualTo(100);
+            independentTransaction().executeWithoutResult(other ->
+                    reviseReceipt(fixture, item, original, MovementType.CORRECTION, 80));
+
+            StockMovement second = reviseReceipt(fixture, item, original, MovementType.CORRECTION, 70);
+            assertThat(second.getQuantityDelta()).isEqualTo(-10);
+        });
+
+        assertThat(balanceValue(item, "quantity")).isEqualTo(70);
+        assertThat(balanceValue(item, "version")).isEqualTo(3);
+        assertThat(movementCount(item)).isEqualTo(3);
+        assertThat(jdbc.queryForList("""
+                SELECT quantity_delta FROM stock_movement
+                WHERE revises_movement_id = ? ORDER BY balance_version
+                """, Long.class, original)).containsExactly(-20L, -10L);
+    }
+
+    /** 판매 정정은 잠금 이후의 유효 판매량과 매출액을 같이 사용한다. */
+    @Test
+    void calculatesSaleRevisionFromTheLatestEffectiveQuantityAndAmount() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        initialStock(fixture, item, 100).andExpect(status().isCreated());
+        long original = transaction.execute(status -> changes.apply(fixture.login().principal(), fixture.storeId(),
+                item, MovementType.SALE, -100, Instant.now(),
+                new StockMovement.Source(null, null, null, null, 10L, 1_000L)).getId());
+
+        transaction.executeWithoutResult(status -> {
+            assertThat(balanceValue(item, "quantity")).isZero();
+            independentTransaction().executeWithoutResult(other ->
+                    reviseSale(fixture, item, original, 80, 800));
+
+            StockMovement second = reviseSale(fixture, item, original, 70, 700);
+            assertThat(second.getQuantityDelta()).isEqualTo(10);
+            assertThat(second.getSalesAmountDelta()).isEqualTo(-100);
+        });
+
+        assertThat(balanceValue(item, "quantity")).isEqualTo(30);
+        assertThat(balanceValue(item, "version")).isEqualTo(4);
+        assertThat(movementCount(item)).isEqualTo(4);
+        assertThat(jdbc.queryForList("""
+                SELECT sales_amount_delta FROM stock_movement
+                WHERE revises_movement_id = ? ORDER BY balance_version
+                """, Long.class, original)).containsExactly(-200L, -100L);
     }
 
     /** 이미 조회한 품목이 다른 트랜잭션에서 삭제되면 신규 재고 변동을 거절한다. */
@@ -275,7 +329,7 @@ class InventoryApiIntegrationTest {
             StockBalance loaded = entityManager.find(StockBalance.class, balanceId);
             assertThat(loaded.getVersion()).isEqualTo(1);
             independentTransaction().executeWithoutResult(other -> applyDelta(fixture, item, -1));
-            applyStocktake(fixture, item, balanceId, 1, 7);
+            applyStocktake(fixture, item, 1, 7);
         })).isInstanceOfSatisfying(BusinessException.class,
                 error -> assertThat(error.code()).isEqualTo(ErrorCode.STOCKTAKE_STALE));
         assertThat(balanceValue(item, "quantity")).isEqualTo(4);
@@ -284,11 +338,47 @@ class InventoryApiIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM stocktake WHERE stock_balance_id = ?",
                 Long.class, balanceId)).isZero();
 
-        StockMovement movement = transaction.execute(status -> applyStocktake(fixture, item, balanceId, 2, 7));
+        StockMovement movement = transaction.execute(status -> applyStocktake(fixture, item, 2, 7));
         assertThat(movement.getQuantityDelta()).isEqualTo(3);
         assertThat(balanceValue(item, "quantity")).isEqualTo(7);
         assertThat(balanceValue(item, "version")).isEqualTo(3);
         assertThat(movementCount(item)).isEqualTo(3);
+    }
+
+    /** 같은 시작 버전의 실사 두 건은 하나만 반영되고, 뒤 요청은 실사 기록을 남기지 않는다. */
+    @Test
+    void acceptsOnlyOneConcurrentStocktakeForTheSameVersion() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        initialStock(fixture, item, 5).andExpect(status().isCreated());
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            Future<Boolean> first = workers.submit(() -> startStocktake(fixture, item, ready, start));
+            Future<Boolean> second = workers.submit(() -> startStocktake(fixture, item, ready, start));
+            boolean bothReady = ready.await(10, TimeUnit.SECONDS);
+            start.countDown();
+            assertThat(bothReady).isTrue();
+            assertThat(List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+
+        assertThat(balanceValue(item, "quantity")).isEqualTo(7);
+        assertThat(balanceValue(item, "version")).isEqualTo(2);
+        assertThat(movementCount(item)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*)
+                FROM stocktake t JOIN stock_balance b ON b.id = t.stock_balance_id
+                WHERE b.item_id = ?
+                """, Long.class, item)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*)
+                FROM stock_movement m JOIN stocktake t ON t.id = m.stocktake_id
+                JOIN stock_balance b ON b.id = t.stock_balance_id
+                WHERE b.item_id = ? AND m.movement_type = 'STOCKTAKE_ADJUSTMENT'
+                  AND m.balance_version = 2 AND m.quantity_delta = 2 AND t.expected_version = 1
+                """, Long.class, item)).isEqualTo(1);
     }
 
     /** JWT가 유효해도 점포 범위를 벗어난 요청과 점원의 재고 쓰기를 거부한다. */
@@ -498,28 +588,62 @@ class InventoryApiIntegrationTest {
                 item, MovementType.RECEIPT, 100, Instant.now(), StockMovement.Source.none()).getId());
     }
 
-    /** 지정한 입고 원본에 정정 또는 취소 변동을 기록한다. */
-    private void reviseReceipt(StoreFixture fixture, long item, long original, MovementType type, long delta) {
-        transaction.executeWithoutResult(status -> {
-            StockMovement reference = entityManager.getReference(StockMovement.class, original);
-            changes.apply(fixture.login().principal(), fixture.storeId(), item, type, delta, Instant.now(),
-                    new StockMovement.Source(null, null, reference, "실입고 수량 확인", null, null));
-        });
+    /** 정정·취소 잠금을 획득한 뒤 입고 원본과 후속 변동에서 직전 유효 수량을 계산한다. */
+    private StockMovement reviseReceipt(StoreFixture fixture, long item, long original,
+                                        MovementType type, long targetQuantity) {
+        return transaction.execute(status -> changes.applyRevision(fixture.login().principal(), fixture.storeId(),
+                item, type, original, "실입고 수량 확인", Instant.now(), reference -> {
+                    // 이전의 일반 조회 스냅샷과 관계없이 최신 커밋된 변동 행을 읽는다.
+                    long effectiveQuantity = jdbc.queryForList("""
+                            SELECT quantity_delta FROM stock_movement
+                            WHERE id = ? OR revises_movement_id = ?
+                            FOR UPDATE
+                            """, Long.class, reference.getId(), reference.getId()).stream()
+                            .mapToLong(Long::longValue)
+                            .sum();
+                    return new StockChangeService.RevisionDelta(targetQuantity - effectiveQuantity, null);
+                }));
     }
 
-    /** 실사 API 없이 시작 버전과 실물 수량을 저장하고 공통 변경 서비스를 호출한다. */
-    private StockMovement applyStocktake(StoreFixture fixture, long item, long balance, long version, long counted) {
-        jdbc.update("""
-                INSERT INTO stocktake (stock_balance_id, counted_quantity, expected_version,
-                                       counted_at, actor_type, actor_owner_id)
-                VALUES (?, ?, ?, UTC_TIMESTAMP(6), 'OWNER', ?)
-                """, balance, counted, version, fixture.login().principal().accountId());
-        long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-        Stocktake stocktake = entityManager.getReference(Stocktake.class, id);
-        // 실제 증감량을 잠금 안에서 계산하는지 확인하기 위해 미리 계산된 값과 다른 값으로 호출한다.
-        return changes.apply(fixture.login().principal(), fixture.storeId(), item,
-                MovementType.STOCKTAKE_ADJUSTMENT, 99, Instant.now(),
-                new StockMovement.Source(null, stocktake, null, null, null, null));
+    /** 잠금 이후 최신 판매 변동을 읽어 반납할 재고와 매출 차이를 계산한다. */
+    private StockMovement reviseSale(StoreFixture fixture, long item, long original,
+                                     long targetQuantity, long targetAmount) {
+        return transaction.execute(status -> changes.applyRevision(fixture.login().principal(), fixture.storeId(),
+                item, MovementType.CORRECTION, original, "실판매 수량 확인", Instant.now(), reference -> {
+                    var effectiveChanges = jdbc.queryForList("""
+                            SELECT quantity_delta, sales_amount_delta FROM stock_movement
+                            WHERE id = ? OR revises_movement_id = ?
+                            FOR UPDATE
+                            """, reference.getId(), reference.getId());
+                    long effectiveQuantity = effectiveChanges.stream()
+                            .mapToLong(row -> ((Number) row.get("quantity_delta")).longValue())
+                            .sum();
+                    long effectiveAmount = effectiveChanges.stream()
+                            .mapToLong(row -> ((Number) row.get("sales_amount_delta")).longValue())
+                            .sum();
+                    return new StockChangeService.RevisionDelta(-targetQuantity - effectiveQuantity,
+                            targetAmount - effectiveAmount);
+                }));
+    }
+
+    /** 실사 기록 저장을 공통 서비스에 맡겨 품목과 현재고 잠금 이후에 실행하도록 한다. */
+    private StockMovement applyStocktake(StoreFixture fixture, long item, long version, long counted) {
+        return changes.applyStocktake(fixture.login().principal(), fixture.storeId(),
+                item, version, counted, Instant.now());
+    }
+
+    /** 각각의 트랜잭션에서 같은 실사 시작 버전을 적용한다. */
+    private boolean startStocktake(StoreFixture fixture, long item, CountDownLatch ready, CountDownLatch start)
+            throws InterruptedException {
+        ready.countDown();
+        assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+        try {
+            transaction.executeWithoutResult(status -> applyStocktake(fixture, item, 1, 7));
+            return true;
+        } catch (BusinessException denied) {
+            assertThat(denied.code()).isEqualTo(ErrorCode.STOCKTAKE_STALE);
+            return false;
+        }
     }
 
     private void applyDelta(StoreFixture fixture, long item, long delta) {
