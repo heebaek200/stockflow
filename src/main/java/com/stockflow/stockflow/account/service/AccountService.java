@@ -17,13 +17,11 @@ import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.security.LoginSessions;
 import com.stockflow.stockflow.billing.enums.EntitlementState;
+import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.store.entity.Store;
 import com.stockflow.stockflow.store.enums.OnboardingStepCode;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,12 +42,12 @@ public class AccountService {
     private final EmailVerification verification;
     private final TransactionTemplate transactions;
     private final LoginSessions sessions;
-    private final Clock clock;
+    private final EntitlementAccessService entitlementAccess;
     private final String dummyHash;
 
     public AccountService(OwnerRepository owners, StaffRepository staff, EntityManager entities,
             PasswordEncoder passwords, EmailVerification verification, TransactionTemplate transactions,
-            LoginSessions sessions, Clock clock) {
+            LoginSessions sessions, EntitlementAccessService entitlementAccess) {
         this.owners = owners;
         this.staff = staff;
         this.entities = entities;
@@ -57,7 +55,7 @@ public class AccountService {
         this.verification = verification;
         this.transactions = transactions;
         this.sessions = sessions;
-        this.clock = clock;
+        this.entitlementAccess = entitlementAccess;
         this.dummyHash = passwords.encode(java.util.UUID.randomUUID().toString());
     }
 
@@ -157,21 +155,7 @@ public class AccountService {
     }
 
     private EntitlementState entitlement(long ownerId) {
-        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        List<Long> active = entities.createQuery("""
-                SELECT e.id FROM Entitlement e
-                WHERE e.owner.id = :ownerId AND e.startsAt <= :now AND e.expiresAt > :now
-                  AND NOT EXISTS (SELECT r.id FROM Refund r WHERE r.payment.id = e.payment.id
-                    AND r.status = com.stockflow.stockflow.billing.enums.RefundStatus.SUCCEEDED)
-                """, Long.class).setParameter("ownerId", ownerId).setParameter("now", now)
-                .setMaxResults(1).getResultList();
-        if (!active.isEmpty()) {
-            return EntitlementState.ACTIVE;
-        }
-        boolean existing = !entities.createQuery("""
-                SELECT e.id FROM Entitlement e WHERE e.owner.id = :ownerId
-                """, Long.class).setParameter("ownerId", ownerId).setMaxResults(1).getResultList().isEmpty();
-        return existing ? EntitlementState.INACTIVE : EntitlementState.NOT_PURCHASED;
+        return entitlementAccess.state(ownerId);
     }
 
     private Owner findOwner(String email) {

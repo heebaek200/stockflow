@@ -4,12 +4,14 @@ import com.stockflow.stockflow._core.error.*;
 import com.stockflow.stockflow.account.service.StaffEntitlementAccess;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** #67 구현 전 테스트에서만 DB 이용권 fixture의 허용·거절·장애 분기를 제공한다. */
+/** 점원 관리 통합 테스트에서 DB 기준 이용권 fixture를 실제 서비스 대신 사용한다. */
 @TestConfiguration(proxyBeanMethods = false)
 public class StaffEntitlementFixture {
     @Bean
+    @Primary
     StaffEntitlementAccess testStaffEntitlementAccess(JdbcTemplate jdbc) {
         return owner -> {
             long active = jdbc.queryForObject("""

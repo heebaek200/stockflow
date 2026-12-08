@@ -1,0 +1,203 @@
+package com.stockflow.stockflow.billing.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.stockflow.stockflow._core.error.BusinessException;
+import com.stockflow.stockflow._core.error.ErrorCode;
+import com.stockflow.stockflow.account.entity.Owner;
+import com.stockflow.stockflow.billing.entity.Payment;
+import com.stockflow.stockflow.billing.enums.PaymentFailureCode;
+import com.stockflow.stockflow.billing.enums.PaymentProvider;
+import com.stockflow.stockflow.billing.enums.PaymentStatus;
+import com.stockflow.stockflow.billing.repository.BillingOwnerOperations;
+import com.stockflow.stockflow.billing.repository.PaymentRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import java.time.LocalDateTime;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class PaymentTransactionsTest {
+
+    private static final long OWNER_ID = 7L;
+    private static final long PAYMENT_ID = 42L;
+
+    private final EntityManager entityManager = mock(EntityManager.class);
+    private final PaymentRepository payments = mock(PaymentRepository.class);
+    private final BillingOwnerOperations ownerOperations = mock(BillingOwnerOperations.class);
+    private final EntitlementService entitlements = mock(EntitlementService.class);
+    private final PaymentTransactions transactions = new PaymentTransactions(
+            entityManager,
+            payments,
+            ownerOperations,
+            entitlements
+    );
+    private Owner owner;
+
+    @BeforeEach
+    void setUp() {
+        owner = mock(Owner.class);
+        when(entityManager.find(Owner.class, OWNER_ID, LockModeType.PESSIMISTIC_WRITE)).thenReturn(owner);
+    }
+
+    @Test
+    void 같은_키와_같은_결제사면_기존_결제를_반환한다() {
+        Payment existing = payment(PaymentProvider.KAKAOPAY, PaymentStatus.PENDING);
+        Payment pendingReference = mock(Payment.class);
+        when(pendingReference.getId()).thenReturn(PAYMENT_ID);
+        when(owner.getPendingPayment()).thenReturn(pendingReference);
+        when(owner.getPendingRefund()).thenReturn(null);
+        when(payments.findByOwnerAndRequestKeyForUpdate(OWNER_ID, "same-key"))
+                .thenReturn(Optional.of(existing));
+
+        PaymentTransactions.PreparedPayment result = transactions.prepare(
+                OWNER_ID,
+                PaymentProvider.KAKAOPAY,
+                "same-key",
+                "unused-new-order",
+                9_900L,
+                LocalDateTime.of(2026, 12, 7, 12, 0)
+        );
+
+        assertThat(result.payment()).isSameAs(existing);
+        assertThat(result.created()).isFalse();
+        verify(payments, never()).saveAndFlush(any(Payment.class));
+    }
+
+    @Test
+    void 같은_키에_다른_결제사를_요청하면_충돌로_거절한다() {
+        Payment existing = payment(PaymentProvider.KAKAOPAY, PaymentStatus.APPROVED);
+        when(payments.findByOwnerAndRequestKeyForUpdate(OWNER_ID, "same-key"))
+                .thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> transactions.prepare(
+                OWNER_ID,
+                PaymentProvider.TOSS_PAY,
+                "same-key",
+                "another-order",
+                9_900L,
+                LocalDateTime.of(2026, 12, 7, 12, 0)
+        ))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).code())
+                .isEqualTo(ErrorCode.CONFLICT);
+        verify(payments, never()).saveAndFlush(any(Payment.class));
+    }
+
+    @Test
+    void 다른_결제나_환불이_처리_중이면_새_준비를_거절한다() {
+        Payment pendingReference = mock(Payment.class);
+        when(owner.getPendingPayment()).thenReturn(pendingReference);
+        when(owner.getPendingRefund()).thenReturn(null);
+        when(payments.findByOwnerAndRequestKeyForUpdate(OWNER_ID, "new-key"))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> transactions.prepare(
+                OWNER_ID,
+                PaymentProvider.KAKAOPAY,
+                "new-key",
+                "new-order",
+                9_900L,
+                LocalDateTime.of(2026, 12, 7, 12, 0)
+        ))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).code())
+                .isEqualTo(ErrorCode.BILLING_OPERATION_IN_PROGRESS);
+        verify(payments, never()).saveAndFlush(any(Payment.class));
+    }
+
+    @Test
+    void 새_준비는_점주_행_잠금과_한_트랜잭션의_처리중_참조를_사용한다() {
+        when(owner.getPendingPayment()).thenReturn(null);
+        when(owner.getPendingRefund()).thenReturn(null);
+        when(payments.findByOwnerAndRequestKeyForUpdate(OWNER_ID, "new-key"))
+                .thenReturn(Optional.empty());
+        Payment saved = payment(PaymentProvider.KAKAOPAY, PaymentStatus.PENDING);
+        when(payments.saveAndFlush(any(Payment.class))).thenReturn(saved);
+
+        PaymentTransactions.PreparedPayment result = transactions.prepare(
+                OWNER_ID,
+                PaymentProvider.KAKAOPAY,
+                "new-key",
+                "new-order",
+                9_900L,
+                LocalDateTime.of(2026, 12, 7, 12, 0)
+        );
+
+        assertThat(result.created()).isTrue();
+        verify(entityManager).find(Owner.class, OWNER_ID, LockModeType.PESSIMISTIC_WRITE);
+        verify(ownerOperations).markPaymentPending(OWNER_ID, PAYMENT_ID);
+    }
+
+    @Test
+    void 승인과_이용권_부여는_점주와_결제_잠금_아래서_함께_실행한다() {
+        Payment pending = payment(PaymentProvider.KAKAOPAY, PaymentStatus.PENDING);
+        Payment pendingReference = mock(Payment.class);
+        when(pendingReference.getId()).thenReturn(PAYMENT_ID);
+        when(owner.getPendingPayment()).thenReturn(pendingReference);
+        when(owner.getPendingRefund()).thenReturn(null);
+        when(payments.findByIdAndOwnerIdForUpdate(PAYMENT_ID, OWNER_ID))
+                .thenReturn(Optional.of(pending));
+        LocalDateTime approvedAt = LocalDateTime.of(2026, 12, 7, 12, 0);
+
+        Payment result = transactions.approve(OWNER_ID, PAYMENT_ID, "transaction-42", approvedAt);
+
+        assertThat(result).isSameAs(pending);
+        verify(entityManager).find(Owner.class, OWNER_ID, LockModeType.PESSIMISTIC_WRITE);
+        verify(payments).findByIdAndOwnerIdForUpdate(PAYMENT_ID, OWNER_ID);
+        verify(pending).approve("transaction-42", approvedAt);
+        verify(entitlements).grantOnce(pending, approvedAt);
+        verify(ownerOperations).clearPendingPayment(OWNER_ID, PAYMENT_ID);
+    }
+
+    @Test
+    void 이미_확정된_결제에_승인을_반복해도_이용권을_다시_부여하지_않는다() {
+        Payment approved = payment(PaymentProvider.TOSS_PAY, PaymentStatus.APPROVED);
+        when(payments.findByIdAndOwnerIdForUpdate(PAYMENT_ID, OWNER_ID))
+                .thenReturn(Optional.of(approved));
+
+        Payment result = transactions.approve(
+                OWNER_ID,
+                PAYMENT_ID,
+                "transaction-42",
+                LocalDateTime.of(2026, 12, 7, 12, 0)
+        );
+
+        assertThat(result).isSameAs(approved);
+        verify(entitlements, never()).grantOnce(any(Payment.class), any(LocalDateTime.class));
+        verify(ownerOperations, never()).clearPendingPayment(OWNER_ID, PAYMENT_ID);
+    }
+
+    @Test
+    void 확정된_실패는_결제_상태와_처리중_참조를_같이_정리한다() {
+        Payment pending = payment(PaymentProvider.KAKAOPAY, PaymentStatus.PENDING);
+        Payment pendingReference = mock(Payment.class);
+        when(pendingReference.getId()).thenReturn(PAYMENT_ID);
+        when(owner.getPendingPayment()).thenReturn(pendingReference);
+        when(owner.getPendingRefund()).thenReturn(null);
+        when(payments.findByIdAndOwnerIdForUpdate(PAYMENT_ID, OWNER_ID))
+                .thenReturn(Optional.of(pending));
+
+        transactions.fail(OWNER_ID, PAYMENT_ID, PaymentFailureCode.PAYMENT_DECLINED);
+
+        verify(pending).fail(PaymentFailureCode.PAYMENT_DECLINED);
+        verify(ownerOperations).clearPendingPayment(OWNER_ID, PAYMENT_ID);
+        verify(entitlements, never()).grantOnce(any(Payment.class), any(LocalDateTime.class));
+    }
+
+    private Payment payment(PaymentProvider provider, PaymentStatus status) {
+        Payment payment = mock(Payment.class);
+        when(payment.getId()).thenReturn(PAYMENT_ID);
+        when(payment.getProviderCode()).thenReturn(provider);
+        when(payment.getStatus()).thenReturn(status);
+        return payment;
+    }
+}

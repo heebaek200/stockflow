@@ -6,14 +6,11 @@ import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.account.repository.OwnerRepository;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.AccountRole;
-import com.stockflow.stockflow.billing.service.EntitlementService;
+import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.store.dto.StoreRequest;
 import com.stockflow.stockflow.store.entity.Store;
 import com.stockflow.stockflow.store.repository.StoreRepository;
-import java.time.Clock;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
-
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -27,8 +24,7 @@ public class StoreService {
 
     private final StoreRepository storeRepository;
     private final OwnerRepository ownerRepository;
-    private final EntitlementService entitlementService;
-    private final Clock clock;
+    private final EntitlementAccessService entitlementAccess;
 
     /** 첫 이용권 획득 전이거나 활성 이용권이 있는 점주의 점포를 저장한다. */
     @Transactional
@@ -92,14 +88,6 @@ public class StoreService {
     }
 
     private void assertStoreSetupAllowed(long ownerId) {
-        LocalDateTime now = LocalDateTime.now(clock);
-        boolean hasHistory = entitlementService.hasEntitlementHistory(ownerId);
-        boolean hasCurrentEntitlement =
-                entitlementService.hasActiveUnrefundedEntitlement(ownerId, now);
-
-        if (!hasHistory || hasCurrentEntitlement) {
-            return;
-        }
-        throw new BusinessException(ErrorCode.ENTITLEMENT_REQUIRED);
+        entitlementAccess.requireInitialSetupAccess(ownerId);
     }
 }
