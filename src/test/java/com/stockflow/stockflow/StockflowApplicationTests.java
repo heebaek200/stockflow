@@ -207,7 +207,26 @@ class StockflowApplicationTests {
         long otherOwnerId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, otherOwnerEmail);
         String ownerToken = tokens.issue(sessions.start(ownerId, AccountRole.OWNER).principal()).accessToken();
         String otherOwnerToken = tokens.issue(sessions.start(otherOwnerId, AccountRole.OWNER).principal()).accessToken();
-        String staffToken = tokens.issue(sessions.start(ownerId, AccountRole.STAFF).principal()).accessToken();
+        long firstStoreId = data(postJson("/api/stores", """
+                {"name":"매장 A","areaCode":"area-a","salesBand":"LOW","sizeBand":"SMALL"}
+                """, ownerToken).andExpect(status().isCreated())).get("id").asLong();
+        long secondStoreId = data(postJson("/api/stores", """
+                {"name":"매장 B","areaCode":"area-b","salesBand":"HIGH","sizeBand":"LARGE"}
+                """, ownerToken).andExpect(status().isCreated())).get("id").asLong();
+
+        // 점주 ID를 점원으로 가장하지 않고 실제 계정·배정으로 역할 제한을 확인한다.
+        String staffLoginId = UUID.randomUUID().toString();
+        jdbc.update("""
+                INSERT INTO staff (owner_id, login_id, password_hash, display_name, created_at, updated_at)
+                VALUES (?, ?, ?, '점포 권한 검증 점원', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, ownerId, staffLoginId, passwords.encode(PASSWORD));
+        long staffId = jdbc.queryForObject("SELECT id FROM staff WHERE login_id = ?", Long.class, staffLoginId);
+        jdbc.update("""
+                INSERT INTO staff_assignment
+                  (staff_id, store_id, can_view_dashboard, can_correct_receipt, created_at, updated_at)
+                VALUES (?, ?, FALSE, FALSE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, staffId, firstStoreId);
+        String staffToken = tokens.issue(sessions.start(staffId, AccountRole.STAFF).principal()).accessToken();
 
         mvc.perform(post("/api/stores")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + staffToken)
@@ -215,13 +234,6 @@ class StockflowApplicationTests {
                         .content("{\"name\":\"점원 요청 매장\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
-
-        long firstStoreId = data(postJson("/api/stores", """
-                {"name":"매장 A","areaCode":"area-a","salesBand":"LOW","sizeBand":"SMALL"}
-                """, ownerToken).andExpect(status().isCreated())).get("id").asLong();
-        long secondStoreId = data(postJson("/api/stores", """
-                {"name":"매장 B","areaCode":"area-b","salesBand":"HIGH","sizeBand":"LARGE"}
-                """, ownerToken).andExpect(status().isCreated())).get("id").asLong();
 
         mvc.perform(get("/api/stores?page=0&size=1").header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
                 .andExpect(status().isOk())

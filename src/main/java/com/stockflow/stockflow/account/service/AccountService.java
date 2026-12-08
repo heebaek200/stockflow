@@ -107,7 +107,7 @@ public class AccountService {
                 SELECT s FROM Staff s WHERE s.loginId = :loginId AND s.deletedAt IS NULL
                 """, Staff.class).setParameter("loginId", loginId).getSingleResultOrNull();
         verifyPassword(password, member == null ? null : member.getPasswordHash());
-        return sessions.start(member.getId(), AccountRole.STAFF);
+        return sessions.startStaff(member.getId(), member.getAuthVersion());
     }
 
     /** 인증된 계정의 최신 점포 배정, 권한과 이용권 상태를 반환한다. */

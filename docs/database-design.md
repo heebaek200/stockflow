@@ -140,6 +140,7 @@ erDiagram
 | `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner.id` |
 | `login_id` | 로그인 ID | `VARCHAR(64)` | 불가 | — | UQ |
 | `password_hash` | 비밀번호 해시 | `VARCHAR(255)` | 불가 | — | — |
+| `auth_version` | 인증 버전 | `BIGINT` | 불가 | `0` | — |
 | `display_name` | 표시 이름 | `VARCHAR(100)` | 불가 | — | — |
 | `deleted_at` | 삭제 시각 | `DATETIME(6)` | 허용 | — | — |
 | `created_at` | 생성 시각 | `DATETIME(6)` | 불가 | — | — |

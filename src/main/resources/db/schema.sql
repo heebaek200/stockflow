@@ -27,6 +27,7 @@ CREATE TABLE staff (
   , owner_id      BIGINT       NOT NULL
   , login_id      VARCHAR(64)  NOT NULL
   , password_hash VARCHAR(255) NOT NULL
+  , auth_version  BIGINT       NOT NULL DEFAULT 0
   , display_name  VARCHAR(100) NOT NULL
   , deleted_at    DATETIME(6)  NULL
   , created_at    DATETIME(6)  NOT NULL
