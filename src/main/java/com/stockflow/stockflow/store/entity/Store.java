@@ -86,4 +86,13 @@ public class Store {
         this.salesBand = salesBand;
         this.sizeBand = sizeBand;
     }
+
+    /** 점포의 헤더·이메일 알림 여부와 한국 업무 시각을 저장한다. */
+    public void updateStockAlerts(boolean headerEnabled, boolean emailEnabled, LocalTime dailySendAt) {
+        // 채널별 값을 독립적으로 저장한다. 발송 시각은 한국 업무 시각 그대로 보존한다.
+        this.stockHeaderEnabled = headerEnabled;
+        this.stockEmailEnabled = emailEnabled;
+        this.stockAlertTime = dailySendAt;
+    }
+
 }

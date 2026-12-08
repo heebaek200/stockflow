@@ -1,6 +1,8 @@
 package com.stockflow.stockflow.store.controller;
 
 import com.stockflow.stockflow._core.error.ApiResponse;
+import com.stockflow.stockflow._core.error.BusinessException;
+import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
@@ -10,6 +12,9 @@ import com.stockflow.stockflow.store.dto.StoreResponse;
 import com.stockflow.stockflow.store.entity.Store;
 import com.stockflow.stockflow.store.service.StoreService;
 import jakarta.validation.Valid;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -23,6 +28,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectReader;
 
 /** 점포 기본 정보의 목록·등록·상세·수정 API를 제공한다. */
 @RestController
@@ -33,9 +43,14 @@ public class StoreApiController {
     private static final int MAX_PAGE = Integer.MAX_VALUE / MAX_PAGE_SIZE;
 
     private final StoreService stores;
+    private final ObjectReader stockAlertReader;
 
-    public StoreApiController(StoreService stores) {
+    public StoreApiController(StoreService stores, ObjectMapper mapper) {
         this.stores = stores;
+
+        // 공통 매퍼를 바꾸지 않고 재고 알림 PUT에서 사용하는 읽기 설정에만 적용한다.
+        this.stockAlertReader = mapper.readerFor(StockAlertRequest.class)
+                .with(StreamReadFeature.STRICT_DUPLICATE_DETECTION);
     }
 
     /** 인증된 점주가 점포 기본 정보와 선택 상권 정보를 등록한다. */
@@ -78,6 +93,93 @@ public class StoreApiController {
         validateStoreId(storeId);
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(),
                 StoreResponse.from(stores.update(principal, storeId, request))));
+    }
+
+    /** 소유 점주의 재고 알림 채널과 발송 시각을 조회한다. */
+    @GetMapping("/{storeId}/settings/stock-alerts")
+    public ResponseEntity<ApiResponse<StockAlertResponse>> getStockAlerts(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @PathVariable long storeId) {
+        validateStoreId(storeId);
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(),
+                StockAlertResponse.from(stores.get(principal, storeId))));
+    }
+
+    /** 헤더·이메일 설정과 일일 발송 시각을 함께 저장한다. */
+    @PutMapping(path = "/{storeId}/settings/stock-alerts", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<StockAlertResponse>> updateStockAlerts(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @PathVariable long storeId,
+            @RequestBody byte[] body) {
+        // DTO로 변환되기 전 원문을 읽어, 중복 키가 마지막 값으로 덮이기 전에 거절한다.
+        StockAlertRequest request = parseStockAlertRequest(body);
+        validateStoreId(storeId);
+
+        // 중복 검사와 필드별 검증을 모두 마친 뒤에만 저장한다.
+        boolean headerEnabled = readBoolean(request.headerEnabled(), "headerEnabled");
+        boolean emailEnabled = readBoolean(request.emailEnabled(), "emailEnabled");
+        LocalTime dailySendAt = readDailySendAt(request.dailySendAt());
+        Store updated = stores.updateStockAlerts(principal, storeId, headerEnabled, emailEnabled, dailySendAt);
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), StockAlertResponse.from(updated)));
+    }
+
+    /** 알림 설정 요청을 읽고 중복 키와 해석할 수 없는 JSON을 형식 오류로 처리한다. */
+    private StockAlertRequest parseStockAlertRequest(byte[] body) {
+        StockAlertRequest request;
+        try {
+            request = stockAlertReader.readValue(body);
+        } catch (JacksonException exception) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+        if (request == null) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+        return request;
+    }
+
+    /** 원래 JSON 타입을 확인할 수 있도록 각 필드를 JsonNode로 받는다. */
+    public record StockAlertRequest(JsonNode headerEnabled, JsonNode emailEnabled, JsonNode dailySendAt) {}
+
+    /** 채널 설정과 분 단위의 한국 업무 시각을 반환한다. */
+    public record StockAlertResponse(boolean headerEnabled, boolean emailEnabled, String dailySendAt) {
+        private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT);
+
+        private static StockAlertResponse from(Store store) {
+            return new StockAlertResponse(store.getStockHeaderEnabled(), store.getStockEmailEnabled(),
+                    store.getStockAlertTime().format(TIME_FORMAT));
+        }
+    }
+
+    /** JSON의 true와 false만 허용한다. */
+    private static boolean readBoolean(JsonNode value, String field) {
+        requireStockAlertField(value, field);
+        if (!value.isBoolean()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+        return value.booleanValue();
+    }
+
+    /** 00:00부터 23:59까지 두 자리 시·분을 가진 문자열만 허용한다. */
+    private static LocalTime readDailySendAt(JsonNode value) {
+        requireStockAlertField(value, "dailySendAt");
+        if (!value.isString()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+
+        String time = value.stringValue();
+        // 9:00, 24:00, 초나 오프셋이 붙은 시각은 계약된 HH:mm 형식에서 벗어난다.
+        if (!time.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) {
+            throw new InvalidFieldException("dailySendAt", FieldErrorCode.INVALID_FORMAT,
+                    "발송 시각을 HH:mm 형식으로 입력해 주세요.");
+        }
+        return LocalTime.parse(time);
+    }
+
+    /** 누락 또는 명시적 null인 필드는 필수 입력 오류로 처리한다. */
+    private static void requireStockAlertField(JsonNode value, String field) {
+        if (value == null || value.isMissingNode() || value.isNull()) {
+            throw new InvalidFieldException(field, FieldErrorCode.REQUIRED, "필드를 입력해 주세요.");
+        }
     }
 
     private static int validatePage(long page) {
