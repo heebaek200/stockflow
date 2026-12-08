@@ -82,7 +82,7 @@ class PaymentTransactionsConcurrencyIntegrationTest {
 
         assertThat(approved).hasSize(REQUEST_COUNT);
         assertThat(approved).allSatisfy(payment -> assertThat(payment.getStatus()).isEqualTo(PaymentStatus.APPROVED));
-        assertThat(entitlements.existsByPayment_Id(paymentId)).isTrue();
+        assertThat(entitlements.existsByPaymentId(paymentId)).isTrue();
         assertThat(entitlements.findAllByOwnerId(ownerId)).hasSize(1);
     }
 

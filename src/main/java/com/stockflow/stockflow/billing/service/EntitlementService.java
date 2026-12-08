@@ -1,7 +1,5 @@
 package com.stockflow.stockflow.billing.service;
 
-import com.stockflow.stockflow._core.error.BusinessException;
-import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.billing.domain.EntitlementPeriod;
 import com.stockflow.stockflow.billing.dto.CurrentEntitlementResponse;
 import com.stockflow.stockflow.billing.dto.EntitlementResponse;
@@ -9,18 +7,17 @@ import com.stockflow.stockflow.billing.entity.Entitlement;
 import com.stockflow.stockflow.billing.entity.Payment;
 import com.stockflow.stockflow.billing.enums.EntitlementState;
 import com.stockflow.stockflow.billing.repository.EntitlementRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import org.springframework.data.domain.PageRequest;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /** 이용권 기간을 부여하고 현재 이용권 상태를 계산 */
-@RequiredArgsConstructor
 @Service
 public class EntitlementService {
 
@@ -59,10 +56,12 @@ public class EntitlementService {
     @Transactional(readOnly = true)
     public EntitlementState state(long ownerId) {
         LocalDateTime now = now();
-        if (!entitlements.findActiveEntitlements(ownerId, now).isEmpty()) {
+
+        if (entitlements.existsActiveUnrefundedByOwnerId(ownerId, now)) {
             return EntitlementState.ACTIVE;
         }
-        return entitlements.existsByOwner_Id(ownerId)
+
+        return entitlements.existsByOwnerId(ownerId)
                 ? EntitlementState.INACTIVE
                 : EntitlementState.NOT_PURCHASED;
     }
