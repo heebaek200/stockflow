@@ -546,9 +546,113 @@ cd ~/stockflow-demo && sudo test -r "$image_override" &&
 | 로컬 검사 | `actionlint`, Bash 구문 및 `git diff --check` 통과 |
 | 모의 배포 | 정상 전환, CI·스키마 실패 시 전환 차단, 정적 리소스 누락·HTML fallback 거절, 전환 후 정적 리소스 실패 및 `test-rollback`에서 이전 백엔드·프런트엔드 복구 |
 | 모의 공개 HTTPS·SSM | 일시 실패 후 재시도 성공, 최종 실패 시 전환·복구 상태별 안내, SSM 제출·실행·조회 실패와 원격·조회 타임아웃 추적. 모의 오류 원문·응답 본문·인스턴스 ID가 Actions 출력에 포함되지 않음을 확인 |
-| 실제 AWS | GitHub Actions 역할 인수, ECR 업로드, 정상 배포, 복구, 시연 계정 로그인과 인증 재고 조회 검증 대기 |
+| 실제 AWS | GitHub Actions 역할 인수, ECR 업로드, 정상 배포와 복구를 14단계에서 검증했다. 인증 후 수동 검증은 #89 이후로 이관했다. |
+
+## 14. #113 병합 후 실환경 검증
+
+| 확인 항목 | 결과 |
+|---|---|
+| PR 병합 | [#113](https://github.com/heebaek200/stockflow/pull/113) `b4c2803` 병합 확인. [#84](https://github.com/heebaek200/stockflow/issues/84)는 열린 상태 |
+| 시연 환경 준비 | 운영자 확인 완료 |
+| V004 적용 전 RDS 스냅샷 | `stockflow-demo-before-v004` · 2026-12-08 10:43 KST · `Available` 확인. [VPC ID 마스킹 증빙](../qa/infrastructure/issue-84/step-13-rds-snapshot-before-v004.png) |
+| 첫 배포 후보 | `15d9c6ec0bfc5933a664cc1f2957aa4dae3d9aff` · [#110](https://github.com/heebaek200/stockflow/pull/110) 포함 · [Foundation CI 성공](https://github.com/heebaek200/stockflow/actions/runs/47954284777) |
+
+### 14-1. 시연 DB의 V004 적용 여부 조회
+
+EC2 SSH 터미널에서 CA 파일이 읽히는지 `ls -l ~/stockflow-demo/tls/rds-ca.pem`과 `test -r ~/stockflow-demo/tls/rds-ca.pem`으로 확인한다. CA 파일이 없거나 읽을 수 없으면 시드니 리전 번들을 임시 파일에 내려받아 시연 DB에 접속한다. 관리자 비밀번호는 MySQL 프롬프트에 입력한다. [AWS RDS CA 번들](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html#UsingWithRDS.SSL.Certificates)
+
+```bash
+(
+  set -e
+  ca_file=$(mktemp)
+  trap 'rm -f -- "$ca_file"' EXIT
+  curl -fsSL https://truststore.pki.rds.amazonaws.com/ap-southeast-2/ap-southeast-2-bundle.pem -o "$ca_file"
+  chmod 0644 "$ca_file"
+  read -r -p 'RDS endpoint: ' rds_host
+  sudo docker run --rm -it \
+    --mount "type=bind,source=$ca_file,target=/rds-ca.pem,readonly" \
+    --entrypoint mysql mysql:8.4 -h "$rds_host" -P 3306 -u admin -p \
+    --ssl-mode=VERIFY_IDENTITY --ssl-ca=/rds-ca.pem --database=stockflow
+)
+```
+
+MySQL 프롬프트에서 아래 읽기 전용 SQL을 실행한다.
+
+```sql
+SELECT DATABASE() AS active_database;
+SHOW TABLES LIKE 'staff';
+SELECT COLUMN_TYPE
+     , IS_NULLABLE
+     , COLUMN_DEFAULT
+  FROM INFORMATION_SCHEMA.COLUMNS
+ WHERE TABLE_SCHEMA = DATABASE()
+   AND TABLE_NAME = 'staff'
+   AND COLUMN_NAME = 'auth_version';
+```
+
+`stockflow` DB와 `staff` 테이블을 확인했다. `auth_version` 조회는 `Empty set`으로 반환되어 V004 적용 대상이다. 기록은 운영자가 제공한 SQL 출력에 근거한다.
+
+### 14-2. V004 적용과 컬럼 검증
+
+같은 MySQL 관리자 세션에서 [병합된 V004 SQL](https://github.com/heebaek200/stockflow/blob/15d9c6ec0bfc5933a664cc1f2957aa4dae3d9aff/src/main/resources/db/migration/V004__staff_auth_version.sql)을 한 번 실행한다.
+
+```sql
+ALTER TABLE staff
+  ADD COLUMN auth_version BIGINT NOT NULL DEFAULT 0;
+```
+
+캡처에서 `Query OK`, 경고 0건, 재조회 결과 `bigint` / `NO` / `0`을 확인했다. [V004 적용 및 컬럼 검증](../qa/infrastructure/issue-84/step-14-v004-applied.png)
+
+### 14-3. `test-rollback`으로 이전 버전 복구 검증
+
+시연 이용자가 없는 시간에 [Demo deployment](https://github.com/heebaek200/stockflow/actions/workflows/demo-deploy.yml)의 **Run workflow**에서 브랜치 `main`, `commit`에 `15d9c6ec0bfc5933a664cc1f2957aa4dae3d9aff`, `mode`에 `test-rollback`을 선택해 실행한다.
+
+| 확인 항목 | 결과 |
+|---|---|
+| 시험 실행 | [Demo deployment #1](https://github.com/heebaek200/stockflow/actions/runs/47968412661), 2026-12-08. [실행 요약 증빙](../qa/infrastructure/issue-84/step-15-test-rollback-summary.png) |
+| 빌드 및 전달 | Foundation CI, 산출물 빌드, OIDC·SSM 연결, ECR 업로드 성공 |
+| 의도적 실패와 복구 | `controlled-rollback-test`, SSM `Failed` / 응답 코드 `1`, `Rollback verified on EC2` 확인 |
+| 복구 후 공개 HTTPS | 첫 검사에서 `/login 200`, 미인증 `/api/auth/me 401`, JS·CSS `200` 확인. [배포 잡 로그](https://github.com/heebaek200/stockflow/actions/runs/47968412661/job/147148680362) |
+
+### 14-4. 복구된 백엔드 이미지 대조
+
+EC2에서 현재 실행 중인 백엔드의 태그와 다이제스트를 02단계의 `preview-3` 기록과 대조한다. V004는 유지한다. 아래 명령은 컨테이너와 이미지 정보를 조회한다.
+
+```bash
+cd ~/stockflow-demo && (
+  set -euo pipefail
+  backend_id=$(sudo docker compose ps -q backend)
+  sudo docker inspect --format '{{.State.Status}} {{.Config.Image}}' "$backend_id" | sed 's| .*/| |'
+  image_id=$(sudo docker inspect --format '{{.Image}}' "$backend_id")
+  sudo docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image_id" | sed 's/.*@//'
+)
+```
+
+운영자가 제공한 출력에서 백엔드가 `running`이고 `preview-3` 태그와 02단계에 기록한 전체 다이제스트가 일치함을 확인했다.
+
+### 14-5. 정상 배포 실행
+
+[Demo deployment](https://github.com/heebaek200/stockflow/actions/workflows/demo-deploy.yml)의 **Run workflow**에서 `main`, `commit`에 `15d9c6ec0bfc5933a664cc1f2957aa4dae3d9aff`, `mode`에 `deploy`를 선택해 새 실행을 시작한다.
+
+| 확인 항목 | 결과 |
+|---|---|
+| 정상 배포 | [Demo deployment #2](https://github.com/heebaek200/stockflow/actions/runs/47969359205), 2026-12-08, 전체 잡 성공 |
+| 백엔드 ECR 다이제스트 | `sha256:6177e88afb09dedc541a94648f6341d5e3f4464905f00a44035a71044406c0c0` |
+| 프런트엔드 ECR 다이제스트 | `sha256:b24c229d28a4b3a8e20d5d8f4c29b4881472087de8d886d92ca2003df1d237fa` |
+| EC2·공개 HTTPS | SSM `Success` / 응답 코드 `0`. 첫 공개 검사에서 `/login 200`, 미인증 `/api/auth/me 401`, JS·CSS `200` 확인 |
+| 검증 증빙 | Actions 실행 결과와 서버 로그. 로그인 화면 캡처는 공개 IP가 표시되어 저장소 증빙에서 제외했다. |
+
+### 14-6. 인증 후 수동 확인 이관
+
+시연 계정 로그인, 인증된 `GET /api/auth/me`와 업무 조회는 [#89](https://github.com/heebaek200/stockflow/issues/89)의 메일 연동 이후로 이관했다. 배포 커밋 `15d9c6e`에서는 `GET /api/stores`로 점포 목록을 조회할 수 있다. 품목 재고 조회는 해당 기능이 배포된 버전에서 확인한다.
 
 ## 트러블슈팅
+
+### MySQL 클라이언트 실행 전 SSH 프롬프트로 복귀
+
+- **증상** · `cd ~/stockflow-demo && test -r tls/rds-ca.pem && …` 실행 후 RDS 엔드포인트 입력 없이 SSH 프롬프트로 복귀했다.
+- **추정 원인** · `cd`는 성공했다. `test -r`은 읽을 수 없는 경로에서 메시지 없이 실패하며, `&&` 뒤의 명령은 실행되지 않는다. CA 파일 상태는 재조회 대기다.
+- **조치 및 재검증** · AWS 시드니 CA 번들을 임시로 쓰는 접속 절차를 안내했다. 이후 MySQL 프롬프트에서 대상 DB·테이블·컬럼 조회 성공을 확인했다.
 
 ### Fleet Manager에 관리형 노드가 표시되지 않음
 

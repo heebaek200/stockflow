@@ -100,4 +100,4 @@ Actions가 배포 실패 또는 서버 상태 미확인을 보고하면 Summary�
 | 관련 이슈 | 적용·검증 일시(KST) | 변경 및 검증 결과 | 증빙 |
 | --- | --- | --- | --- |
 | [#83](issue-83-aws-demo-first-deploy.md) | 대기 | 첫 중지·복구 검증 대기 | 중지 상태 및 복구 후 HTTPS 응답 캡처 |
-| [#84](issue-84-aws-demo-cicd.md) | 2026-12-07 | SSM 등록·콘솔 명령과 배포 전 HTTPS 확인. 자동 배포와 중지 후 재개 검증 대기 | [배포 전 HTTPS 확인](issue-84-aws-demo-cicd.md#https-baseline) |
+| [#84](issue-84-aws-demo-cicd.md) | 2026-12-08 | V004 적용, 수동 트리거 배포와 이전 버전 복구, 공개 HTTPS 확인. EC2·RDS 중지 후 재개 검증 대기 | [의도적 복구 시험](https://github.com/heebaek200/stockflow/actions/runs/47968412661) · [정상 배포](https://github.com/heebaek200/stockflow/actions/runs/47969359205) |
