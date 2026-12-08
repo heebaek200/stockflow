@@ -480,7 +480,7 @@ curl.exe -sS -o NUL -w '/api/auth/me %{http_code}\n' "$origin/api/auth/me"
 - EC2와 GitHub Runner에서 `/login`의 `200`, 미인증 `/api/auth/me`의 `401`을 확인한다. 제공된 `index.html`이 직접 참조하는 동일 출처의 JS·CSS는 각각 `200`과 해당 리소스의 `Content-Type`이 필요하다. 누락된 리소스와 `200 text/html` fallback은 실패로 처리한다. 검증에는 두 환경에 설치된 `curl`과 `python3`를 사용한다.
 - Runner의 공개 HTTPS 검사는 최초 1회와 재시도 2회까지 실행한다. 최종 실패 시 Actions를 실패 처리하고, EC2의 전환 결과와 수동 복구 필요 여부, 복구 디렉터리와 [복구 절차](#manual-recovery)를 Summary에 남긴다. 공개 HTTPS 검사 실패 후의 복구는 운영자가 수행한다.
 - 배포 대상 SHA와 발급된 SSM Command ID는 Actions 로그와 Summary에 남긴다. 조회한 `Status`, `StatusDetails`, `ResponseCode`와 서버가 보고한 실패 단계, 로그 및 복구 디렉터리 경로를 기록한다. 조회 실패나 대기 시간 초과 시에는 Command ID와 마지막으로 확인한 상태 및 조회 실패 원인을 기록한다. 원문 stderr와 앱 로그는 EC2에 보관한다.
-- 시연 계정으로 로그인한 뒤 해당 점포의 기존 품목 재고를 조회한다. 인증된 `/api/auth/me`와 `GET /api/stores/{storeId}/items/{itemId}/stock`에서 `200`과 해당 계정·품목 데이터를 확인한다. [REST API 계약](../api-design.md)
+- 시연 계정 로그인과 인증 후 API 검증은 메일 연동 이후 후속 이슈에서 진행한다. [#89](https://github.com/heebaek200/stockflow/issues/89)
 
 | 배포 결과 | 운영자 조치 |
 |---|---|
