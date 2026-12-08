@@ -15,13 +15,24 @@ import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.account.security.AccessTokens;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.security.LoginSessions;
+import com.stockflow.stockflow.billing.service.EntitlementService;
 import com.stockflow.stockflow.inventory.entity.Item;
 import com.stockflow.stockflow.inventory.entity.StockBalance;
 import com.stockflow.stockflow.inventory.entity.StockMovement;
 import com.stockflow.stockflow.inventory.enums.MovementType;
 import com.stockflow.stockflow.inventory.service.StockChangeService;
+import com.stockflow.stockflow.recommendation.enums.ForecastBasis;
+import com.stockflow.stockflow.recommendation.enums.SafetyStockBasis;
+import com.stockflow.stockflow.recommendation.service.ItemReorderSettingService;
+import com.stockflow.stockflow.recommendation.service.ItemReorderSettingService.Settings;
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -64,6 +75,9 @@ class InventoryApiIntegrationTest {
     @Autowired LoginSessions sessions;
     @Autowired AccessTokens tokens;
     @Autowired StockChangeService changes;
+    @Autowired ItemReorderSettingService reorderSettings;
+    @Autowired EntitlementService entitlements;
+    @Autowired Clock clock;
     @Autowired TransactionTemplate transaction;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired EntityManager entityManager;
@@ -526,6 +540,401 @@ class InventoryApiIntegrationTest {
         assertThat(movementCount(item)).isEqualTo(1);
     }
 
+    /** 마감·해제·재마감은 업무일 상태만 바꾸며 기존 소비 출고 이력을 유지한다. */
+    @Test
+    void closesReopensAndReclosesWithoutChangingConsumption() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        initialStock(fixture, item, 5).andExpect(status().isCreated());
+        grantEntitlement(fixture.login().principal().accountId());
+        long movementId = transaction.execute(status ->
+                changes.apply(fixture.login().principal(), fixture.storeId(), item,
+                        MovementType.CONSUMPTION_ISSUE, -2, Instant.now(), StockMovement.Source.none()).getId());
+        LocalDate businessDate = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        String path = closurePath(fixture, businessDate);
+
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.closed").value(false))
+                .andExpect(jsonPath("$.data.closedAt").isEmpty());
+
+        String first = saveClosure(fixture, path, true)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.closed").value(true))
+                .andExpect(jsonPath("$.data.closedAt").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+        String firstClosedAt = json.readTree(first).path("data").path("closedAt").asText();
+        saveClosure(fixture, path, true).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.closedAt").value(firstClosedAt));
+        saveClosure(fixture, path, false).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.closed").value(false))
+                .andExpect(jsonPath("$.data.closedAt").isEmpty());
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.closed").value(false));
+        saveClosure(fixture, path, true).andExpect(status().isOk());
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.closed").value(true))
+                .andExpect(jsonPath("$.data.closedAt").isNotEmpty());
+
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM store_usage_day WHERE store_id = ? AND business_date = ?
+                """, Long.class, fixture.storeId(), businessDate)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT quantity_delta FROM stock_movement
+                WHERE id = ? AND movement_type = 'CONSUMPTION_ISSUE'
+                """, Long.class, movementId)).isEqualTo(-2);
+        assertThat(balanceValue(item, "quantity")).isEqualTo(3);
+    }
+
+    /** 이용권과 소유권을 적용하고 등록일 이전 및 미래 업무일을 거절한다. */
+    @Test
+    void rejectsUnauthorizedClosureChangesAndOutOfRangeDates() throws Exception {
+        StoreFixture fixture = createStore();
+        StoreFixture foreign = createStore();
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        String path = closurePath(fixture, today);
+
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk());
+        saveClosure(fixture, path, true).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        saveClosure(foreign, path, true).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+
+        for (LocalDate invalidDate : List.of(today.minusDays(2), today.plusDays(1))) {
+            mvc.perform(get(closurePath(fixture, invalidDate))
+                            .header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors[0].field").value("businessDate"));
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM store_usage_day WHERE store_id = ?",
+                Long.class, fixture.storeId())).isZero();
+    }
+
+    private ResultActions saveClosure(StoreFixture actor, String path, boolean closed) throws Exception {
+        return mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, actor.authorization())
+                .contentType(MediaType.APPLICATION_JSON).content(("{\"closed\":%s}").formatted(closed)));
+    }
+
+    private static String closurePath(StoreFixture fixture, LocalDate businessDate) {
+        return "/api/stores/" + fixture.storeId() + "/usage-days/" + businessDate + "/closure";
+    }
+
+    /** 연말을 넘는 시즌의 경계 중첩을 거절하고 기존 목록을 유지한다. */
+    @Test
+    void replacesWholeSeasonListAndRejectsOverlapsWithoutLosingPreviousSettings() throws Exception {
+        StoreFixture fixture = createStore();
+        grantEntitlement(fixture.login().principal().accountId());
+        String path = "/api/stores/" + fixture.storeId() + "/settings/seasons";
+
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.seasons").isEmpty());
+        saveSeasons(fixture, path, """
+                {"seasons":[
+                    {"name":"겨울","startMonth":12,"startDay":1,"endMonth":2,"endDay":28},
+                    {"name":"여름","startMonth":6,"startDay":1,"endMonth":8,"endDay":31}
+                ]}
+                """).andExpect(status().isOk()).andExpect(jsonPath("$.data.seasons.length()").value(2));
+
+        saveSeasons(fixture, path, """
+                {"seasons":[
+                    {"name":"새 겨울","startMonth":12,"startDay":1,"endMonth":2,"endDay":28},
+                    {"name":"이른 봄","startMonth":2,"startDay":28,"endMonth":5,"endDay":31}
+                ]}
+                """).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].code").value("INVALID_VALUE"));
+        saveSeasons(fixture, path, """
+                {"seasons":[{"name":"잘못된 날짜","startMonth":2,"startDay":30,"endMonth":3,"endDay":31}]}
+                """).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        saveSeasons(fixture, path, """
+                {"seasons":[{"name":"정수가 아닌 월","startMonth":2.5,"startDay":1,"endMonth":3,"endDay":31}]}
+                """).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.seasons.length()").value(2))
+                .andExpect(jsonPath("$.data.seasons[0].name").value("겨울"))
+                .andExpect(jsonPath("$.data.seasons[1].name").value("여름"));
+
+        saveSeasons(fixture, path, """
+                {"seasons":[{"name":"봄","startMonth":3,"startDay":1,"endMonth":5,"endDay":31}]}
+                """).andExpect(status().isOk()).andExpect(jsonPath("$.data.seasons.length()").value(1));
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.seasons.length()").value(1))
+                .andExpect(jsonPath("$.data.seasons[0].name").value("봄"));
+    }
+
+    /** 첫 결제 전에는 조회만 가능하고, 다른 점주는 조회하거나 교체할 수 없다. */
+    @Test
+    void scopesSeasonReadsAndRequiresActiveEntitlementToReplace() throws Exception {
+        StoreFixture fixture = createStore();
+        StoreFixture foreign = createStore();
+        String path = "/api/stores/" + fixture.storeId() + "/settings/seasons";
+        String empty = "{\"seasons\":[]}";
+
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.seasons").isEmpty());
+        saveSeasons(fixture, path, empty).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+
+        grantEntitlement(foreign.login().principal().accountId());
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, foreign.authorization()))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        saveSeasons(foreign, path, empty).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM store_season WHERE store_id = ?",
+                Long.class, fixture.storeId())).isZero();
+    }
+
+    private ResultActions saveSeasons(StoreFixture actor, String path, String body) throws Exception {
+        return mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, actor.authorization())
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    /** 처음 조회는 중기 보관 기본값을 반환하며, 첫 저장 전에는 설정 행을 만들지 않는다. */
+    @Test
+    void readsInitialReorderSettingsAndPersistsCustomValuesBeforeFirstPayment() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        String path = items(fixture) + "/" + item + "/reorder-settings";
+
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.lookbackDays").value(28))
+                .andExpect(jsonPath("$.data.coverageDays").value(7))
+                .andExpect(jsonPath("$.data.leadTimeDays").isEmpty())
+                .andExpect(jsonPath("$.data.shelfLifeDays").isEmpty())
+                .andExpect(jsonPath("$.data.forecastBasis").value("DAILY_AVERAGE"))
+                .andExpect(jsonPath("$.data.safetyStockBasis").value("DAILY_CONSUMPTION_PERCENT"))
+                .andExpect(jsonPath("$.data.safetyStockRate").value(0.4))
+                .andExpect(jsonPath("$.data.minimumOrderQuantity").value(1))
+                .andExpect(jsonPath("$.data.orderMultiple").value(1));
+        assertThat(settingCount(item)).isZero();
+
+        saveReorderSettings(fixture, path, reorderRequest()).andExpect(status().isOk());
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.lookbackDays").value(56))
+                .andExpect(jsonPath("$.data.coverageDays").value(21))
+                .andExpect(jsonPath("$.data.leadTimeDays").isEmpty())
+                .andExpect(jsonPath("$.data.shelfLifeDays").isEmpty())
+                .andExpect(jsonPath("$.data.forecastBasis").value("MONTHLY_AVERAGE"))
+                .andExpect(jsonPath("$.data.safetyStockBasis").value("DAILY_CONSUMPTION_PERCENT"))
+                .andExpect(jsonPath("$.data.safetyStockRate").value(0.5))
+                .andExpect(jsonPath("$.data.minimumOrderQuantity").value(10))
+                .andExpect(jsonPath("$.data.orderMultiple").value(5));
+        assertThat(settingCount(item)).isEqualTo(1);
+    }
+
+    /** 정수, 비율 및 필수 nullable 값의 계약 위반이 저장된 설정을 바꾸지 않는지 확인한다. */
+    @Test
+    void rejectsInvalidReorderSettingsWithoutChangingPersistedValues() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        String path = items(fixture) + "/" + item + "/reorder-settings";
+        saveReorderSettings(fixture, path, reorderRequest()).andExpect(status().isOk());
+
+        ObjectNode invalidQuantity = reorderRequest().put("minimumOrderQuantity", 0);
+        saveReorderSettings(fixture, path, invalidQuantity).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("minimumOrderQuantity"))
+                .andExpect(jsonPath("$.errors[0].code").value("OUT_OF_RANGE"));
+
+        ObjectNode invalidRate = reorderRequest().put("safetyStockRate", new BigDecimal("0.12345"));
+        saveReorderSettings(fixture, path, invalidRate).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("safetyStockRate"))
+                .andExpect(jsonPath("$.errors[0].code").value("INVALID_VALUE"));
+
+        ObjectNode missingShelfLife = reorderRequest();
+        missingShelfLife.remove("shelfLifeDays");
+        saveReorderSettings(fixture, path, missingShelfLife).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("shelfLifeDays"))
+                .andExpect(jsonPath("$.errors[0].code").value("REQUIRED"));
+
+        ObjectNode missingLeadTime = reorderRequest()
+                .put("safetyStockBasis", "LEAD_TIME_CONSUMPTION_PERCENT");
+        saveReorderSettings(fixture, path, missingLeadTime).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("leadTimeDays"))
+                .andExpect(jsonPath("$.errors[0].code").value("REQUIRED"));
+
+        ObjectNode fractionalCoverage = reorderRequest().put("coverageDays", new BigDecimal("21.5"));
+        saveReorderSettings(fixture, path, fractionalCoverage).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.coverageDays").value(21))
+                .andExpect(jsonPath("$.data.leadTimeDays").isEmpty())
+                .andExpect(jsonPath("$.data.shelfLifeDays").isEmpty())
+                .andExpect(jsonPath("$.data.safetyStockBasis").value("DAILY_CONSUMPTION_PERCENT"))
+                .andExpect(jsonPath("$.data.safetyStockRate").value(0.5))
+                .andExpect(jsonPath("$.data.minimumOrderQuantity").value(10));
+        assertThat(settingCount(item)).isEqualTo(1);
+    }
+
+    /** 다른 점포·품목은 숨기고 이용권이 만료된 점주의 설정 변경은 거절한다. */
+    @Test
+    void rejectsForeignItemsAndExpiredEntitlementWhenSavingReorderSettings() throws Exception {
+        StoreFixture fixture = createStore();
+        StoreFixture foreign = createStore();
+        long item = createItem(fixture);
+        String path = items(fixture) + "/" + item + "/reorder-settings";
+        String wrongStorePath = items(foreign) + "/" + item + "/reorder-settings";
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, foreign.authorization()))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        saveReorderSettings(foreign, wrongStorePath, reorderRequest()).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        assertThat(settingCount(item)).isZero();
+
+        long ownerId = fixture.login().principal().accountId();
+        grantEntitlement(ownerId);
+        saveReorderSettings(fixture, path, reorderRequest()).andExpect(status().isOk());
+        // 애플리케이션이 판정에 사용하는 시계로 만료 구간을 구성한다.
+        LocalDateTime nowUtc = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        assertThat(jdbc.update("UPDATE entitlement SET starts_at = ?, expires_at = ? WHERE owner_id = ?",
+                nowUtc.minusDays(2), nowUtc.minusHours(1), ownerId)).isEqualTo(1);
+        assertThat(entitlements.hasActiveUnrefundedEntitlement(ownerId, nowUtc)).isFalse();
+
+        saveReorderSettings(fixture, path, reorderRequest().put("coverageDays", 22))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.coverageDays").value(21));
+    }
+
+    /** 먼저 읽은 트랜잭션도 다른 트랜잭션이 만든 설정 행을 잠금 이후 수정한다. */
+    @Test
+    void updatesTheRowCommittedAfterTheTransactionSnapshot() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        var principal = fixture.login().principal();
+        Settings first = new Settings((short) 56, (short) 21, null, null, ForecastBasis.MONTHLY_AVERAGE,
+                SafetyStockBasis.DAILY_CONSUMPTION_PERCENT, new BigDecimal("0.50"), 10, 5);
+        Settings second = new Settings((short) 56, (short) 22, null, null, ForecastBasis.MONTHLY_AVERAGE,
+                SafetyStockBasis.DAILY_CONSUMPTION_PERCENT, new BigDecimal("0.55"), 10, 5);
+        TransactionTemplate repeatableRead = new TransactionTemplate(transactionManager);
+        repeatableRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+
+        repeatableRead.executeWithoutResult(status -> {
+            // 두 번째 요청의 읽기 스냅샷을 먼저 만들고 첫 설정 저장을 별도 트랜잭션에서 커밋한다.
+            assertThat(settingCount(item)).isZero();
+            independentTransaction().executeWithoutResult(other ->
+                    reorderSettings.save(principal, fixture.storeId(), item, first));
+            reorderSettings.save(principal, fixture.storeId(), item, second);
+        });
+
+        assertThat(settingCount(item)).isEqualTo(1);
+        assertThat(reorderSettings.get(principal, fixture.storeId(), item).coverageDays()).isEqualTo((short) 22);
+    }
+
+    /** 같은 점주의 두 점포라도 경로의 점포와 품목이 일치해야 추천 설정에 접근할 수 있다. */
+    @Test
+    void rejectsMismatchedStoreAndItemForStoresOfTheSameOwner() throws Exception {
+        StoreFixture first = createStore();
+        StoreFixture second = createStore(first.login());
+        long firstItem = createItem(first);
+        long secondItem = createItem(second);
+        String firstPath = items(first) + "/" + firstItem + "/reorder-settings";
+        String secondPath = items(second) + "/" + secondItem + "/reorder-settings";
+        String mismatchedPath = items(first) + "/" + secondItem + "/reorder-settings";
+        saveReorderSettings(first, firstPath, reorderRequest()).andExpect(status().isOk());
+        saveReorderSettings(first, secondPath, reorderRequest().put("coverageDays", 14))
+                .andExpect(status().isOk());
+
+        mvc.perform(get(mismatchedPath).header(HttpHeaders.AUTHORIZATION, first.authorization()))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        saveReorderSettings(first, mismatchedPath, reorderRequest().put("coverageDays", 99))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+
+        mvc.perform(get(firstPath).header(HttpHeaders.AUTHORIZATION, first.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.coverageDays").value(21));
+        mvc.perform(get(secondPath).header(HttpHeaders.AUTHORIZATION, first.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.coverageDays").value(14));
+    }
+
+    /** 시즌 전체 교체는 같은 점주의 다른 점포에 저장된 목록을 보존한다. */
+    @Test
+    void replacesSeasonsOnlyForTheRequestedStoreOfTheSameOwner() throws Exception {
+        StoreFixture first = createStore();
+        StoreFixture second = createStore(first.login());
+        grantEntitlement(first.login().principal().accountId());
+        String firstPath = "/api/stores/" + first.storeId() + "/settings/seasons";
+        String secondPath = "/api/stores/" + second.storeId() + "/settings/seasons";
+        String spring = """
+                {"seasons":[{"name":"봄","startMonth":3,"startDay":1,"endMonth":5,"endDay":31}]}
+                """;
+        String summer = """
+                {"seasons":[{"name":"여름","startMonth":6,"startDay":1,"endMonth":8,"endDay":31}]}
+                """;
+        saveSeasons(first, firstPath, spring).andExpect(status().isOk());
+        saveSeasons(first, secondPath, summer).andExpect(status().isOk());
+
+        saveSeasons(first, firstPath, "{\"seasons\":[]}").andExpect(status().isOk());
+        mvc.perform(get(firstPath).header(HttpHeaders.AUTHORIZATION, first.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.seasons").isEmpty());
+        mvc.perform(get(secondPath).header(HttpHeaders.AUTHORIZATION, first.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.seasons.length()").value(1))
+                .andExpect(jsonPath("$.data.seasons[0].name").value("여름"))
+                .andExpect(jsonPath("$.data.seasons[0].startMonth").value(6))
+                .andExpect(jsonPath("$.data.seasons[0].startDay").value(1))
+                .andExpect(jsonPath("$.data.seasons[0].endMonth").value(8))
+                .andExpect(jsonPath("$.data.seasons[0].endDay").value(31));
+    }
+
+    /** 동일한 한국 업무일에도 점포별 마감과 해제는 각각의 상태에만 반영된다. */
+    @Test
+    void keepsDailyClosureSeparateAcrossStoresOfTheSameOwner() throws Exception {
+        StoreFixture first = createStore();
+        StoreFixture second = createStore(first.login());
+        grantEntitlement(first.login().principal().accountId());
+        LocalDate businessDate = LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul")));
+        String firstPath = closurePath(first, businessDate);
+        String secondPath = closurePath(second, businessDate);
+
+        saveClosure(first, firstPath, true).andExpect(status().isOk());
+        mvc.perform(get(secondPath).header(HttpHeaders.AUTHORIZATION, first.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.closed").value(false))
+                .andExpect(jsonPath("$.data.closedAt").isEmpty());
+
+        String closedSecond = saveClosure(first, secondPath, true)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.closed").value(true))
+                .andExpect(jsonPath("$.data.closedAt").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+        String secondClosedAt = json.readTree(closedSecond).path("data").path("closedAt").stringValue();
+        saveClosure(first, firstPath, false).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.closed").value(false));
+        mvc.perform(get(secondPath).header(HttpHeaders.AUTHORIZATION, first.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.closed").value(true))
+                .andExpect(jsonPath("$.data.closedAt").value(secondClosedAt));
+    }
+
+    private ObjectNode reorderRequest() {
+        return json.createObjectNode()
+                .put("lookbackDays", 56)
+                .put("coverageDays", 21)
+                .putNull("leadTimeDays")
+                .putNull("shelfLifeDays")
+                .put("forecastBasis", "MONTHLY_AVERAGE")
+                .put("safetyStockBasis", "DAILY_CONSUMPTION_PERCENT")
+                .put("safetyStockRate", new BigDecimal("0.50"))
+                .put("minimumOrderQuantity", 10)
+                .put("orderMultiple", 5);
+    }
+
+    private ResultActions saveReorderSettings(StoreFixture actor, String path, ObjectNode body) throws Exception {
+        return mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, actor.authorization())
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)));
+    }
+
+    private long settingCount(long itemId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM item_reorder_setting WHERE item_id = ?",
+                Long.class, itemId);
+    }
+
     /** 테스트에서 추가한 데이터와 Redis 로그인만 정리한다. */
     @AfterEach
     void removeFixtures() {
@@ -548,8 +957,14 @@ class InventoryApiIntegrationTest {
                     JOIN store s ON s.id = b.store_id WHERE s.owner_id = ?
                     """, owner);
             jdbc.update("DELETE FROM stock_balance WHERE store_id IN (SELECT id FROM store WHERE owner_id = ?)", owner);
+            jdbc.update("""
+                    DELETE r FROM item_reorder_setting r JOIN item i ON i.id = r.item_id
+                    JOIN store s ON s.id = i.store_id WHERE s.owner_id = ?
+                    """, owner);
             jdbc.update("DELETE FROM item WHERE store_id IN (SELECT id FROM store WHERE owner_id = ?)", owner);
             jdbc.update("DELETE FROM store_onboarding_step WHERE store_id IN (SELECT id FROM store WHERE owner_id = ?)", owner);
+            jdbc.update("DELETE FROM store_usage_day WHERE store_id IN (SELECT id FROM store WHERE owner_id = ?)", owner);
+            jdbc.update("DELETE FROM store_season WHERE store_id IN (SELECT id FROM store WHERE owner_id = ?)", owner);
             jdbc.update("DELETE FROM staff_assignment WHERE staff_id IN (SELECT id FROM staff WHERE owner_id = ?)", owner);
             jdbc.update("DELETE FROM staff WHERE owner_id = ?", owner);
             jdbc.update("DELETE FROM entitlement WHERE owner_id = ?", owner);

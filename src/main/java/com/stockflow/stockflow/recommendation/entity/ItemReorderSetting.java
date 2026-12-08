@@ -79,4 +79,26 @@ public class ItemReorderSetting {
     @UpdateTimestamp(source = SourceType.DB)
     @Column(name = "updated_at", nullable = false, columnDefinition = "DATETIME(6)")
     private LocalDateTime updatedAt;
+
+    /** 품목에 연결된 새 추천 설정을 만든다. */
+    public static ItemReorderSetting forItem(Item item) {
+        ItemReorderSetting setting = new ItemReorderSetting();
+        setting.item = item;
+        return setting;
+    }
+
+    /** 검증된 추천 설정을 한 번에 반영한다. */
+    public void update(short lookbackDays, short coverageDays, Short leadTimeDays, Short shelfLifeDays,
+                       ForecastBasis forecastBasis, SafetyStockBasis safetyStockBasis,
+                       BigDecimal safetyStockRate, long minimumOrderQuantity, long orderMultiple) {
+        this.lookbackDays = lookbackDays;
+        this.coverageDays = coverageDays;
+        this.leadTimeDays = leadTimeDays;
+        this.shelfLifeDays = shelfLifeDays;
+        this.forecastBasis = forecastBasis;
+        this.safetyStockBasis = safetyStockBasis;
+        this.safetyStockRate = safetyStockRate;
+        this.minimumOrderQuantity = minimumOrderQuantity;
+        this.orderMultiple = orderMultiple;
+    }
 }
