@@ -1,35 +1,12 @@
 import { useState } from 'react'
 import * as PortOne from '@portone/browser-sdk/v2'
-import { requestWithSession } from '../../auth/session.js'
-
-async function apiRequest(path, accessToken, options = {}) {
-    const { method = 'GET', body, idempotencyKey } = options
-    const headers = {
-        Authorization: `Bearer ${accessToken}`,
-    }
-
-    if (body !== undefined) {
-        headers['Content-Type'] = 'application/json'
-    }
-
-    if (idempotencyKey) {
-        headers['Idempotency-Key'] = idempotencyKey
-    }
-
-    const response = await fetch(path, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-    })
-
-    const result = await response.json()
-
-    if (!response.ok) {
-        throw new Error(result.message || '요청을 처리하지 못했습니다.')
-    }
-
-    return result.data
-}
+import {
+    confirmPaymentResult,
+    getCurrentEntitlement,
+    getPayment,
+    getPayments,
+    preparePayment,
+} from '../../api/billingApi.js'
 
 function formatDateTime(value) {
     if (!value) {
@@ -82,13 +59,8 @@ export function PaymentSmokeTest() {
         setSelectedPayment(null)
 
         try {
-            const prepared = await requestWithSession((accessToken) =>
-                apiRequest('/api/payments', accessToken, {
-                    method: 'POST',
-                    body: { provider },
-                    idempotencyKey: crypto.randomUUID(),
-                })
-            )
+            const requestKey = crypto.randomUUID()
+            const prepared = await preparePayment(provider, requestKey)
 
             const checkoutResult = await PortOne.requestPayment(prepared.checkout)
 
@@ -100,13 +72,7 @@ export function PaymentSmokeTest() {
                 action = 'checkout-failure'
             }
 
-            const confirmed = await requestWithSession((accessToken) =>
-                apiRequest(
-                    `/api/payments/${prepared.paymentId}/${action}`,
-                    accessToken,
-                    { method: 'POST' }
-                )
-            )
+            const confirmed = await confirmPaymentResult(prepared.paymentId, action)
 
             setMessage(`결제 결과: ${confirmed.status}`)
             await loadPayments(false)
@@ -117,14 +83,10 @@ export function PaymentSmokeTest() {
 
     async function loadPayments(showMessage = true) {
         try {
-            const paymentResult = await requestWithSession((accessToken) =>
-                apiRequest('/api/payments?page=0&size=20', accessToken)
-            )
+            const paymentResult = await getPayments({ page: 0, size: 20 })
             setPayments(paymentResult.items || [])
 
-            const entitlementResult = await requestWithSession((accessToken) =>
-                apiRequest('/api/entitlements/current', accessToken)
-            )
+            const entitlementResult = await getCurrentEntitlement()
             setCurrentEntitlement(entitlementResult)
 
             if (showMessage) {
@@ -139,9 +101,7 @@ export function PaymentSmokeTest() {
 
     async function loadPaymentDetail(paymentId) {
         try {
-            const result = await requestWithSession((accessToken) =>
-                apiRequest(`/api/payments/${paymentId}`, accessToken)
-            )
+            const result = await getPayment(paymentId)
 
             setSelectedPayment(result)
             setMessage(`결제 ${paymentId} 상세를 불러왔습니다.`)
