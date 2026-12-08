@@ -72,4 +72,30 @@ public class Item {
     @UpdateTimestamp(source = SourceType.DB)
     @Column(name = "updated_at", nullable = false, columnDefinition = "DATETIME(6)")
     private LocalDateTime updatedAt;
+
+    /** 점포에 속한 새 품목을 만든다. 현재고 행은 등록 서비스에서 함께 저장한다. */
+    public static Item create(Store store, String name, InventoryUnit baseUnit,
+                              ItemKind itemKind, Long price, Long shortage, Long overstock) {
+        Item item = new Item();
+        item.store = store;
+        item.updateDetails(name, baseUnit, itemKind, price, shortage, overstock);
+        return item;
+    }
+
+    /** 서비스에서 재고 이력을 확인한 뒤 품목 기본 정보와 경고 기준을 변경한다. */
+    public void updateDetails(String name, InventoryUnit baseUnit, ItemKind itemKind,
+                              Long price, Long shortage, Long overstock) {
+        this.name = name;
+        this.baseUnit = baseUnit;
+        this.itemKind = itemKind;
+        this.defaultSaleUnitPrice = price;
+        this.shortageThreshold = shortage;
+        this.overstockThreshold = overstock;
+    }
+
+    /** 목록과 신규 업무에서 제외하면서 기존 현재고와 변동 이력의 참조를 보존한다. */
+    public void markDeleted(LocalDateTime deletedAt) {
+        this.deletedAt = deletedAt;
+    }
+
 }
