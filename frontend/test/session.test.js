@@ -9,14 +9,149 @@ const deferred = () => {
 }
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const unauthenticated = () => new ApiError(401, { code: 'UNAUTHENTICATED' })
+
+test('로그인 탭 전환은 익명 로그인 오류만 지우고 세대와 인증 상태는 유지한다', async context => {
+  const env = await browser(context), tab = await env.tab()
+  context.mock.method(globalThis, 'fetch', async () => Response.json({ code: 'INVALID_CREDENTIALS', message: '로그인 실패' }, { status: 401 }))
+  await assert.rejects(env.login(tab, 'wrong'))
+  assert.equal(tab.getSessionSnapshot().error.code, 'INVALID_CREDENTIALS')
+  const before = tab.getSessionSnapshot()
+  tab.clearLoginError()
+  assert.equal(tab.getSessionSnapshot().error, undefined)
+  assert.equal(tab.getSessionSnapshot().status, before.status)
+  assert.equal(tab.getSessionSnapshot().generation, before.generation)
+})
+
+test('로그인 오류 제거로 인증 복구가 필요한 상태나 소셜 인증 상태를 해제하지 않는다', async context => {
+  const env = await browser(context), tab = await env.tab()
+  env.failLoginAfterCookie()
+  await assert.rejects(env.login(tab, 'A'))
+  const recovery = tab.getSessionSnapshot()
+  assert.equal(recovery.status, 'checking')
+  tab.clearLoginError()
+  assert.strictEqual(tab.getSessionSnapshot(), recovery)
+  await tab.restoreSession()
+  await tab.startSocial('google')
+  const social = tab.getSessionSnapshot()
+  assert.equal(social.status, 'social')
+  tab.clearLoginError()
+  assert.strictEqual(tab.getSessionSnapshot(), social)
+})
+
+test('비밀번호 변경 성공의 로그인 종료는 모든 탭에 반영되고 새 계정 로그인은 보존한다', async context => {
+  const env = await browser(context), a = await env.tab(), b = await env.tab()
+  await env.login(a, 'A')
+  await tick()
+  const old = a.getSessionSnapshot().generation
+  await a.requireReauthentication(old)
+  await tick()
+  assert.equal(a.getSessionSnapshot().status, 'anonymous')
+  assert.equal(b.getSessionSnapshot().status, 'anonymous')
+  await assert.rejects(b.requestWithSession(async () => '허용되면 안 됨'))
+  await env.login(b, 'B')
+  await tick()
+  await a.requireReauthentication(old)
+  await tick()
+  assert.equal(b.getSessionSnapshot().status, 'authenticated')
+  assert.equal(b.getSessionSnapshot().account.accountId, 'B')
+})
 const tokenAccount = token => JSON.parse(Buffer.from(token.split('.')[1], 'base64url')).sub
+
+test('비밀번호 변경 후 로그인 종료는 기존 공통 잠금이 해제될 때까지 공유 상태를 변경하지 않는다', async context => {
+  const env = await browser(context), a = await env.tab()
+  await env.login(a, 'A')
+  const generation = env.metadata().generation, entered = deferred(), release = deferred()
+  const held = navigator.locks.request('stockflow.auth.cookie', async () => { entered.resolve(); await release.promise })
+  await entered.promise
+  const ending = a.requireReauthentication(generation)
+  await tick()
+  const whileLocked = env.metadata().status
+  release.resolve()
+  await held
+  await ending
+  assert.equal(whileLocked, 'ready')
+  assert.equal(env.metadata().status, 'ended')
+})
+
+test('다른 탭의 신규 로그인과 경합한 이전 세대 종료는 새 로그인을 보존한다', async context => {
+  const env = await browser(context), a = await env.tab(), b = await env.tab()
+  await env.login(a, 'A')
+  const generation = env.metadata().generation, entered = deferred(), release = deferred(), original = globalThis.fetch
+  context.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path.endsWith('/login')) { entered.resolve(); await release.promise }
+    return original(path, options)
+  })
+  const signingIn = env.login(b, 'B')
+  await entered.promise
+  const ending = a.requireReauthentication(generation)
+  await tick()
+  const whileLocked = env.metadata().status
+  release.resolve()
+  await signingIn
+  const ended = await ending
+  await tick()
+  assert.equal(whileLocked, 'rotating')
+  assert.equal(ended, false)
+  assert.notEqual(env.metadata().generation, generation)
+  assert.equal(env.metadata().status, 'ready')
+  assert.equal(b.getSessionSnapshot().account.accountId, 'B')
+})
+
+test('토큰 갱신과 경합한 비밀번호 변경 종료는 최신 회전 버전을 종료하고 세션을 되살리지 않는다', async context => {
+  const env = await browser(context), a = await env.tab(), b = await env.tab()
+  await env.login(a, 'A')
+  const generation = env.metadata().generation, entered = deferred(), release = deferred(), original = globalThis.fetch
+  context.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path.endsWith('/refresh')) { entered.resolve(); await release.promise }
+    return original(path, options)
+  })
+  let attempts = 0
+  const business = a.requestWithSession(async () => { if (!attempts++) throw unauthenticated(); return '응답' }).catch(error => error.code)
+  await entered.promise
+  const ending = b.requireReauthentication(generation)
+  await tick()
+  const whileLocked = env.metadata().status
+  release.resolve()
+  await business
+  await ending
+  assert.equal(whileLocked, 'rotating')
+  assert.equal(env.metadata().generation, generation)
+  assert.equal(env.metadata().version, 1)
+  assert.equal(env.metadata().status, 'ended')
+})
+
+test('새 로그인 세대의 갱신 도중 이전 세대 종료 요청은 새 토큰과 계정을 보존한다', async context => {
+  const env = await browser(context), a = await env.tab(), b = await env.tab()
+  await env.login(a, 'A')
+  const oldGeneration = env.metadata().generation
+  await env.login(b, 'B')
+  const generation = env.metadata().generation, entered = deferred(), release = deferred(), original = globalThis.fetch
+  context.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path.endsWith('/refresh')) { entered.resolve(); await release.promise }
+    return original(path, options)
+  })
+  let attempts = 0
+  const business = b.requestWithSession(async () => { if (!attempts++) throw unauthenticated(); return '새 계정 응답' })
+  await entered.promise
+  const ending = a.requireReauthentication(oldGeneration)
+  await tick()
+  const whileLocked = env.metadata().status
+  release.resolve()
+  assert.equal(await business, '새 계정 응답')
+  assert.equal(await ending, false)
+  assert.equal(whileLocked, 'rotating')
+  assert.equal(env.metadata().generation, generation)
+  assert.equal(env.metadata().version, 1)
+  assert.equal(env.metadata().status, 'ready')
+  assert.equal(b.getSessionSnapshot().account.accountId, 'B')
+})
 
 // Independent module instances represent tabs; only storage, locks, cookie and channel are shared.
 async function browser(context) {
   const channels = []
   const storage = new Map()
   const events = new EventTarget()
-  let queue = Promise.resolve()
+  const lockQueues = new Map()
   let account = 'A', serverSid = crypto.randomUUID(), tokenNumber = 0, refreshes = 0, delayTokens = false, firstToken
   let brokenLogin = false, refreshFailure
   const tabs = new Map()
@@ -71,9 +206,9 @@ async function browser(context) {
   install('window', events)
   install('location', { pathname: '/login', search: '', hash: '', assign(path) { this.destination = path } })
   install('history', { replaceState(_state, _unused, path) { location.search = new URL(path, 'https://localhost').search } })
-  install('navigator', { locks: { request: (_name, action) => {
-    const result = queue.then(action)
-    queue = result.catch(() => {})
+  install('navigator', { locks: { request: (name, action) => {
+    const result = (lockQueues.get(name) || Promise.resolve()).then(action)
+    lockQueues.set(name, result.catch(() => {}))
     return result
   } } })
   install('BroadcastChannel', class extends EventTarget {
