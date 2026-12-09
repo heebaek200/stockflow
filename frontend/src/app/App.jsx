@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import {
   getSessionSnapshot,
   restoreSession,
@@ -9,6 +9,7 @@ import { FormError } from '../components/forms/FormError.jsx'
 import { StatusMessage } from '../components/ui/StatusMessage.jsx'
 import { Button } from '../components/ui/Button.jsx'
 import { AccountPage } from '../pages/account/AccountPage.jsx'
+import { AccessErrorPage } from '../pages/AccessErrorPage.jsx'
 import { BillingPage } from '../pages/billing/BillingPage.jsx'
 import { LoginPage } from '../pages/login/LoginPage.jsx'
 import { SocialAuthPanel } from '../pages/login/SocialAuthPanel.jsx'
@@ -28,6 +29,7 @@ const pages = {
 export function App() {
   const auth = useSyncExternalStore(subscribeSession, getSessionSnapshot)
   const pathname = location.pathname
+  const [accessError, setAccessError] = useState(null)
   const returnMatch = pathname.match(
       /^\/billing\/return\/(kakaopay|toss-pay)\/([1-9]\d*)\/result$/,
   )
@@ -40,6 +42,18 @@ export function App() {
       pathname === routes.account ||
       pathname === routes.billing ||
       isBillingReturnPath
+
+  const reportApiError = useCallback((error) => {
+    // JWT 갱신과 로그인 종료는 공통 session 모듈이 맡는다.
+    if (error?.status === 401 || error?.code === 'UNAUTHENTICATED') return
+    if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(error?.code)) {
+      setAccessError(error)
+    }
+  }, [])
+
+  useEffect(() => {
+    setAccessError(null)
+  }, [pathname, auth.generation])
 
   const path =
       auth.status === 'anonymous' && auth.generation && !publicPage
@@ -80,6 +94,7 @@ export function App() {
           key={`${auth.generation ?? 'signed-out'}:${
               auth.status === 'anonymous' ? 'ended' : 'active'
           }`}
+          account={auth.status === 'authenticated' ? auth.account : null}
       >
         {auth.notice && (
             <StatusMessage error={auth.notice.kind === 'failed'}>
@@ -120,7 +135,10 @@ export function App() {
 
               <div hidden={checking} inert={checking ? true : undefined}>
                 {!checking && <FormError error={auth.error} />}
-                {!checking && (
+                {!checking && accessError && (
+                    <AccessErrorPage error={accessError} account={auth.account} />
+                )}
+                {!checking && !accessError && (
                     <Page
                         account={auth.account}
                         invalidReturnPath={isInvalidBillingReturn}
@@ -133,6 +151,7 @@ export function App() {
                               }
                               : null
                         }
+                        onApiError={reportApiError}
                     />
                 )}
               </div>
