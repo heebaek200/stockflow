@@ -9,6 +9,7 @@ import { FormError } from '../components/forms/FormError.jsx'
 import { StatusMessage } from '../components/ui/StatusMessage.jsx'
 import { Button } from '../components/ui/Button.jsx'
 import { AccountPage } from '../pages/account/AccountPage.jsx'
+import { getCurrentAccount } from '../api/accountApi.js'
 import { AccessErrorPage } from '../pages/AccessErrorPage.jsx'
 import { BillingPage } from '../pages/billing/BillingPage.jsx'
 import { LoginPage } from '../pages/login/LoginPage.jsx'
@@ -33,6 +34,8 @@ export function App() {
   const auth = useSyncExternalStore(subscribeSession, getSessionSnapshot)
   const pathname = location.pathname
   const [accessError, setAccessError] = useState(null)
+  const [staffAccountCheck, setStaffAccountCheck] = useState(null)
+  const [staffAccountRetry, setStaffAccountRetry] = useState(0)
   const returnMatch = pathname.match(
       /^\/billing\/return\/(kakaopay|toss-pay)\/([1-9]\d*)\/result$/,
   )
@@ -48,13 +51,79 @@ export function App() {
       isBillingReturnPath ||
       isStoreBusinessPath
 
+  const staffRouteKey = `${auth.generation ?? ''}:${pathname}`
+
+  const refreshStaffAccount = useCallback(async () => {
+    const routeKey = staffRouteKey
+    setStaffAccountCheck({ routeKey, status: 'loading', account: null, error: null })
+    try {
+      const currentAccount = await getCurrentAccount()
+      if (
+        location.pathname !== pathname ||
+        getSessionSnapshot().generation !== auth.generation
+      ) return null
+
+      setStaffAccountCheck({ routeKey, status: 'loaded', account: currentAccount, error: null })
+      return currentAccount
+    } catch (error) {
+      if (
+        location.pathname === pathname &&
+        getSessionSnapshot().generation === auth.generation
+      ) {
+        setStaffAccountCheck({ routeKey, status: 'failed', account: null, error })
+      }
+      throw error
+    }
+  }, [auth.generation, pathname, staffRouteKey])
+
+  useEffect(() => {
+    if (
+      !isStoreBusinessPath ||
+      auth.status !== 'authenticated' ||
+      auth.account?.role !== 'STAFF'
+    ) {
+      setStaffAccountCheck(null)
+      return
+    }
+
+    void refreshStaffAccount().catch((error) => {
+      if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(error?.code)) {
+        setAccessError(error)
+      }
+    })
+  }, [
+    auth.account?.role,
+    auth.status,
+    isStoreBusinessPath,
+    refreshStaffAccount,
+    staffAccountRetry,
+  ])
+
   const reportApiError = useCallback((error) => {
     // JWT 갱신과 로그인 종료는 공통 session 모듈이 맡는다.
     if (error?.status === 401 || error?.code === 'UNAUTHENTICATED') return
     if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(error?.code)) {
+      if (
+        error.code === 'ACCESS_DENIED' &&
+        isStoreBusinessPath &&
+        auth.account?.role === 'STAFF'
+      ) {
+        // 점포 API의 ACCESS_DENIED만으로 이용권 만료와 권한 부족을 구분할 수 없어 최신 계정을 다시 조회한다.
+        void refreshStaffAccount()
+          .then((currentAccount) => {
+            if (!currentAccount) return
+            setAccessError(
+              currentAccount.entitlementActive
+                ? error
+                : { code: 'ENTITLEMENT_REQUIRED' },
+            )
+          })
+          .catch(() => setAccessError(error))
+        return
+      }
       setAccessError(error)
     }
-  }, [])
+  }, [auth.account?.role, isStoreBusinessPath, refreshStaffAccount])
 
   useEffect(() => {
     setAccessError(null)
@@ -92,23 +161,44 @@ export function App() {
 
   const checking =
       auth.status === 'checking' ||
-      (protectedPage && auth.status !== 'authenticated')
+      (protectedPage && auth.status !== 'authenticated') ||
+      (isStoreBusinessPath &&
+          auth.account?.role === 'STAFF' &&
+          (staffAccountCheck?.routeKey !== staffRouteKey || staffAccountCheck.status === 'loading'))
+  const currentStaffAccount = staffAccountCheck?.routeKey === staffRouteKey
+      ? staffAccountCheck.account
+      : null
+  const staffAccountLoadError = staffAccountCheck?.routeKey === staffRouteKey &&
+      staffAccountCheck.status === 'failed'
+      ? staffAccountCheck.error
+      : null
   const staffBusinessAccessError = (() => {
-    if (!isStoreBusinessPath || auth.account?.role !== 'STAFF') return null
-    if (pathname.endsWith('/dashboard') && !auth.account.staffContext?.canViewDashboard) {
+    if (!isStoreBusinessPath || auth.account?.role !== 'STAFF' || !currentStaffAccount) return null
+    const routeStoreId = Number(pathname.match(staffBusinessPath)?.[1])
+    if (
+      currentStaffAccount.role !== 'STAFF' ||
+      currentStaffAccount.staffContext?.storeId !== routeStoreId
+    ) {
       return { code: 'ACCESS_DENIED' }
     }
-    return auth.account.entitlementActive === false
-        ? { code: 'ENTITLEMENT_REQUIRED' }
-        : null
+    // 소속 점포가 확인되면 업무 기능 권한보다 이용권 만료 안내를 우선한다.
+    if (currentStaffAccount.entitlementActive === false) {
+      return { code: 'ENTITLEMENT_REQUIRED' }
+    }
+    if (pathname.endsWith('/dashboard') && !currentStaffAccount.staffContext?.canViewDashboard) {
+      return { code: 'ACCESS_DENIED' }
+    }
+    return null
   })()
+
+  const layoutAccount = currentStaffAccount ?? auth.account
 
   return (
       <AppLayout
           key={`${auth.generation ?? 'signed-out'}:${
               auth.status === 'anonymous' ? 'ended' : 'active'
           }`}
-          account={auth.status === 'authenticated' ? auth.account : null}
+          account={auth.status === 'authenticated' ? layoutAccount : null}
       >
         {auth.notice && (
             <StatusMessage error={auth.notice.kind === 'failed'}>
@@ -129,6 +219,8 @@ export function App() {
                             로그인으로 이동
                           </a>
                         </>
+                    ) : isStoreBusinessPath && auth.account?.role === 'STAFF' ? (
+                        <StatusMessage>최신 이용권 및 점원 권한을 확인하는 중입니다.</StatusMessage>
                     ) : (
                         <>
                           <StatusMessage>계정 정보를 확인하는 중입니다.</StatusMessage>
@@ -149,12 +241,21 @@ export function App() {
 
               <div hidden={checking} inert={checking ? true : undefined}>
                 {!checking && <FormError error={auth.error} />}
-                {!checking && (accessError || staffBusinessAccessError) && (
-                    <AccessErrorPage error={accessError ?? staffBusinessAccessError} account={auth.account} />
+                {!checking && !accessError && staffAccountLoadError && (
+                    <section className="space-y-3">
+                      <StatusMessage error>최신 계정 정보를 확인하지 못해 점포 접근 상태를 판단할 수 없습니다.</StatusMessage>
+                      <FormError error={staffAccountLoadError} />
+                      <Button onClick={() => setStaffAccountRetry((retry) => retry + 1)}>
+                        다시 확인
+                      </Button>
+                    </section>
                 )}
-                {!checking && !accessError && !staffBusinessAccessError && (
+                {!checking && (accessError || staffBusinessAccessError) && (
+                    <AccessErrorPage error={accessError ?? staffBusinessAccessError} account={layoutAccount} />
+                )}
+                {!checking && !staffAccountLoadError && !accessError && !staffBusinessAccessError && (
                     <Page
-                        account={auth.account}
+                        account={layoutAccount}
                         invalidReturnPath={isInvalidBillingReturn}
                         returnParams={
                           returnMatch
