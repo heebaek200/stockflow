@@ -14,6 +14,7 @@ import { routes } from '../../app/routes.js'
 import {
     clearRefundRequestKey,
     hasRefundRequestKey,
+    readExistingRefundRequestKey,
     readRefundAttempt,
     readRefundRequestKey,
     REFUND_ATTEMPT_PREFIX,
@@ -207,7 +208,12 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             const paymentId = selectedPayment?.paymentId
             if (paymentId && event.key === refundAttemptStorageKey(account.accountId, paymentId)) {
                 void getPayment(paymentId)
-                    .then(setSelectedPayment)
+                    .then(payment => {
+                        // 조회가 끝난 시점에도 같은 결제가 선택된 경우에만 상세를 갱신한다.
+                        setSelectedPayment(current =>
+                            current?.paymentId === paymentId ? payment : current,
+                        )
+                    })
                     .catch(() => {})
             }
         }
@@ -538,7 +544,22 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
 
         let requestKey
         try {
-            requestKey = await readRefundRequestKey(account.accountId, paymentId)
+            if (sameAttemptExists) {
+                // 재확인 중 다른 탭이 확정 키를 지웠다면 새 환불 시도를 만들지 않는다.
+                requestKey = await readExistingRefundRequestKey(account.accountId, paymentId)
+                if (!requestKey) {
+                    setMessage('기존 환불 요청 키가 없어 새 환불 요청은 보내지 않았습니다. 최신 결제 상태를 다시 불러왔습니다.')
+                    try {
+                        setSelectedPayment(await getPayment(paymentId))
+                        await refreshPage(page, { preserveFeedback: true })
+                    } catch (refreshError) {
+                        if (!reportAccessError(refreshError)) setError(refreshError)
+                    }
+                    return
+                }
+            } else {
+                requestKey = await readRefundRequestKey(account.accountId, paymentId)
+            }
             setRefundAttemptRevision((revision) => revision + 1)
         } catch (requestError) {
             setError(requestError)

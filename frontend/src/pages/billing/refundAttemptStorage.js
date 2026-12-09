@@ -45,6 +45,13 @@ export function readRefundRequestKey(accountId, paymentId) {
     })
 }
 
+/** 재확인 동작에서는 새 시도를 만들지 않고 잠금 안에서 기존 키만 읽는다. */
+export function readExistingRefundRequestKey(accountId, paymentId) {
+    return withRefundAttemptLock(accountId, paymentId, () => {
+        return readRefundAttempt(accountId, paymentId)?.requestKey ?? null
+    })
+}
+
 /** 요청에 사용한 키가 아직 현재 키일 때만 재확인·재시도 단계를 저장한다. */
 export function saveRefundAttemptMode(accountId, paymentId, requestKey, mode) {
     return withRefundAttemptLock(accountId, paymentId, () => {
