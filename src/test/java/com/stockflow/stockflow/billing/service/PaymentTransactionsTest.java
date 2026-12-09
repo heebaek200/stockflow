@@ -12,12 +12,17 @@ import static org.mockito.Mockito.when;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.account.entity.Owner;
+import com.stockflow.stockflow.billing.entity.Entitlement;
 import com.stockflow.stockflow.billing.entity.Payment;
+import com.stockflow.stockflow.billing.entity.Refund;
 import com.stockflow.stockflow.billing.enums.PaymentFailureCode;
 import com.stockflow.stockflow.billing.enums.PaymentProvider;
 import com.stockflow.stockflow.billing.enums.PaymentStatus;
+import com.stockflow.stockflow.billing.enums.RefundStatus;
 import com.stockflow.stockflow.billing.repository.BillingOwnerOperations;
+import com.stockflow.stockflow.billing.repository.EntitlementRepository;
 import com.stockflow.stockflow.billing.repository.PaymentRepository;
+import com.stockflow.stockflow.billing.repository.RefundRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
@@ -32,11 +37,15 @@ class PaymentTransactionsTest {
 
     private final EntityManager entityManager = mock(EntityManager.class);
     private final PaymentRepository payments = mock(PaymentRepository.class);
+    private final RefundRepository refunds = mock(RefundRepository.class);
+    private final EntitlementRepository entitlementRows = mock(EntitlementRepository.class);
     private final BillingOwnerOperations ownerOperations = mock(BillingOwnerOperations.class);
     private final EntitlementService entitlements = mock(EntitlementService.class);
     private final PaymentTransactions transactions = new PaymentTransactions(
             entityManager,
             payments,
+            refunds,
+            entitlementRows,
             ownerOperations,
             entitlements
     );
@@ -107,6 +116,28 @@ class PaymentTransactionsTest {
                 "new-order",
                 9_900L,
                 LocalDateTime.of(2026, 12, 7, 12, 0)
+        ))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).code())
+                .isEqualTo(ErrorCode.BILLING_OPERATION_IN_PROGRESS);
+        verify(payments, never()).saveAndFlush(any(Payment.class));
+    }
+
+    @Test
+    void 미확정_환불이_있으면_새_결제_준비를_거절한다() {
+        Refund pendingRefund = mock(Refund.class);
+        when(owner.getPendingPayment()).thenReturn(null);
+        when(owner.getPendingRefund()).thenReturn(pendingRefund);
+        when(payments.findByOwnerAndRequestKeyForUpdate(OWNER_ID, "new-key"))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> transactions.prepare(
+                OWNER_ID,
+                PaymentProvider.KAKAOPAY,
+                "new-key",
+                "new-order",
+                9_900L,
+                LocalDateTime.of(2026, 12, 8, 12, 0)
         ))
                 .isInstanceOf(BusinessException.class)
                 .extracting(exception -> ((BusinessException) exception).code())
@@ -191,6 +222,146 @@ class PaymentTransactionsTest {
         verify(pending).fail(PaymentFailureCode.PAYMENT_DECLINED);
         verify(ownerOperations).clearPendingPayment(OWNER_ID, PAYMENT_ID);
         verify(entitlements, never()).grantOnce(any(Payment.class), any(LocalDateTime.class));
+    }
+
+    @Test
+    void 최신_이용권의_24시간_경계는_환불을_허용하고_점주의_처리중_환불로_기록한다() {
+        Payment approved = payment(PaymentProvider.KAKAOPAY, PaymentStatus.APPROVED);
+        Entitlement latest = mock(Entitlement.class);
+        when(latest.getId()).thenReturn(300L);
+        when(latest.getAcquiredAt()).thenReturn(LocalDateTime.of(2026, 12, 7, 12, 0));
+        when(approved.getAmount()).thenReturn(9_900L);
+        when(payments.findByIdAndOwnerIdForUpdate(PAYMENT_ID, OWNER_ID)).thenReturn(Optional.of(approved));
+        when(refunds.findByPaymentAndRequestKeyForUpdate(PAYMENT_ID, "refund-key"))
+                .thenReturn(Optional.empty());
+        when(refunds.existsByPayment_IdAndStatus(PAYMENT_ID, RefundStatus.PENDING)).thenReturn(false);
+        when(refunds.existsByPayment_IdAndStatus(PAYMENT_ID, RefundStatus.SUCCEEDED)).thenReturn(false);
+        when(entitlements.latestUnrefunded(OWNER_ID)).thenReturn(latest);
+        when(entitlementRows.findByPaymentId(PAYMENT_ID)).thenReturn(Optional.of(latest));
+        Refund saved = mock(Refund.class);
+        when(saved.getId()).thenReturn(501L);
+        when(refunds.saveAndFlush(any(Refund.class))).thenReturn(saved);
+
+        var result = transactions.prepareRefund(
+                OWNER_ID, PAYMENT_ID, "refund-key", "portone-key",
+                LocalDateTime.of(2026, 12, 8, 12, 0));
+
+        assertThat(result.created()).isTrue();
+        assertThat(result.refund()).isSameAs(saved);
+        verify(ownerOperations).markRefundPending(OWNER_ID, 501L);
+    }
+
+    @Test
+    void 같은_키의_미확정_환불은_기존_시도를_재사용한다() {
+        Refund existing = mock(Refund.class);
+        when(existing.getId()).thenReturn(501L);
+        when(existing.getStatus()).thenReturn(RefundStatus.PENDING);
+        Refund pendingReference = mock(Refund.class);
+        when(pendingReference.getId()).thenReturn(501L);
+        when(owner.getPendingRefund()).thenReturn(pendingReference);
+        when(owner.getPendingPayment()).thenReturn(null);
+        Payment approved = payment(PaymentProvider.TOSS_PAY, PaymentStatus.APPROVED);
+        when(payments.findByIdAndOwnerIdForUpdate(PAYMENT_ID, OWNER_ID))
+                .thenReturn(Optional.of(approved));
+        when(refunds.findByPaymentAndRequestKeyForUpdate(PAYMENT_ID, "same-key"))
+                .thenReturn(Optional.of(existing));
+
+        var result = transactions.prepareRefund(
+                OWNER_ID, PAYMENT_ID, "same-key", "unused-new-portone-key",
+                LocalDateTime.of(2026, 12, 8, 12, 0));
+
+        assertThat(result.created()).isFalse();
+        assertThat(result.refund()).isSameAs(existing);
+        verify(refunds, never()).saveAndFlush(any(Refund.class));
+    }
+
+    @Test
+    void 이십사시간을_초과한_환불은_새_환불행을_만들지_않는다() {
+        Payment approved = payment(PaymentProvider.TOSS_PAY, PaymentStatus.APPROVED);
+        Entitlement latest = mock(Entitlement.class);
+        when(latest.getId()).thenReturn(300L);
+        when(latest.getAcquiredAt()).thenReturn(LocalDateTime.of(2026, 12, 7, 12, 0));
+        when(payments.findByIdAndOwnerIdForUpdate(PAYMENT_ID, OWNER_ID)).thenReturn(Optional.of(approved));
+        when(refunds.findByPaymentAndRequestKeyForUpdate(PAYMENT_ID, "late-key"))
+                .thenReturn(Optional.empty());
+        when(refunds.existsByPayment_IdAndStatus(PAYMENT_ID, RefundStatus.PENDING)).thenReturn(false);
+        when(refunds.existsByPayment_IdAndStatus(PAYMENT_ID, RefundStatus.SUCCEEDED)).thenReturn(false);
+        when(entitlements.latestUnrefunded(OWNER_ID)).thenReturn(latest);
+        when(entitlementRows.findByPaymentId(PAYMENT_ID)).thenReturn(Optional.of(latest));
+
+        assertThatThrownBy(() -> transactions.prepareRefund(
+                OWNER_ID, PAYMENT_ID, "late-key", "portone-key",
+                LocalDateTime.of(2026, 12, 8, 12, 0, 0, 1)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).code())
+                .isEqualTo(ErrorCode.REFUND_NOT_ELIGIBLE);
+        verify(refunds, never()).saveAndFlush(any(Refund.class));
+    }
+
+    @Test
+    void 최신이_아닌_결제의_환불은_거절한다() {
+        Payment approved = payment(PaymentProvider.KAKAOPAY, PaymentStatus.APPROVED);
+        Entitlement latest = mock(Entitlement.class);
+        Entitlement target = mock(Entitlement.class);
+        when(latest.getId()).thenReturn(301L);
+        when(target.getId()).thenReturn(300L);
+        when(target.getAcquiredAt()).thenReturn(LocalDateTime.of(2026, 12, 8, 11, 0));
+        when(payments.findByIdAndOwnerIdForUpdate(PAYMENT_ID, OWNER_ID)).thenReturn(Optional.of(approved));
+        when(refunds.findByPaymentAndRequestKeyForUpdate(PAYMENT_ID, "old-payment-key"))
+                .thenReturn(Optional.empty());
+        when(refunds.existsByPayment_IdAndStatus(PAYMENT_ID, RefundStatus.PENDING)).thenReturn(false);
+        when(refunds.existsByPayment_IdAndStatus(PAYMENT_ID, RefundStatus.SUCCEEDED)).thenReturn(false);
+        when(entitlements.latestUnrefunded(OWNER_ID)).thenReturn(latest);
+        when(entitlementRows.findByPaymentId(PAYMENT_ID)).thenReturn(Optional.of(target));
+
+        assertThatThrownBy(() -> transactions.prepareRefund(
+                OWNER_ID, PAYMENT_ID, "old-payment-key", "portone-key",
+                LocalDateTime.of(2026, 12, 8, 12, 0)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).code())
+                .isEqualTo(ErrorCode.REFUND_NOT_ELIGIBLE);
+        verify(refunds, never()).saveAndFlush(any(Refund.class));
+    }
+
+    @Test
+    void 실패한_환불은_자격이_남아있으면_새_요청키로_다시_접수한다() {
+        Payment approved = payment(PaymentProvider.TOSS_PAY, PaymentStatus.APPROVED);
+        when(approved.getAmount()).thenReturn(9_900L);
+        Entitlement latest = mock(Entitlement.class);
+        when(latest.getId()).thenReturn(300L);
+        when(latest.getAcquiredAt()).thenReturn(LocalDateTime.of(2026, 12, 8, 11, 0));
+        when(payments.findByIdAndOwnerIdForUpdate(PAYMENT_ID, OWNER_ID)).thenReturn(Optional.of(approved));
+        when(refunds.findByPaymentAndRequestKeyForUpdate(PAYMENT_ID, "retry-key"))
+                .thenReturn(Optional.empty());
+        when(refunds.existsByPayment_IdAndStatus(PAYMENT_ID, RefundStatus.PENDING)).thenReturn(false);
+        when(refunds.existsByPayment_IdAndStatus(PAYMENT_ID, RefundStatus.SUCCEEDED)).thenReturn(false);
+        when(entitlements.latestUnrefunded(OWNER_ID)).thenReturn(latest);
+        when(entitlementRows.findByPaymentId(PAYMENT_ID)).thenReturn(Optional.of(latest));
+        Refund failed = mock(Refund.class);
+        when(failed.getId()).thenReturn(502L);
+        when(failed.getStatus()).thenReturn(RefundStatus.FAILED);
+        when(refunds.saveAndFlush(any(Refund.class))).thenReturn(failed);
+
+        var result = transactions.prepareRefund(
+                OWNER_ID, PAYMENT_ID, "retry-key", "new-portone-key",
+                LocalDateTime.of(2026, 12, 8, 12, 0));
+
+        assertThat(result.created()).isTrue();
+        assertThat(result.refund()).isSameAs(failed);
+        verify(ownerOperations).markRefundPending(OWNER_ID, failed.getId());
+    }
+
+    @Test
+    void 다른_계정의_결제는_환불할_수_없다() {
+        when(payments.findByIdAndOwnerIdForUpdate(PAYMENT_ID, OWNER_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> transactions.prepareRefund(
+                OWNER_ID, PAYMENT_ID, "foreign-key", "portone-key",
+                LocalDateTime.of(2026, 12, 8, 12, 0)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).code())
+                .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        verify(refunds, never()).saveAndFlush(any(Refund.class));
     }
 
     private Payment payment(PaymentProvider provider, PaymentStatus status) {

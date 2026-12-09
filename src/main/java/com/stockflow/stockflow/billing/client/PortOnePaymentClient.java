@@ -1,8 +1,10 @@
 package com.stockflow.stockflow.billing.client;
 
 import com.stockflow.stockflow.billing.client.dto.PortOnePaymentResponse;
+import com.stockflow.stockflow.billing.client.dto.PortOneCancellationResponse;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
@@ -47,5 +49,23 @@ public class PortOnePaymentClient {
         } catch (HttpClientErrorException.NotFound e) {
             return Optional.empty();
         }
+    }
+
+    /** 같은 환불 시도의 외부 멱등 키로 전액 취소를 요청한다. */
+    public PortOneCancellationResponse cancelPayment(
+            String paymentId,
+            String reason,
+            String idempotencyKey
+    ) {
+        return restClient.post()
+                .uri("/payments/{paymentId}/cancel", paymentId)
+                .header("Idempotency-Key", "\"" + idempotencyKey + "\"")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new CancelPaymentRequest(reason))
+                .retrieve()
+                .body(PortOneCancellationResponse.class);
+    }
+
+    private record CancelPaymentRequest(String reason) {
     }
 }
