@@ -25,6 +25,9 @@ const pages = {
   [routes.billing]: BillingPage,
 }
 
+// 등록된 점포 업무 경로에 만료 점원이 직접 접근해도 404와 이용권 만료를 구분한다.
+const staffBusinessPath = /^\/stores\/[1-9]\d*\/(dashboard|work|items|receipts|sales|issues|stocktakes)$/
+
 /** 현재 경로에 해당하는 페이지를 공통 레이아웃 안에 표시한다. */
 export function App() {
   const auth = useSyncExternalStore(subscribeSession, getSessionSnapshot)
@@ -37,11 +40,13 @@ export function App() {
       pathname === routes.billingReturn ||
       pathname.startsWith(`${routes.billingReturn}/`)
   const isInvalidBillingReturn = isBillingReturnPath && !returnMatch
+  const isStoreBusinessPath = staffBusinessPath.test(pathname)
   const publicPage = ['/', routes.login, routes.signup].includes(pathname)
   const protectedPage =
       pathname === routes.account ||
       pathname === routes.billing ||
-      isBillingReturnPath
+      isBillingReturnPath ||
+      isStoreBusinessPath
 
   const reportApiError = useCallback((error) => {
     // JWT 갱신과 로그인 종료는 공통 session 모듈이 맡는다.
@@ -88,6 +93,15 @@ export function App() {
   const checking =
       auth.status === 'checking' ||
       (protectedPage && auth.status !== 'authenticated')
+  const staffBusinessAccessError = (() => {
+    if (!isStoreBusinessPath || auth.account?.role !== 'STAFF') return null
+    if (pathname.endsWith('/dashboard') && !auth.account.staffContext?.canViewDashboard) {
+      return { code: 'ACCESS_DENIED' }
+    }
+    return auth.account.entitlementActive === false
+        ? { code: 'ENTITLEMENT_REQUIRED' }
+        : null
+  })()
 
   return (
       <AppLayout
@@ -135,10 +149,10 @@ export function App() {
 
               <div hidden={checking} inert={checking ? true : undefined}>
                 {!checking && <FormError error={auth.error} />}
-                {!checking && accessError && (
-                    <AccessErrorPage error={accessError} account={auth.account} />
+                {!checking && (accessError || staffBusinessAccessError) && (
+                    <AccessErrorPage error={accessError ?? staffBusinessAccessError} account={auth.account} />
                 )}
-                {!checking && !accessError && (
+                {!checking && !accessError && !staffBusinessAccessError && (
                     <Page
                         account={auth.account}
                         invalidReturnPath={isInvalidBillingReturn}

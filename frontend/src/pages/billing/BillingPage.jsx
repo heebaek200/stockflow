@@ -872,6 +872,10 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
                         <dd>{selectedPayment.refundStatus ?? '환불 이력 없음'}</dd>
                         <dt className="text-[#52645a]">환불 자격</dt>
                         <dd>{selectedPayment.refundable ? '가능' : '불가'}</dd>
+                        <dd className="text-sm text-[#52645a] sm:col-span-2">
+                            환불은 획득 후 24시간 이내의 최신 미환불 이용권 결제만 신청할 수 있습니다.
+                            화면의 가능 여부는 조회 시점 기준이며, 서버가 요청할 때 다시 확인합니다.
+                        </dd>
                     </dl>
 
                     {selectedPayment.entitlement ? (
