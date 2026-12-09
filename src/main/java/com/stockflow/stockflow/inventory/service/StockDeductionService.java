@@ -49,15 +49,8 @@ public class StockDeductionService {
                                                      StockDeductionRequest.Sale request) {
         authorization.require(principal, storeId, StoreAuthorization.Permission.STORE_WRITE);
 
-        // 먼저 품목을 잠가 단가·삭제 상태 확인과 판매 기록 사이에 품목이 변경되지 않게 한다.
-        Item item = items.findLockedByStore_IdAndId(storeId, request.itemId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-
-        // 이미 조회된 엔티티가 있는 트랜잭션에서도 잠금 획득 뒤 최신 값을 읽는다.
-        entityManager.refresh(item);
-        if (item.getDeletedAt() != null) {
-            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
-        }
+        // 판매 시점의 제안 단가를 보존하기 위해 잠긴 품목에서 단가를 읽는다.
+        Item item = lockActiveItem(storeId, request.itemId());
 
         // 당시 제안 단가와 사용자가 입력한 실제 판매 금액을 각각 보존한다.
         var source = new StockMovement.Source(
@@ -72,6 +65,9 @@ public class StockDeductionService {
     public StockDeductionResponse.Created createIssue(AccountPrincipal principal, long storeId,
                                                       StockDeductionRequest.Issue request) {
         authorization.require(principal, storeId, StoreAuthorization.Permission.STORE_WRITE);
+
+        // 잠금을 기다리는 동안 자정이 지나더라도, 잠금 획득 이후의 시각으로 출고를 기록한다.
+        lockActiveItem(storeId, request.itemId());
 
         // 두 유형을 이력에 구분해 후속 추천·회전율 집계가 소비 출고만 집계할 수 있게 한다.
         MovementType type = request.loss() ? MovementType.OTHER_ISSUE : MovementType.CONSUMPTION_ISSUE;
@@ -109,11 +105,30 @@ public class StockDeductionService {
         return toSales(List.of(original)).getFirst();
     }
 
+    /**
+     * 같은 점포의 활성 품목을 잠그고 최신 상태를 반환한다.
+     *
+     * 판매와 출고는 이 잠금을 획득한 뒤 기록 시각을 정한다.
+     * 현재고 잠금과 차감은 이어서 호출하는 공통 재고 변경 서비스에서 처리한다.
+     */
+    private Item lockActiveItem(long storeId, long itemId) {
+        Item item = items.findLockedByStore_IdAndId(storeId, itemId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+
+        // 이미 조회된 품목이라도 잠금 획득 후 삭제 상태와 제안 단가를 다시 읽는다.
+        entityManager.refresh(item);
+        if (item.getDeletedAt() != null) {
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
+        }
+        return item;
+    }
+
     /** 공통 서비스에서 한 번 차감하고, 저장된 변동 ID와 그때의 현재고를 반환한다. */
     private StockDeductionResponse.Created deduct(AccountPrincipal principal, long storeId,
                                                   long itemId, long quantity, MovementType type,
                                                   StockMovement.Source source) {
-        // DB의 DATETIME(6) 정밀도로 맞춘 기록 시각을 공통 서비스에 전달한다.
+        // 판매와 출고 모두 품목 잠금을 획득한 뒤 이 지점에서 기록 시각을 정한다.
+        // 시각은 DATETIME(6)의 정밀도에 맞추고, 한국 업무일은 공통 서비스에서 계산한다.
         var occurredAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         var movement = changes.apply(principal, storeId, itemId, type, -quantity, occurredAt, source);
 
