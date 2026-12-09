@@ -6,6 +6,7 @@
 | --- | --- |
 | 구성 및 최초 검증 | [#83 AWS 시연 환경 첫 배포](issue-83-aws-demo-first-deploy.md) |
 | 수동 배포 및 장애 복구 | [#84 배포와 복구 검증](issue-84-aws-demo-cicd.md#deploy-and-recover) |
+| DuckDNS HTTPS 설정 | [#89 도메인용 Nginx 예제 설치](issue-89-demo-email-social-login.md#18-duckdns-https-서버-연결-및-두-주소-확인) |
 | AWS 리전 | 시드니 `ap-southeast-2` |
 | EC2 | `stockflow-server-1` |
 | RDS | `database-stockflow` |
@@ -94,6 +95,10 @@ Actions가 배포 실패 또는 서버 상태 미확인을 보고하면 Summary�
 | 6 | 프로젝트 전용 IAM 역할·인스턴스 프로파일·보안 그룹과 GitHub 시연 배포 시크릿 3개를 정리한다. | 배포 역할 `stockflow-demo-github-deploy`와 `DEMO_AWS_ROLE_ARN`, `DEMO_EC2_INSTANCE_ID`, `DEMO_HTTPS_ORIGIN` 제거 확인 |
 
 공유 리소스, 기본 VPC 및 기본 보안 그룹은 삭제 대상에서 제외한다. GitHub OIDC 공급자를 신뢰하는 다른 IAM 역할이 있으면 공급자를 보존한다. 프로젝트 전용으로 추가한 유료 리소스와 Billing의 잔여 비용을 확인한다. [AWS OIDC 공급자 삭제 영향](https://docs.aws.amazon.com/IAM/latest/APIReference/API_DeleteOpenIDConnectProvider.html)
+
+### 외부 연동 자격 증명
+
+시연이나 포트폴리오에서 계속 쓸 자원을 먼저 정한다. 종료가 확정된 프로젝트 전용 Gmail 앱 비밀번호는 폐기하고 Google OAuth 클라이언트와 네이버 애플리케이션 및 자격 증명을 정리한다. 공유 계정과 다른 프로젝트가 사용하는 자격 증명은 보존한다. DuckDNS 이름을 유지해도 3번의 이전 A 레코드 제거는 수행한다. `backend.env`와 `backend.env.before-*`는 복구에 필요한 파일만 접근을 제한해 보존하고, 보존 대상에서 제외한 사본은 승인 후 삭제한다.
 
 ## 운영 검증 및 변경 이력
 

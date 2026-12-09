@@ -47,7 +47,7 @@ MAIL_FROM: test address
 
 시연용 Gmail 계정을 사용할 수 있다면 `smtp.gmail.com:587`에 STARTTLS로 접속하고 앱 비밀번호로 인증한다. 발신 계정으로 Google 앱 비밀번호 페이지를 열어 생성 양식이 표시되는지 확인한다. 앱 비밀번호를 사용하려면 2단계 인증이 필요하며 계정 정책에 따라 생성 옵션이 제한될 수 있다. [Gmail SMTP 설정](https://support.google.com/mail/answer/7104828) · [Google 앱 비밀번호 도움말](https://support.google.com/accounts/answer/185833)
 
-2026-12-08 제공된 캡처에서 앱 이름 입력란과 만들기 버튼을 확인했다. 증빙은 생성 양식만 잘라 `docs/qa/infrastructure/issue-89/step-02-mail-sender-readiness.png`에 저장한다. 기존 앱 항목과 사용 이력은 캡처 범위에서 뺀다.
+2026-12-08 제공된 캡처에서 앱 이름 입력란과 만들기 버튼을 확인했다. 저장소에는 확인 결과를 텍스트로 보존한다. 실발송 증빙은 [05절](#05-가입-메일-수신-및-점주-계정-생성-확인)에 남겼다.
 
 ## 03. SMTP 발신 설정 입력
 
@@ -562,23 +562,20 @@ DuckDNS TLS certificate: issued
 
 ## 18. DuckDNS HTTPS 서버 연결 및 두 주소 확인
 
-1. EC2 SSH에서 기존 HTTPS 설정을 임시 파일로 복사한다. 이 복사본을 편집하는 동안 Nginx는 기존 설정을 사용한다. [Nginx의 호스트별 HTTPS 서버](https://nginx.org/en/docs/http/configuring_https_servers.html#name_based_https_servers)
+1. 실제 전환에서는 기존 HTTPS 설정을 복사해 DuckDNS 전용 서버를 추가했다. 재현할 때는 저장소의 `deploy/demo/nginx-domain.conf.example`을 #83의 설정 파일 전송 방식으로 EC2의 `~/stockflow-demo/`에 전송한 뒤, 아래 명령으로 호스트를 채운다. [#83 최초 배포 재현](issue-83-aws-demo-first-deploy.md) · [Nginx의 호스트별 HTTPS 서버](https://nginx.org/en/docs/http/configuring_https_servers.html#name_based_https_servers)
 
    ```bash
-   sudo install -m 0644 -- /etc/nginx/conf.d/stockflow-demo.conf /etc/nginx/stockflow-https-domain.pending &&
-     sudo nano /etc/nginx/stockflow-https-domain.pending
+   (
+     set -euo pipefail
+     cd ~/stockflow-demo
+     read -r -p 'DuckDNS 호스트명(https:// 제외): ' demo_host
+     [[ "$demo_host" =~ ^[a-z0-9-]+\.duckdns\.org$ ]]
+     sed "s/__DEMO_HOST__/$demo_host/g" nginx-domain.conf.example |
+       sudo tee /etc/nginx/stockflow-https-domain.pending >/dev/null
+   )
    ```
 
-2. 복사본의 `listen`은 `listen 443 ssl;`만 남긴다. 기존 IP 및 루프백 리스너는 원본 파일에 유지한다. 복사본의 `server_name`에 DuckDNS 호스트명 하나만 넣고 인증서 경로를 아래처럼 바꾼다. 프런트엔드 경로, API 프록시, 11절의 접근·콜백 로그 설정은 복사본에도 유지한다.
-
-   ```nginx
-   listen 443 ssl;
-   server_name <DuckDNS 호스트명>;
-   ssl_certificate /etc/letsencrypt/live/stockflow-demo-domain/fullchain.pem;
-   ssl_certificate_key /etc/letsencrypt/live/stockflow-demo-domain/privkey.pem;
-   ```
-
-3. 새 설정을 설치하고 검사 후 다시 로드한다. 기존 IP 설정이 먼저 로드되도록 새 파일명은 `stockflow-https-domain.conf`로 둔다.
+2. 새 설정을 설치하고 검사 후 다시 로드한다. `stockflow-https-domain.conf`는 기존 IPv4 설정 뒤에 로드하며 `443`만 사용한다. 기존 IPv4 설정의 내부 확인용 `127.0.0.1:8081`과 17-B의 공용 HTTP 검증 서버는 유지한다.
 
    ```bash
    sudo test ! -e /etc/nginx/conf.d/stockflow-https-domain.conf &&
@@ -588,7 +585,7 @@ DuckDNS TLS certificate: issued
 
    새 설정 검사나 재로드가 실패하면 새 파일만 `/etc/nginx/stockflow-https-domain.disabled`로 옮기고 `sudo nginx -t` 통과 후 다시 로드한다.
 
-4. 로컬 PowerShell에서 두 주소에 TLS 검증을 유지한 채 상태를 조회한다. 각 입력에는 `https://`로 시작하는 주소만 넣고 끝에 슬래시를 붙이지 않는다.
+3. 로컬 PowerShell에서 두 주소에 TLS 검증을 유지한 채 상태를 조회한다. 각 입력에는 `https://`로 시작하는 주소만 넣고 끝에 슬래시를 붙이지 않는다.
 
    ```powershell
    $duckDnsOrigin = Read-Host 'DuckDNS HTTPS 주소'
@@ -832,4 +829,4 @@ Foundation CI 확인, 산출물 빌드와 ECR 게시, EC2 전환이 모두 성�
 | Let’s Encrypt HTTP-01 검증 `404` | 같은 검증 파일에 IPv4 `Host`는 `200`, DuckDNS는 `404`였다. 기존 ACME 서버의 `server_name`에 DuckDNS를 추가했다. | 두 호스트 `200` 및 본문 일치, 시험 발급과 실제 발급 성공. [HTTP-01 재현](#17-a-http-01-검증-요청의-404-재현) |
 | 로그인 화면 `200`이지만 API `502` | EC2에서 직접 비교한 시점에 백엔드가 중지돼 있었다. RDS·Redis·백엔드 순으로 상태를 확인했다. 기존 IPv4의 최초 API `200`은 재현되지 않았고 백엔드 중지 원인은 미확인이다. | 재확인 시 백엔드는 실행 중이었으며 직접 호출과 양쪽 HTTPS API가 `401`을 반환했다. [백엔드 상태 비교](#18-a-백엔드와-두-https-api-응답-비교) |
 
-테스트 결제 회귀는 미수행이다. 시연 DB의 마지막 기록은 PortOne `expand`·`verify` 완료 및 `contract` 미실행이다. [PortOne 전환 상태](issue-83-aws-demo-first-deploy.md)
+DuckDNS 기준 PG 설정과 테스트 결제·취소·실패·환불 검증은 [#114](https://github.com/heebaek200/stockflow/issues/114)에서 수행한다. 시연 DB의 마지막 기록은 PortOne `expand`·`verify` 완료 및 `contract` 미실행이다. [PortOne 전환 상태](issue-83-aws-demo-first-deploy.md)

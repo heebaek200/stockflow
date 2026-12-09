@@ -1,5 +1,7 @@
 # 시연 환경 무료 도메인 도입 안내
 
+> DuckDNS 도입 당시 팀에 공유한 제안 기록이다. 현행 절차는 [운영 매뉴얼](aws-demo-operations.md)과 [#89 배포 및 검증 기록](issue-89-demo-email-social-login.md)을 따른다.
+
 StockFlow의 시연 환경에 **DuckDNS를 이용한 무료 도메인을 도입하고자 합니다.** 별도의 추가 비용이 발생하지 않고 기존 AWS 인프라를 그대로 활용할 수 있으므로, 특별한 이견이 없다면 해당 방향으로 진행하겠습니다.
 
 - **예상 도메인:** `https://stockflow-demo.duckdns.org`
