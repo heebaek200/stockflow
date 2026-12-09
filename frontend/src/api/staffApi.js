@@ -1,6 +1,16 @@
 import { getSessionSnapshot, requestWithSession } from '../auth/session.js'
 import { request } from './http.js'
 
+/** 소유 점포 필터와 페이지 조건으로 점원 목록을 조회한다. */
+export function listStaff({ storeId, page = 0, size = 100 } = {}) {
+  const query = new URLSearchParams({ page: String(page), size: String(size) })
+  if (storeId) query.set('storeId', String(storeId))
+  return requestWithSession(accessToken => request(`/api/staff?${query}`, { accessToken }))
+}
+export const updateStaffPermissions = (id, body) => requestWithSession(accessToken => request(`/api/staff/${encodeURIComponent(id)}/permissions`, { method: 'PUT', accessToken, body }))
+export const revokeStaffAssignment = id => requestWithSession(accessToken => request(`/api/staff/${encodeURIComponent(id)}/assignment`, { method: 'DELETE', accessToken }))
+export const restoreStaffAssignment = (id, body) => requestWithSession(accessToken => request(`/api/staff/${encodeURIComponent(id)}/assignment`, { method: 'PUT', accessToken, body }))
+
 /** 점주 소유 점포에 계정·최초 배정·독립 권한을 함께 생성한다. */
 export const createStaff = body => requestWithSession(accessToken => request('/api/staff', { method: 'POST', accessToken, body }))
 /** 목록·페이지 골격을 소유한 호출 화면은 성공 뒤 onChanged에서 목록을 갱신한다. */

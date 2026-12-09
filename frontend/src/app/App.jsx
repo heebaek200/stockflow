@@ -26,6 +26,7 @@ import { StoreRouteFrame } from '../pages/stores/StoreRouteFrame.jsx'
 import { getSelectedStoreId, markStoreSelected } from '../pages/stores/storeSelectionState.js'
 import { hasSkippedStoreOnboarding, isStoreOnboardingPending } from '../pages/stores/storeOnboardingState.js'
 import { routes } from './routes.js'
+import { StaffPage } from '../pages/staff/StaffPage.jsx'
 
 const pages = {
   '/': LoginPage,
@@ -36,6 +37,7 @@ const pages = {
   [routes.stores]: StoresPage,
   [routes.newStore]: StoreCreatePage,
   [routes.billing]: BillingPage,
+  [routes.staff]: StaffPage,
 }
 const storePages = { dashboard: StoreDashboardPage, onboarding: StoreOnboardingGuidePage, settings: StoreSettingsPage }
 const staffBusinessPath = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations|settings)$/
@@ -73,7 +75,7 @@ export function App() {
   const storeRoute = routes.resolveStoreRoute(path)
   const isStoreBusinessPath = staffBusinessPath.test(path)
   const protectedPath = path === routes.account || path === routes.accountPassword || path === routes.stores || path === routes.newStore
-    || path === routes.billing || path === routes.billingReturn || path.startsWith(`${routes.billingReturn}/`) || Boolean(storeRoute)
+    || path === routes.staff || path === routes.billing || path === routes.billingReturn || path.startsWith(`${routes.billingReturn}/`) || Boolean(storeRoute)
 
   const staffRouteKey = `${auth.generation ?? ''}:${path}`
   const refreshStaffAccount = useCallback(async () => {
@@ -164,7 +166,7 @@ export function App() {
   }
   return (
     <AppLayout key={`${auth.generation ?? 'signed-out'}:${auth.status === 'anonymous' ? 'ended' : 'active'}`}
-      account={currentStaffAccount ?? auth.account} path={path} storeId={storeRoute?.storeId} wide={path === routes.stores}>
+      account={currentStaffAccount ?? auth.account} path={path} storeId={storeRoute?.storeId} wide={path === routes.stores || path === routes.staff}>
       {auth.notice && <StatusMessage error={auth.notice.kind === 'failed'}>{auth.notice.message}</StatusMessage>}
       {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>
         {checking && <><StatusMessage>{isStoreBusinessPath && auth.account?.role === 'STAFF' ? '최신 이용권 및 점원 권한을 확인하는 중입니다.' : '계정 정보를 확인하는 중입니다.'}</StatusMessage><FormError error={auth.error} />

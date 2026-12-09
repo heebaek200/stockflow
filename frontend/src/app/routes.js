@@ -30,7 +30,7 @@ export function accountHomePath(account, { pending = false, skipped = false } = 
 
 /** 점포 화면과 관리 경로를 점주 역할에만 허용한다. */
 export function ownerAccessPath(pathname, account) {
-  const protectedPath = pathname === routes.stores || pathname === routes.newStore || Boolean(resolveStoreRoute(pathname))
+  const protectedPath = pathname === routes.staff || pathname === routes.stores || pathname === routes.newStore || Boolean(resolveStoreRoute(pathname))
   return protectedPath && account?.role !== 'OWNER' ? routes.account : pathname
 }
 
@@ -42,6 +42,7 @@ export const routes = {
   accountPassword: '/account/password',
   billingTest: '/billing-test',
   stores: '/stores',
+  staff: '/staff',
   newStore: '/stores/new',
   resolveStoreRoute,
   storeSelectionPath,
