@@ -3,9 +3,15 @@ package com.stockflow.stockflow.inventory.repository;
 import com.stockflow.stockflow.inventory.entity.StockMovement;
 import com.stockflow.stockflow.inventory.enums.MovementType;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -30,5 +36,31 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<StockMovement> findFirstByRevisesMovement_IdAndMovementType(
             long originalId, MovementType type);
+
+    /** 원본 판매를 점포, 한국 업무일, 품목으로 필터링해 조회한다. */
+    @EntityGraph(attributePaths = "stockBalance")
+    @Query("""
+            select m from StockMovement m
+            where m.stockBalance.store.id = :storeId
+              and m.movementType = :type
+              and (:fromDate is null or m.businessDate >= :fromDate)
+              and (:toDate is null or m.businessDate <= :toDate)
+              and (:itemId is null or m.stockBalance.item.id = :itemId)
+            order by m.occurredAt desc, m.id desc
+            """)
+    Page<StockMovement> findSales(@Param("storeId") long storeId,
+                                  @Param("type") MovementType type,
+                                  @Param("fromDate") LocalDate fromDate,
+                                  @Param("toDate") LocalDate toDate,
+                                  @Param("itemId") Long itemId,
+                                  Pageable pageable);
+
+    /** 요청한 점포에 속하는 원본 판매 한 건을 찾는다. */
+    Optional<StockMovement> findByIdAndStockBalance_Store_IdAndMovementType(
+            long id, long storeId, MovementType type);
+
+    /** 선택된 원본 판매들의 정정·취소 변동을 재고 반영 순서대로 읽는다. */
+    List<StockMovement> findByRevisesMovement_IdInAndMovementTypeInOrderByBalanceVersionAsc(
+            List<Long> originalIds, List<MovementType> types);
 
 }
