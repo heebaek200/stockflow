@@ -38,4 +38,14 @@ public class StockReceiptLine {
 
     @Column(name = "quantity", nullable = false)
     private Long quantity;
+
+    /** 입고 헤더에 품목과 최초 입고 수량을 연결한다. */
+    public static StockReceiptLine record(StockReceipt receipt, Item item, long quantity) {
+        StockReceiptLine line = new StockReceiptLine();
+        line.stockReceipt = receipt;
+        line.item = item;
+        // 최초 수량은 이 행에 보존하고, 이후 변경은 재고 변동 이력에 기록한다.
+        line.quantity = quantity;
+        return line;
+    }
 }

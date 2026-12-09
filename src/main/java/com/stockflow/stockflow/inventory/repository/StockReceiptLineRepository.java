@@ -1,8 +1,31 @@
 package com.stockflow.stockflow.inventory.repository;
 
+import com.stockflow.stockflow.inventory.entity.StockMovement;
 import com.stockflow.stockflow.inventory.entity.StockReceiptLine;
+import com.stockflow.stockflow.inventory.enums.MovementType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
 
 /** 실입고 상세의 기본 저장 및 조회를 제공한다. */
 public interface StockReceiptLineRepository extends JpaRepository<StockReceiptLine, Long> {
+
+    /** 현재 페이지에 포함된 입고의 상세를 한 번에 읽는다. */
+    List<StockReceiptLine> findByStockReceipt_IdInOrderByIdAsc(List<Long> receiptIds);
+
+    /** 입고 상세의 최초 변동을 참조하는 정정·취소 행을 반영 순서대로 조회한다. */
+    @Query("""
+        select m from StockMovement m
+        join fetch m.revisesMovement original
+        where original.receiptLine.id in :lineIds
+          and original.movementType = :originalType
+          and m.movementType in :revisionTypes
+        order by m.balanceVersion asc
+        """)
+    List<StockMovement> findRevisions(@Param("lineIds") List<Long> lineIds,
+                                      @Param("originalType") MovementType originalType,
+                                      @Param("revisionTypes") List<MovementType> revisionTypes);
+
 }
