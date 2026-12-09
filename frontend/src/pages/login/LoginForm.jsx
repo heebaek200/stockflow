@@ -13,7 +13,7 @@ export function LoginForm({ role, pending, error, onLogin, credentials }) {
   }
 
   return (
-    <form onSubmit={submit} className="panel">
+    <form onSubmit={submit} className="grid gap-5">
       <TextField label={owner ? '이메일' : '로그인 ID'} name={identity}
         defaultValue={credentials?.[identity] || ''}
         type={owner ? 'email' : 'text'} autoComplete="username" required maxLength={owner ? 254 : 64}

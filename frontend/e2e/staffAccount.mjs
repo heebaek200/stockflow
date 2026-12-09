@@ -51,6 +51,9 @@ async function login(tab, role, identity, secret) {
   await tab.getByRole('button', { name: '로그인', exact: true }).click()
 }
 async function scenario(name, check) { await check(); console.log(`통과: ${name}`); passed++ }
+async function ownerLanding(tab) {
+  await expect(tab).toHaveURL(/\/stores(?:\/[1-9]\d*\/(?:onboarding|dashboard))?$/)
+}
 async function regressionScenario(name, check) {
   try { await scenario(name, check) }
   catch (error) { regressionFailures.push(name); console.error(`실패: ${name}\n${error.message}`) }
@@ -58,7 +61,7 @@ async function regressionScenario(name, check) {
 try {
   const manager = await page()
   await login(manager, 'owner', email, password)
-  await expect(manager).toHaveURL(origin + '/account')
+  await ownerLanding(manager)
   await manager.goto(origin + '/e2e/fixtures/staff-account.html')
   const create = manager.getByRole('heading', { name: '점원 계정 만들기' })
   await expect(create).toBeVisible()
@@ -156,7 +159,7 @@ try {
   await scenario('이용권 없는 점주의 실제 권한 거절과 입력 유지', async () => {
     const denied = await page()
     await login(denied, 'owner', deniedEmail, password)
-    await expect(denied).toHaveURL(origin + '/account')
+    await ownerLanding(denied)
     await denied.goto(origin + '/e2e/fixtures/staff-account.html')
     await denied.getByLabel('소속 점포').selectOption({ label: '첫 번째 점포' })
     await denied.getByLabel('로그인 ID', { exact: true }).fill('denied-' + suffix)
@@ -171,7 +174,7 @@ try {
   await scenario('빈 점포 상태·점주 비밀번호 화면 역할 거절·모바일 폼', async () => {
     const deniedPage = await page()
     await login(deniedPage, 'owner', deniedEmail, password)
-    await expect(deniedPage).toHaveURL(origin + '/account')
+    await ownerLanding(deniedPage)
     await deniedPage.goto(origin + '/account/password')
     await expect(deniedPage.getByRole('alert')).toContainText('점원 본인만 비밀번호를 변경할 수 있습니다.')
     await manager.setViewportSize({ width: 390, height: 844 })
@@ -182,7 +185,7 @@ try {
     sql(`INSERT INTO owner(email,signup_method,password_hash,display_name,created_at,updated_at) VALUES ('${empty}','EMAIL','${hash}','빈 점포 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`)
     const emptyPage = await page()
     await login(emptyPage, 'owner', empty, password)
-    await expect(emptyPage).toHaveURL(origin + '/account')
+    await ownerLanding(emptyPage)
     await emptyPage.goto(origin + '/e2e/fixtures/staff-account.html')
     await expect(emptyPage.getByText('점포를 먼저 등록한 뒤 점원 계정을 생성해 주세요.', { exact: true })).toBeVisible()
     await expect(emptyPage.getByRole('button', { name: '계정 만들기', exact: true })).toHaveCount(0)
@@ -263,15 +266,18 @@ try {
     let generation
     try {
       await login(second, 'owner', email, password)
-      await expect(second).toHaveURL(origin + '/account')
+      await ownerLanding(second)
+      await second.goto(origin + '/account')
       await expect(second.getByText('화면 검증 점주', { exact: true })).toBeVisible()
       generation = await second.evaluate(() => JSON.parse(localStorage.getItem('stockflow.auth.state')).generation)
     } finally { release() }
     await responseReceived
     await first.waitForLoadState('networkidle')
-    // 기존 경로가 남으면 점주 접근 거절, 로그인 경로를 거쳤으면 새 점주 계정 화면이다.
+    // 기존 경로의 점주 접근 거절 또는 #33의 점주 첫 화면을 허용한다.
     await expect(first.getByText('점원 본인만 비밀번호를 변경할 수 있습니다.', { exact: true })
-      .or(first.getByText('화면 검증 점주', { exact: true }))).toBeVisible()
+      .or(first.getByText('화면 검증 점주', { exact: true }))
+      .or(first.getByRole('heading', { name: '첫 설정', exact: true }))
+      .or(first.getByRole('heading', { name: '점포 선택', exact: true }))).toBeVisible()
     await expect(second.getByText('화면 검증 점주', { exact: true })).toBeVisible()
     for (const tab of [first, second]) {
       const current = await tab.evaluate(() => JSON.parse(localStorage.getItem('stockflow.auth.state')))
@@ -306,7 +312,8 @@ try {
   await scenario('기존 점주 로그인·로그아웃이 두 탭의 로그인 폼으로 복귀', async () => {
     const first = await page()
     await login(first, 'owner', email, password)
-    await expect(first).toHaveURL(origin + '/account')
+    await ownerLanding(first)
+    await first.goto(origin + '/account')
     const second = await first.context().newPage()
     await second.goto(origin + '/account')
     await expect(second.getByRole('button', { name: '로그아웃', exact: true })).toBeVisible()
