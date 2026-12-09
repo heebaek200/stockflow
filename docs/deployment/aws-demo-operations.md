@@ -10,7 +10,7 @@
 | EC2 | `stockflow-server-1` |
 | RDS | `database-stockflow` |
 | EC2 작업 디렉터리 | `~/stockflow-demo` |
-| 공개 주소 | 기존 탄력적 IPv4의 HTTPS 주소 |
+| 공개 시연 주소 | [DuckDNS HTTPS 주소](https://stockflow-demo.duckdns.org) |
 
 ## 퇴근 직전 · 서비스 중지
 
@@ -20,13 +20,13 @@
    cd ~/stockflow-demo &&
      sudo docker compose stop backend &&
      sudo docker compose stop redis &&
-     sudo docker compose ps -a
+     sudo docker compose ps --all --format '{{.Service}}: {{.State}}' backend redis
    ```
 
-2. **RDS → 데이터베이스 → `database-stockflow` → 작업 → 일시 중지**를 실행한다.
+2. `backend: exited`와 `redis: exited`를 확인한 뒤 **RDS → 데이터베이스 → `database-stockflow` → 작업 → 일시 중지**를 실행한다.
 3. **EC2 → 인스턴스 → `stockflow-server-1` → 인스턴스 상태 → 인스턴스 중지(Stop)**를 실행한다. RDS와 EC2가 모두 `중지됨(Stopped)`이면 완료다.
 
-같은 주소와 데이터로 복구할 수 있도록 EC2 인스턴스, 탄력적 IP, Compose 볼륨을 유지한다. 중지 중에는 시연 URL과 인증서 자동 갱신을 사용할 수 없다.
+같은 주소와 데이터로 복구할 수 있도록 EC2 인스턴스, 탄력적 IP, DuckDNS A 레코드와 Compose 볼륨을 유지한다. 중지 중에는 시연 URL과 인증서 자동 갱신을 사용할 수 없다.
 
 ## 출근 직후 · 서비스 복구
 
@@ -39,16 +39,18 @@
      sudo docker compose exec -T redis redis-cli PING
    ```
 
-3. 백엔드와 Nginx를 시작한다. `docker compose start backend`로 중지 직전 컨테이너를 재시작한다. 컨테이너가 삭제된 경우에는 [#84 백엔드 재생성 절차](issue-84-aws-demo-cicd.md#recreate-backend)에서 마지막 정상 버전을 확인한다. 백엔드 로그에 `Started StockflowApplication`이 표시되는지 확인하고 인증서 갱신 필요 여부를 점검한다.
+3. `PONG`이 확인되면 백엔드와 Nginx를 시작한다. `docker compose start backend`는 중지 직전 컨테이너를 재사용한다. 컨테이너가 삭제된 경우에는 [#84 백엔드 재생성 절차](issue-84-aws-demo-cicd.md#recreate-backend)에서 마지막 정상 버전의 override를 확인한다.
 
    ```bash
-   sudo docker compose start backend
-   sudo docker compose logs --since 5m --tail 100 backend
-   sudo systemctl start nginx
-   sudo /snap/bin/certbot renew --cert-name stockflow-demo-ip
+   cd ~/stockflow-demo &&
+     sudo docker compose start backend &&
+     sudo nginx -t &&
+     sudo systemctl start nginx &&
+     sudo /snap/bin/certbot renew --cert-name stockflow-demo-domain &&
+     systemctl is-active snap.certbot.renew.timer
    ```
 
-4. 로컬 PC에서 기존 HTTPS 주소의 `/login`이 `200`, 미인증 `/api/auth/me`가 `401`을 반환하면 서비스 복구 완료다. TLS 오류가 나면 EC2에서 `sudo /snap/bin/certbot certificates`로 만료일을 확인하고 HTTP `80`의 ACME 경로와 Nginx 상태를 점검한다.
+4. 백엔드 기동 후 로컬 PC에서 DuckDNS HTTPS 주소의 `/login` `200`과 미인증 `/api/auth/me` `401 application/json`을 모두 확인한다. API가 `502`이거나 HTML을 반환하면 [백엔드 직접 호출과 Nginx 응답 비교](issue-89-demo-email-social-login.md#18-a-백엔드와-두-https-api-응답-비교)를 실행한다. TLS 오류가 나면 Certbot의 인증서 만료일과 HTTP `80`의 ACME 경로를 확인한다. 기존 탄력적 IPv4로 HTTPS를 점검할 때는 `stockflow-demo-ip` 인증서 만료일도 확인한다.
 5. 새 배포를 시작하기 전에 **Systems Manager → Fleet Manager → 관리형 노드**에서 `stockflow-server-1`의 Ping 상태가 `Online`인지 확인한다. 목록에서 빠졌으면 [#84 SSM 연결 진단](issue-84-aws-demo-cicd.md#ssm-setup)을 참조한다.
 
 Actions가 배포 실패 또는 서버 상태 미확인을 보고하면 Summary의 SSM Command ID로 Run Command를 확인한다. 공개 HTTPS 검사만 실패한 경우 EC2에 적용된 버전과 복구 디렉터리를 먼저 확인한다. [#84 수동 복구](issue-84-aws-demo-cicd.md#manual-recovery)
@@ -86,7 +88,7 @@ Actions가 배포 실패 또는 서버 상태 미확인을 보고하면 Summary�
 | --- | --- | --- |
 | 1 | 배포 실행을 마무리하고 승인된 DB·Redis 데이터, 배포 증빙과 EC2 복구 파일을 보관한다. | 보관 대상, 담당자, 삭제 승인 확인 |
 | 2 | 프로젝트 EC2를 종료한다. 남은 EBS 볼륨·스냅샷을 확인하고 보존 대상 이외는 제거한다. | EC2 종료, 미사용 프로젝트 EBS 볼륨·스냅샷 확인 |
-| 3 | 시연 탄력적 IPv4를 연결 해제하고 릴리스한다. | 프로젝트 탄력적 IP 할당 없음 |
+| 3 | DuckDNS A 레코드에서 시연 탄력적 IPv4를 제거한 뒤 해당 IP를 연결 해제하고 릴리스한다. | DuckDNS가 이전 IP를 반환하지 않음. 프로젝트 탄력적 IP 할당 없음 |
 | 4 | 시연 RDS를 삭제한다. 최종 스냅샷·자동 백업 보존 여부는 사전 결정에 따른다. 수동 스냅샷과 보존된 자동 백업은 별도로 확인한다. | RDS 삭제, 보존 대상 이외의 스냅샷과 백업 없음 |
 | 5 | 프로젝트 ECR의 이미지와 저장소를 정리한다. | 보관 결정에 해당하지 않는 프로젝트 이미지와 저장소 없음 |
 | 6 | 프로젝트 전용 IAM 역할·인스턴스 프로파일·보안 그룹과 GitHub 시연 배포 시크릿 3개를 정리한다. | 배포 역할 `stockflow-demo-github-deploy`와 `DEMO_AWS_ROLE_ARN`, `DEMO_EC2_INSTANCE_ID`, `DEMO_HTTPS_ORIGIN` 제거 확인 |
@@ -101,3 +103,4 @@ Actions가 배포 실패 또는 서버 상태 미확인을 보고하면 Summary�
 | --- | --- | --- | --- |
 | [#83](issue-83-aws-demo-first-deploy.md) | 대기 | 첫 중지·복구 검증 대기 | 중지 상태 및 복구 후 HTTPS 응답 캡처 |
 | [#84](issue-84-aws-demo-cicd.md) | 2026-12-08 | V004 적용, 수동 트리거 배포와 이전 버전 복구, 공개 HTTPS 확인. EC2·RDS 중지 후 재개 검증 대기 | [의도적 복구 시험](https://github.com/heebaek200/stockflow/actions/runs/47968412661) · [정상 배포](https://github.com/heebaek200/stockflow/actions/runs/47969359205) |
+| [#89](issue-89-demo-email-social-login.md) | 2026-12-09 | DuckDNS 시연 주소와 Certbot 갱신을 적용하고 CI/CD의 공개 HTTPS 검사 통과 확인 | [DuckDNS 적용 후 정상 배포](https://github.com/heebaek200/stockflow/actions/runs/48266774740) |
