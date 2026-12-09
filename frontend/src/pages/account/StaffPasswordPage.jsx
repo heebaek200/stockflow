@@ -1,4 +1,5 @@
 import { changeStaffPassword } from '../../api/staffApi.js'
+import { requireReauthentication } from '../../auth/session.js'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { Button } from '../../components/ui/Button.jsx'
@@ -14,7 +15,8 @@ export function StaffPasswordPage({ account }) {
 
 function PasswordForm() {
   const form = useStaffAccountForm({ mode: 'password', submit: changeStaffPassword,
-    onChanged: () => location.assign(routes.login),
+    onChanged: requireReauthentication,
+    postprocessErrorMessage: '비밀번호는 변경되었지만 재로그인 처리를 완료하지 못했습니다. 로그인 화면에서 다시 확인해 주세요.',
   })
   return (
     <section className="space-y-6">
@@ -30,6 +32,8 @@ function PasswordForm() {
           <Button type="submit" disabled={form.pending}>{form.pending ? '변경 중…' : '비밀번호 변경'}</Button>
         </fieldset>
         <FormError error={form.error} />
+        <FormError error={form.refreshError} />
+        {form.refreshError && <a href={routes.login} className="text-[#204d35] underline">로그인 화면으로 이동</a>}
       </form>
     </section>
   )

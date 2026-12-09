@@ -15,7 +15,9 @@ export function StaffCreateForm({ account, stores, storesError, onChanged }) {
 }
 
 function CreateEditor({ stores, onChanged }) {
-  const form = useStaffAccountForm({ mode: 'create', storeIds: stores.map(store => store.id), submit: createStaff, onChanged })
+  const form = useStaffAccountForm({ mode: 'create', storeIds: stores.map(store => store.id), submit: createStaff, onChanged,
+    postprocessErrorMessage: '변경은 저장되었지만 목록을 새로 불러오지 못했습니다. 목록을 다시 확인해 주세요.',
+  })
   const { values, error, pending } = form
   const input = name => ({ name, value: values[name], onChange: event => form.change(name, event.target.value), error: error?.fields?.[name] })
   return (

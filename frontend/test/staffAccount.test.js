@@ -64,6 +64,20 @@ test('요청 중 중복 제출은 한 번만 실행하고 목록 갱신 실패�
   assert.equal(editor.getSnapshot().error, undefined)
 })
 
+test('본인 비밀번호 변경 후처리 실패는 목록 조회 오류와 구분하고 저장 성공을 유지한다', async () => {
+  const editor = createStaffAccountForm({ mode: 'password', submit: async () => '종료 대상 세대',
+    onChanged: async () => { throw new Error('로그인 종료 실패') },
+    postprocessErrorMessage: '비밀번호는 변경되었지만 재로그인 처리를 완료하지 못했습니다.',
+  })
+  editor.change('currentPassword', 'old-password')
+  editor.change('newPassword', 'new-password')
+  await editor.submit()
+  assert.equal(editor.getSnapshot().success, true)
+  assert.equal(editor.getSnapshot().error, undefined)
+  assert.equal(editor.getSnapshot().refreshError.message, '비밀번호는 변경되었지만 재로그인 처리를 완료하지 못했습니다.')
+  assert.equal(editor.getSnapshot().values.newPassword, '')
+})
+
 test('현재 비밀번호 오류는 입력을 유지하고 정상 변경·재설정·삭제는 성공 후 콜백을 실행한다', async () => {
   const editor = createStaffAccountForm({ mode: 'password', submit: async () => { throw new ApiError(400, { code: 'CURRENT_PASSWORD_INVALID', message: '현재 비밀번호를 확인해 주세요.' }) } })
   editor.change('currentPassword', 'wrong')

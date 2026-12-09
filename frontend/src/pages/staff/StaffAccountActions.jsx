@@ -16,8 +16,10 @@ export function StaffAccountActions({ account, staff, onChanged }) {
 function Actions({ staff, onChanged }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const reset = useStaffAccountForm({ mode: 'reset', submit: body => resetStaffPassword(staff.id, body),
+    postprocessErrorMessage: '변경은 저장되었지만 목록을 새로 불러오지 못했습니다. 목록을 다시 확인해 주세요.',
     onChanged: () => onChanged?.({ type: 'reset', staffId: staff.id }) })
   const removal = useStaffAccountForm({ mode: 'delete', submit: () => deleteStaff(staff.id),
+    postprocessErrorMessage: '변경은 저장되었지만 목록을 새로 불러오지 못했습니다. 목록을 다시 확인해 주세요.',
     onChanged: () => onChanged?.({ type: 'delete', staffId: staff.id }) })
   const pending = reset.pending || removal.pending
   if (removal.success) return <><StatusMessage>점원 계정을 삭제했습니다.</StatusMessage><FormError error={removal.refreshError} /></>

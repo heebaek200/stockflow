@@ -74,7 +74,7 @@ export function App() {
     }
   }, [path])
 
-  const Page = isBillingReturnPath
+  const Page = isBillingReturnPath && path === pathname
       ? BillingPage
       : Object.hasOwn(pages, path)
           ? pages[path]
@@ -82,7 +82,7 @@ export function App() {
 
   const checking =
       auth.status === 'checking' ||
-      (protectedPage && auth.status !== 'authenticated')
+      (protectedPage && path === pathname && auth.status !== 'authenticated')
 
   return (
       <AppLayout
@@ -128,10 +128,11 @@ export function App() {
               )}
 
               <div hidden={checking} inert={checking ? true : undefined}>
-                {!checking && <FormError error={auth.error} />}
+                {!checking && Page !== LoginPage && <FormError error={auth.error} />}
                 {!checking && (
                     <Page
                         loginDraft={loginDraft}
+                        loginError={auth.error}
                         account={auth.account}
                         invalidReturnPath={isInvalidBillingReturn}
                         returnParams={

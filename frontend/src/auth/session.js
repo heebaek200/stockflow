@@ -108,7 +108,17 @@ function endLogin(generation) {
 
 /** 서버에서 비밀번호 변경을 확정한 로그인만 종료하며 다른 계정의 로그인은 보존한다. */
 export function requireReauthentication(generation) {
-  endLogin(generation)
+  return navigator.locks.request(lockName, () => {
+    const current = synchronize()
+    if (!generation || current?.generation !== generation || current.status === 'social') return false
+    endLogin(generation)
+    return true
+  })
+}
+
+/** 로그인 유형 전환 시 익명 화면의 오류만 지우며 인증·복구·소셜 상태는 유지한다. */
+export function clearLoginError() {
+  if (snapshot.status === 'anonymous' && snapshot.error) update({ ...snapshot, error: undefined })
 }
 
 // Verify identity once for each login, independently in every tab.

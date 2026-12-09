@@ -34,6 +34,7 @@ const store = Number(sql(`SELECT MAX(id) FROM store WHERE owner_id=${owner}`))
 const loginId = `staff-${suffix}`
 const browser = await chromium.launch({ headless: true, ...(process.env.UI_TEST_CHROMIUM ? { executablePath: process.env.UI_TEST_CHROMIUM } : {}) })
 let passed = 0
+const regressionFailures = []
 const contexts = []
 async function page() {
   const context = await browser.newContext({ ignoreHTTPSErrors: true })
@@ -50,6 +51,10 @@ async function login(tab, role, identity, secret) {
   await tab.getByRole('button', { name: '로그인', exact: true }).click()
 }
 async function scenario(name, check) { await check(); console.log(`통과: ${name}`); passed++ }
+async function regressionScenario(name, check) {
+  try { await scenario(name, check) }
+  catch (error) { regressionFailures.push(name); console.error(`실패: ${name}\n${error.message}`) }
+}
 try {
   const manager = await page()
   await login(manager, 'owner', email, password)
@@ -182,6 +187,136 @@ try {
     await expect(emptyPage.getByText('점포를 먼저 등록한 뒤 점원 계정을 생성해 주세요.', { exact: true })).toBeVisible()
     await expect(emptyPage.getByRole('button', { name: '계정 만들기', exact: true })).toHaveCount(0)
   })
+  await regressionScenario('공백 ID의 필드 오류·입력 유지와 재시도·탭 전환의 오류 교체', async () => {
+    const failed = await page()
+    await login(failed, 'staff', '   ', password)
+    const identity = failed.getByLabel('로그인 ID', { exact: true })
+    await expect(identity).toHaveAttribute('aria-invalid', 'true')
+    await expect(identity).toHaveValue('   ')
+    await expect(failed.getByLabel('비밀번호', { exact: true })).toHaveValue(password)
+    const description = await identity.getAttribute('aria-describedby')
+    assert.ok(description)
+    await expect(failed.locator(`[id="${description}"]`)).toBeVisible()
+    await identity.fill(loginId)
+    await failed.getByRole('button', { name: '로그인', exact: true }).click()
+    await expect(failed.getByRole('alert')).toContainText('로그인 정보를 확인해 주세요.')
+    await expect(failed.getByLabel('로그인 ID', { exact: true })).toHaveAttribute('aria-invalid', 'false')
+    await failed.getByRole('button', { name: '점주', exact: true }).click()
+    await expect(failed.getByRole('alert')).toHaveCount(0)
+    await failed.getByRole('button', { name: '점원', exact: true }).click()
+    await expect(failed.getByRole('alert')).toHaveCount(0)
+  })
+  await regressionScenario('로그인 실패 후 점주·점원 탭 전환 시 이전 오류 제거', async () => {
+    const failed = await page()
+    await login(failed, 'staff', loginId, 'wrong-password')
+    await expect(failed.getByRole('alert').first()).toContainText('로그인 정보를 확인해 주세요.')
+    await failed.getByRole('button', { name: '점주', exact: true }).click()
+    await expect(failed.getByRole('alert')).toHaveCount(0)
+    await failed.getByRole('button', { name: '점원', exact: true }).click()
+    await expect(failed.getByRole('alert')).toHaveCount(0)
+    await expect(failed.getByLabel('로그인 ID', { exact: true })).toHaveValue('')
+  })
+  await regressionScenario('동일 브라우저 두 탭에서 비밀번호 변경 후 로그인 폼 자동 표시', async () => {
+    const multiId = 'multi-' + suffix
+    await manager.evaluate(async ({ store, loginId, password }) => {
+      const { createStaff } = await import('/src/api/staffApi.js')
+      await createStaff({ storeId: store, loginId, displayName: '두 탭 검증 점원', password, canViewDashboard: true, canCorrectReceipt: false })
+    }, { store, loginId: multiId, password })
+    const first = await page()
+    await login(first, 'staff', multiId, password)
+    await expect(first).toHaveURL(origin + '/account')
+    const second = await first.context().newPage()
+    await second.goto(origin + '/account')
+    await expect(second.getByText('두 탭 검증 점원', { exact: true })).toBeVisible()
+    await first.goto(origin + '/account/password')
+    await first.getByLabel('현재 비밀번호', { exact: true }).fill(password)
+    await first.getByLabel('새 비밀번호', { exact: true }).fill('changed-multitab-password')
+    await first.getByRole('button', { name: '비밀번호 변경', exact: true }).click()
+    for (const tab of [first, second]) {
+      await expect(tab).toHaveURL(origin + '/login')
+      assert.equal(await tab.evaluate(() => JSON.parse(localStorage.getItem('stockflow.auth.state')).status), 'ended')
+      await expect(tab.getByRole('heading', { name: '로그인', exact: true })).toBeVisible()
+      await expect(tab.getByRole('button', { name: '로그인', exact: true })).toBeVisible()
+      await expect(tab.getByRole('link', { name: '로그인으로 이동', exact: true })).toHaveCount(0)
+    }
+  })
+  await regressionScenario('이전 비밀번호 변경 응답이 새 점주 로그인 세대와 화면을 종료하지 않는다', async () => {
+    const first = await page()
+    await login(first, 'staff', 'multi-' + suffix, 'changed-multitab-password')
+    await expect(first).toHaveURL(origin + '/account')
+    await first.goto(origin + '/account/password')
+    let responseReady, release
+    const ready = new Promise(resolve => { responseReady = resolve })
+    const gate = new Promise(resolve => { release = resolve })
+    await first.route('**/api/staff/me/password', async route => {
+      const response = await route.fetch()
+      responseReady()
+      await gate
+      await route.fulfill({ response })
+    })
+    await first.getByLabel('현재 비밀번호', { exact: true }).fill('changed-multitab-password')
+    await first.getByLabel('새 비밀번호', { exact: true }).fill('race-changed-password')
+    const responseReceived = first.waitForResponse(response => response.url().endsWith('/api/staff/me/password'))
+    await first.getByRole('button', { name: '비밀번호 변경', exact: true }).click()
+    await ready
+    const second = await first.context().newPage()
+    let generation
+    try {
+      await login(second, 'owner', email, password)
+      await expect(second).toHaveURL(origin + '/account')
+      await expect(second.getByText('화면 검증 점주', { exact: true })).toBeVisible()
+      generation = await second.evaluate(() => JSON.parse(localStorage.getItem('stockflow.auth.state')).generation)
+    } finally { release() }
+    await responseReceived
+    await first.waitForLoadState('networkidle')
+    // 기존 경로가 남으면 점주 접근 거절, 로그인 경로를 거쳤으면 새 점주 계정 화면이다.
+    await expect(first.getByText('점원 본인만 비밀번호를 변경할 수 있습니다.', { exact: true })
+      .or(first.getByText('화면 검증 점주', { exact: true }))).toBeVisible()
+    await expect(second.getByText('화면 검증 점주', { exact: true })).toBeVisible()
+    for (const tab of [first, second]) {
+      const current = await tab.evaluate(() => JSON.parse(localStorage.getItem('stockflow.auth.state')))
+      assert.equal(current.status, 'ready')
+      assert.equal(current.generation, generation)
+      assert.notEqual(new URL(tab.url()).pathname, '/login')
+    }
+  })
+  await regressionScenario('비밀번호 저장 후 로그인 종료 실패는 재로그인 후처리 오류로 표시', async () => {
+    const failed = await page()
+    await login(failed, 'staff', 'multi-' + suffix, 'race-changed-password')
+    await expect(failed).toHaveURL(origin + '/account')
+    await failed.goto(origin + '/account/password')
+    await expect(failed.getByLabel('현재 비밀번호', { exact: true })).toBeVisible()
+    await failed.evaluate(() => {
+      const original = navigator.locks.request.bind(navigator.locks)
+      navigator.locks.request = (...args) => {
+        navigator.locks.request = original
+        return Promise.reject(new Error('검증용 잠금 실패'))
+      }
+    })
+    await failed.getByLabel('현재 비밀번호', { exact: true }).fill('race-changed-password')
+    await failed.getByLabel('새 비밀번호', { exact: true }).fill('postprocess-changed-password')
+    const saved = failed.waitForResponse(response => response.url().endsWith('/api/staff/me/password'))
+    await failed.getByRole('button', { name: '비밀번호 변경', exact: true }).click()
+    assert.equal((await saved).status(), 204)
+    await expect(failed.getByRole('alert')).toContainText('비밀번호는 변경되었지만 재로그인 처리를 완료하지 못했습니다.')
+    await expect(failed.getByRole('alert')).not.toContainText('목록')
+    await expect(failed.getByRole('link', { name: '로그인 화면으로 이동', exact: true })).toBeVisible()
+    await expect(failed.getByLabel('새 비밀번호', { exact: true })).toHaveValue('')
+  })
+  await scenario('기존 점주 로그인·로그아웃이 두 탭의 로그인 폼으로 복귀', async () => {
+    const first = await page()
+    await login(first, 'owner', email, password)
+    await expect(first).toHaveURL(origin + '/account')
+    const second = await first.context().newPage()
+    await second.goto(origin + '/account')
+    await expect(second.getByRole('button', { name: '로그아웃', exact: true })).toBeVisible()
+    await first.getByRole('button', { name: '로그아웃', exact: true }).click()
+    for (const tab of [first, second]) {
+      await expect(tab).toHaveURL(origin + '/login')
+      await expect(tab.getByRole('button', { name: '로그인', exact: true })).toBeVisible()
+    }
+  })
+  assert.deepEqual(regressionFailures, [], '회귀 시나리오 실패')
   console.log(`실제 API 브라우저 검증 ${passed}개 통과`)
 } finally {
   for (const context of contexts) await context.close()

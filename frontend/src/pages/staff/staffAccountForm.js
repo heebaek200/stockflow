@@ -8,7 +8,9 @@ const initial = {
 }
 
 /** 계정 폼의 검증·중복 제출·오류·입력 보존을 관리한다. 입력은 메모리에만 둔다. */
-export function createStaffAccountForm({ mode, storeIds = [], submit, onChanged }) {
+export function createStaffAccountForm({ mode, storeIds = [], submit, onChanged,
+  postprocessErrorMessage = '변경은 저장되었지만 후속 처리를 완료하지 못했습니다. 다시 확인해 주세요.',
+}) {
   let state = { values: { ...initial[mode] }, pending: false, success: false }
   const listeners = new Set()
   const update = next => { state = { ...state, ...next }; listeners.forEach(listener => listener()) }
@@ -47,7 +49,7 @@ export function createStaffAccountForm({ mode, storeIds = [], submit, onChanged 
         for (const key of ['password', 'newPassword', 'currentPassword']) if (key in values) values[key] = ''
         update({ success: true, values })
         try { await onChanged?.(result) }
-        catch { update({ refreshError: new Error('변경은 저장되었지만 목록을 새로 불러오지 못했습니다. 목록을 다시 확인해 주세요.') }) }
+        catch { update({ refreshError: new Error(postprocessErrorMessage) }) }
       } catch (failure) {
         let error = failure
         if (failure.code === 'STAFF_LOGIN_ID_DUPLICATE' || failure.code === 'CURRENT_PASSWORD_INVALID') {
