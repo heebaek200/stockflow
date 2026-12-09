@@ -52,7 +52,68 @@ try {
   await expect(tab).toHaveURL(/\/stores/)
   await tab.getByRole('link', { name: '점원 관리', exact: true }).click()
   await expect(tab).toHaveURL(origin + '/staff')
-  if (process.env.UI_TEST_ONLY_STATES === 'true') {
+  if (process.env.UI_TEST_REVIEW === 'true') {
+    const login = await context.request.post(origin + '/api/auth/owners/login', { data: { email, password } })
+    const { data } = await login.json()
+    for (const name of ['첫 대상', '둘째 대상']) {
+      const response = await context.request.post(origin + '/api/staff', { headers: { Authorization: `Bearer ${data.accessToken}` },
+        data: { storeId: Number(storeId), loginId: `${name === '첫 대상' ? 'first' : 'second'}-${suffix}`, displayName: name, password, canViewDashboard: false, canCorrectReceipt: false } })
+      assert.equal(response.ok(), true)
+    }
+    await changed(() => tab.getByRole('button', { name: '목록 다시 불러오기' }).click())
+    await scenario('생성 성공 후 중복 실패에 이전 성공 메시지가 남지 않음', async () => {
+      await tab.getByLabel('소속 점포').selectOption(storeId)
+      await tab.getByLabel('로그인 ID', { exact: true }).fill(`created-${suffix}`)
+      await tab.getByLabel('이름', { exact: true }).fill('생성 검증')
+      await tab.getByLabel('비밀번호', { exact: true }).fill(password)
+      await changed(() => tab.getByRole('button', { name: '계정 만들기', exact: true }).click())
+      await expect(tab.getByText('점원 계정을 생성했습니다.', { exact: true })).toHaveCount(1)
+      await tab.getByLabel('비밀번호', { exact: true }).fill(password)
+      await tab.getByRole('button', { name: '계정 만들기', exact: true }).click()
+      await expect(tab.getByRole('alert')).toContainText('이미 사용 중인 점원 로그인 ID')
+      await expect(tab.getByText('점원 계정을 생성했습니다.', { exact: true })).toHaveCount(0)
+    })
+    await scenario('저장 성공 후 목록 조회 실패와 수동 복구', async () => {
+      await tab.route('**/api/staff?**', route => route.abort())
+      const target = tab.getByRole('article').filter({ has: tab.getByRole('heading', { name: '첫 대상', exact: true }) })
+      await target.getByLabel('대시보드 조회').check()
+      await target.getByRole('button', { name: '권한 저장' }).click()
+      await expect(tab.getByText('변경은 저장되었지만 목록을 새로 불러오지 못했습니다. 목록을 다시 확인해 주세요.', { exact: true })).toBeVisible()
+      await tab.unroute('**/api/staff?**')
+      await changed(() => tab.getByRole('button', { name: '목록 다시 불러오기' }).click())
+      await expect(tab.getByText('변경은 저장되었지만 목록을 새로 불러오지 못했습니다. 목록을 다시 확인해 주세요.', { exact: true })).toHaveCount(0)
+      await expect(target.getByLabel('대시보드 조회')).toBeChecked()
+    })
+    await scenario('계정 요청 실패 및 성공 전에는 필터·대상 변경 차단', async () => {
+      for (const kind of ['password', 'delete']) {
+        await tab.getByRole('button', { name: '계정 관리: 첫 대상' }).click()
+        if (kind === 'password') await tab.getByLabel('새 비밀번호', { exact: true }).fill(password)
+        else await tab.getByRole('button', { name: '계정 삭제', exact: true }).click()
+        let release
+        const gate = new Promise(resolve => { release = resolve })
+        const pattern = kind === 'password' ? '**/api/staff/*/password' : '**/api/staff/*'
+        await tab.route(pattern, async route => { await gate; await route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'ACCESS_DENIED', message: '접근 권한이 없습니다.' }) }) })
+        await tab.getByRole('button', { name: kind === 'password' ? '비밀번호 재설정' : '삭제', exact: true }).click()
+        await expect(tab.getByLabel('소유 점포 필터')).toBeDisabled()
+        await expect(tab.getByRole('button', { name: '계정 관리: 둘째 대상' })).toBeDisabled()
+        await expect(tab.getByRole('button', { name: '목록 다시 불러오기' })).toBeDisabled()
+        release()
+        await expect(tab.getByRole('alert').filter({ hasText: '접근 권한이 없습니다.' })).toBeVisible()
+        await expect(tab.getByLabel('소유 점포 필터')).toBeEnabled()
+        await expect(tab.getByRole('button', { name: '계정 관리: 둘째 대상' })).toBeEnabled()
+        await tab.unroute(pattern)
+        if (kind === 'delete') await tab.getByRole('button', { name: '취소', exact: true }).click()
+      }
+      await tab.getByLabel('새 비밀번호', { exact: true }).fill(password)
+      await changed(() => tab.getByRole('button', { name: '비밀번호 재설정', exact: true }).click())
+      await expect(tab.getByLabel('소유 점포 필터')).toBeEnabled()
+      await expect(tab.getByRole('button', { name: '계정 관리: 둘째 대상' })).toBeEnabled()
+      await tab.getByRole('button', { name: '계정 삭제', exact: true }).click()
+      await changed(() => tab.getByRole('button', { name: '삭제', exact: true }).click())
+      await expect(tab.getByLabel('소유 점포 필터')).toBeEnabled()
+      await expect(tab.getByRole('button', { name: '계정 관리: 둘째 대상' })).toBeEnabled()
+    })
+  } else if (process.env.UI_TEST_ONLY_STATES === 'true') {
     await expect(tab.getByText('선택한 조건에 해당하는 점원이 없습니다.', { exact: true })).toBeVisible()
     const login = await context.request.post(origin + '/api/auth/owners/login', { data: { email, password } })
     const { data } = await login.json()
@@ -100,7 +161,7 @@ try {
       await expect(staffPage.getByRole('heading', { name: '점원 계정 만들기', exact: true })).toHaveCount(0)
       await staffContext.close()
     })
-    await scenario('계정 요청 중 필터 변경 시 현재 필터로 후속 재조회', async () => {
+    await scenario('계정 요청 중 필터 변경 제한 및 완료 후 해제', async () => {
       await changed(() => tab.getByRole('button', { name: '목록 다시 불러오기' }).click())
       await changed(() => tab.getByLabel('소유 점포 필터').selectOption(storeId))
       await tab.getByRole('button', { name: '계정 관리: 접근 제한 검증' }).click()
@@ -109,11 +170,13 @@ try {
       const gate = new Promise(resolve => { release = resolve })
       await tab.route('**/api/staff/*/password', async route => { await gate; await route.continue() })
       await tab.getByRole('button', { name: '비밀번호 재설정', exact: true }).click()
-      await changed(() => tab.getByLabel('소유 점포 필터').selectOption(otherStoreId))
+      await expect(tab.getByLabel('소유 점포 필터')).toBeDisabled()
       const refreshed = tab.waitForResponse(response => /\/api\/staff\?/.test(response.url()))
       release()
       const response = await refreshed
-      assert.equal(new URL(response.url()).searchParams.get('storeId'), otherStoreId)
+      assert.equal(new URL(response.url()).searchParams.get('storeId'), storeId)
+      await expect(tab.getByLabel('소유 점포 필터')).toBeEnabled()
+      await changed(() => tab.getByLabel('소유 점포 필터').selectOption(otherStoreId))
       await expect(tab.getByRole('article')).toHaveCount(0)
       await tab.unroute('**/api/staff/*/password')
     })

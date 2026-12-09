@@ -25,6 +25,7 @@ function StaffManagement({ account }) {
   const [revision, setRevision] = useState(0)
   const [selectedId, setSelectedId] = useState()
   const [saving, setSaving] = useState(false)
+  const [accountPending, setAccountPending] = useState(false)
   const [result, setResult] = useState()
   const sequence = useRef(0)
   const mutation = useRef(false)
@@ -44,7 +45,10 @@ function StaffManagement({ account }) {
     setPending(true); setError(undefined)
     try {
       const value = await fetchAllPages(listStaff, { storeId: currentStoreId.current })
-      if (sequence.current === current) { setItems(value); setRevision(previous => previous + 1) }
+      if (sequence.current === current) {
+        setItems(value); setRevision(previous => previous + 1)
+        setResult(previous => previous?.refreshError ? { ...previous, refreshError: undefined } : previous)
+      }
     } catch (failure) {
       if (sequence.current === current) setError(failure)
       throw failure
@@ -57,9 +61,14 @@ function StaffManagement({ account }) {
   }, [refresh, storeId])
 
   async function accountChanged(change) {
-    setResult({ message: change?.type === 'delete' ? '점원 계정을 삭제했습니다.'
-      : change?.type === 'reset' ? '비밀번호를 재설정했습니다.' : '점원 계정을 생성했습니다.' })
-    await refresh()
+    setResult(undefined)
+    try {
+      await refresh()
+      if (change?.type === 'delete') setResult({ message: '점원 계정을 삭제했습니다.' })
+    } catch {
+      setResult({ message: change?.type === 'delete' ? '점원 계정을 삭제했습니다.' : undefined,
+        refreshError: new Error('변경은 저장되었지만 목록을 새로 불러오지 못했습니다. 목록을 다시 확인해 주세요.') })
+    }
   }
 
   async function apply(save) {
@@ -71,25 +80,25 @@ function StaffManagement({ account }) {
     } finally { mutation.current = false; setSaving(false) }
   }
 
-  const blocked = pending || Boolean(error) || saving
+  const blocked = pending || Boolean(error) || saving || accountPending
   return <section className="space-y-6">
     <div><h1 className="page-title">점원 관리</h1>
       <p className="mt-2 text-sm text-[#496452]">점원 계정과 점포 배정, 개별 권한을 관리합니다. 점포 이동은 기존 계정을 삭제한 뒤 새 점포에서 계정을 생성해 주세요.</p></div>
     {account.entitlementActive === false && <StatusMessage error>유효한 이용권이 없습니다. 목록은 조회할 수 있으며 변경하려면 이용권이 필요합니다.</StatusMessage>}
-    <StaffCreateForm account={account} stores={stores} storesError={storesError} onChanged={accountChanged} />
+    <div inert={accountPending ? true : undefined}><StaffCreateForm account={account} stores={stores} storesError={storesError} onChanged={accountChanged} /></div>
     {storesError && <Button secondary onClick={() => setStoreReload(value => value + 1)}>점포 목록 다시 불러오기</Button>}
     <section className="panel space-y-5" aria-label="점원 목록">
       <div className="flex flex-wrap items-end justify-between gap-3"><h2 className="text-xl font-bold">점원 목록</h2>
         <div><label htmlFor="staff-filter" className="block text-sm font-semibold">소유 점포 필터</label>
           <select id="staff-filter" className="mt-1 max-w-full rounded-lg border border-[#c9d6cb] bg-white px-3 py-2"
-            value={storeId} disabled={!stores || saving || Boolean(storesError)} onChange={event => setStoreId(event.target.value)}>
+            value={storeId} disabled={!stores || saving || accountPending || Boolean(storesError)} onChange={event => setStoreId(event.target.value)}>
             <option value="">전체 점포</option>{stores?.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
           </select></div></div>
       {result?.message && <StatusMessage>{result.message}</StatusMessage>}
       <FormError error={result?.error} /><FormError error={result?.refreshError} />
       {pending && <StatusMessage>점원 목록을 불러오는 중입니다.</StatusMessage>}
       <FormError error={error} />
-      <Button secondary disabled={pending || saving} onClick={() => { void refresh().catch(() => {}) }}>목록 다시 불러오기</Button>
+      <Button secondary disabled={pending || saving || accountPending} onClick={() => { void refresh().catch(() => {}) }}>목록 다시 불러오기</Button>
       {!pending && !error && !items.length && <StatusMessage>선택한 조건에 해당하는 점원이 없습니다.</StatusMessage>}
       <div aria-busy={pending} hidden={pending || Boolean(error)} className="grid gap-4">
         {items.map(staff => <article key={`${staff.id}:${revision}`} className="min-w-0 rounded-xl border border-[#dce4dc] p-4">
@@ -103,8 +112,8 @@ function StaffManagement({ account }) {
         </article>)}
       </div>
     </section>
-    {selected && <div hidden={pending || Boolean(error)} inert={blocked ? true : undefined}>
-      <StaffAccountActions account={account} staff={selected} onChanged={accountChanged} />
+    {selected && <div hidden={pending || Boolean(error)} inert={pending || Boolean(error) || saving ? true : undefined}>
+      <StaffAccountActions account={account} staff={selected} onChanged={accountChanged} onPendingChange={setAccountPending} />
     </div>}
   </section>
 }
