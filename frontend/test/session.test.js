@@ -9,6 +9,24 @@ const deferred = () => {
 }
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const unauthenticated = () => new ApiError(401, { code: 'UNAUTHENTICATED' })
+
+test('비밀번호 변경 성공의 로그인 종료는 모든 탭에 반영되고 새 계정 로그인은 보존한다', async context => {
+  const env = await browser(context), a = await env.tab(), b = await env.tab()
+  await env.login(a, 'A')
+  await tick()
+  const old = a.getSessionSnapshot().generation
+  a.requireReauthentication(old)
+  await tick()
+  assert.equal(a.getSessionSnapshot().status, 'anonymous')
+  assert.equal(b.getSessionSnapshot().status, 'anonymous')
+  await assert.rejects(b.requestWithSession(async () => '허용되면 안 됨'))
+  await env.login(b, 'B')
+  await tick()
+  a.requireReauthentication(old)
+  await tick()
+  assert.equal(b.getSessionSnapshot().status, 'authenticated')
+  assert.equal(b.getSessionSnapshot().account.accountId, 'B')
+})
 const tokenAccount = token => JSON.parse(Buffer.from(token.split('.')[1], 'base64url')).sub
 
 // Independent module instances represent tabs; only storage, locks, cookie and channel are shared.

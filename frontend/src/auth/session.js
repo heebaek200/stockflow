@@ -106,6 +106,11 @@ function endLogin(generation) {
   store({ ...current, status: 'ended' })
 }
 
+/** 서버에서 비밀번호 변경을 확정한 로그인만 종료하며 다른 계정의 로그인은 보존한다. */
+export function requireReauthentication(generation) {
+  endLogin(generation)
+}
+
 // Verify identity once for each login, independently in every tab.
 function verifyAccount(active) {
   if (snapshot.generation === active.generation && snapshot.status === 'authenticated') return Promise.resolve()

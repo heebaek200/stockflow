@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import {
   getSessionSnapshot,
   restoreSession,
@@ -9,6 +9,7 @@ import { FormError } from '../components/forms/FormError.jsx'
 import { StatusMessage } from '../components/ui/StatusMessage.jsx'
 import { Button } from '../components/ui/Button.jsx'
 import { AccountPage } from '../pages/account/AccountPage.jsx'
+import { StaffPasswordPage } from '../pages/account/StaffPasswordPage.jsx'
 import { BillingPage } from '../pages/billing/BillingPage.jsx'
 import { LoginPage } from '../pages/login/LoginPage.jsx'
 import { SocialAuthPanel } from '../pages/login/SocialAuthPanel.jsx'
@@ -21,11 +22,14 @@ const pages = {
   [routes.login]: LoginPage,
   [routes.signup]: SignupPage,
   [routes.account]: AccountPage,
+  [routes.accountPassword]: StaffPasswordPage,
   [routes.billing]: BillingPage,
 }
 
 /** 현재 경로에 해당하는 페이지를 공통 레이아웃 안에 표시한다. */
 export function App() {
+  // 인증 확인 중 레이아웃이 재생성되어도 같은 로그인 시도의 입력만 메모리에 보존한다.
+  const loginDraft = useRef()
   const auth = useSyncExternalStore(subscribeSession, getSessionSnapshot)
   const pathname = location.pathname
   const returnMatch = pathname.match(
@@ -38,6 +42,7 @@ export function App() {
   const publicPage = ['/', routes.login, routes.signup].includes(pathname)
   const protectedPage =
       pathname === routes.account ||
+      pathname === routes.accountPassword ||
       pathname === routes.billing ||
       isBillingReturnPath
 
@@ -47,6 +52,10 @@ export function App() {
           : auth.status === 'authenticated' && publicPage
               ? routes.account
               : pathname
+
+  useEffect(() => {
+    if (auth.status === 'authenticated' || !publicPage) loginDraft.current = undefined
+  }, [auth.status, publicPage])
 
   useEffect(() => {
     if (
@@ -122,6 +131,7 @@ export function App() {
                 {!checking && <FormError error={auth.error} />}
                 {!checking && (
                     <Page
+                        loginDraft={loginDraft}
                         account={auth.account}
                         invalidReturnPath={isInvalidBillingReturn}
                         returnParams={
