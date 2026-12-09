@@ -38,4 +38,28 @@ public class BillingOwnerOperations {
             throw new BusinessException(ErrorCode.BILLING_OPERATION_IN_PROGRESS);
         }
     }
+
+    /** 저장된 환불을 점주의 처리 중 환불로 기록한다. */
+    public void markRefundPending(long ownerId, long refundId) {
+        int updated = jdbcTemplate.update(
+                "UPDATE owner SET pending_refund_id = ? WHERE id = ? AND pending_payment_id IS NULL AND pending_refund_id IS NULL",
+                refundId,
+                ownerId
+        );
+        if (updated != 1) {
+            throw new BusinessException(ErrorCode.BILLING_OPERATION_IN_PROGRESS);
+        }
+    }
+
+    /** 확정된 환불과 일치할 때만 처리 중 참조를 해제한다. */
+    public void clearPendingRefund(long ownerId, long refundId) {
+        int updated = jdbcTemplate.update(
+                "UPDATE owner SET pending_refund_id = NULL WHERE id = ? AND pending_refund_id = ?",
+                ownerId,
+                refundId
+        );
+        if (updated != 1) {
+            throw new BusinessException(ErrorCode.BILLING_OPERATION_IN_PROGRESS);
+        }
+    }
 }

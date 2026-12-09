@@ -17,13 +17,16 @@ import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.billing.client.KakaoPayChannel;
+import com.stockflow.stockflow.billing.client.dto.PortOneCancellationResponse;
 import com.stockflow.stockflow.billing.client.dto.PortOnePaymentResponse;
 import com.stockflow.stockflow.billing.client.TossPayChannel;
 import com.stockflow.stockflow.billing.client.PortOnePaymentClient;
 import com.stockflow.stockflow.billing.dto.PaymentListResponse;
 import com.stockflow.stockflow.billing.dto.PaymentPrepareResponse;
 import com.stockflow.stockflow.billing.dto.PaymentResponse;
+import com.stockflow.stockflow.billing.dto.RefundResponse;
 import com.stockflow.stockflow.billing.entity.Payment;
+import com.stockflow.stockflow.billing.entity.Refund;
 import com.stockflow.stockflow.billing.enums.PaymentFailureCode;
 import com.stockflow.stockflow.billing.enums.PaymentProvider;
 import com.stockflow.stockflow.billing.enums.PaymentStatus;
@@ -32,6 +35,7 @@ import com.stockflow.stockflow.billing.repository.EntitlementRepository;
 import com.stockflow.stockflow.billing.repository.PaymentRepository;
 import com.stockflow.stockflow.billing.repository.RefundRepository;
 import com.stockflow.stockflow.billing.service.PaymentTransactions.PreparedPayment;
+import com.stockflow.stockflow.billing.service.PaymentTransactions.PreparedRefund;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -230,7 +234,8 @@ class PaymentServiceTest {
                 "store-test",
                 "KRW",
                 new PortOnePaymentResponse.Channel("channel-kakao-test"),
-                new PortOnePaymentResponse.Amount(9_900L)
+                new PortOnePaymentResponse.Amount(9_900L),
+                null
         )));
 
         assertThatThrownBy(() -> service.confirm(OWNER_ID, PAYMENT_ID))
@@ -318,6 +323,23 @@ class PaymentServiceTest {
     }
 
     @Test
+    void 환불_후_결제_상세는_성공_결과와_환불_불가를_서버_기록으로_반환한다() {
+        Payment approved = payment(PaymentProvider.KAKAOPAY, PaymentStatus.APPROVED, "order-42");
+        Refund succeeded = refund(approved, RefundStatus.SUCCEEDED, "refund-key", "portone-key", "cancel-42");
+        when(payments.findByIdAndOwner_Id(PAYMENT_ID, OWNER_ID)).thenReturn(Optional.of(approved));
+        when(entitlementService.responseFor(approved)).thenReturn(null);
+        when(refunds.findTopByPayment_IdAndStatusNotOrderByRequestedAtDescIdDesc(
+                PAYMENT_ID, RefundStatus.PENDING)).thenReturn(Optional.of(succeeded));
+        when(refunds.existsByPayment_IdAndStatus(PAYMENT_ID, RefundStatus.SUCCEEDED)).thenReturn(true);
+
+        PaymentResponse response = service.detail(OWNER_ID, PAYMENT_ID);
+
+        assertThat(response.refundStatus()).isEqualTo(RefundStatus.SUCCEEDED);
+        assertThat(response.refundable()).isFalse();
+        assertThat(response.entitlement()).isNull();
+    }
+
+    @Test
     void 결제_목록은_요청한_페이지_크기로_조회한다() {
         when(payments.findAllByOwner_IdOrderByRequestedAtDescIdDesc(eq(OWNER_ID), any(PageRequest.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(2, 25), 0));
@@ -328,6 +350,164 @@ class PaymentServiceTest {
         assertThat(result.page()).isEqualTo(2);
         assertThat(result.size()).isEqualTo(25);
         verify(payments).findAllByOwner_IdOrderByRequestedAtDescIdDesc(OWNER_ID, PageRequest.of(2, 25));
+    }
+
+    @Test
+    void 전액_취소_성공과_결제의_CANCELLED_상태를_확인한_뒤에만_환불을_확정한다() {
+        Payment approved = payment(PaymentProvider.KAKAOPAY, PaymentStatus.APPROVED, "order-42");
+        Refund pendingRefund = refund(approved, RefundStatus.PENDING, "request-key", "portone-key", null);
+        when(transactions.prepareRefund(eq(OWNER_ID), eq(PAYMENT_ID), eq("request-key"),
+                anyString(), any(LocalDateTime.class)))
+                .thenReturn(new PreparedRefund(approved, pendingRefund, true));
+        when(portOne.cancelPayment("order-42", "StockFlow refund portone-key", "portone-key"))
+                .thenReturn(new PortOneCancellationResponse(new PortOneCancellationResponse.Cancellation(
+                        "SUCCEEDED", "cancel-42", "pg-cancel-42", 9_900L,
+                        "StockFlow refund portone-key", "2026-12-07T12:00:00Z", "2026-12-07T12:00:01Z")));
+        Refund refundWithProviderId = refund(
+                approved, RefundStatus.PENDING, "request-key", "portone-key", "cancel-42");
+        when(transactions.rememberProviderRefundId(OWNER_ID, PAYMENT_ID, 71L, "cancel-42"))
+                .thenReturn(refundWithProviderId);
+        when(portOne.getPayment("order-42")).thenReturn(Optional.of(cancelledExternal(
+                "StockFlow refund portone-key", "cancel-42")));
+        Refund succeeded = refund(approved, RefundStatus.SUCCEEDED, "request-key", "portone-key", "cancel-42");
+        when(transactions.resolveRefund(eq(OWNER_ID), eq(PAYMENT_ID), eq(71L), eq(RefundStatus.SUCCEEDED),
+                eq("cancel-42"), any(LocalDateTime.class))).thenReturn(succeeded);
+
+        RefundResponse result = service.refund(OWNER_ID, PAYMENT_ID, "request-key");
+
+        assertThat(result.refundId()).isEqualTo(71L);
+        assertThat(result.paymentId()).isEqualTo(PAYMENT_ID);
+        assertThat(result.status()).isEqualTo(RefundStatus.SUCCEEDED);
+        verify(transactions).resolveRefund(eq(OWNER_ID), eq(PAYMENT_ID), eq(71L),
+                eq(RefundStatus.SUCCEEDED), eq("cancel-42"), any(LocalDateTime.class));
+    }
+
+    @Test
+    void 토스페이먼츠도_전액_취소가_확인된_경우에만_환불을_확정한다() {
+        Payment approved = payment(PaymentProvider.TOSS_PAY, PaymentStatus.APPROVED, "order-toss-42");
+        Refund pendingRefund = refund(approved, RefundStatus.PENDING, "toss-request", "toss-portone-key", null);
+        when(transactions.prepareRefund(eq(OWNER_ID), eq(PAYMENT_ID), eq("toss-request"),
+                anyString(), any(LocalDateTime.class)))
+                .thenReturn(new PreparedRefund(approved, pendingRefund, true));
+        when(portOne.cancelPayment("order-toss-42", "StockFlow refund toss-portone-key", "toss-portone-key"))
+                .thenReturn(new PortOneCancellationResponse(new PortOneCancellationResponse.Cancellation(
+                        "SUCCEEDED", "toss-cancel-42", "pg-toss-cancel-42", 9_900L,
+                        "StockFlow refund toss-portone-key", "2026-12-07T12:00:00Z", "2026-12-07T12:00:01Z")));
+        Refund refundWithProviderId = refund(
+                approved, RefundStatus.PENDING, "toss-request", "toss-portone-key", "toss-cancel-42");
+        when(transactions.rememberProviderRefundId(OWNER_ID, PAYMENT_ID, 71L, "toss-cancel-42"))
+                .thenReturn(refundWithProviderId);
+        when(portOne.getPayment("order-toss-42")).thenReturn(Optional.of(cancelledExternal(
+                "order-toss-42", "StockFlow refund toss-portone-key", "toss-cancel-42", "channel-toss-test")));
+        Refund succeeded = refund(
+                approved, RefundStatus.SUCCEEDED, "toss-request", "toss-portone-key", "toss-cancel-42");
+        when(transactions.resolveRefund(eq(OWNER_ID), eq(PAYMENT_ID), eq(71L), eq(RefundStatus.SUCCEEDED),
+                eq("toss-cancel-42"), any(LocalDateTime.class))).thenReturn(succeeded);
+
+        RefundResponse result = service.refund(OWNER_ID, PAYMENT_ID, "toss-request");
+
+        assertThat(result.status()).isEqualTo(RefundStatus.SUCCEEDED);
+        verify(portOne).cancelPayment("order-toss-42", "StockFlow refund toss-portone-key", "toss-portone-key");
+    }
+
+    @Test
+    void PG_환불_확정_실패는_이용권을_유지하는_실패_결과로_저장한다() {
+        Payment approved = payment(PaymentProvider.KAKAOPAY, PaymentStatus.APPROVED, "order-42");
+        Refund pendingRefund = refund(approved, RefundStatus.PENDING, "failed-request", "failed-portone-key", null);
+        when(transactions.prepareRefund(eq(OWNER_ID), eq(PAYMENT_ID), eq("failed-request"),
+                anyString(), any(LocalDateTime.class)))
+                .thenReturn(new PreparedRefund(approved, pendingRefund, true));
+        when(portOne.cancelPayment("order-42", "StockFlow refund failed-portone-key", "failed-portone-key"))
+                .thenReturn(new PortOneCancellationResponse(new PortOneCancellationResponse.Cancellation(
+                        "FAILED", "failed-cancel-42", "pg-failed-cancel-42", 9_900L,
+                        "StockFlow refund failed-portone-key", "2026-12-07T12:00:00Z", null)));
+        Refund refundWithProviderId = refund(
+                approved, RefundStatus.PENDING, "failed-request", "failed-portone-key", "failed-cancel-42");
+        when(transactions.rememberProviderRefundId(OWNER_ID, PAYMENT_ID, 71L, "failed-cancel-42"))
+                .thenReturn(refundWithProviderId);
+        Refund failed = refund(
+                approved, RefundStatus.FAILED, "failed-request", "failed-portone-key", "failed-cancel-42");
+        when(transactions.resolveRefund(eq(OWNER_ID), eq(PAYMENT_ID), eq(71L), eq(RefundStatus.FAILED),
+                eq("failed-cancel-42"), any(LocalDateTime.class))).thenReturn(failed);
+
+        RefundResponse response = service.refund(OWNER_ID, PAYMENT_ID, "failed-request");
+
+        assertThat(response.status()).isEqualTo(RefundStatus.FAILED);
+        verify(transactions).resolveRefund(eq(OWNER_ID), eq(PAYMENT_ID), eq(71L), eq(RefundStatus.FAILED),
+                eq("failed-cancel-42"), any(LocalDateTime.class));
+        verify(entitlements, never()).findByPaymentId(PAYMENT_ID);
+    }
+
+    @Test
+    void 같은_미확정_환불_재요청은_취소_POST를_다시_보내지_않고_기존_취소를_조회한다() {
+        Payment approved = payment(PaymentProvider.KAKAOPAY, PaymentStatus.APPROVED, "order-42");
+        Refund pendingRefund = refund(approved, RefundStatus.PENDING, "request-key", "portone-key", null);
+        when(transactions.prepareRefund(eq(OWNER_ID), eq(PAYMENT_ID), eq("request-key"),
+                anyString(), any(LocalDateTime.class)))
+                .thenReturn(new PreparedRefund(approved, pendingRefund, false));
+        when(portOne.getPayment("order-42")).thenReturn(Optional.of(cancelledExternal(
+                "StockFlow refund portone-key", "cancel-42")));
+        Refund succeeded = refund(approved, RefundStatus.SUCCEEDED, "request-key", "portone-key", "cancel-42");
+        when(transactions.resolveRefund(eq(OWNER_ID), eq(PAYMENT_ID), eq(71L), eq(RefundStatus.SUCCEEDED),
+                eq("cancel-42"), any(LocalDateTime.class))).thenReturn(succeeded);
+
+        RefundResponse result = service.refund(OWNER_ID, PAYMENT_ID, "request-key");
+
+        assertThat(result.status()).isEqualTo(RefundStatus.SUCCEEDED);
+        verify(portOne, never()).cancelPayment(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void PortOne의_REQUESTED_응답은_이용권을_원복하지_않고_미확정으로_남긴다() {
+        Payment approved = payment(PaymentProvider.KAKAOPAY, PaymentStatus.APPROVED, "order-42");
+        Refund pendingRefund = refund(approved, RefundStatus.PENDING, "request-key", "portone-key", null);
+        when(transactions.prepareRefund(eq(OWNER_ID), eq(PAYMENT_ID), eq("request-key"),
+                anyString(), any(LocalDateTime.class)))
+                .thenReturn(new PreparedRefund(approved, pendingRefund, true));
+        when(portOne.cancelPayment("order-42", "StockFlow refund portone-key", "portone-key"))
+                .thenReturn(new PortOneCancellationResponse(new PortOneCancellationResponse.Cancellation(
+                        "REQUESTED", "cancel-42", null, 9_900L,
+                        "StockFlow refund portone-key", "2026-12-07T12:00:00Z", null)));
+        Refund refundWithProviderId = refund(
+                approved, RefundStatus.PENDING, "request-key", "portone-key", "cancel-42");
+        when(transactions.rememberProviderRefundId(OWNER_ID, PAYMENT_ID, 71L, "cancel-42"))
+                .thenReturn(refundWithProviderId);
+
+        assertThatThrownBy(() -> service.refund(OWNER_ID, PAYMENT_ID, "request-key"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).code())
+                .isEqualTo(ErrorCode.PAYMENT_RESULT_UNCONFIRMED);
+        verify(transactions, never()).resolveRefund(anyLong(), anyLong(), anyLong(),
+                any(RefundStatus.class), any(), any(LocalDateTime.class));
+    }
+
+    private Refund refund(Payment payment, RefundStatus status, String requestKey,
+                          String portOneKey, String providerRefundId) {
+        Refund refund = mock(Refund.class);
+        when(refund.getId()).thenReturn(71L);
+        when(refund.getPayment()).thenReturn(payment);
+        when(refund.getStatus()).thenReturn(status);
+        when(refund.getRequestKey()).thenReturn(requestKey);
+        when(refund.getPortOneIdempotencyKey()).thenReturn(portOneKey);
+        when(refund.getProviderRefundId()).thenReturn(providerRefundId);
+        when(refund.getAmount()).thenReturn(9_900L);
+        return refund;
+    }
+
+    private PortOnePaymentResponse cancelledExternal(String reason, String cancellationId) {
+        return cancelledExternal("order-42", reason, cancellationId, "channel-kakao-test");
+    }
+
+    private PortOnePaymentResponse cancelledExternal(
+            String orderId, String reason, String cancellationId, String channelKey) {
+        return new PortOnePaymentResponse(
+                orderId, "transaction-42", "CANCELLED", "store-test", "KRW",
+                new PortOnePaymentResponse.Channel(channelKey),
+                new PortOnePaymentResponse.Amount(9_900L),
+                List.of(new PortOnePaymentResponse.Cancellation(
+                        "SUCCEEDED", cancellationId, "pg-cancel-42", 9_900L, reason,
+                        "2026-12-07T12:00:00Z", "2026-12-07T12:00:01Z"))
+        );
     }
 
     private Payment payment(PaymentProvider provider, PaymentStatus status, String orderId) {
@@ -361,7 +541,8 @@ class PaymentServiceTest {
                 storeId,
                 currency,
                 new PortOnePaymentResponse.Channel(channelKey),
-                new PortOnePaymentResponse.Amount(amount)
+                new PortOnePaymentResponse.Amount(amount),
+                null
         );
     }
 }
