@@ -413,6 +413,216 @@ class InventoryApiIntegrationTest {
                 """, Long.class, item)).isEqualTo(1);
     }
 
+    /** 실사 ID, 현재고, 수량 차이와 작업자가 같은 기록을 가리키는지 확인한다. */
+    @Test
+    void createsStocktakeAndLinksItsAdjustmentAndActor() throws Exception {
+        StoreFixture store = createStore();
+        long item = createItem(store);
+        initialStock(store, item, 5).andExpect(status().isCreated());
+        long owner = store.login().principal().accountId();
+        grantEntitlement(owner);
+
+        long id = createdId(postStocktake(store, store.authorization(), item, 3, 1)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value(201))
+                .andExpect(jsonPath("$.data.stock.itemId").value(is(item), Long.class))
+                .andExpect(jsonPath("$.data.stock.quantity").value(3))
+                .andExpect(jsonPath("$.data.stock.version").value(2)));
+
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM stocktake t
+                JOIN stock_movement m ON m.stocktake_id = t.id
+                JOIN stock_balance b ON b.id = t.stock_balance_id AND b.id = m.stock_balance_id
+                WHERE t.id = ? AND b.store_id = ? AND b.item_id = ?
+                  AND t.counted_quantity = 3 AND t.expected_version = 1
+                  AND m.movement_type = 'STOCKTAKE_ADJUSTMENT' AND m.balance_version = 2
+                  AND m.quantity_before = 5 AND m.quantity_delta = -2 AND m.quantity_after = 3
+                  AND t.counted_at = m.occurred_at
+                  AND t.actor_type = 'OWNER' AND m.actor_type = 'OWNER'
+                  AND t.actor_owner_id = ? AND m.actor_owner_id = t.actor_owner_id
+                  AND t.actor_staff_id IS NULL AND m.actor_staff_id IS NULL
+                """, Long.class, id, store.storeId(), item, owner)).isEqualTo(1);
+        assertThat(stocktakeCount(item)).isEqualTo(1);
+        assertThat(movementCount(item)).isEqualTo(2);
+
+        mvc.perform(get(stocktakes(store)).header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].id").value(is(id), Long.class))
+                .andExpect(jsonPath("$.data.items[0].countedQuantity").value(3))
+                .andExpect(jsonPath("$.data.items[0].expectedVersion").value(1));
+    }
+
+    /** 출고 후 기존 버전은 실패하고, 재조회한 버전으로 실물 0개를 저장할 수 있다. */
+    @Test
+    void rejectsStaleStocktakeAndAcceptsRecountWithTheVersionFromMovementHistory() throws Exception {
+        StoreFixture store = createStore();
+        long item = createItem(store);
+        initialStock(store, item, 5).andExpect(status().isCreated());
+        grantEntitlement(store.login().principal().accountId());
+        String auth = store.authorization();
+
+        var initial = mvc.perform(get(items(store) + "/{id}/stock", item).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(1));
+        long originalVersion = json.readTree(initial.andReturn().getResponse().getContentAsByteArray())
+                .get("data").get("version").asLong();
+        postDeduction(store, "issues", auth, item, ",\"quantity\":1")
+                .andExpect(status().isCreated());
+
+        postStocktake(store, auth, item, 3, originalVersion)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STOCKTAKE_STALE"));
+        assertThat(balanceValue(item, "quantity")).isEqualTo(4);
+        assertThat(balanceValue(item, "version")).isEqualTo(2);
+        assertThat(stocktakeCount(item)).isZero();
+        assertThat(movementCount(item)).isEqualTo(2);
+
+        // 화면과 동일하게 실사 시작 버전 이후의 변동과 최신 현재고를 함께 조회한다.
+        var changesSinceStart = mvc.perform(get(items(store) + "/{id}/stock/movements", item)
+                        .header(HttpHeaders.AUTHORIZATION, auth).param("afterVersion", Long.toString(originalVersion)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stock.quantity").value(4))
+                .andExpect(jsonPath("$.data.stock.version").value(2))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].type").value("CONSUMPTION_ISSUE"))
+                .andExpect(jsonPath("$.data.items[0].quantityDelta").value(-1));
+        long latestVersion = json.readTree(changesSinceStart.andReturn().getResponse().getContentAsByteArray())
+                .get("data").get("stock").get("version").asLong();
+        postStocktake(store, auth, item, 0, latestVersion)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.stock.quantity").value(0))
+                .andExpect(jsonPath("$.data.stock.version").value(3));
+        assertThat(stocktakeCount(item)).isEqualTo(1);
+        assertThat(movementCount(item)).isEqualTo(3);
+    }
+
+    /** 소속 점원의 실사 입력을 허용하고 조회, 타 점포 입력, 만료 후 입력을 차단한다. */
+    @Test
+    void scopesStocktakeWritesAndAllowsOnlyTheOwningOwnerToReadHistory() throws Exception {
+        StoreFixture store = createStore();
+        StoreFixture foreign = createStore();
+        long owner = store.login().principal().accountId();
+        long item = createItem(store);
+        long foreignItem = createItem(foreign);
+        long staff = createStaff(owner, store.storeId());
+        String staffAuth = authorization(startLogin(staff, AccountRole.STAFF));
+
+        postStocktake(store, store.authorization(), item, 0, 0)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        grantEntitlement(owner);
+        postStocktake(foreign, staffAuth, foreignItem, 0, 0).andExpect(status().isNotFound());
+        postStocktake(store, staffAuth, foreignItem, 0, 0).andExpect(status().isNotFound());
+        long id = createdId(postStocktake(store, staffAuth, item, 0, 0).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.stock.quantity").value(0))
+                .andExpect(jsonPath("$.data.stock.version").value(1)));
+
+        // 수량 차이가 0이어도 실사·변동 이력에 실제 점원과 시작 버전을 남긴다.
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM stocktake t JOIN stock_movement m ON m.stocktake_id = t.id
+                WHERE t.id = ? AND t.actor_staff_id = ? AND m.actor_staff_id = t.actor_staff_id
+                  AND t.actor_type = 'STAFF' AND m.actor_type = 'STAFF'
+                  AND t.actor_owner_id IS NULL AND m.actor_owner_id IS NULL
+                  AND t.expected_version = 0 AND m.quantity_delta = 0
+                """, Long.class, id, staff)).isEqualTo(1);
+        mvc.perform(get(stocktakes(store)).header(HttpHeaders.AUTHORIZATION, staffAuth))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mvc.perform(get(stocktakes(store)).header(HttpHeaders.AUTHORIZATION, foreign.authorization()))
+                .andExpect(status().isNotFound());
+
+        jdbc.update("UPDATE entitlement SET expires_at = UTC_TIMESTAMP(6) - INTERVAL 1 SECOND WHERE owner_id = ?", owner);
+        postStocktake(store, staffAuth, item, 1, 1)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        mvc.perform(get(stocktakes(store)).header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(1));
+        assertThat(balanceValue(item, "version")).isEqualTo(1);
+        assertThat(stocktakeCount(foreignItem)).isZero();
+    }
+
+    /** 한국 업무일 양쪽 경계, 동일 시각의 ID 정렬, 품목 필터와 윤년을 확인한다. */
+    @Test
+    void filtersAndPagesStocktakeHistoryOnAKoreanLeapDay() throws Exception {
+        StoreFixture store = createStore();
+        long item = createItem(store);
+        long other = createReceiptItem(store, "다른 품목");
+        recordStocktakeAt(store, item, 0, "2024-02-28T14:59:59.999999Z");
+        long first = recordStocktakeAt(store, item, 1, "2024-02-28T15:00:00Z");
+        long second = recordStocktakeAt(store, item, 2, "2024-02-28T15:00:00Z");
+        recordStocktakeAt(store, other, 0, "2024-02-29T14:59:59.999999Z");
+        recordStocktakeAt(store, item, 3, "2024-02-29T15:00:00Z");
+
+        for (int page = 0; page <= 2; page++) {
+            var result = mvc.perform(get(stocktakes(store)).header(HttpHeaders.AUTHORIZATION, store.authorization())
+                            .param("fromDate", "2024-02-29").param("toDate", "2024-02-29")
+                            .param("itemId", Long.toString(item)).param("size", "1")
+                            .param("page", Integer.toString(page)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(2));
+            if (page == 2) {
+                result.andExpect(jsonPath("$.data.items").isEmpty());
+            } else {
+                result.andExpect(jsonPath("$.data.items[0].id").value(is(page == 0 ? second : first), Long.class));
+            }
+        }
+        mvc.perform(get(stocktakes(store)).header(HttpHeaders.AUTHORIZATION, store.authorization())
+                        .param("fromDate", "2024-02-29").param("toDate", "2024-02-29"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(3));
+        mvc.perform(get(stocktakes(store)).header(HttpHeaders.AUTHORIZATION, store.authorization())
+                        .param("fromDate", "2026-02-29"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    /** 입력 형식과 업무 입력 오류를 구분하고 잘못된 실사 기록을 저장하지 않는다. */
+    @Test
+    void rejectsInvalidStocktakeQuantityAndVersionWithoutChangingStock() throws Exception {
+        StoreFixture store = createStore();
+        long item = createItem(store);
+        grantEntitlement(store.login().principal().accountId());
+        String auth = store.authorization();
+
+        postStocktake(store, auth, item, -1, 0)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("countedQuantity"))
+                .andExpect(jsonPath("$.errors[0].code").value("OUT_OF_RANGE"));
+        postStocktake(store, auth, item, 1, -1)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("expectedVersion"))
+                .andExpect(jsonPath("$.errors[0].code").value("OUT_OF_RANGE"));
+        mvc.perform(post(stocktakes(store)).header(HttpHeaders.AUTHORIZATION, auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"itemId\":" + item + ",\"countedQuantity\":1.5,\"expectedVersion\":0}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        mvc.perform(get(stocktakes(store)).header(HttpHeaders.AUTHORIZATION, auth)
+                        .param("fromDate", "2026-12-09").param("toDate", "2026-12-08"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        assertThat(balanceValue(item, "quantity")).isZero();
+        assertThat(balanceValue(item, "version")).isZero();
+        assertThat(stocktakeCount(item)).isZero();
+        assertThat(movementCount(item)).isZero();
+    }
+
+    private ResultActions postStocktake(StoreFixture store, String auth, long item, long quantity, long version)
+            throws Exception {
+        return mvc.perform(post(stocktakes(store)).header(HttpHeaders.AUTHORIZATION, auth)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"itemId":%d,"countedQuantity":%d,"expectedVersion":%d}
+                        """.formatted(item, quantity, version)));
+    }
+
+    private static String stocktakes(StoreFixture store) {
+        return "/api/stores/" + store.storeId() + "/stocktakes";
+    }
+
+    private long stocktakeCount(long item) {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM stocktake t JOIN stock_balance b ON b.id = t.stock_balance_id
+                WHERE b.item_id = ?
+                """, Long.class, item);
+    }
+
+    /** 테스트가 실행된 날짜와 무관하게 이력의 한국 업무일 경계를 준비한다. */
+    private long recordStocktakeAt(StoreFixture store, long item, long version, String countedAt) {
+        return transaction.execute(status -> changes.applyStocktake(store.login().principal(),
+                store.storeId(), item, version, 1, Instant.parse(countedAt)).getStocktake().getId());
+    }
+
     /** JWT가 유효해도 점포 범위를 벗어난 요청과 점원의 재고 쓰기를 거부한다. */
     @Test
     void enforcesOwnershipStaffAssignmentAndActiveEntitlement() throws Exception {

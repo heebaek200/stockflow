@@ -11,12 +11,21 @@ import {
     refundPayment,
 } from '../../api/billingApi.js'
 import { routes } from '../../app/routes.js'
+import {
+    clearRefundRequestKey,
+    hasRefundRequestKey,
+    readExistingRefundRequestKey,
+    readRefundAttempt,
+    readRefundRequestKey,
+    REFUND_ATTEMPT_PREFIX,
+    refundAttemptStorageKey,
+    saveRefundAttemptMode,
+} from './refundAttemptStorage.js'
 
 const PRICE = 9900
 const PAGE_SIZE = 20
 const PREPARE_KEY = 'stockflow.billing.prepare'
 const PAYMENT_REF_PREFIX = 'stockflow.billing.payment.'
-const REFUND_ATTEMPT_PREFIX = 'stockflow.billing.refund.'
 
 const providerNames = {
     KAKAOPAY: '카카오페이',
@@ -63,6 +72,14 @@ function getEntitlementState(state) {
     if (state === 'INACTIVE') return '만료'
     if (state === 'NOT_PURCHASED') return '구매 이력 없음'
     return '확인 중'
+}
+
+function getRefundStatus(status, attemptMode) {
+    if (status === 'SUCCEEDED') return '환불 완료'
+    if (status === 'FAILED') return '환불 실패'
+    if (attemptMode === 'recheck') return '환불 결과 확인 필요'
+    if (attemptMode === 'retry') return '다른 처리 종료 후 재시도 대기'
+    return '확정된 환불 이력 없음'
 }
 
 function formatAmount(amount) {
@@ -144,22 +161,6 @@ function readPaymentReference(paymentId) {
     }
 }
 
-/** 미확정 환불 재요청에 같은 키를 쓰고, 계정별 결제 키를 분리한다. */
-function readRefundRequestKey(accountId, paymentId) {
-    const storageKey = `${REFUND_ATTEMPT_PREFIX}${accountId}.${paymentId}`
-    const saved = sessionStorage.getItem(storageKey)
-    if (saved) return saved
-
-    const requestKey = crypto.randomUUID()
-    sessionStorage.setItem(storageKey, requestKey)
-    return requestKey
-}
-
-/** 환불 성공 또는 확정 실패 뒤에는 다음 환불 시도가 새 키를 사용하도록 정리한다. */
-function clearRefundRequestKey(accountId, paymentId) {
-    sessionStorage.removeItem(`${REFUND_ATTEMPT_PREFIX}${accountId}.${paymentId}`)
-}
-
 /**
  * SDK 결과는 서버에 확인을 요청하는 분류값으로만 사용한다.
  * 결제 완료 여부는 항상 서버 응답으로 판단한다.
@@ -181,7 +182,7 @@ function getReturnQuery() {
     }
 }
 
-export function BillingPage({ account, returnParams, invalidReturnPath = false }) {
+export function BillingPage({ account, returnParams, invalidReturnPath = false, onApiError }) {
     const [provider, setProvider] = useState('KAKAOPAY')
     const [payments, setPayments] = useState([])
     const [historyLoading, setHistoryLoading] = useState(true)
@@ -193,7 +194,41 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
     const [message, setMessage] = useState('')
     const [error, setError] = useState(null)
     const [pending, setPending] = useState(false)
+    const [, setRefundAttemptRevision] = useState(0)
     const handledReturn = useRef(false)
+
+    useEffect(() => {
+        if (!account?.accountId) return undefined
+
+        const keyPrefix = `${REFUND_ATTEMPT_PREFIX}${account.accountId}.`
+        const handleRefundAttemptStorage = (event) => {
+            if (!event.key?.startsWith(keyPrefix)) return
+
+            setRefundAttemptRevision((revision) => revision + 1)
+            const paymentId = selectedPayment?.paymentId
+            if (paymentId && event.key === refundAttemptStorageKey(account.accountId, paymentId)) {
+                void getPayment(paymentId)
+                    .then(payment => {
+                        // 조회가 끝난 시점에도 같은 결제가 선택된 경우에만 상세를 갱신한다.
+                        setSelectedPayment(current =>
+                            current?.paymentId === paymentId ? payment : current,
+                        )
+                    })
+                    .catch(() => {})
+            }
+        }
+
+        window.addEventListener('storage', handleRefundAttemptStorage)
+        return () => window.removeEventListener('storage', handleRefundAttemptStorage)
+    }, [account?.accountId, selectedPayment?.paymentId])
+
+    const reportAccessError = useCallback((requestError) => {
+        if (!['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(requestError?.code)) {
+            return false
+        }
+        onApiError?.(requestError)
+        return true
+    }, [onApiError])
 
     const refreshPage = useCallback(async (targetPage = 0, { preserveFeedback = false } = {}) => {
         if (!preserveFeedback) setError(null)
@@ -210,10 +245,13 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
             setTotalElements(paymentResult.totalElements ?? 0)
             setCurrentEntitlement(entitlementResult)
             setHistoryLoaded(true)
+        } catch (requestError) {
+            reportAccessError(requestError)
+            throw requestError
         } finally {
             setHistoryLoading(false)
         }
-    }, [])
+    }, [reportAccessError])
 
     useEffect(() => {
         if (account?.role !== 'OWNER' || invalidReturnPath) return
@@ -252,6 +290,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
             await refreshPage()
             return payment
         } catch (requestError) {
+            if (reportAccessError(requestError)) return null
             setError(requestError)
             const resultUnconfirmed = requestError.code === 'PAYMENT_RESULT_UNCONFIRMED'
             setMessage(
@@ -278,7 +317,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
         } finally {
             setPending(false)
         }
-    }, [account?.accountId, refreshPage])
+    }, [account?.accountId, refreshPage, reportAccessError])
 
     useEffect(() => {
         if (
@@ -359,7 +398,9 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
 
         }
 
-        void handleReturn().catch(setError)
+        void handleReturn().catch((requestError) => {
+            if (!reportAccessError(requestError)) setError(requestError)
+        })
     }, [
         account?.accountId,
         account?.role,
@@ -367,6 +408,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
         returnParams,
         confirmAndRefresh,
         refreshPage,
+        reportAccessError,
     ])
 
     /**
@@ -443,6 +485,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
             )
 
         } catch (requestError) {
+            if (reportAccessError(requestError)) return
             setError(requestError)
             const operationInProgress = requestError.code === 'BILLING_OPERATION_IN_PROGRESS'
             setMessage(
@@ -475,6 +518,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
                     : '',
             )
         } catch (requestError) {
+            if (reportAccessError(requestError)) return
             setError(requestError)
         } finally {
             setPending(false)
@@ -486,13 +530,42 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
         await confirmAndRefresh(paymentId, 'approve')
     }
 
-    /** 조회된 환불 자격을 보여주고 서버에서 다시 검증하도록 전액 환불을 요청한다. */
+    /** 신규 환불과 저장된 미확정 시도의 재확인을 구분하고 서버 결과만 표시한다. */
     async function startRefund() {
-        if (!selectedPayment || !selectedPayment.refundable || pending) return
-        if (!window.confirm('이 결제를 전액 환불할까요? 테스트 결제사의 환불 요청이 전송됩니다.')) return
+        if (!selectedPayment || pending) return
 
         const paymentId = selectedPayment.paymentId
-        const requestKey = readRefundRequestKey(account.accountId, paymentId)
+        const sameAttemptExists = hasRefundRequestKey(account.accountId, paymentId)
+        if (!selectedPayment.refundable && !sameAttemptExists) return
+        if (
+            !sameAttemptExists &&
+            !window.confirm('이 결제를 전액 환불할까요? 테스트 결제사의 환불 요청이 전송됩니다.')
+        ) return
+
+        let requestKey
+        try {
+            if (sameAttemptExists) {
+                // 재확인 중 다른 탭이 확정 키를 지웠다면 새 환불 시도를 만들지 않는다.
+                requestKey = await readExistingRefundRequestKey(account.accountId, paymentId)
+                if (!requestKey) {
+                    setMessage('기존 환불 요청 키가 없어 새 환불 요청은 보내지 않았습니다. 최신 결제 상태를 다시 불러왔습니다.')
+                    try {
+                        setSelectedPayment(await getPayment(paymentId))
+                        await refreshPage(page, { preserveFeedback: true })
+                    } catch (refreshError) {
+                        if (!reportAccessError(refreshError)) setError(refreshError)
+                    }
+                    return
+                }
+            } else {
+                requestKey = await readRefundRequestKey(account.accountId, paymentId)
+            }
+            setRefundAttemptRevision((revision) => revision + 1)
+        } catch (requestError) {
+            setError(requestError)
+            setMessage('환불 요청을 안전하게 준비하지 못했습니다. 다시 시도해 주세요.')
+            return
+        }
         setPending(true)
         setError(null)
         setMessage('환불 결과를 확인하고 있습니다.')
@@ -501,43 +574,87 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
         try {
             result = await refundPayment(paymentId, requestKey)
         } catch (requestError) {
+            if (reportAccessError(requestError)) {
+                setPending(false)
+                return
+            }
             setError(requestError)
-            setMessage(
-                requestError.code === 'PAYMENT_RESULT_UNCONFIRMED'
-                    ? '환불 결과가 아직 확정되지 않았습니다. 같은 결제 상세에서 같은 환불 요청을 다시 확인해 주세요.'
-                    : '',
-            )
+
             if (requestError.code === 'PAYMENT_RESULT_UNCONFIRMED') {
+                await saveRefundAttemptMode(account.accountId, paymentId, requestKey, 'recheck')
+                setRefundAttemptRevision((revision) => revision + 1)
+                setMessage('환불 결과가 미확정입니다. 같은 결제 건에서 같은 요청으로 다시 확인해 주세요.')
+            } else if (requestError.code === 'BILLING_OPERATION_IN_PROGRESS') {
+                await saveRefundAttemptMode(account.accountId, paymentId, requestKey, 'retry')
+                setRefundAttemptRevision((revision) => revision + 1)
+                setMessage('다른 결제 또는 환불이 처리 중입니다. 새 요청을 시작하지 말고 잠시 후 다시 확인해 주세요.')
+            } else if (requestError.code === 'REFUND_NOT_ELIGIBLE') {
+                // 서버가 새 시도를 거절했으므로 이 키는 더 이상 미확정 시도에 연결되지 않는다.
+                await clearRefundRequestKey(account.accountId, paymentId, requestKey)
+                setRefundAttemptRevision((revision) => revision + 1)
+                setMessage('환불 요청 시점에 자격 조건이 충족되지 않아 거절됐습니다. 결제 내역과 이용권을 다시 확인해 주세요.')
+            } else {
+                // 결과를 단정할 수 없는 오류에서는 같은 키를 보존해 안전하게 재확인한다.
+                await saveRefundAttemptMode(account.accountId, paymentId, requestKey, 'recheck')
+                setRefundAttemptRevision((revision) => revision + 1)
+                setMessage('환불 결과를 확정하지 못했습니다. 성공으로 표시하지 않으며 같은 요청으로 다시 확인할 수 있습니다.')
+            }
+
+            if (requestError.code === 'PAYMENT_RESULT_UNCONFIRMED'
+                || requestError.code === 'BILLING_OPERATION_IN_PROGRESS'
+                || requestError.code === 'REFUND_NOT_ELIGIBLE') {
                 try {
                     setSelectedPayment(await getPayment(paymentId))
-                } catch {
-                    // 미확정 환불의 재확인 키를 유지하고 원래 안내를 보존한다.
+                } catch (refreshError) {
+                    reportAccessError(refreshError)
                 }
                 try {
                     await refreshPage(page, { preserveFeedback: true })
                 } catch {
-                    // 새로고침 실패가 미확정 환불 안내를 덮지 않게 한다.
+                    // 조회 실패가 환불 결과 안내를 성공 상태로 바꾸지 않게 한다.
                 }
             }
             setPending(false)
             return
         }
 
-        clearRefundRequestKey(account.accountId, paymentId)
-        setMessage(
-            result.status === 'SUCCEEDED'
-                ? '서버에서 전액 환불을 확인했습니다. 이용권 상태를 갱신했습니다.'
-                : '환불 실패가 확인됐습니다. 이용권은 유지됩니다. 자격이 남아 있으면 다시 시도할 수 있습니다.',
-        )
+        if (result.status !== 'SUCCEEDED' && result.status !== 'FAILED') {
+            await saveRefundAttemptMode(account.accountId, paymentId, requestKey, 'recheck')
+            setRefundAttemptRevision((revision) => revision + 1)
+            setError(new Error('환불 결과가 계약된 확정 상태가 아닙니다.'))
+            setMessage('환불 결과를 확정하지 못했습니다. 같은 요청으로 다시 확인해 주세요.')
+            setPending(false)
+            return
+        }
+
+        await clearRefundRequestKey(account.accountId, paymentId, requestKey)
+        setRefundAttemptRevision((revision) => revision + 1)
+        const resultMessage = result.status === 'SUCCEEDED'
+            ? '서버에서 전액 환불을 확인했습니다. 결제 내역과 이용권 기간을 갱신합니다.'
+            : '환불 실패가 확인됐습니다. 이용권 기간은 유지됩니다. 자격이 남아 있으면 다시 시도할 수 있습니다.'
+        setMessage(resultMessage)
+
         try {
             setSelectedPayment(await getPayment(paymentId))
-            await refreshPage(page)
+            await refreshPage(page, { preserveFeedback: true })
         } catch (refreshError) {
-            setError(refreshError)
+            if (!reportAccessError(refreshError)) {
+                setError(refreshError)
+                setMessage(`${resultMessage} 최신 상태를 불러오지 못했습니다. 새로고침해 주세요.`)
+            }
         } finally {
             setPending(false)
         }
     }
+
+    const selectedRefundAttempt = selectedPayment
+        ? readRefundAttempt(account.accountId, selectedPayment.paymentId)
+        : null
+    const selectedHasRefundAttempt = Boolean(selectedRefundAttempt?.requestKey)
+    const refundStatusLabel = getRefundStatus(
+        selectedPayment?.refundStatus,
+        selectedRefundAttempt?.mode,
+    )
 
     if (invalidReturnPath) {
         return (
@@ -778,9 +895,25 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
                             )}
                         </dd>
                         <dt className="text-[#52645a]">환불 상태</dt>
-                        <dd>{selectedPayment.refundStatus ?? '환불 이력 없음'}</dd>
-                        <dt className="text-[#52645a]">환불 자격</dt>
+                        <dd>{refundStatusLabel}</dd>
+                        <dt className="text-[#52645a]">새 환불 요청 자격</dt>
                         <dd>{selectedPayment.refundable ? '가능' : '불가'}</dd>
+                        {selectedRefundAttempt?.mode === 'recheck' && (
+                            <dd className="text-sm text-[#52645a] sm:col-span-2">
+                                브라우저에 같은 요청 키가 저장되어 있어 서버 결과를 다시 확인할 수 있습니다.
+                                저장된 키만으로 서버가 환불 요청을 접수했거나 환불이 완료됐다고 판단하지 않습니다.
+                            </dd>
+                        )}
+                        {selectedRefundAttempt?.mode === 'retry' && (
+                            <dd className="text-sm text-[#52645a] sm:col-span-2">
+                                다른 결제 또는 환불이 처리 중이라는 응답을 받았습니다.
+                                처리가 끝난 뒤 저장된 같은 요청 키로 다시 확인해 주세요.
+                            </dd>
+                        )}
+                        <dd className="text-sm text-[#52645a] sm:col-span-2">
+                            환불은 획득 후 24시간 이내의 최신 미환불 이용권 결제만 신청할 수 있습니다.
+                            화면의 가능 여부는 조회 시점 기준이며, 서버가 요청할 때 다시 확인합니다.
+                        </dd>
                     </dl>
 
                     {selectedPayment.entitlement ? (
@@ -812,7 +945,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
                         </button>
                     )}
 
-                    {selectedPayment.refundable && (
+                    {(selectedPayment.refundable || selectedHasRefundAttempt) && (
                         <button
                             type="button"
                             className="w-fit rounded-lg border border-[#9cb6a3] bg-white px-4 py-2.5 text-sm font-semibold text-[#204d35] disabled:opacity-50"
@@ -821,7 +954,13 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
                                 void startRefund()
                             }}
                         >
-                            {pending ? '환불 확인 중…' : '테스트 전액 환불'}
+                            {pending
+                                ? '환불 확인 중…'
+                                : !selectedHasRefundAttempt
+                                    ? '전액 환불 요청'
+                                    : selectedRefundAttempt?.mode === 'retry'
+                                        ? '같은 요청으로 다시 시도'
+                                        : '같은 환불 결과 다시 확인'}
                         </button>
                     )}
                 </section>
