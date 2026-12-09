@@ -21,7 +21,7 @@ import { StoreOnboardingGuidePage } from '../pages/stores/StoreOnboardingGuidePa
 import { StoreSettingsPage } from '../pages/stores/StoreSettingsPage.jsx'
 import { StoreRouteFrame } from '../pages/stores/StoreRouteFrame.jsx'
 import { getSelectedStoreId, markStoreSelected } from '../pages/stores/storeSelectionState.js'
-import { hasSkippedStoreOnboarding } from '../pages/stores/storeOnboardingState.js'
+import { hasSkippedStoreOnboarding, isStoreOnboardingPending } from '../pages/stores/storeOnboardingState.js'
 import { routes } from './routes.js'
 
 const pages = {
@@ -44,10 +44,13 @@ export function App() {
   const isInvalidBillingReturn = isBillingReturnPath && !returnMatch
   const publicPage = ['/', routes.login, routes.signup].includes(pathname)
   const authenticatedLanding = auth.status === 'authenticated' && publicPage
-  const skippedOnboarding = auth.account?.role === 'OWNER'
-    && (auth.account.ownerContext?.activeStoreIds ?? []).some(id => hasSkippedStoreOnboarding(auth.account.accountId, id))
+  const loginStoreId = auth.account?.role === 'OWNER' ? auth.account.ownerContext?.activeStoreIds?.[0] : undefined
+  const skippedOnboarding = loginStoreId != null
+    && hasSkippedStoreOnboarding(auth.account.accountId, loginStoreId)
+  const pendingOnboarding = loginStoreId != null
+    && isStoreOnboardingPending(auth.account.accountId, loginStoreId)
   const requestedPath = auth.status === 'anonymous' && auth.generation && !publicPage ? routes.login
-    : authenticatedLanding ? routes.accountHomePath(auth.account, { skipped: skippedOnboarding }) : pathname
+    : authenticatedLanding ? routes.accountHomePath(auth.account, { pending: pendingOnboarding, skipped: skippedOnboarding }) : pathname
   const requestedStoreRoute = routes.resolveStoreRoute(requestedPath)
   const authorizedPath = auth.status === 'authenticated' ? routes.ownerAccessPath(requestedPath, auth.account) : requestedPath
   const path = auth.status === 'authenticated' && auth.account?.role === 'OWNER'

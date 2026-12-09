@@ -47,7 +47,7 @@ export function StoreCreatePage({ account }) {
         <TextField label="매출 구간" name="salesBand" type="text" maxLength={32} disabled={!canCreate || request.pending} error={request.error?.fields?.salesBand} />
         <TextField label="매장 규모" name="sizeBand" type="text" maxLength={32} disabled={!canCreate || request.pending} error={request.error?.fields?.sizeBand} />
         <FormError error={request.error} />
-        <div className="flex items-center gap-4"><Button type="submit" disabled={!canCreate || request.pending}>{request.pending ? '등록 중…' : '등록'}</Button>
+        <div className="flex items-center gap-4"><Button type="submit" disabled={!canCreate || request.pending || created}>{request.pending ? '등록 중…' : '등록'}</Button>
           <a className="text-sm font-semibold text-[#204d35] underline" href={routes.stores}>취소</a></div>
       </form>
     </section>

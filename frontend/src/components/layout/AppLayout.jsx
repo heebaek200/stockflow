@@ -27,7 +27,7 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
           <div className="flex items-center gap-5"><a className="text-xl font-bold tracking-tight text-[#193c2b]" href={routes.login}>StockFlow</a>
             {selectedStore && <span className="border-l border-[#dce4dc] pl-5 text-sm font-semibold text-[#405b48]">{currentStoreName}</span>}</div>
           <nav aria-label="계정 메뉴" className="flex gap-5 text-sm font-medium">
-            {account ? <>{account.role === 'OWNER' && selectedStore && path !== routes.stores && <a href={routes.stores}>점포 관리</a>}<a href={routes.account}>내 계정</a></>
+            {account ? <>{account.role === 'OWNER' && path !== routes.stores && <a href={routes.stores}>점포 관리</a>}<a href={routes.account}>내 계정</a></>
               : <><a href={routes.login}>로그인</a><a href={routes.signup}>점주 가입</a></>}
           </nav>
           {!loginLayout && selectedStore && <details className="relative md:hidden">

@@ -15,8 +15,11 @@ export function StoreSettingsPage({ account, storeId, store, onStoreUpdated }) {
 
   useEffect(() => {
     setFields(fieldsFrom(store))
+  }, [store.id, store.name, store.areaCode, store.salesBand, store.sizeBand])
+
+  useEffect(() => {
     setSaved(false)
-  }, [store.id, store.name, store.areaCode])
+  }, [store.id])
 
   function change(event) {
     setFields(current => ({ ...current, [event.target.name]: event.target.value }))
