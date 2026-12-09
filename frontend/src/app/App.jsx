@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import {
   getSessionSnapshot,
   restoreSession,
@@ -9,6 +9,7 @@ import { FormError } from '../components/forms/FormError.jsx'
 import { StatusMessage } from '../components/ui/StatusMessage.jsx'
 import { Button } from '../components/ui/Button.jsx'
 import { AccountPage } from '../pages/account/AccountPage.jsx'
+import { StaffPasswordPage } from '../pages/account/StaffPasswordPage.jsx'
 import { BillingPage } from '../pages/billing/BillingPage.jsx'
 import { LoginPage } from '../pages/login/LoginPage.jsx'
 import { SocialAuthPanel } from '../pages/login/SocialAuthPanel.jsx'
@@ -29,6 +30,7 @@ const pages = {
   [routes.login]: LoginPage,
   [routes.signup]: SignupPage,
   [routes.account]: AccountPage,
+  [routes.accountPassword]: StaffPasswordPage,
   [routes.stores]: StoresPage,
   [routes.newStore]: StoreCreatePage,
   [routes.billing]: BillingPage,
@@ -37,6 +39,8 @@ const storePages = { dashboard: StoreDashboardPage, onboarding: StoreOnboardingG
 
 /** 현재 경로에 해당하는 페이지를 공통 레이아웃 안에 표시한다. */
 export function App() {
+  // 인증 확인 중 레이아웃이 재생성되어도 같은 로그인 시도의 입력만 메모리에 보존한다.
+  const loginDraft = useRef()
   const auth = useSyncExternalStore(subscribeSession, getSessionSnapshot)
   const pathname = location.pathname
   const returnMatch = pathname.match(/^\/billing\/return\/(kakaopay|toss-pay)\/([1-9]\d*)\/result$/)
@@ -58,8 +62,12 @@ export function App() {
       ? requestedStoreRoute.storeId : getSelectedStoreId(auth.account.accountId))
     : authorizedPath
   const storeRoute = routes.resolveStoreRoute(path)
-  const protectedPath = path === routes.account || path === routes.stores || path === routes.newStore
-    || pathname === routes.billing || isBillingReturnPath || Boolean(storeRoute)
+  const protectedPath = path === routes.account || path === routes.accountPassword || path === routes.stores || path === routes.newStore
+    || path === routes.billing || path === routes.billingReturn || path.startsWith(`${routes.billingReturn}/`) || Boolean(storeRoute)
+
+  useEffect(() => {
+    if (auth.status === 'authenticated' || !publicPage) loginDraft.current = undefined
+  }, [auth.status, publicPage])
 
   useEffect(() => {
     if ((auth.status === 'checking' && !auth.error)
@@ -75,7 +83,7 @@ export function App() {
     }
   }, [auth.account?.accountId, authenticatedLanding, requestedStoreRoute?.storeId])
 
-  const Page = isBillingReturnPath ? BillingPage
+  const Page = isBillingReturnPath && path === pathname ? BillingPage
     : storeRoute ? storePages[storeRoute.screen] ?? NotFoundPage : pages[path] ?? NotFoundPage
   const checking = auth.status === 'checking' || (protectedPath && auth.status !== 'authenticated')
   if (storeRoute && !checking && auth.account?.role === 'OWNER') {
@@ -90,8 +98,9 @@ export function App() {
         {checking && <><StatusMessage>계정 정보를 확인하는 중입니다.</StatusMessage><FormError error={auth.error} />
           {auth.error && <Button onClick={() => { void restoreSession().catch(() => {}) }}>다시 확인</Button>}</>}
         <div hidden={checking} inert={checking ? true : undefined}>
-          {!checking && <FormError error={auth.error} />}
+          {!checking && Page !== LoginPage && <FormError error={auth.error} />}
           {(!checking || auth.account) && <Page account={auth.account} storeId={storeRoute?.storeId} screen={storeRoute?.screen}
+            loginDraft={loginDraft} loginError={auth.error}
             invalidReturnPath={isInvalidBillingReturn}
             returnParams={returnMatch ? { provider: returnMatch[1], paymentId: returnMatch[2], outcome: 'result' } : null} />}
         </div>
