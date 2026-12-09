@@ -33,6 +33,18 @@ export function getPayment(paymentId) {
   ))
 }
 
+/** 같은 환불 요청 키를 사용해 해당 결제의 전액 환불을 요청하거나 결과를 재확인한다. */
+export function refundPayment(paymentId, requestKey) {
+  return requestWithSession(accessToken => request(
+    `/api/payments/${encodeURIComponent(paymentId)}/refunds`,
+    {
+      method: 'POST',
+      accessToken,
+      headers: { 'Idempotency-Key': requestKey },
+    },
+  ))
+}
+
 /** 현재 이용권 상태와 최종 만료 시각을 조회한다. */
 export function getCurrentEntitlement() {
   return requestWithSession(accessToken => request('/api/entitlements/current', { accessToken }))

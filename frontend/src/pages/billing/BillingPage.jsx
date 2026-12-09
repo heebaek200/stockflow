@@ -8,6 +8,7 @@ import {
     getPayment,
     getPayments,
     preparePayment,
+    refundPayment,
 } from '../../api/billingApi.js'
 import { routes } from '../../app/routes.js'
 
@@ -15,6 +16,7 @@ const PRICE = 9900
 const PAGE_SIZE = 20
 const PREPARE_KEY = 'stockflow.billing.prepare'
 const PAYMENT_REF_PREFIX = 'stockflow.billing.payment.'
+const REFUND_ATTEMPT_PREFIX = 'stockflow.billing.refund.'
 
 const providerNames = {
     KAKAOPAY: '카카오페이',
@@ -140,6 +142,22 @@ function readPaymentReference(paymentId) {
     } catch {
         return null
     }
+}
+
+/** 미확정 환불 재요청에 같은 키를 쓰고, 계정별 결제 키를 분리한다. */
+function readRefundRequestKey(accountId, paymentId) {
+    const storageKey = `${REFUND_ATTEMPT_PREFIX}${accountId}.${paymentId}`
+    const saved = sessionStorage.getItem(storageKey)
+    if (saved) return saved
+
+    const requestKey = crypto.randomUUID()
+    sessionStorage.setItem(storageKey, requestKey)
+    return requestKey
+}
+
+/** 환불 성공 또는 확정 실패 뒤에는 다음 환불 시도가 새 키를 사용하도록 정리한다. */
+function clearRefundRequestKey(accountId, paymentId) {
+    sessionStorage.removeItem(`${REFUND_ATTEMPT_PREFIX}${accountId}.${paymentId}`)
 }
 
 /**
@@ -468,6 +486,59 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
         await confirmAndRefresh(paymentId, 'approve')
     }
 
+    /** 조회된 환불 자격을 보여주고 서버에서 다시 검증하도록 전액 환불을 요청한다. */
+    async function startRefund() {
+        if (!selectedPayment || !selectedPayment.refundable || pending) return
+        if (!window.confirm('이 결제를 전액 환불할까요? 테스트 결제사의 환불 요청이 전송됩니다.')) return
+
+        const paymentId = selectedPayment.paymentId
+        const requestKey = readRefundRequestKey(account.accountId, paymentId)
+        setPending(true)
+        setError(null)
+        setMessage('환불 결과를 확인하고 있습니다.')
+
+        let result
+        try {
+            result = await refundPayment(paymentId, requestKey)
+        } catch (requestError) {
+            setError(requestError)
+            setMessage(
+                requestError.code === 'PAYMENT_RESULT_UNCONFIRMED'
+                    ? '환불 결과가 아직 확정되지 않았습니다. 같은 결제 상세에서 같은 환불 요청을 다시 확인해 주세요.'
+                    : '',
+            )
+            if (requestError.code === 'PAYMENT_RESULT_UNCONFIRMED') {
+                try {
+                    setSelectedPayment(await getPayment(paymentId))
+                } catch {
+                    // 미확정 환불의 재확인 키를 유지하고 원래 안내를 보존한다.
+                }
+                try {
+                    await refreshPage(page, { preserveFeedback: true })
+                } catch {
+                    // 새로고침 실패가 미확정 환불 안내를 덮지 않게 한다.
+                }
+            }
+            setPending(false)
+            return
+        }
+
+        clearRefundRequestKey(account.accountId, paymentId)
+        setMessage(
+            result.status === 'SUCCEEDED'
+                ? '서버에서 전액 환불을 확인했습니다. 이용권 상태를 갱신했습니다.'
+                : '환불 실패가 확인됐습니다. 이용권은 유지됩니다. 자격이 남아 있으면 다시 시도할 수 있습니다.',
+        )
+        try {
+            setSelectedPayment(await getPayment(paymentId))
+            await refreshPage(page)
+        } catch (refreshError) {
+            setError(refreshError)
+        } finally {
+            setPending(false)
+        }
+    }
+
     if (invalidReturnPath) {
         return (
             <section className="space-y-5">
@@ -708,6 +779,8 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
                         </dd>
                         <dt className="text-[#52645a]">환불 상태</dt>
                         <dd>{selectedPayment.refundStatus ?? '환불 이력 없음'}</dd>
+                        <dt className="text-[#52645a]">환불 자격</dt>
+                        <dd>{selectedPayment.refundable ? '가능' : '불가'}</dd>
                     </dl>
 
                     {selectedPayment.entitlement ? (
@@ -739,8 +812,18 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false }
                         </button>
                     )}
 
-                    {/* 환불 실행 UI는 범위에서 제외. 환불 담당자가 이 상세 영역에 연결한다. */}
-                    <div data-refund-action-target={selectedPayment.paymentId} />
+                    {selectedPayment.refundable && (
+                        <button
+                            type="button"
+                            className="w-fit rounded-lg border border-[#9cb6a3] bg-white px-4 py-2.5 text-sm font-semibold text-[#204d35] disabled:opacity-50"
+                            disabled={pending}
+                            onClick={() => {
+                                void startRefund()
+                            }}
+                        >
+                            {pending ? '환불 확인 중…' : '테스트 전액 환불'}
+                        </button>
+                    )}
                 </section>
             )}
         </section>

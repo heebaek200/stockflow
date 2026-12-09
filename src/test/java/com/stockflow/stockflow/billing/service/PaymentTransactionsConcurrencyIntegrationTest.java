@@ -12,6 +12,9 @@ import com.stockflow.stockflow.billing.enums.RefundStatus;
 import com.stockflow.stockflow.billing.repository.EntitlementRepository;
 import com.stockflow.stockflow.billing.repository.PaymentRepository;
 import com.stockflow.stockflow.billing.repository.RefundRepository;
+import com.stockflow.stockflow._core.error.BusinessException;
+import com.stockflow.stockflow._core.error.ErrorCode;
+import com.stockflow.stockflow.billing.dto.PaymentResponse;
 import java.time.LocalDateTime;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -50,6 +53,12 @@ class PaymentTransactionsConcurrencyIntegrationTest {
 
     @Autowired
     private PaymentRepository payments;
+
+    @Autowired
+    private PaymentService paymentService;
+
+    @Autowired
+    private EntitlementService entitlementService;
 
     @Autowired
     private EntitlementRepository entitlements;
@@ -171,6 +180,91 @@ class PaymentTransactionsConcurrencyIntegrationTest {
         assertThat(entitlements.findLatestUnexpiredExpiresAt(ownerId, approvedAt.plusSeconds(3))).isNull();
         assertThat(jdbc.queryForObject(
                 "SELECT pending_refund_id FROM owner WHERE id = ?", Long.class, ownerId)).isNull();
+        PaymentResponse detail = paymentService.detail(ownerId, payment.getId());
+        assertThat(detail.status()).isEqualTo(PaymentStatus.APPROVED);
+        assertThat(detail.refundStatus()).isEqualTo(RefundStatus.SUCCEEDED);
+        assertThat(detail.refundable()).isFalse();
+        var current = entitlementService.current(ownerId);
+        assertThat(current.state()).isEqualTo(com.stockflow.stockflow.billing.enums.EntitlementState.INACTIVE);
+        assertThat(current.finalExpiresAt()).isNull();
+    }
+
+    @Test
+    void 승인과_환불이_경쟁하면_점주_잠금으로_한_업무만_자격을_통과한다() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        Owner owner = owners.saveAndFlush(Owner.directSignup(
+                "billing-approval-refund-race-" + suffix + "@example.test",
+                "승인 환불 경쟁 검증",
+                "not-used-for-login"
+        ));
+        long ownerId = owner.getId();
+        LocalDateTime requestedAt = LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC).withNano(0);
+        Payment prior = transactions.prepare(ownerId, PaymentProvider.KAKAOPAY,
+                "prior-" + suffix, "prior-order-" + suffix, AMOUNT, requestedAt).payment();
+        LocalDateTime priorApprovedAt = requestedAt.plusSeconds(1);
+        transactions.approve(ownerId, prior.getId(), "prior-tx-" + suffix, priorApprovedAt);
+
+        Payment nextPending = transactions.prepare(ownerId, PaymentProvider.TOSS_PAY,
+                "next-" + suffix, "next-order-" + suffix, AMOUNT, priorApprovedAt.plusSeconds(1)).payment();
+        LocalDateTime concurrentAt = priorApprovedAt.plusSeconds(2);
+        List<String> outcomes = runTogether(2, index -> {
+            if (index == 0) {
+                transactions.approve(ownerId, nextPending.getId(), "next-tx-" + suffix, concurrentAt);
+                return "APPROVED";
+            }
+            try {
+                transactions.prepareRefund(ownerId, prior.getId(), "refund-" + suffix,
+                        "portone-refund-" + suffix, concurrentAt);
+                return "REFUND_PREPARED";
+            } catch (BusinessException failure) {
+                return failure.code().name();
+            }
+        });
+
+        assertThat(outcomes).contains("APPROVED");
+        assertThat(outcomes).containsAnyOf(
+                ErrorCode.BILLING_OPERATION_IN_PROGRESS.name(), ErrorCode.REFUND_NOT_ELIGIBLE.name());
+        assertThat(payments.findByIdAndOwner_Id(nextPending.getId(), ownerId).orElseThrow().getStatus())
+                .isEqualTo(PaymentStatus.APPROVED);
+        assertThat(refunds.countByPayment_Id(prior.getId())).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT pending_payment_id FROM owner WHERE id = ?", Long.class, ownerId)).isNull();
+        assertThat(jdbc.queryForObject(
+                "SELECT pending_refund_id FROM owner WHERE id = ?", Long.class, ownerId)).isNull();
+    }
+
+    @Test
+    void PG_환불_실패는_이용권을_유지하고_새_요청키로_재시도할_수_있다() {
+        String suffix = UUID.randomUUID().toString();
+        Owner owner = owners.saveAndFlush(Owner.directSignup(
+                "billing-refund-retry-" + suffix + "@example.test",
+                "환불 재시도 검증",
+                "not-used-for-login"
+        ));
+        long ownerId = owner.getId();
+        LocalDateTime requestedAt = LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC).withNano(0);
+        Payment payment = transactions.prepare(ownerId, PaymentProvider.KAKAOPAY,
+                "retry-payment-" + suffix, "retry-order-" + suffix, AMOUNT, requestedAt).payment();
+        LocalDateTime approvedAt = requestedAt.plusSeconds(1);
+        transactions.approve(ownerId, payment.getId(), "retry-tx-" + suffix, approvedAt);
+
+        PaymentTransactions.PreparedRefund failedAttempt = transactions.prepareRefund(
+                ownerId, payment.getId(), "first-refund-" + suffix, "first-portone-" + suffix,
+                approvedAt.plusSeconds(1));
+        transactions.resolveRefund(ownerId, payment.getId(), failedAttempt.refund().getId(),
+                RefundStatus.FAILED, "failed-cancel-" + suffix, approvedAt.plusSeconds(2));
+
+        assertThat(entitlements.findLatestUnexpiredExpiresAt(ownerId, approvedAt.plusSeconds(3)))
+                .isEqualTo(approvedAt.plusDays(30));
+        PaymentTransactions.PreparedRefund retry = transactions.prepareRefund(
+                ownerId, payment.getId(), "second-refund-" + suffix, "second-portone-" + suffix,
+                approvedAt.plusSeconds(3));
+
+        assertThat(retry.created()).isTrue();
+        assertThat(retry.refund().getStatus()).isEqualTo(RefundStatus.PENDING);
+        assertThat(refunds.countByPayment_Id(payment.getId())).isEqualTo(2);
+        assertThat(refunds.findById(failedAttempt.refund().getId()).orElseThrow().getStatus())
+                .isEqualTo(RefundStatus.FAILED);
     }
 
     private static <T> List<T> runTogether(int count, ConcurrentCall<T> call) throws Exception {
