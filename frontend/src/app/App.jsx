@@ -24,6 +24,7 @@ import { StoreRouteFrame } from '../pages/stores/StoreRouteFrame.jsx'
 import { getSelectedStoreId, markStoreSelected } from '../pages/stores/storeSelectionState.js'
 import { hasSkippedStoreOnboarding, isStoreOnboardingPending } from '../pages/stores/storeOnboardingState.js'
 import { routes } from './routes.js'
+import { StaffPage } from '../pages/staff/StaffPage.jsx'
 
 const pages = {
   '/': LoginPage,
@@ -34,6 +35,7 @@ const pages = {
   [routes.stores]: StoresPage,
   [routes.newStore]: StoreCreatePage,
   [routes.billing]: BillingPage,
+  [routes.staff]: StaffPage,
 }
 const storePages = { dashboard: StoreDashboardPage, onboarding: StoreOnboardingGuidePage, settings: StoreSettingsPage }
 
@@ -63,7 +65,7 @@ export function App() {
     : authorizedPath
   const storeRoute = routes.resolveStoreRoute(path)
   const protectedPath = path === routes.account || path === routes.accountPassword || path === routes.stores || path === routes.newStore
-    || path === routes.billing || path === routes.billingReturn || path.startsWith(`${routes.billingReturn}/`) || Boolean(storeRoute)
+    || path === routes.staff || path === routes.billing || path === routes.billingReturn || path.startsWith(`${routes.billingReturn}/`) || Boolean(storeRoute)
 
   useEffect(() => {
     if (auth.status === 'authenticated' || !publicPage) loginDraft.current = undefined
@@ -92,7 +94,7 @@ export function App() {
   }
   return (
     <AppLayout key={`${auth.generation ?? 'signed-out'}:${auth.status === 'anonymous' ? 'ended' : 'active'}`}
-      account={auth.account} path={path} storeId={storeRoute?.storeId} wide={path === routes.stores}>
+      account={auth.account} path={path} storeId={storeRoute?.storeId} wide={path === routes.stores || path === routes.staff}>
       {auth.notice && <StatusMessage error={auth.notice.kind === 'failed'}>{auth.notice.message}</StatusMessage>}
       {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>
         {checking && <><StatusMessage>계정 정보를 확인하는 중입니다.</StatusMessage><FormError error={auth.error} />
