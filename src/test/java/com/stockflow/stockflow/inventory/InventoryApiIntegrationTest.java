@@ -1148,6 +1148,264 @@ class InventoryApiIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)));
     }
 
+    /** 판매를 한 번 차감하고 판매 시점 단가와 입력 금액을 각각 보존한다. */
+    @Test
+    void recordsOriginalSaleAmountAndDeductsTheQuantityOnce() throws Exception {
+        StoreFixture store = createStore();
+        long item = createSaleItem(store, "병 음료", 1200);
+        initialStock(store, item, 5).andExpect(status().isCreated());
+        grantEntitlement(store.login().principal().accountId());
+
+        long sale = createdId(postDeduction(store, "sales", store.authorization(), item, ",\"quantity\":2")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.stock.quantity").value(3))
+                .andExpect(jsonPath("$.data.stock.version").value(2)));
+        long nullAmountSale = createdId(postDeduction(store, "sales", store.authorization(), item,
+                ",\"quantity\":1,\"amount\":null").andExpect(status().isCreated()));
+        long paidSale = createdId(postDeduction(store, "sales", store.authorization(), item,
+                ",\"quantity\":1,\"amount\":1500").andExpect(status().isCreated()));
+
+        mvc.perform(put(items(store) + "/{id}", item).header(HttpHeaders.AUTHORIZATION, store.authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content(saleItemBody("병 음료", 2000)))
+                .andExpect(status().isOk());
+        var first = getSale(store, sale).andExpect(status().isOk());
+        first.andExpect(jsonPath("$.data.quantity").value(2))
+                .andExpect(jsonPath("$.data.amount").value(0))
+                .andExpect(jsonPath("$.data.effectiveAmount").value(0));
+        getSale(store, nullAmountSale).andExpect(status().isOk()).andExpect(jsonPath("$.data.amount").value(0));
+        getSale(store, paidSale).andExpect(status().isOk()).andExpect(jsonPath("$.data.amount").value(1500));
+        assertThat(jdbc.queryForObject("SELECT sale_unit_price_snapshot FROM stock_movement WHERE id = ?",
+                Long.class, paidSale)).isEqualTo(1200);
+        assertThat(balanceValue(item, "quantity")).isEqualTo(1);
+        assertThat(movementCount(item)).isEqualTo(4);
+    }
+
+    /** 소비와 폐기·분실을 각각 한 번 차감하고 유형을 별도로 기록한다. */
+    @Test
+    void recordsConsumptionAndLossAsDifferentMovementTypes() throws Exception {
+        StoreFixture store = createStore();
+        long item = createItem(store);
+        initialStock(store, item, 6).andExpect(status().isCreated());
+        grantEntitlement(store.login().principal().accountId());
+        String auth = store.authorization();
+
+        long consumption = createdId(postDeduction(store, "issues", auth, item, ",\"quantity\":4")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.stock.quantity").value(2)));
+        long loss = createdId(postDeduction(store, "issues", auth, item, ",\"quantity\":1,\"loss\":true")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.stock.quantity").value(1)));
+        assertThat(jdbc.queryForObject("SELECT movement_type FROM stock_movement WHERE id = ?",
+                String.class, consumption)).isEqualTo("CONSUMPTION_ISSUE");
+        assertThat(jdbc.queryForObject("SELECT movement_type FROM stock_movement WHERE id = ?",
+                String.class, loss)).isEqualTo("OTHER_ISSUE");
+        assertThat(balanceValue(item, "version")).isEqualTo(3);
+        assertThat(movementCount(item)).isEqualTo(3);
+        getSale(store, consumption).andExpect(status().isNotFound());
+    }
+
+    /** 잘못된 JSON 타입과 부족 재고가 어떤 차감도 남기지 않는지 확인한다. */
+    @Test
+    void rejectsInvalidDeductionInputsAndInsufficientStock() throws Exception {
+        StoreFixture store = createStore();
+        long item = createSaleItem(store, "병 음료", 1200);
+        initialStock(store, item, 1).andExpect(status().isCreated());
+        grantEntitlement(store.login().principal().accountId());
+        String auth = store.authorization();
+
+        postDeduction(store, "sales", auth, item, ",\"quantity\":1,\"amount\":\"1000\"")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        postDeduction(store, "sales", auth, item, ",\"quantity\":0")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("quantity"));
+        postDeduction(store, "issues", auth, item, ",\"quantity\":1,\"loss\":null")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        postDeduction(store, "issues", auth, item, ",\"quantity\":1,\"loss\":1")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        postDeduction(store, "issues", auth, item, ",\"quantity\":2,\"loss\":false")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"));
+        assertThat(balanceValue(item, "quantity")).isEqualTo(1);
+        assertThat(balanceValue(item, "version")).isEqualTo(1);
+        assertThat(movementCount(item)).isEqualTo(1);
+    }
+
+    /** 독립된 두 판매 API 요청이 마지막 재고를 두 번 차감하지 못하게 한다. */
+    @Test
+    void acceptsOnlyOneConcurrentSaleOfTheLastUnit() throws Exception {
+        StoreFixture store = createStore();
+        long item = createSaleItem(store, "병 음료", 1200);
+        initialStock(store, item, 1).andExpect(status().isCreated());
+        grantEntitlement(store.login().principal().accountId());
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            var first = workers.submit(() -> attemptLastUnitSale(store, item, ready, start));
+            var second = workers.submit(() -> attemptLastUnitSale(store, item, ready, start));
+            boolean bothReady = ready.await(10, TimeUnit.SECONDS);
+            start.countDown();
+            assertThat(bothReady).isTrue();
+            assertThat(List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(201, 409);
+        }
+
+        assertThat(balanceValue(item, "quantity")).isZero();
+        assertThat(balanceValue(item, "version")).isEqualTo(2);
+        assertThat(movementCount(item)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM stock_movement m JOIN stock_balance b ON b.id = m.stock_balance_id
+                WHERE b.item_id = ? AND m.movement_type = 'SALE' AND m.quantity_before = 1
+                  AND m.quantity_delta = -1 AND m.quantity_after = 0 AND m.balance_version = 2
+                """, Long.class, item)).isEqualTo(1);
+    }
+
+    /** 유효 배정 점원은 입력할 수 있고, 판매 이력은 소유 점주만 조회한다. */
+    @Test
+    void enforcesEntitlementStoreBoundaryAndOwnerOnlySalesReads() throws Exception {
+        StoreFixture store = createStore();
+        StoreFixture foreign = createStore();
+        long owner = store.login().principal().accountId();
+        long item = createSaleItem(store, "병 음료", 1200);
+        initialStock(store, item, 3).andExpect(status().isCreated());
+        long staff = createStaff(owner, store.storeId());
+        String staffAuth = authorization(startLogin(staff, AccountRole.STAFF));
+        grantEntitlement(owner);
+
+        postDeduction(store, "sales", foreign.authorization(), item, ",\"quantity\":1")
+                .andExpect(status().isNotFound());
+        postDeduction(foreign, "issues", staffAuth, item, ",\"quantity\":1")
+                .andExpect(status().isNotFound());
+        long sale = createdId(postDeduction(store, "sales", staffAuth, item, ",\"quantity\":1")
+                .andExpect(status().isCreated()));
+        postDeduction(store, "issues", staffAuth, item, ",\"quantity\":1").andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT actor_staff_id FROM stock_movement WHERE id = ?",
+                Long.class, sale)).isEqualTo(staff);
+
+        mvc.perform(get(deductionPath(store, "sales")).header(HttpHeaders.AUTHORIZATION, staffAuth))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mvc.perform(get(deductionPath(store, "sales") + "/{id}", sale).header(HttpHeaders.AUTHORIZATION, staffAuth))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        getSale(foreign, sale).andExpect(status().isNotFound());
+
+        // JWT와 배정은 유지하고 이용권만 만료시켜 매 요청의 최신 상태 검사를 확인한다.
+        jdbc.update("UPDATE entitlement SET expires_at = UTC_TIMESTAMP(6) - INTERVAL 1 SECOND WHERE owner_id = ?", owner);
+        for (String endpoint : List.of("sales", "issues")) {
+            postDeduction(store, endpoint, staffAuth, item, ",\"quantity\":1")
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        }
+        getSale(store, sale).andExpect(status().isOk());
+        assertThat(balanceValue(item, "quantity")).isEqualTo(1);
+        assertThat(movementCount(item)).isEqualTo(3);
+    }
+
+    /** 한국 업무일의 양쪽 경계와 원본 판매 기준 페이지·품목 필터를 확인한다. */
+    @Test
+    void filtersSaleHistoryByBusinessDateAndItemInOriginalSaleOrder() throws Exception {
+        StoreFixture store = createStore();
+        long item = createSaleItem(store, "병 음료", 1200);
+        long other = createSaleItem(store, "캔 음료", 1100);
+        initialStock(store, item, 10).andExpect(status().isCreated());
+        initialStock(store, other, 3).andExpect(status().isCreated());
+        recordSaleAt(store, item, "2026-12-07T14:59:59.999999Z");
+        long first = recordSaleAt(store, item, "2026-12-07T15:00:00Z");
+        long second = recordSaleAt(store, item, "2026-12-07T15:00:00Z");
+        recordSaleAt(store, other, "2026-12-08T14:59:59.999999Z");
+        recordSaleAt(store, item, "2026-12-08T15:00:00Z");
+
+        for (int page = 0; page < 3; page++) {
+            var response = mvc.perform(get(deductionPath(store, "sales"))
+                            .header(HttpHeaders.AUTHORIZATION, store.authorization())
+                            .param("fromDate", "2026-12-08").param("toDate", "2026-12-08")
+                            .param("itemId", Long.toString(item)).param("size", "1")
+                            .param("page", Integer.toString(page)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(2));
+            if (page == 2) {
+                response.andExpect(jsonPath("$.data.items").isEmpty());
+            } else {
+                response.andExpect(jsonPath("$.data.items[0].id").value(is(page == 0 ? second : first), Long.class));
+            }
+        }
+        mvc.perform(get(deductionPath(store, "sales")).header(HttpHeaders.AUTHORIZATION, store.authorization())
+                        .param("fromDate", "2026-12-08").param("toDate", "2026-12-08"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(3));
+    }
+
+    /** 이미 연결된 정정·취소를 읽고 원본 판매 수량과 금액을 유지한다. */
+    @Test
+    void returnsOriginalAndEffectiveSaleValuesFromLinkedRevisions() throws Exception {
+        StoreFixture store = createStore();
+        long item = createSaleItem(store, "병 음료", 1200);
+        initialStock(store, item, 5).andExpect(status().isCreated());
+        grantEntitlement(store.login().principal().accountId());
+        long sale = createdId(postDeduction(store, "sales", store.authorization(), item,
+                ",\"quantity\":3,\"amount\":3000").andExpect(status().isCreated()));
+        reviseSale(store, item, sale, 2, 1800);
+        getSale(store, sale).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.quantity").value(3))
+                .andExpect(jsonPath("$.data.amount").value(3000))
+                .andExpect(jsonPath("$.data.effectiveQuantity").value(2))
+                .andExpect(jsonPath("$.data.effectiveAmount").value(1800))
+                .andExpect(jsonPath("$.data.cancelled").value(false));
+
+        // 취소 API의 구현 없이, 기존 공통 서비스로 읽기 테스트에 필요한 취소 이력을 저장한다.
+        transaction.executeWithoutResult(status -> changes.applyRevision(store.login().principal(),
+                store.storeId(), item, MovementType.CANCELLATION, sale, "판매 취소 테스트",
+                Instant.now(), original -> new StockChangeService.RevisionDelta(2, -1800L)));
+        mvc.perform(get(deductionPath(store, "sales")).header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].quantity").value(3))
+                .andExpect(jsonPath("$.data.items[0].amount").value(3000))
+                .andExpect(jsonPath("$.data.items[0].effectiveQuantity").value(0))
+                .andExpect(jsonPath("$.data.items[0].effectiveAmount").value(0))
+                .andExpect(jsonPath("$.data.items[0].cancelled").value(true));
+    }
+
+    private int attemptLastUnitSale(StoreFixture store, long item, CountDownLatch ready, CountDownLatch start)
+            throws Exception {
+        ready.countDown();
+        if (!start.await(10, TimeUnit.SECONDS)) {
+            throw new IllegalStateException("동시 판매 시작 신호가 도착하지 않았습니다.");
+        }
+        var response = postDeduction(store, "sales", store.authorization(), item, ",\"quantity\":1")
+                .andReturn().getResponse();
+        if (response.getStatus() == 409) {
+            assertThat(json.readTree(response.getContentAsByteArray()).get("code").stringValue())
+                    .isEqualTo("INSUFFICIENT_STOCK");
+        }
+        return response.getStatus();
+    }
+
+    private ResultActions postDeduction(StoreFixture store, String endpoint, String auth, long item, String fields)
+            throws Exception {
+        return mvc.perform(post(deductionPath(store, endpoint)).header(HttpHeaders.AUTHORIZATION, auth)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"itemId\":" + item + fields + "}"));
+    }
+
+    private ResultActions getSale(StoreFixture store, long sale) throws Exception {
+        return mvc.perform(get(deductionPath(store, "sales") + "/{id}", sale)
+                .header(HttpHeaders.AUTHORIZATION, store.authorization()));
+    }
+
+    private static String deductionPath(StoreFixture store, String endpoint) {
+        return "/api/stores/" + store.storeId() + "/" + endpoint;
+    }
+
+    private long createSaleItem(StoreFixture store, String name, long price) throws Exception {
+        return createdId(postItem(store, saleItemBody(name, price)).andExpect(status().isCreated()));
+    }
+
+    private static String saleItemBody(String name, long price) {
+        return """
+                {"name":"%s","baseUnit":"EA","itemKind":"RETAIL","defaultSaleUnitPrice":%d,
+                 "shortageThreshold":null,"overstockThreshold":null}
+                """.formatted(name, price);
+    }
+
+    /** 목록 날짜 경계를 재현할 수 있도록 공통 서비스에 고정된 판매 시각을 전달한다. */
+    private long recordSaleAt(StoreFixture store, long item, String occurredAt) {
+        return transaction.execute(status -> changes.apply(store.login().principal(), store.storeId(), item,
+                MovementType.SALE, -1, Instant.parse(occurredAt),
+                new StockMovement.Source(null, null, null, null, 1200L, 0L)).getId());
+    }
+
     /** 역순으로 요청해도 원래 응답 순서와 입고 상세·현재고·변동 연결이 일치한다. */
     @Test
     void createsOneReceiptAndLinksBothStockMovementsToItsLines() throws Exception {
@@ -1167,7 +1425,7 @@ class InventoryApiIntegrationTest {
                 .andExpect(jsonPath("$.data.stocks[1].itemId").value(is(beans), Long.class))
                 .andExpect(jsonPath("$.data.stocks[1].quantity").value(10))
                 .andExpect(jsonPath("$.data.stocks[1].version").value(1));
-        long receipt = receiptId(result);
+        long receipt = createdId(result);
         long owner = store.login().principal().accountId();
 
         assertThat(receiptCount(store)).isEqualTo(1);
@@ -1262,7 +1520,7 @@ class InventoryApiIntegrationTest {
         postReceipt(store, store.authorization(), time, line)
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
         grantEntitlement(owner);
-        long id = receiptId(postReceipt(store, staffAuthorization, time, line).andExpect(status().isCreated()));
+        long id = createdId(postReceipt(store, staffAuthorization, time, line).andExpect(status().isCreated()));
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM stock_receipt
                 WHERE id = ? AND actor_type = 'STAFF' AND actor_staff_id = ? AND actor_owner_id IS NULL
@@ -1296,9 +1554,9 @@ class InventoryApiIntegrationTest {
         String auth = store.authorization();
 
         postReceipt(store, auth, "2026-12-07T14:59:59.999999Z", beansLine).andExpect(status().isCreated());
-        long first = receiptId(postReceipt(store, auth, "2026-12-07T15:00:00Z", beansLine)
+        long first = createdId(postReceipt(store, auth, "2026-12-07T15:00:00Z", beansLine)
                 .andExpect(status().isCreated()));
-        long second = receiptId(postReceipt(store, auth, "2026-12-08T00:00:00+09:00", beansLine + "," + milkLine)
+        long second = createdId(postReceipt(store, auth, "2026-12-08T00:00:00+09:00", beansLine + "," + milkLine)
                 .andExpect(status().isCreated()));
         postReceipt(store, auth, "2026-12-08T23:59:59+09:00", milkLine).andExpect(status().isCreated());
         postReceipt(store, auth, "2026-12-09T00:00:00+09:00", beansLine).andExpect(status().isCreated());
@@ -1329,7 +1587,7 @@ class InventoryApiIntegrationTest {
         StoreFixture store = createStore();
         grantEntitlement(store.login().principal().accountId());
         long item = createItem(store);
-        long id = receiptId(postReceipt(store, store.authorization(), "2026-12-08T09:30:00+09:00",
+        long id = createdId(postReceipt(store, store.authorization(), "2026-12-08T09:30:00+09:00",
                 receiptInput(item, 10)).andExpect(status().isCreated()));
         long originalMovement = jdbc.queryForObject("""
                 SELECT m.id FROM stock_movement m JOIN stock_receipt_line l ON l.id = m.receipt_line_id
@@ -1366,14 +1624,14 @@ class InventoryApiIntegrationTest {
         return "/api/stores/" + store.storeId() + "/receipts";
     }
 
-    private long receiptId(ResultActions actions) throws Exception {
+    private long createdId(ResultActions actions) throws Exception {
         return json.readTree(actions.andReturn().getResponse().getContentAsByteArray())
                 .get("data").get("id").asLong();
     }
 
     private long createReceiptItem(StoreFixture store, String name) throws Exception {
         var response = postItem(store, ITEM_JSON.replace("원두", name)).andExpect(status().isCreated());
-        return receiptId(response);
+        return createdId(response);
     }
 
     private long receiptCount(StoreFixture store) {
