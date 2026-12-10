@@ -377,6 +377,23 @@ class PaymentServiceTest {
     }
 
     @Test
+    void 결제_목록은_가장_최근의_확정_환불_상태를_표시하고_성공_환불을_환불_가능_대상에서_제외한다() {
+        Payment approved = payment(PaymentProvider.KAKAOPAY, PaymentStatus.APPROVED, "order-42");
+        Refund latestSucceeded = refund(approved, RefundStatus.SUCCEEDED, "success", "success-key", "success-id");
+        Refund olderFailed = refund(approved, RefundStatus.FAILED, "failed", "failed-key", "failed-id");
+        when(payments.findAllByOwner_IdOrderByRequestedAtDescIdDesc(eq(OWNER_ID), any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of(approved), PageRequest.of(0, 20), 1));
+        when(entitlements.findAllByPayment_IdIn(List.of(PAYMENT_ID))).thenReturn(List.of());
+        when(refunds.findAllByPayment_IdInOrderByPayment_IdAscRequestedAtDescIdDesc(List.of(PAYMENT_ID)))
+                .thenReturn(List.of(latestSucceeded, olderFailed));
+
+        PaymentResponse response = service.list(OWNER_ID, 0, 20).items().getFirst();
+
+        assertThat(response.refundStatus()).isEqualTo(RefundStatus.SUCCEEDED);
+        assertThat(response.refundable()).isFalse();
+    }
+
+    @Test
     void 전액_취소_성공과_결제의_CANCELLED_상태를_확인한_뒤에만_환불을_확정한다() {
         Payment approved = payment(PaymentProvider.KAKAOPAY, PaymentStatus.APPROVED, "order-42");
         Refund pendingRefund = refund(approved, RefundStatus.PENDING, "request-key", "portone-key", null);

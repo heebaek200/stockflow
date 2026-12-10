@@ -217,7 +217,8 @@ public class PaymentService {
                 RefundSummary summary = refundByPayment.computeIfAbsent(paymentId, ignored -> new RefundSummary());
                 if (refund.getStatus() == RefundStatus.SUCCEEDED) {
                     summary.succeeded = true;
-                } else if (refund.getStatus() == RefundStatus.PENDING) {
+                }
+                if (refund.getStatus() == RefundStatus.PENDING) {
                     summary.pending = true;
                 } else if (summary.latestResolvedStatus == null) {
                     // Repository 정렬이 결제별 최신순이므로 첫 번째 확정 환불이 기존 표시 기준과 같다.
