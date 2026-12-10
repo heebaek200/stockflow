@@ -1616,6 +1616,34 @@ class InventoryApiIntegrationTest {
                 new StockMovement.Source(null, null, null, null, 1200L, 0L)).getId());
     }
 
+    /** DTO 바인딩 후에도 필드 누락·null·잘못된 JSON 타입을 계약대로 구분한다. */
+    @Test
+    void preservesRevisionValidationErrorsWithTypedRequests() throws Exception {
+        StoreFixture store = createStore();
+        String salePath = saleRevisionPath(store, 1, "corrections");
+        String cancellationPath = saleRevisionPath(store, 1, "cancellations");
+        String auth = store.authorization();
+
+        for (String body : List.of("{\"quantity\":1,\"reason\":\"금액 수정\"}",
+                "{\"quantity\":1,\"amount\":null,\"reason\":\"금액 수정\"}")) {
+            postRevision(salePath, auth, body)
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors[0].field").value("amount"))
+                    .andExpect(jsonPath("$.errors[0].code").value("REQUIRED"));
+        }
+        for (String body : List.of("[]", "{\"quantity\":\"1\",\"amount\":0,\"reason\":\"수량 수정\"}",
+                "{\"quantity\":1.5,\"amount\":0,\"reason\":\"수량 수정\"}")) {
+            postRevision(salePath, auth, body)
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        postRevision(cancellationPath, auth, "{\"reason\":false}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        postRevision(cancellationPath, auth, "{\"reason\":\"   \"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("reason"))
+                .andExpect(jsonPath("$.errors[0].code").value("REQUIRED"));
+    }
+
     /** 최초 입고 수량을 보존하고 두 번째 정정은 직전 유효 수량과의 차이만 적용한다. */
     @Test
     void correctsReceiptLineFromItsLatestEffectiveQuantity() throws Exception {

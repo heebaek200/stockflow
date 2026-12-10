@@ -29,7 +29,13 @@ public interface StockReceiptLineRepository extends JpaRepository<StockReceiptLi
                                       @Param("originalType") MovementType originalType,
                                       @Param("revisionTypes") List<MovementType> revisionTypes);
 
-    /** 경로에 지정한 입고에 실제로 속한 상세만 조회한다. */
+    /**
+     * 경로에 지정한 입고에 실제로 속한 상세만 조회한다.
+     *
+     * @param lineId 원본 입고 상세 ID
+     * @param receiptId 상세가 속해야 할 원본 입고 ID
+     * @return 해당 입고에 속한 상세 또는 빈 결과
+     */
     Optional<StockReceiptLine> findByIdAndStockReceipt_Id(long lineId, long receiptId);
 
 }

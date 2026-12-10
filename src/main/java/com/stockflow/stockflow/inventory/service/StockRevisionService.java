@@ -41,7 +41,18 @@ public class StockRevisionService {
     private final StockChangeService changes;
     private final Clock clock;
 
-    /** 유효 이용권의 소유 점주 또는 정정 권한 점원이 입고 상세 한 건을 정정한다. */
+    /**
+     * 유효 이용권의 소유 점주 또는 정정 권한 점원이 입고 상세 한 건을 정정한다.
+     *
+     * @param principal 인증된 작업자
+     * @param storeId 원본 입고가 속한 점포 ID
+     * @param receiptId 원본 입고 ID
+     * @param lineId 해당 입고에 속한 상세 ID
+     * @param request 정정 후 유효 수량과 사유
+     * @return 새 재고 변동 ID와 반영 직후 현재고
+     * @throws BusinessException 권한·이용권이 없거나, 원본이 범위 밖이거나,
+     *         이미 취소됐거나, 재고가 부족한 경우
+     */
     @Transactional
     public StockRevisionResponse.Applied correctReceiptLine(
             AccountPrincipal principal, long storeId, long receiptId, long lineId,
@@ -50,12 +61,12 @@ public class StockRevisionService {
         requireReceipt(storeId, receiptId);
 
         // 같은 점포에 속해도 다른 입고의 상세 ID를 이 경로에서 사용할 수 없다.
-        var line = lines.findByIdAndStockReceipt_Id(lineId, receiptId)
+        StockReceiptLine line = lines.findByIdAndStockReceipt_Id(lineId, receiptId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        var target = receiptTarget(line);
+        ReceiptTarget target = receiptTarget(line);
         lockItem(storeId, target.itemId());
 
-        var movement = applyReceiptRevision(principal, storeId, target, MovementType.CORRECTION,
+        StockMovement movement = applyReceiptRevision(principal, storeId, target, MovementType.CORRECTION,
                 request.quantity(), request.reason(), recordedAt());
         return applied(List.of(movement));
     }
@@ -65,6 +76,14 @@ public class StockRevisionService {
      *
      * <p>모든 상세와 현재고 변경을 한 트랜잭션에서 처리한다.
      * 한 품목이라도 취소할 수 없으면 앞서 반영한 품목과 취소 이력도 함께 롤백된다.
+     *
+     * @param principal 인증된 소유 점주
+     * @param storeId 원본 입고가 속한 점포 ID
+     * @param receiptId 취소할 원본 입고 ID
+     * @param request 전체 입고 취소 사유
+     * @return 새 품목별 재고 변동 ID와 반영 직후 현재고
+     * @throws BusinessException 권한·이용권이 없거나, 원본이 범위 밖이거나,
+     *         이미 취소됐거나, 한 품목이라도 재고가 부족한 경우
      */
     @Transactional
     public StockRevisionResponse.Applied cancelReceipt(
@@ -73,26 +92,26 @@ public class StockRevisionService {
         requireOwnerWrite(principal, storeId);
         requireReceipt(storeId, receiptId);
 
-        var receiptLines = lines.findByStockReceipt_IdInOrderByIdAsc(List.of(receiptId));
+        List<StockReceiptLine> receiptLines = lines.findByStockReceipt_IdInOrderByIdAsc(List.of(receiptId));
         if (receiptLines.isEmpty()) {
             // 생성 계약상 입고에는 상세가 있어야 한다. 빈 기록을 취소 성공으로 처리하지 않는다.
             throw new BusinessException(ErrorCode.INTERNAL_ERROR);
         }
 
-        var targets = receiptLines.stream()
+        List<ReceiptTarget> targets = receiptLines.stream()
                 .map(this::receiptTarget)
                 .sorted(Comparator.comparingLong(ReceiptTarget::itemId))
                 .toList();
 
         // 같은 품목을 다루는 다른 요청과 잠금 순서를 맞추기 위해 ID 오름차순으로 잠근다.
-        for (var target : targets) {
+        for (ReceiptTarget target : targets) {
             lockItem(storeId, target.itemId());
         }
 
         // 마지막 품목의 잠금 대기까지 끝난 뒤 한 번만 시각을 정해 모든 취소 변동에 사용한다.
         Instant occurredAt = recordedAt();
         List<StockMovement> cancellations = new ArrayList<>();
-        for (var target : targets) {
+        for (ReceiptTarget target : targets) {
             // 취소 후 유효 수량은 0이다. 실제 차감량은 잠금 안에서 읽은 유효 입고량으로 계산한다.
             cancellations.add(applyReceiptRevision(principal, storeId, target,
                     MovementType.CANCELLATION, 0, request.reason(), occurredAt));
@@ -100,28 +119,47 @@ public class StockRevisionService {
         return applied(cancellations);
     }
 
-    /** 소유 점주가 원본 판매의 유효 수량과 실제 판매 금액을 정정한다. */
+    /**
+     * 소유 점주가 원본 판매의 유효 수량과 실제 판매 금액을 정정한다.
+     *
+     * @param principal 인증된 소유 점주
+     * @param storeId 원본 판매가 속한 점포 ID
+     * @param saleId 원본 판매 변동 ID
+     * @param request 정정 후 유효 수량·금액 및 사유
+     * @return 새 재고 변동 ID와 반영 직후 현재고
+     * @throws BusinessException 권한·이용권이 없거나, 원본이 범위 밖이거나,
+     *         이미 취소됐거나, 재고가 부족한 경우
+     */
     @Transactional
     public StockRevisionResponse.Applied correctSale(
             AccountPrincipal principal, long storeId, long saleId,
             StockRevisionRequest.SaleCorrection request) {
         requireOwnerWrite(principal, storeId);
-        var original = requireSale(storeId, saleId);
-        var movement = applySaleRevision(principal, storeId, original, MovementType.CORRECTION,
+        StockMovement original = requireSale(storeId, saleId);
+        StockMovement movement = applySaleRevision(principal, storeId, original, MovementType.CORRECTION,
                 request.quantity(), request.amount(), request.reason());
         return applied(List.of(movement));
     }
 
-    /** 소유 점주가 판매의 직전 유효 수량과 금액을 전부 되돌린다. */
+    /**
+     * 소유 점주가 판매의 직전 유효 수량과 금액을 전부 되돌린다.
+     *
+     * @param principal 인증된 소유 점주
+     * @param storeId 원본 판매가 속한 점포 ID
+     * @param saleId 취소할 원본 판매 변동 ID
+     * @param request 판매 취소 사유
+     * @return 새 재고 변동 ID와 복원 직후 현재고
+     * @throws BusinessException 권한·이용권이 없거나, 원본이 범위 밖이거나, 이미 취소된 경우
+     */
     @Transactional
     public StockRevisionResponse.Applied cancelSale(
             AccountPrincipal principal, long storeId, long saleId,
             StockRevisionRequest.Cancellation request) {
         requireOwnerWrite(principal, storeId);
-        var original = requireSale(storeId, saleId);
+        StockMovement original = requireSale(storeId, saleId);
 
         // 수량과 금액의 목표값을 모두 0으로 전달해 앞선 정정까지 반영한 값을 취소한다.
-        var movement = applySaleRevision(principal, storeId, original, MovementType.CANCELLATION,
+        StockMovement movement = applySaleRevision(principal, storeId, original, MovementType.CANCELLATION,
                 0, 0, request.reason());
         return applied(List.of(movement));
     }
@@ -134,7 +172,7 @@ public class StockRevisionService {
                 reason, occurredAt, original -> {
                     // 입고의 재고 증감량은 입고 유효 수량과 같은 방향으로 누적된다.
                     long effectiveQuantity = original.getQuantityDelta();
-                    for (var revision : readRevisions(original.getId())) {
+                    for (StockMovement revision : readRevisions(original.getId())) {
                         effectiveQuantity = Math.addExact(effectiveQuantity, revision.getQuantityDelta());
                     }
                     return new RevisionDelta(Math.subtractExact(targetQuantity, effectiveQuantity), null);
@@ -154,7 +192,7 @@ public class StockRevisionService {
                     long effectiveQuantity = Math.negateExact(lockedOriginal.getQuantityDelta());
                     long effectiveAmount = lockedOriginal.getSalesAmountDelta();
 
-                    for (var revision : readRevisions(lockedOriginal.getId())) {
+                    for (StockMovement revision : readRevisions(lockedOriginal.getId())) {
                         // 재고에 반환한 수량만큼 유효 판매량이 줄어든다. 매출 증감액은 그대로 더한다.
                         effectiveQuantity = Math.subtractExact(effectiveQuantity, revision.getQuantityDelta());
                         effectiveAmount = Math.addExact(effectiveAmount, revision.getSalesAmountDelta());
@@ -174,7 +212,7 @@ public class StockRevisionService {
 
     /** 입고 상세와 최초 RECEIPT 변동을 연결하고, 잠금에 필요한 품목 ID도 보관한다. */
     private ReceiptTarget receiptTarget(StockReceiptLine line) {
-        var original = movements.findByReceiptLine_IdAndMovementType(line.getId(), MovementType.RECEIPT)
+        StockMovement original = movements.findByReceiptLine_IdAndMovementType(line.getId(), MovementType.RECEIPT)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         return new ReceiptTarget(line.getItem().getId(), original.getId());
     }
