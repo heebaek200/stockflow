@@ -42,6 +42,7 @@ public class PurchaseOrderLine {
     @Column(name = "quantity", nullable = false)
     private Long quantity;
 
+    /** 사용자 입력 순서에 따라 검증된 발주 품목과 수량을 연결한다. */
     public static PurchaseOrderLine create(PurchaseOrder order, Item item, long quantity) {
         PurchaseOrderLine line = new PurchaseOrderLine();
         line.purchaseOrder = order;

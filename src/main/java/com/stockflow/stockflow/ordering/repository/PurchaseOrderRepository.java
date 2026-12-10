@@ -12,6 +12,7 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, Lo
     @org.springframework.data.jpa.repository.Query("SELECT o FROM PurchaseOrder o WHERE o.id = :id AND o.store.id = :storeId AND o.deletedAt IS NULL")
     java.util.Optional<PurchaseOrder> findLocked(long id, long storeId);
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "supplier")
     @org.springframework.data.jpa.repository.Query("""
             SELECT o FROM PurchaseOrder o WHERE o.store.id = :storeId AND o.deletedAt IS NULL
             AND (:fromDate IS NULL OR o.orderedOn >= :fromDate)

@@ -55,6 +55,7 @@ public class Supplier {
     @Column(name = "updated_at", nullable = false, columnDefinition = "DATETIME(6)")
     private LocalDateTime updatedAt;
 
+    /** 점주 소유 거래처를 생성한다. */
     public static Supplier create(Owner owner, String name, String contact) {
         Supplier supplier = new Supplier();
         supplier.owner = owner;
@@ -62,11 +63,13 @@ public class Supplier {
         return supplier;
     }
 
+    /** 검증된 이름과 연락처를 반영한다. */
     public void update(String name, String contact) {
         this.name = name;
         this.contact = contact;
     }
 
+    /** 기존 발주가 참조할 거래처는 남기고 신규 선택에서 제외한다. */
     public void markDeleted(LocalDateTime now) {
         this.deletedAt = now;
     }

@@ -6,13 +6,11 @@ import com.stockflow.stockflow.ordering.service.PurchaseService;
 import com.stockflow.stockflow.ordering.service.PurchaseValidation;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-import tools.jackson.databind.JsonNode;
+import com.stockflow.stockflow.ordering.dto.PurchaseRequest;
 
 /**
  * 점주 거래처와 점포별 발주 API다.
@@ -35,54 +33,7 @@ public class PurchaseApiController {
         if (size < 1 || size > 100) PurchaseValidation.fail("size", FieldErrorCode.OUT_OF_RANGE);
     }
 
-    private static String field(JsonNode body, String name, int max, boolean nullable) {
-        if (!body.isObject()) throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        var node = body.get(name);
-        if (node == null || (node.isNull() && !nullable)) {
-            PurchaseValidation.fail(name, FieldErrorCode.REQUIRED);
-        }
-        if (node.isNull()) return null;
-        if (!node.isString()) throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        String value = node.asString().trim();
-        if (value.isEmpty() || value.length() > max) PurchaseValidation.fail(name, FieldErrorCode.OUT_OF_RANGE);
-        return value;
-    }
-
-    private static Long integer(JsonNode node, String name) {
-        if (node == null || node.isNull()) {
-            PurchaseValidation.fail(name, FieldErrorCode.REQUIRED);
-        }
-        if (!node.isIntegralNumber()) throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        if (!node.canConvertToLong()) PurchaseValidation.fail(name, FieldErrorCode.OUT_OF_RANGE);
-        return node.longValue();
-    }
-
-    private static PurchaseService.OrderInput orderInput(JsonNode body) {
-        if (!body.isObject()) throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        Long supplierId = integer(body.get("supplierId"), "supplierId");
-        JsonNode date = body.get("orderedOn");
-        if (date == null || date.isNull()) PurchaseValidation.fail("orderedOn", FieldErrorCode.REQUIRED);
-        if (!date.isString() || !date.asString().matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        LocalDate orderedOn;
-        try {
-            orderedOn = LocalDate.parse(date.asString());
-        } catch (DateTimeParseException exception) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-        JsonNode list = body.get("items");
-        if (list == null || list.isNull()) PurchaseValidation.fail("items", FieldErrorCode.REQUIRED);
-        if (!list.isArray()) throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        var items = new ArrayList<PurchaseService.LineInput>();
-        for (int i = 0; i < list.size(); i++) {
-            JsonNode item = list.get(i);
-            if (!item.isObject()) throw new BusinessException(ErrorCode.INVALID_REQUEST);
-            items.add(new PurchaseService.LineInput(integer(item.get("itemId"), "items[" + i + "].itemId"),
-                    integer(item.get("quantity"), "items[" + i + "].quantity")));
-        }
-        return new PurchaseService.OrderInput(supplierId, orderedOn, items);
-    }
-
+    /** 소유 거래처 목록을 조회한다. */
     @GetMapping("/suppliers")
     public ApiResponse<?> suppliers(@AuthenticationPrincipal AccountPrincipal user,
                                     @RequestParam(defaultValue = "0") long page, @RequestParam(defaultValue = "20") long size) {
@@ -90,23 +41,29 @@ public class PurchaseApiController {
         return ApiResponse.success(200, service.suppliers(user, (int) page, (int) size));
     }
 
+    /** 거래처 이름과 필수 nullable 연락처를 검증해 등록한다. */
     @PostMapping("/suppliers")
-    public ResponseEntity<?> createSupplier(@AuthenticationPrincipal AccountPrincipal user, @RequestBody JsonNode body) {
-        return ResponseEntity.status(201).body(ApiResponse.success(201, service.createSupplier(user, field(body, "name", 150, false), field(body, "contact", 255, true))));
+    public ResponseEntity<?> createSupplier(@AuthenticationPrincipal AccountPrincipal user, @RequestBody PurchaseRequest.SupplierBody body) {
+        PurchaseRequest.SupplierValues values = body.validated();
+        return ResponseEntity.status(201).body(ApiResponse.success(201, service.createSupplier(user, values.name(), values.contact())));
     }
 
+    /** 소유 거래처 상세를 조회한다. */
     @GetMapping("/suppliers/{supplierId}")
     public ApiResponse<?> supplier(@AuthenticationPrincipal AccountPrincipal user, @PathVariable long supplierId) {
         positive("supplierId", supplierId);
         return ApiResponse.success(200, service.supplier(user, supplierId));
     }
 
+    /** 소유 거래처 기본 정보를 수정한다. */
     @PutMapping("/suppliers/{supplierId}")
-    public ApiResponse<?> updateSupplier(@AuthenticationPrincipal AccountPrincipal user, @PathVariable long supplierId, @RequestBody JsonNode body) {
+    public ApiResponse<?> updateSupplier(@AuthenticationPrincipal AccountPrincipal user, @PathVariable long supplierId, @RequestBody PurchaseRequest.SupplierBody body) {
         positive("supplierId", supplierId);
-        return ApiResponse.success(200, service.updateSupplier(user, supplierId, field(body, "name", 150, false), field(body, "contact", 255, true)));
+        PurchaseRequest.SupplierValues values = body.validated();
+        return ApiResponse.success(200, service.updateSupplier(user, supplierId, values.name(), values.contact()));
     }
 
+    /** 소유 거래처를 논리 삭제한다. */
     @DeleteMapping("/suppliers/{supplierId}")
     public ResponseEntity<Void> deleteSupplier(@AuthenticationPrincipal AccountPrincipal user, @PathVariable long supplierId) {
         positive("supplierId", supplierId);
@@ -114,6 +71,7 @@ public class PurchaseApiController {
         return ResponseEntity.noContent().build();
     }
 
+    /** 점포별 발주를 날짜·품목으로 검색한다. */
     @GetMapping("/stores/{storeId}/orders")
     public ApiResponse<?> orders(@AuthenticationPrincipal AccountPrincipal user, @PathVariable long storeId,
                                  @RequestParam(defaultValue = "0") long page, @RequestParam(defaultValue = "20") long size,
@@ -124,6 +82,7 @@ public class PurchaseApiController {
         return ApiResponse.success(200, service.orders(user, storeId, fromDate, toDate, itemId, (int) page, (int) size));
     }
 
+    /** 소유 발주 한 건을 조회한다. */
     @GetMapping("/stores/{storeId}/orders/{orderId}")
     public ApiResponse<?> order(@AuthenticationPrincipal AccountPrincipal user, @PathVariable long storeId, @PathVariable long orderId) {
         positive("storeId", storeId);
@@ -131,19 +90,22 @@ public class PurchaseApiController {
         return ApiResponse.success(200, service.order(user, storeId, orderId));
     }
 
+    /** 엄격한 JSON 타입 검증 후 다품목 발주를 등록한다. */
     @PostMapping("/stores/{storeId}/orders")
-    public ResponseEntity<?> createOrder(@AuthenticationPrincipal AccountPrincipal user, @PathVariable long storeId, @RequestBody JsonNode body) {
+    public ResponseEntity<?> createOrder(@AuthenticationPrincipal AccountPrincipal user, @PathVariable long storeId, @RequestBody PurchaseRequest.OrderBody body) {
         positive("storeId", storeId);
-        return ResponseEntity.status(201).body(ApiResponse.success(201, service.saveOrder(user, storeId, null, orderInput(body))));
+        return ResponseEntity.status(201).body(ApiResponse.success(201, service.saveOrder(user, storeId, null, body.validated())));
     }
 
+    /** 발주 헤더와 상세를 한 번에 교체한다. */
     @PutMapping("/stores/{storeId}/orders/{orderId}")
-    public ApiResponse<?> updateOrder(@AuthenticationPrincipal AccountPrincipal user, @PathVariable long storeId, @PathVariable long orderId, @RequestBody JsonNode body) {
+    public ApiResponse<?> updateOrder(@AuthenticationPrincipal AccountPrincipal user, @PathVariable long storeId, @PathVariable long orderId, @RequestBody PurchaseRequest.OrderBody body) {
         positive("storeId", storeId);
         positive("orderId", orderId);
-        return ApiResponse.success(200, service.saveOrder(user, storeId, orderId, orderInput(body)));
+        return ApiResponse.success(200, service.saveOrder(user, storeId, orderId, body.validated()));
     }
 
+    /** 발주를 논리 삭제하고 상세 참조를 보존한다. */
     @DeleteMapping("/stores/{storeId}/orders/{orderId}")
     public ResponseEntity<Void> deleteOrder(@AuthenticationPrincipal AccountPrincipal user, @PathVariable long storeId, @PathVariable long orderId) {
         positive("storeId", storeId);

@@ -57,6 +57,7 @@ public class PurchaseOrder {
     @Column(name = "updated_at", nullable = false, columnDefinition = "DATETIME(6)")
     private LocalDateTime updatedAt;
 
+    /** 재고 변동 없이 발주 헤더를 생성한다. */
     public static PurchaseOrder create(Store store, Supplier supplier, LocalDate date) {
         PurchaseOrder order = new PurchaseOrder();
         order.store = store;
@@ -64,11 +65,13 @@ public class PurchaseOrder {
         return order;
     }
 
+    /** 서비스의 헤더 잠금과 검증 이후 거래처·발주일을 변경한다. */
     public void update(Supplier supplier, LocalDate date) {
         this.supplier = supplier;
         this.orderedOn = date;
     }
 
+    /** 상세 참조는 보존하고 발주를 활성 목록에서 제외한다. */
     public void markDeleted(LocalDateTime now) {
         this.deletedAt = now;
     }

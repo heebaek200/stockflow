@@ -14,11 +14,12 @@ import java.util.List;
 @NoArgsConstructor
 public final class PurchaseValidation {
 
+    /** 수량과 중복을 원래 배열 순서로 검사해 필드 오류 인덱스를 유지한다. */
     public static void order(LocalDate orderedOn, List<Long> itemIds, List<Long> quantities) {
         if (orderedOn == null) fail("orderedOn", FieldErrorCode.REQUIRED);
         if (itemIds == null || itemIds.isEmpty()) fail("items", FieldErrorCode.REQUIRED);
         if (quantities == null || quantities.size() != itemIds.size()) fail("items", FieldErrorCode.INVALID_VALUE);
-        var seen = new HashSet<Long>();
+        HashSet<Long> seen = new HashSet<Long>();
         for (int i = 0; i < itemIds.size(); i++) {
             Long id = itemIds.get(i), quantity = quantities.get(i);
             if (id == null) fail("items[" + i + "].itemId", FieldErrorCode.REQUIRED);
@@ -29,6 +30,7 @@ public final class PurchaseValidation {
         }
     }
 
+    /** 공통 필드 오류 응답에 사용할 검증 실패를 발생시킨다. */
     public static void fail(String field, FieldErrorCode code) {
         throw new InvalidFieldException(field, code, "입력값을 확인해 주세요.");
     }
