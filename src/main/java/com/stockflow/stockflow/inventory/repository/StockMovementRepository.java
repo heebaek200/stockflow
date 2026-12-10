@@ -63,4 +63,17 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
     List<StockMovement> findByRevisesMovement_IdInAndMovementTypeInOrderByBalanceVersionAsc(
             List<Long> originalIds, List<MovementType> types);
 
+    /** 선택한 입고 상세를 최초 입고 변동에 연결한다. */
+    Optional<StockMovement> findByReceiptLine_IdAndMovementType(
+            long lineId, MovementType type);
+
+    /**
+     * 품목과 현재고 잠금을 획득한 뒤 원본에 연결된 조정 이력을 최신 상태로 읽는다.
+     *
+     * 정정의 증감량은 이 결과를 원본에 적용한 직전 유효값을 기준으로 계산한다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<StockMovement> findLockedByRevisesMovement_IdAndMovementTypeInOrderByBalanceVersionAsc(
+            long originalId, List<MovementType> types);
+
 }
