@@ -64,7 +64,8 @@ class PurchaseApiIntegrationTest {
         mvc.perform(put(path+"/{id}",order).header("Authorization",auth).contentType(MediaType.APPLICATION_JSON).content(body.replace("\"quantity\":2", "\"quantity\":0"))).andExpect(status().isBadRequest());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM purchase_order WHERE store_id=?", Long.class,store)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT SUM(quantity) FROM purchase_order_line WHERE purchase_order_id=?", Long.class,order)).isEqualTo(5);
-        jdbc.execute("CREATE TRIGGER purchase_test_failure BEFORE INSERT ON purchase_order_line FOR EACH ROW BEGIN IF NEW.quantity = 999 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test rollback'; END IF; END");
+        // CI의 DB 범위 권한으로도 상세 저장 중 실패를 발생시킬 수 있도록 CHECK를 사용한다.
+        jdbc.execute("ALTER TABLE purchase_order_line ADD CONSTRAINT purchase_test_failure CHECK (quantity <> 999)");
         try {
             mvc.perform(post(path).header("Authorization",auth).contentType(MediaType.APPLICATION_JSON)
                     .content(body.replace("\"quantity\":2", "\"quantity\":999"))).andExpect(status().isInternalServerError());
@@ -73,7 +74,7 @@ class PurchaseApiIntegrationTest {
                     .content(body.replace("\"quantity\":2", "\"quantity\":999").replace("2026-12-08", "2026-12-10"))).andExpect(status().isInternalServerError());
             assertThat(jdbc.queryForObject("SELECT SUM(quantity) FROM purchase_order_line WHERE purchase_order_id=?",Long.class,order)).isEqualTo(5);
             assertThat(jdbc.queryForObject("SELECT ordered_on FROM purchase_order WHERE id=?",java.time.LocalDate.class,order)).isEqualTo(java.time.LocalDate.of(2026,12,8));
-        } finally { jdbc.execute("DROP TRIGGER purchase_test_failure"); }
+        } finally { jdbc.execute("ALTER TABLE purchase_order_line DROP CHECK purchase_test_failure"); }
         String otherEmail = UUID.randomUUID()+"@example.test";
         jdbc.update("INSERT INTO owner(email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?,'EMAIL','x','다른 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", otherEmail);
         long otherOwner = jdbc.queryForObject("SELECT id FROM owner WHERE email=?", Long.class,otherEmail);
