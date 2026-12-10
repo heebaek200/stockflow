@@ -26,7 +26,7 @@
 | MySQL TLS | 필수 |
 | RDS 퍼블릭 액세스 | 비활성화 유지 |
 | 비밀번호 보관 | Bitwarden |
-| 비밀번호 전달 | Bitwarden Send 또는 현장 직접 전달 |
+| 접속 정보 전달 | Bitwarden Send |
 
 ## 01. 기존 AWS 환경 및 보안 설정 확인
 
@@ -108,7 +108,7 @@ total 4
 - 항목명과 사용자명은 MySQL 계정명과 동일하게 설정한다.
 - MySQL에서 생성한 임의 비밀번호를 저장한다.
 - Notes 항목에 사용 목적과 조원 배정 정보를 기록한다.
-- 조원에게 비밀번호를 전달할 때는 Bitwarden Send를 활용한다.
+- 조원에게 접속 정보와 비밀번호를 [Bitwarden Send로 일괄 전달](issue-130-password-delivery.md)한다.
 - 테스트 종료 후 DB 접근 권한을 회수하고 관련 비밀번호를 정리한다.
 
 ### 참고 자료
@@ -182,28 +182,9 @@ SHOW GRANTS FOR 'stockflow_qa_04'@'%';
 SHOW GRANTS FOR 'stockflow_qa_05'@'%';
 ```
 
-### 접속 확인
-
-기존 MySQL Workbench 관리자 커넥션을 복제한다. 기존 관리자 SSH 접속 설정 및 SSL 설정을 유지하고 MySQL 사용자명과 비밀번호만 테스트 계정으로 변경한다.
-
-접속 후 다음 SQL을 실행한다.
-
-```sql
-SELECT CURRENT_USER()
-     , DATABASE();
-
-SHOW SESSION STATUS LIKE 'Ssl_cipher';
-
-SHOW GRANTS;
-
-SHOW TABLES;
-
-SELECT COUNT(*) FROM stockflow.owner;
-```
-
 ### 검증 결과
 
-예비 계정의 접속·TLS·권한과 CRUD 동작은 [자체 검증](#06-자체-접속-테스트-및-기존-환경-영향-검증)을 참고한다. 조원용 계정의 부여 권한, TLS 요구 조건과 실제 접속은 [조원별 검증](#07-조원별-검증)에서 확인한다.
+예비 계정의 접속·TLS·권한과 CRUD 동작은 [자체 검증](#06-자체-접속-테스트-및-기존-환경-영향-검증)을 참고한다.
 
 ### 참고 자료
 
@@ -307,14 +288,18 @@ getent passwd \
     stockflow_qa_04 \
     stockflow_qa_05 | cut -d: -f1,6,7
 
-sudo stat -c '%a %U:%G %n' \
-    /home/stockflow_qa_*/ \
-    /home/stockflow_qa_*/.ssh/
+for n in 01 02 03 04 05; do
+    account="stockflow_qa_${n}"
+
+    sudo stat -c '%a %U:%G %n' \
+        "/home/$account" \
+        "/home/$account/.ssh"
+done
 ```
 
 ### 검증 결과
 
-예비 계정은 공개 키로 인증에 성공했다. 조원용 계정의 소속 그룹, 홈 디렉터리 소유권 및 권한은 계정별 공개 키 등록 전에 확인한다.
+예비 계정은 공개 키로 인증에 성공했다.
 
 ### 참고 자료
 
@@ -895,18 +880,9 @@ Remove-Item -LiteralPath $key, "$key.pub"
 
 
 
-## 07. 조원별 검증
+## 07. 조원 접속 준비 완료
 
-예비 계정의 자체 검증은 조원별 검증 결과에 포함하지 않는다. 인프라 담당자는 [공개 키 등록](issue-130-ssh-key-registration.md)과 [비밀번호 전달](issue-130-password-delivery.md)을 마친 뒤, 조원이 허용된 네트워크에서 Workbench로 본인 계정에 접속해 TLS와 지정 테스트 데이터의 CRUD를 확인하면 결과를 기록한다. DB 관리자는 각 조원용 계정의 `REQUIRE SSL`과 CRUD 이외 권한 미부여 여부도 확인한다.
-
-| 계정 | 접속 정보·비밀번호 전달 | Workbench 접속·TLS | CRUD | 서버 측 TLS·권한 |
-|---|---|---|---|---|
-| `stockflow_qa_01` | 대기 | 대기 | 대기 | 대기 |
-| `stockflow_qa_02` | 대기 | 대기 | 대기 | 대기 |
-| `stockflow_qa_03` | 대기 | 대기 | 대기 | 대기 |
-| `stockflow_qa_04` | 대기 | 대기 | 대기 | 대기 |
-
-종료 PR에는 조원별 결과와 SSH 정책 적용 후 기존 데모 및 배포 CI/CD 검증 결과를 기록한다. 증빙을 추가할 때 실제 접속 주소와 인증 정보는 가린다.
+[공개 키 등록과 공인 IP 허용](issue-130-ssh-key-registration.md)이 끝나면 [Bitwarden Send로 접속 정보를 전달](issue-130-password-delivery.md)한다. 조원이 MySQL Workbench에서 `stockflow` 스키마의 테이블 목록을 확인하면 접속 준비 완료로 본다.
 
 ## 08. 테스트 종료 후 접근 회수
 

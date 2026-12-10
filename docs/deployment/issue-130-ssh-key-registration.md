@@ -100,34 +100,7 @@ AWS 콘솔에서 Sydney 리전(ap-southeast-2)의 EC2 인스턴스 `stockflow-se
 
 ## 5. 조원에게 접속 정보 전달
 
-EC2 관리자 SSH 터미널에서 SSH 서버 호스트 키 지문을 확인한다.
-
-```bash
-for key in /etc/ssh/ssh_host_*_key.pub; do
-    sudo ssh-keygen -lf "$key"
-done
-```
-
-호스트 키 지문은 모든 조원에게 동일하게 전달할 수 있으므로 최초 한 번만 확인하면 된다.
-
-다음 양식으로 조원에게 Discord 개인 DM을 보낸다.
-
-```text
-데모 DB 접속 준비가 완료되었습니다.
-
-EC2 주소: <EC2_IP>
-RDS 엔드포인트: <RDS_ENDPOINT>
-SSH 계정명: <SSH_USER>
-MySQL 계정명: <DB_USER>
-SSH 서버 호스트 키 지문: <KEY_TYPE_AND_SHA256_FINGERPRINT>
-
-아래 Wiki를 참고하여 Workbench 커넥션을 설정해 주세요.
-설정이 완료되면 DB 비밀번호를 요청해 주세요.
-
-https://github.com/heebaek200/stockflow/wiki/데모-DB-접속-방법
-```
-
-설정 완료를 회신받으면 [비밀번호 전달 절차](issue-130-password-delivery.md)에 따라 비밀번호만 전달한다. 이후 조원용 Wiki의 절차에 따라 접속을 확인하고 [조원별 검증 결과](issue-130-demo-db-access-setup.md#07-조원별-검증)에 기록한다.
+공개 키 등록과 공인 IP 허용이 끝나면 [접속 정보 전달 절차](issue-130-password-delivery.md)에 따라 조원별 접속 정보 전체를 Bitwarden Send 하나에 담아 전달한다.
 
 ## 6. 접속 실패 시 대응
 
@@ -137,7 +110,7 @@ https://github.com/heebaek200/stockflow/wiki/데모-DB-접속-방법
 |---|---|
 | SSH 연결 시간 초과 | 공인 IP 및 보안 그룹 |
 | SSH 인증 실패 | 계정명, 개인 키 경로, 공개 키 등록, passphrase 설정 여부 |
-| SSH 호스트 키 불일치 | EC2 주소 및 호스트 키 지문 |
+| SSH 호스트 키 불일치 | 접속을 중단하고 EC2 주소 및 서버 변경 여부 확인 |
 | MySQL 인증 실패 | MySQL 계정명 및 비밀번호 |
 | SSL 인증서 오류 | RDS CA 인증서 및 SSL 설정 |
 

@@ -1,18 +1,16 @@
-# 데모 DB 비밀번호 전달 매뉴얼
+# 데모 DB 접속 정보 전달 매뉴얼
 
 ## 1. 목적
 
-공통 수동 테스트에 사용하는 조원별 MySQL 비밀번호를 안전하게 전달한다.
+공통 수동 테스트에 사용하는 조원별 데모 DB 접속 정보를 Bitwarden Send로 전달한다.
 
 - 관련 이슈: [#130](https://github.com/heebaek200/stockflow/issues/130)
 - 조원용 매뉴얼: [데모 DB 접속 방법](https://github.com/heebaek200/stockflow/wiki/데모-DB-접속-방법)
 - 선행 절차: [SSH 공개 키 등록 매뉴얼](issue-130-ssh-key-registration.md)
 
-## 2. 비밀번호 확인
+## 2. 접속 정보 준비
 
-[접속 정보 전달 절차](issue-130-ssh-key-registration.md#5-조원에게-접속-정보-전달)에 따라 EC2 주소, RDS 엔드포인트, 계정명, SSH 호스트 키 지문을 개인 DM으로 먼저 전달한다. 조원이 Workbench 설정 완료를 알리면 Bitwarden Vault의 `Stockflow - Demo QA` 폴더에서 할당한 MySQL 계정의 비밀번호를 확인한다.
-
-현장에서 직접 전달할 수 있다면 직접 전달하고, 원격 전달이 필요한 경우 Bitwarden Send를 이용한다.
+SSH 공개 키 등록과 공인 IP 허용이 끝난 뒤 Bitwarden Vault의 `Stockflow - Demo QA` 폴더에서 할당한 MySQL 계정의 비밀번호를 확인한다.
 
 ## 3. Bitwarden Send 생성
 
@@ -22,12 +20,20 @@ Bitwarden의 Send 메뉴에서 새로운 Text Send를 생성한다.
 |---|---|
 | Name | Stockflow - 할당 계정명 |
 | Type | Text |
-| Text | 할당한 MySQL 계정의 비밀번호만 입력 |
+| Text | 아래 양식에 조원별 접속 정보 입력 |
 | Deletion date | 1 day |
 | Maximum access count | 1 |
 | Who can view | Anyone with the link |
 
 나머지 옵션은 기본값을 유지한다.
+
+```text
+EC2 주소: <EC2_IP>
+RDS 엔드포인트: <RDS_ENDPOINT>
+SSH 계정명: <SSH_USER>
+MySQL 계정명: <DB_USER>
+MySQL 비밀번호: <DB_PASSWORD>
+```
 
 저장한 후 생성된 Send 링크를 복사한다.
 
@@ -38,7 +44,7 @@ Bitwarden의 Send 메뉴에서 새로운 Text Send를 생성한다.
 생성된 Send 링크를 Discord 개인 DM으로 전달한다.
 
 ```text
-먼저 안내한 MySQL 계정의 비밀번호입니다.
+데모 DB 접속 정보입니다.
 
 {Bitwarden Send 링크}
 
