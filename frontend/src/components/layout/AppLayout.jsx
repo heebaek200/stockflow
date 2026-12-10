@@ -7,7 +7,7 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
   // 세션 복구 중에도 보호 경로의 레이아웃은 안전하게 렌더링한다.
   const selectedStore = Boolean(storeId && account)
   const currentStoreName = store?.name ?? (selectedStore ? `점포 ${storeId}` : undefined)
-  const menu = storeId ? [
+  const ownerMenu = [
     { label: '대시보드', href: routes.storeDashboard(storeId) },
     { label: '품목·재고', href: `/stores/${storeId}/items` },
     { label: '실입고', href: `/stores/${storeId}/receipts` },
@@ -18,7 +18,13 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
     { label: '추천', href: `/stores/${storeId}/recommendations` },
     { label: '설정', href: routes.storeSettings(storeId) },
     { label: '첫 설정 안내', href: routes.storeOnboarding(storeId) },
-  ] : []
+  ]
+  // 점원에게는 현재 계정에 명시된 대시보드 권한만 메뉴로 제공한다.
+  const menu = !storeId ? [] : account?.role === 'STAFF'
+    ? account.entitlementActive && account.staffContext?.canViewDashboard
+      ? [ownerMenu[0]]
+      : []
+    : ownerMenu
 
   return (
     <div className="min-h-screen">
@@ -26,8 +32,9 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-5 py-5">
           <div className="flex items-center gap-5"><a className="text-xl font-bold tracking-tight text-[#193c2b]" href={routes.login}>StockFlow</a>
             {selectedStore && <span className="border-l border-[#dce4dc] pl-5 text-sm font-semibold text-[#405b48]">{currentStoreName}</span>}</div>
-          <nav aria-label="계정 메뉴" className="flex gap-5 text-sm font-medium">
-            {account ? <>{account.role === 'OWNER' && path !== routes.stores && <a href={routes.stores}>점포 관리</a>}<a href={routes.account}>내 계정</a></>
+          <nav aria-label="계정 메뉴" className="flex flex-wrap gap-5 text-sm font-medium">
+            {account?.role === 'OWNER' && <a href={routes.staff} aria-current={path === routes.staff ? 'page' : undefined}>점원 관리</a>}
+            {account ? <>{account.role === 'OWNER' && path !== routes.stores && <a href={routes.stores}>점포 관리</a>}{account.role === 'OWNER' && <a href={routes.billing}>결제·환불</a>}<a href={routes.account}>내 계정</a></>
               : <><a href={routes.login}>로그인</a><a href={routes.signup}>점주 가입</a></>}
           </nav>
           {!loginLayout && selectedStore && <details className="relative md:hidden">
