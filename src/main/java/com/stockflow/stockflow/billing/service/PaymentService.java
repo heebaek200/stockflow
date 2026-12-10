@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.HashMap;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -203,8 +204,43 @@ public class PaymentService {
                 ownerId,
                 PageRequest.of(page, size)
         );
+        List<Payment> pagePayments = result.getContent();
+        List<Long> paymentIds = pagePayments.stream().map(Payment::getId).toList();
+        Map<Long, Entitlement> entitlementByPayment = paymentIds.isEmpty()
+                ? Map.of()
+                : entitlements.findAllByPayment_IdIn(paymentIds).stream().collect(Collectors.toMap(
+                        entitlement -> entitlement.getPayment().getId(), Function.identity()));
+        Map<Long, RefundSummary> refundByPayment = new HashMap<>();
+        if (!paymentIds.isEmpty()) {
+            for (Refund refund : refunds.findAllByPayment_IdInOrderByPayment_IdAscRequestedAtDescIdDesc(paymentIds)) {
+                Long paymentId = refund.getPayment().getId();
+                RefundSummary summary = refundByPayment.computeIfAbsent(paymentId, ignored -> new RefundSummary());
+                if (refund.getStatus() == RefundStatus.SUCCEEDED) {
+                    summary.succeeded = true;
+                } else if (refund.getStatus() == RefundStatus.PENDING) {
+                    summary.pending = true;
+                } else if (summary.latestResolvedStatus == null) {
+                    // Repository 정렬이 결제별 최신순이므로 첫 번째 확정 환불이 기존 표시 기준과 같다.
+                    summary.latestResolvedStatus = refund.getStatus();
+                }
+            }
+        }
+        boolean needsLatestEntitlement = pagePayments.stream().anyMatch(payment -> {
+            RefundSummary summary = refundByPayment.get(payment.getId());
+            return payment.getStatus() == PaymentStatus.APPROVED
+                    && entitlementByPayment.containsKey(payment.getId())
+                    && (summary == null || (!summary.succeeded && !summary.pending));
+        });
+        Entitlement latestUnrefunded = needsLatestEntitlement
+                ? entitlementService.latestUnrefunded(ownerId)
+                : null;
         return new PaymentListResponse(
-                result.getContent().stream().map(this::response).toList(),
+                pagePayments.stream().map(payment -> listResponse(
+                        payment,
+                        entitlementByPayment.get(payment.getId()),
+                        refundByPayment.get(payment.getId()),
+                        latestUnrefunded
+                )).toList(),
                 result.getNumber(),
                 result.getSize(),
                 result.getTotalElements()
@@ -314,6 +350,42 @@ public class PaymentService {
                 refund == null ? null : refund.getStatus(),
                 refundable(payment, entitlement)
         );
+    }
+
+    /** 배치 조회한 페이지 연관 데이터만 사용해 목록 응답을 구성 */
+    private PaymentResponse listResponse(
+            Payment payment,
+            Entitlement entitlement,
+            RefundSummary refundSummary,
+            Entitlement latestUnrefunded
+    ) {
+        RefundSummary summary = refundSummary == null ? new RefundSummary() : refundSummary;
+        EntitlementResponse entitlementResponse = entitlement == null
+                ? null
+                : entitlementService.responseFor(entitlement);
+        boolean refundable = payment.getStatus() == PaymentStatus.APPROVED
+                && entitlement != null
+                && !summary.succeeded
+                && !summary.pending
+                && latestUnrefunded != null
+                && Objects.equals(latestUnrefunded.getId(), entitlement.getId())
+                && !now().isAfter(entitlement.getAcquiredAt().plusHours(24));
+        return new PaymentResponse(
+                payment.getId(),
+                payment.getProviderCode(),
+                payment.getAmount(),
+                payment.getStatus(),
+                payment.getFailureCode(),
+                entitlementResponse,
+                summary.latestResolvedStatus,
+                refundable
+        );
+    }
+
+    private static final class RefundSummary {
+        private boolean succeeded;
+        private boolean pending;
+        private RefundStatus latestResolvedStatus;
     }
 
     private boolean refundable(Payment payment, EntitlementResponse response) {

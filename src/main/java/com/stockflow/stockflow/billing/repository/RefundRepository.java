@@ -3,6 +3,8 @@ package com.stockflow.stockflow.billing.repository;
 import com.stockflow.stockflow.billing.entity.Refund;
 import com.stockflow.stockflow.billing.enums.RefundStatus;
 import java.util.Optional;
+import java.util.Collection;
+import java.util.List;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -35,6 +37,9 @@ public interface RefundRepository extends JpaRepository<Refund, Long> {
             Long paymentId,
             RefundStatus status
     );
+
+    /** 결제 목록의 환불 이력을 결제별 최신순으로 한 번에 조회 */
+    List<Refund> findAllByPayment_IdInOrderByPayment_IdAscRequestedAtDescIdDesc(Collection<Long> paymentIds);
 
     boolean existsByPayment_IdAndStatus(Long paymentId, RefundStatus status);
 

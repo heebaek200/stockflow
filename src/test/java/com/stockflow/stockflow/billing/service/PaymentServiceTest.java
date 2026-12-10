@@ -353,6 +353,30 @@ class PaymentServiceTest {
     }
 
     @Test
+    void 결제_목록의_연관_데이터는_결제별이_아닌_페이지_단위로_조회한다() {
+        Payment first = payment(PaymentProvider.KAKAOPAY, PaymentStatus.PENDING, "order-42");
+        Payment second = payment(PaymentProvider.TOSS_PAY, PaymentStatus.FAILED, "order-43");
+        when(second.getId()).thenReturn(43L);
+        when(payments.findAllByOwner_IdOrderByRequestedAtDescIdDesc(eq(OWNER_ID), any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of(first, second), PageRequest.of(0, 20), 2));
+        when(entitlements.findAllByPayment_IdIn(List.of(PAYMENT_ID, 43L))).thenReturn(List.of());
+        when(refunds.findAllByPayment_IdInOrderByPayment_IdAscRequestedAtDescIdDesc(List.of(PAYMENT_ID, 43L)))
+                .thenReturn(List.of());
+
+        PaymentListResponse result = service.list(OWNER_ID, 0, 20);
+
+        assertThat(result.items()).hasSize(2);
+        assertThat(result.items()).extracting(PaymentResponse::status)
+                .containsExactly(PaymentStatus.PENDING, PaymentStatus.FAILED);
+        verify(entitlements).findAllByPayment_IdIn(List.of(PAYMENT_ID, 43L));
+        verify(refunds).findAllByPayment_IdInOrderByPayment_IdAscRequestedAtDescIdDesc(
+                List.of(PAYMENT_ID, 43L));
+        verify(entitlementService, never()).responseFor(any(Payment.class));
+        verify(refunds, never()).findTopByPayment_IdAndStatusNotOrderByRequestedAtDescIdDesc(
+                anyLong(), eq(RefundStatus.PENDING));
+    }
+
+    @Test
     void 전액_취소_성공과_결제의_CANCELLED_상태를_확인한_뒤에만_환불을_확정한다() {
         Payment approved = payment(PaymentProvider.KAKAOPAY, PaymentStatus.APPROVED, "order-42");
         Refund pendingRefund = refund(approved, RefundStatus.PENDING, "request-key", "portone-key", null);
