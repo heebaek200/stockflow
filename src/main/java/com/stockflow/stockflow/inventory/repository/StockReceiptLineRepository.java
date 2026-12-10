@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 /** 실입고 상세의 기본 저장 및 조회를 제공한다. */
 public interface StockReceiptLineRepository extends JpaRepository<StockReceiptLine, Long> {
@@ -27,5 +28,14 @@ public interface StockReceiptLineRepository extends JpaRepository<StockReceiptLi
     List<StockMovement> findRevisions(@Param("lineIds") List<Long> lineIds,
                                       @Param("originalType") MovementType originalType,
                                       @Param("revisionTypes") List<MovementType> revisionTypes);
+
+    /**
+     * 경로에 지정한 입고에 실제로 속한 상세만 조회한다.
+     *
+     * @param lineId 원본 입고 상세 ID
+     * @param receiptId 상세가 속해야 할 원본 입고 ID
+     * @return 해당 입고에 속한 상세 또는 빈 결과
+     */
+    Optional<StockReceiptLine> findByIdAndStockReceipt_Id(long lineId, long receiptId);
 
 }

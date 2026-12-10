@@ -3,6 +3,7 @@ package com.stockflow.stockflow.store.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -16,12 +17,15 @@ import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.store.dto.StoreRequest;
 import com.stockflow.stockflow.store.entity.Store;
+import com.stockflow.stockflow.store.repository.StoreOnboardingStepRepository;
 import com.stockflow.stockflow.store.repository.StoreRepository;
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.Test;
 
 /** 점포 생성의 첫 결제 전 허용과 이용권·역할 차단을 검증한다. */
@@ -29,15 +33,22 @@ class StoreServiceTests {
 
     private static final long OWNER_ID = 51L;
     private final StoreRepository stores = mock(StoreRepository.class);
+    private final StoreOnboardingStepRepository onboardingSteps = mock(StoreOnboardingStepRepository.class);
     private final OwnerRepository owners = mock(OwnerRepository.class);
     private final EntitlementAccessService entitlements = mock(EntitlementAccessService.class);
-    private final StoreService service = new StoreService(stores, owners, entitlements);
+    private final StoreService service = new StoreService(
+            stores, onboardingSteps, owners, entitlements, Clock.systemUTC());
 
     @Test
     void createsStoreForOwnerBeforeFirstEntitlement() {
         Owner owner = Owner.directSignup("first-store@example.test", "점주", "hash");
         when(owners.findById(OWNER_ID)).thenReturn(Optional.of(owner));
-        when(stores.save(any(Store.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(stores.save(any(Store.class))).thenAnswer(invocation -> {
+            Store store = invocation.getArgument(0);
+            ReflectionTestUtils.setField(store, "id", 100L);
+            return store;
+        });
+        when(onboardingSteps.findByStore_IdAndStepCode(anyLong(), any())).thenReturn(Optional.empty());
 
         Store created = service.create(new AccountPrincipal(OWNER_ID, AccountRole.OWNER, "session"),
                 new StoreRequest("첫 매장", "seoul-gangnam", "MEDIUM", "SMALL"));

@@ -80,7 +80,7 @@ class InventoryApiIntegrationTest {
     @Autowired StockChangeService changes;
     @Autowired ItemReorderSettingService reorderSettings;
     @Autowired EntitlementService entitlements;
-    @Autowired Clock clock;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean Clock clock;
     @Autowired TransactionTemplate transaction;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired EntityManager entityManager;
@@ -100,6 +100,363 @@ class InventoryApiIntegrationTest {
         postItem(fixture, ITEM_JSON.replace("원두", " 원두 "))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
         createItem(createStore(fixture.login()));
+    }
+
+    /** 점포 등록 API 성공 시 STORE_REGISTRATION 완료 시각을 기록한다. */
+    @Test
+    void recordsStoreRegistrationStepWhenStoreIsCreated() throws Exception {
+        StoreFixture fixture = createStore();
+
+        ResultActions response = mvc.perform(post("/api/stores")
+                        .header(HttpHeaders.AUTHORIZATION, fixture.authorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"첫 매장\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.name").value("첫 매장"));
+        long createdStoreId = json.readTree(response.andReturn().getResponse().getContentAsByteArray())
+                .get("data").get("id").asLong();
+
+        assertThat(stepCount(createdStoreId, "STORE_REGISTRATION")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT completed_at FROM store_onboarding_step
+                WHERE store_id = ? AND step_code = 'STORE_REGISTRATION'
+                """, LocalDateTime.class, createdStoreId)).isNotNull();
+    }
+
+    /** 저장된 진행 상태를 단계 순서와 함께 새 로그인에서도 조회한다. */
+    @Test
+    void returnsOnboardingStepsInContractOrderAfterRelogin() throws Exception {
+        StoreFixture owner = createStore();
+        long registeredStoreId = createdId(mvc.perform(post("/api/stores")
+                        .header(HttpHeaders.AUTHORIZATION, owner.authorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"첫 설정 조회점\"}"))
+                .andExpect(status().isCreated()));
+        StoreFixture store = new StoreFixture(registeredStoreId, owner.login(), owner.authorization());
+        mvc.perform(get("/api/stores/{storeId}/onboarding", registeredStoreId)
+                        .header(HttpHeaders.AUTHORIZATION, owner.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.steps.length()").value(5))
+                .andExpect(jsonPath("$.data.steps[0].stepCode").value("STORE_REGISTRATION"))
+                .andExpect(jsonPath("$.data.steps[0].completedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.steps[1].completedAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.steps[2].completedAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.steps[3].completedAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.steps[4].completedAt").value(org.hamcrest.Matchers.nullValue()));
+        long itemId = createItem(store);
+        initialStock(store, itemId, 0).andExpect(status().isCreated());
+
+        LoginSessions.Login relogin = startLogin(owner.login().principal().accountId(), AccountRole.OWNER);
+        ResultActions response = mvc.perform(get("/api/stores/{storeId}/onboarding", registeredStoreId)
+                        .header(HttpHeaders.AUTHORIZATION, authorization(relogin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.storeId").value(registeredStoreId))
+                .andExpect(jsonPath("$.data.steps.length()").value(5))
+                .andExpect(jsonPath("$.data.steps[0].stepCode").value("STORE_REGISTRATION"))
+                .andExpect(jsonPath("$.data.steps[0].completedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.steps[1].stepCode").value("ITEM_SETUP"))
+                .andExpect(jsonPath("$.data.steps[1].completedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.steps[2].stepCode").value("INITIAL_STOCK"))
+                .andExpect(jsonPath("$.data.steps[2].completedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.steps[3].stepCode").value("REORDER_SETTINGS"))
+                .andExpect(jsonPath("$.data.steps[3].completedAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.steps[4].stepCode").value("ALERT_SETTINGS"))
+                .andExpect(jsonPath("$.data.steps[4].completedAt").value(org.hamcrest.Matchers.nullValue()));
+
+        String completedAt = json.readTree(response.andReturn().getResponse().getContentAsByteArray())
+                .path("data").path("steps").get(0).path("completedAt").asText();
+        assertThat(java.time.OffsetDateTime.parse(completedAt).getOffset()).isEqualTo(ZoneOffset.UTC);
+        assertThat(stepCount(registeredStoreId, "STORE_REGISTRATION")).isEqualTo(1);
+        assertThat(stepCount(registeredStoreId, "ITEM_SETUP")).isEqualTo(1);
+        assertThat(stepCount(registeredStoreId, "INITIAL_STOCK")).isEqualTo(1);
+        assertThat(stepCount(registeredStoreId, "REORDER_SETTINGS")).isZero();
+        assertThat(stepCount(registeredStoreId, "ALERT_SETTINGS")).isZero();
+    }
+
+    /** 점포 등록부터 설정 확인까지 완료하고 중간·완료 재로그인에서도 상태를 보존한다. */
+    @Test
+    void completesEntireOnboardingFlowAndPersistsItAfterRelogin() throws Exception {
+        StoreFixture owner = createStore();
+        long storeId = createdId(mvc.perform(post("/api/stores")
+                        .header(HttpHeaders.AUTHORIZATION, owner.authorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"전체 첫 설정 점포\"}"))
+                .andExpect(status().isCreated()));
+        StoreFixture store = new StoreFixture(storeId, owner.login(), owner.authorization());
+
+        mvc.perform(get("/api/stores/{storeId}/onboarding", storeId)
+                        .header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.steps.length()").value(5))
+                .andExpect(jsonPath("$.data.steps[0].completedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.steps[1].completedAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.steps[2].completedAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.steps[3].completedAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.steps[4].completedAt").value(org.hamcrest.Matchers.nullValue()));
+
+        Instant firstSetupInstant = Instant.ofEpochSecond(Instant.now().getEpochSecond() + 30, 123_456_789);
+        org.mockito.Mockito.doReturn(firstSetupInstant).when(clock).instant();
+        long firstItem = createItem(store);
+        initialStock(store, firstItem, 0).andExpect(status().isCreated());
+
+        ResultActions midway = mvc.perform(get("/api/stores/{storeId}/onboarding", storeId)
+                        .header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.steps[0].completedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.steps[1].completedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.steps[2].completedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.steps[3].completedAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.steps[4].completedAt").value(org.hamcrest.Matchers.nullValue()));
+        String itemSetupAt = json.readTree(midway.andReturn().getResponse().getContentAsByteArray())
+                .path("data").path("steps").get(1).path("completedAt").asText();
+        String initialStockAt = json.readTree(midway.andReturn().getResponse().getContentAsByteArray())
+                .path("data").path("steps").get(2).path("completedAt").asText();
+        assertThat(balanceValue(firstItem, "quantity")).isZero();
+
+        LoginSessions.Login midwayLogin = startLogin(owner.login().principal().accountId(), AccountRole.OWNER);
+        mvc.perform(get("/api/stores/{storeId}/onboarding", storeId)
+                        .header(HttpHeaders.AUTHORIZATION, authorization(midwayLogin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.steps[1].completedAt").value(itemSetupAt))
+                .andExpect(jsonPath("$.data.steps[2].completedAt").value(initialStockAt));
+        mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, authorization(midwayLogin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ownerContext.onboardingComplete").value(false));
+
+        org.mockito.Mockito.doReturn(firstSetupInstant.plusSeconds(60)).when(clock).instant();
+        String secondItemJson = ITEM_JSON.replace("\"원두\"", "\"우유\"");
+        long secondItem = createdId(postItem(store, secondItemJson).andExpect(status().isCreated()));
+        initialStock(store, secondItem, 4).andExpect(status().isCreated());
+        mvc.perform(get("/api/stores/{storeId}/onboarding", storeId)
+                        .header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.steps[1].completedAt").value(itemSetupAt))
+                .andExpect(jsonPath("$.data.steps[2].completedAt").value(initialStockAt));
+        assertThat(balanceValue(secondItem, "quantity")).isEqualTo(4);
+
+        String reorderSettingsPath = items(store) + "/" + firstItem + "/reorder-settings";
+        mvc.perform(get(reorderSettingsPath).header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.lookbackDays").value(28))
+                .andExpect(jsonPath("$.data.coverageDays").value(7));
+        assertThat(settingCount(firstItem)).isZero();
+        expectStockAlerts(stockAlertsPath(storeId), store, true, true, "09:00");
+
+        mvc.perform(put("/api/stores/{storeId}/onboarding/{stepCode}/confirmation",
+                        storeId, "REORDER_SETTINGS")
+                        .header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.steps[3].completedAt").isNotEmpty());
+        mvc.perform(put("/api/stores/{storeId}/onboarding/{stepCode}/confirmation",
+                        storeId, "ALERT_SETTINGS")
+                        .header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.steps[4].completedAt").isNotEmpty());
+        assertThat(settingCount(firstItem)).isZero();
+        expectStockAlerts(stockAlertsPath(storeId), store, true, true, "09:00");
+
+        LoginSessions.Login completedLogin = startLogin(owner.login().principal().accountId(), AccountRole.OWNER);
+        mvc.perform(get("/api/stores/{storeId}/onboarding", storeId)
+                        .header(HttpHeaders.AUTHORIZATION, authorization(completedLogin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.steps.length()").value(5))
+                .andExpect(jsonPath("$.data.steps[0].stepCode").value("STORE_REGISTRATION"))
+                .andExpect(jsonPath("$.data.steps[0].completedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.steps[1].stepCode").value("ITEM_SETUP"))
+                .andExpect(jsonPath("$.data.steps[1].completedAt").value(itemSetupAt))
+                .andExpect(jsonPath("$.data.steps[2].stepCode").value("INITIAL_STOCK"))
+                .andExpect(jsonPath("$.data.steps[2].completedAt").value(initialStockAt))
+                .andExpect(jsonPath("$.data.steps[3].stepCode").value("REORDER_SETTINGS"))
+                .andExpect(jsonPath("$.data.steps[3].completedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.steps[4].stepCode").value("ALERT_SETTINGS"))
+                .andExpect(jsonPath("$.data.steps[4].completedAt").isNotEmpty());
+        mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, authorization(completedLogin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ownerContext.onboardingComplete").value(true));
+
+        assertThat(stepCount(storeId, "STORE_REGISTRATION")).isEqualTo(1);
+        assertThat(stepCount(storeId, "ITEM_SETUP")).isEqualTo(1);
+        assertThat(stepCount(storeId, "INITIAL_STOCK")).isEqualTo(1);
+        assertThat(stepCount(storeId, "REORDER_SETTINGS")).isEqualTo(1);
+        assertThat(stepCount(storeId, "ALERT_SETTINGS")).isEqualTo(1);
+    }
+
+    /** 다른 점주의 점포 진행 상태는 숨기고 저장된 단계 행을 변경하지 않는다. */
+    @Test
+    void rejectsOnboardingStatusForAnotherOwnersStoreWithoutChangingIt() throws Exception {
+        StoreFixture owner = createStore();
+        StoreFixture foreign = createStore();
+        createItem(foreign);
+        long before = stepCount(foreign.storeId(), "ITEM_SETUP");
+
+        mvc.perform(get("/api/stores/{storeId}/onboarding", foreign.storeId())
+                        .header(HttpHeaders.AUTHORIZATION, owner.authorization()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+
+        assertThat(stepCount(foreign.storeId(), "ITEM_SETUP")).isEqualTo(before);
+    }
+
+    /** 유효하지 않은 점포 ID를 기존 검증 계약으로 거절한다. */
+    @Test
+    void rejectsInvalidStoreIdForOnboardingStatus() throws Exception {
+        StoreFixture owner = createStore();
+
+        mvc.perform(get("/api/stores/{storeId}/onboarding", 0)
+                        .header(HttpHeaders.AUTHORIZATION, owner.authorization()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("storeId"));
+    }
+
+    /** 첫 결제 전 추천·알림 확인을 허용하고 같은 확인의 최초 완료 시각을 유지한다. */
+    @Test
+    void confirmsRecommendationAndAlertStepsIdempotentlyBeforeFirstPayment() throws Exception {
+        StoreFixture store = createStore();
+        Instant fixedInstant = Instant.ofEpochSecond(Instant.now().getEpochSecond() + 30, 123_456_789);
+        Instant expectedStoredInstant = Instant.ofEpochSecond(fixedInstant.getEpochSecond(), 123_456_000);
+        org.mockito.Mockito.doReturn(fixedInstant).when(clock).instant();
+        String[] stepCodes = {"REORDER_SETTINGS", "ALERT_SETTINGS"};
+        int[] indexes = {3, 4};
+
+        for (int i = 0; i < stepCodes.length; i++) {
+            String stepCode = stepCodes[i];
+            int index = indexes[i];
+            ResultActions first = mvc.perform(put("/api/stores/{storeId}/onboarding/{stepCode}/confirmation",
+                            store.storeId(), stepCode)
+                            .header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.storeId").value(store.storeId()))
+                    .andExpect(jsonPath("$.data.steps.length()").value(5))
+                    .andExpect(jsonPath("$.data.steps[" + index + "].stepCode").value(stepCode))
+                    .andExpect(jsonPath("$.data.steps[" + index + "].completedAt").isNotEmpty());
+            String firstCompletedAt = json.readTree(first.andReturn().getResponse().getContentAsByteArray())
+                    .path("data").path("steps").get(index).path("completedAt").asText();
+            assertThat(java.time.OffsetDateTime.parse(firstCompletedAt).toInstant()).isEqualTo(expectedStoredInstant);
+            assertThat(jdbc.queryForObject("""
+                    SELECT completed_at FROM store_onboarding_step
+                    WHERE store_id = ? AND step_code = ?
+                    """, LocalDateTime.class, store.storeId(), stepCode).toInstant(ZoneOffset.UTC))
+                    .isEqualTo(expectedStoredInstant);
+
+            ResultActions repeated = mvc.perform(put(
+                            "/api/stores/{storeId}/onboarding/{stepCode}/confirmation", store.storeId(), stepCode)
+                            .header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.steps[" + index + "].completedAt").isNotEmpty());
+
+            String completedAt = json.readTree(repeated.andReturn().getResponse().getContentAsByteArray())
+                    .path("data").path("steps").get(index).path("completedAt").asText();
+            assertThat(completedAt).isEqualTo(firstCompletedAt);
+            assertThat(java.time.OffsetDateTime.parse(completedAt).toInstant()).isEqualTo(expectedStoredInstant);
+            assertThat(jdbc.queryForObject("""
+                    SELECT completed_at FROM store_onboarding_step
+                    WHERE store_id = ? AND step_code = ?
+                    """, LocalDateTime.class, store.storeId(), stepCode).toInstant(ZoneOffset.UTC))
+                    .isEqualTo(expectedStoredInstant);
+            assertThat(stepCount(store.storeId(), stepCode)).isEqualTo(1);
+        }
+    }
+
+    /** 활성 이용권이 있는 점주도 확인 요청으로 알림 단계를 완료한다. */
+    @Test
+    void confirmsOnboardingStepWithActiveEntitlement() throws Exception {
+        StoreFixture store = createStore();
+        grantEntitlement(store.login().principal().accountId());
+
+        mvc.perform(put("/api/stores/{storeId}/onboarding/{stepCode}/confirmation",
+                        store.storeId(), "ALERT_SETTINGS")
+                        .header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.steps[4].stepCode").value("ALERT_SETTINGS"))
+                .andExpect(jsonPath("$.data.steps[4].completedAt").isNotEmpty());
+
+        assertThat(stepCount(store.storeId(), "ALERT_SETTINGS")).isEqualTo(1);
+    }
+
+    /** 허용되지 않은 단계 코드나 모르는 코드는 거절하고 단계 상태를 만들지 않는다. */
+    @Test
+    void rejectsDisallowedOnboardingConfirmationCodesWithoutChangingState() throws Exception {
+        StoreFixture store = createStore();
+
+        mvc.perform(put("/api/stores/{storeId}/onboarding/{stepCode}/confirmation",
+                        0, "ALERT_SETTINGS")
+                        .header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("storeId"));
+
+        for (String stepCode : List.of("STORE_REGISTRATION", "ITEM_SETUP", "INITIAL_STOCK", "UNKNOWN")) {
+            mvc.perform(put("/api/stores/{storeId}/onboarding/{stepCode}/confirmation",
+                            store.storeId(), stepCode)
+                            .header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors[0].field").value("stepCode"));
+        }
+
+        assertThat(stepCount(store.storeId(), "STORE_REGISTRATION")).isZero();
+        assertThat(stepCount(store.storeId(), "ITEM_SETUP")).isZero();
+        assertThat(stepCount(store.storeId(), "INITIAL_STOCK")).isZero();
+        assertThat(stepCount(store.storeId(), "REORDER_SETTINGS")).isZero();
+        assertThat(stepCount(store.storeId(), "ALERT_SETTINGS")).isZero();
+    }
+
+    /** 타 점포와 점원 확인을 거절하고 저장 상태를 유지한다. */
+    @Test
+    void rejectsForeignStoreAndStaffOnboardingConfirmationWithoutChangingState() throws Exception {
+        StoreFixture owner = createStore();
+        StoreFixture foreign = createStore();
+        long staffId = createStaff(owner.login().principal().accountId(), owner.storeId());
+        String staffAuthorization = authorization(startLogin(staffId, AccountRole.STAFF));
+
+        mvc.perform(put("/api/stores/{storeId}/onboarding/{stepCode}/confirmation",
+                        foreign.storeId(), "REORDER_SETTINGS")
+                        .header(HttpHeaders.AUTHORIZATION, owner.authorization()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        mvc.perform(put("/api/stores/{storeId}/onboarding/{stepCode}/confirmation",
+                        owner.storeId(), "ALERT_SETTINGS")
+                        .header(HttpHeaders.AUTHORIZATION, staffAuthorization))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        assertThat(stepCount(owner.storeId(), "REORDER_SETTINGS")).isZero();
+        assertThat(stepCount(owner.storeId(), "ALERT_SETTINGS")).isZero();
+        assertThat(stepCount(foreign.storeId(), "REORDER_SETTINGS")).isZero();
+    }
+
+    /** 이용권 만료 뒤의 확인 변경을 거절하고 이전 완료 시각을 보존한다. */
+    @Test
+    void rejectsOnboardingConfirmationAfterEntitlementExpiresWithoutChangingState() throws Exception {
+        StoreFixture store = createStore();
+        mvc.perform(put("/api/stores/{storeId}/onboarding/{stepCode}/confirmation",
+                        store.storeId(), "REORDER_SETTINGS")
+                        .header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk());
+        LocalDateTime completedAt = jdbc.queryForObject("""
+                SELECT completed_at FROM store_onboarding_step
+                WHERE store_id = ? AND step_code = 'REORDER_SETTINGS'
+                """, LocalDateTime.class, store.storeId());
+
+        grantEntitlement(store.login().principal().accountId());
+        jdbc.update("""
+                UPDATE entitlement SET expires_at = UTC_TIMESTAMP(6) - INTERVAL 1 SECOND
+                WHERE owner_id = ?
+                """, store.login().principal().accountId());
+
+        mvc.perform(put("/api/stores/{storeId}/onboarding/{stepCode}/confirmation",
+                        store.storeId(), "ALERT_SETTINGS")
+                        .header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+
+        assertThat(stepCount(store.storeId(), "REORDER_SETTINGS")).isEqualTo(1);
+        assertThat(stepCount(store.storeId(), "ALERT_SETTINGS")).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT completed_at FROM store_onboarding_step
+                WHERE store_id = ? AND step_code = 'REORDER_SETTINGS'
+                """, LocalDateTime.class, store.storeId())).isEqualTo(completedAt);
     }
 
     /** 공통 페이지 상한의 빈 결과와 상한을 초과한 요청 오류를 확인한다. */
@@ -1614,6 +1971,257 @@ class InventoryApiIntegrationTest {
         return transaction.execute(status -> changes.apply(store.login().principal(), store.storeId(), item,
                 MovementType.SALE, -1, Instant.parse(occurredAt),
                 new StockMovement.Source(null, null, null, null, 1200L, 0L)).getId());
+    }
+
+    /** DTO 바인딩 후에도 필드 누락·null·잘못된 JSON 타입을 계약대로 구분한다. */
+    @Test
+    void preservesRevisionValidationErrorsWithTypedRequests() throws Exception {
+        StoreFixture store = createStore();
+        String salePath = saleRevisionPath(store, 1, "corrections");
+        String cancellationPath = saleRevisionPath(store, 1, "cancellations");
+        String auth = store.authorization();
+
+        for (String body : List.of("{\"quantity\":1,\"reason\":\"금액 수정\"}",
+                "{\"quantity\":1,\"amount\":null,\"reason\":\"금액 수정\"}")) {
+            postRevision(salePath, auth, body)
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors[0].field").value("amount"))
+                    .andExpect(jsonPath("$.errors[0].code").value("REQUIRED"));
+        }
+        for (String body : List.of("[]", "{\"quantity\":\"1\",\"amount\":0,\"reason\":\"수량 수정\"}",
+                "{\"quantity\":1.5,\"amount\":0,\"reason\":\"수량 수정\"}")) {
+            postRevision(salePath, auth, body)
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        postRevision(cancellationPath, auth, "{\"reason\":false}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        postRevision(cancellationPath, auth, "{\"reason\":\"   \"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("reason"))
+                .andExpect(jsonPath("$.errors[0].code").value("REQUIRED"));
+    }
+
+    /** 최초 입고 수량을 보존하고 두 번째 정정은 직전 유효 수량과의 차이만 적용한다. */
+    @Test
+    void correctsReceiptLineFromItsLatestEffectiveQuantity() throws Exception {
+        StoreFixture store = createStore();
+        long owner = store.login().principal().accountId();
+        grantEntitlement(owner);
+        long item = createItem(store);
+        long receipt = receiveForRevision(store, receiptInput(item, 5));
+        long line = receiptLineId(receipt, item);
+        String correction = receiptCorrectionPath(store, receipt, line);
+        long otherItem = createReceiptItem(store, "다른 입고 품목");
+        long otherReceipt = receiveForRevision(store, receiptInput(otherItem, 1));
+
+        postRevision(receiptCorrectionPath(store, otherReceipt, line), store.authorization(),
+                "{\"quantity\":3,\"reason\":\"다른 입고 상세\"}").andExpect(status().isNotFound());
+        postRevision(correction, store.authorization(), "{\"quantity\":3,\"reason\":\"   \"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("reason"));
+        postRevision(correction, store.authorization(), "{\"quantity\":3,\"reason\":\"  실제 입고 확인  \"}")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.movementIds.length()").value(1))
+                .andExpect(jsonPath("$.data.stocks[0].quantity").value(3));
+
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM stock_movement m JOIN stock_movement original ON original.id = m.revises_movement_id
+                JOIN stock_receipt_line l ON l.id = original.receipt_line_id
+                WHERE l.id = ? AND l.quantity = 5 AND original.movement_type = 'RECEIPT'
+                  AND original.quantity_delta = 5 AND m.movement_type = 'CORRECTION'
+                  AND m.quantity_delta = -2 AND m.reason = '실제 입고 확인' AND m.actor_owner_id = ?
+                """, Long.class, line, owner)).isEqualTo(1);
+        postRevision(correction, store.authorization(), "{\"quantity\":2,\"reason\":\"추가 확인\"}")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.stocks[0].quantity").value(2));
+
+        mvc.perform(get(receipts(store) + "/{id}", receipt).header(HttpHeaders.AUTHORIZATION, store.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].quantity").value(5))
+                .andExpect(jsonPath("$.data.items[0].effectiveQuantity").value(2));
+        assertThat(receiptCount(store)).isEqualTo(2);
+        assertThat(movementCount(item)).isEqualTo(3);
+    }
+
+    /** 정정 권한 점원의 입고 상세 정정만 허용하고, 작업자와 점포 범위를 남긴다. */
+    @Test
+    void allowsReceiptCorrectionPermissionButKeepsCancellationsAndSaleCorrectionOwnerOnly() throws Exception {
+        StoreFixture store = createStore();
+        StoreFixture foreign = createStore();
+        long owner = store.login().principal().accountId();
+        grantEntitlement(owner);
+        long item = createItem(store);
+        long receipt = receiveForRevision(store, receiptInput(item, 5));
+        long line = receiptLineId(receipt, item);
+        long sale = createdId(postDeduction(store, "sales", store.authorization(), item, ",\"quantity\":1")
+                .andExpect(status().isCreated()));
+        long staff = createStaff(owner, store.storeId());
+        String staffAuth = authorization(startLogin(staff, AccountRole.STAFF));
+        String correction = receiptCorrectionPath(store, receipt, line);
+        String receiptUpdate = "{\"quantity\":4,\"reason\":\"수량 재확인\"}";
+        String cancellation = "{\"reason\":\"기록 취소\"}";
+        String saleUpdate = "{\"quantity\":1,\"amount\":100,\"reason\":\"금액 수정\"}";
+
+        postRevision(correction, staffAuth, receiptUpdate)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        jdbc.update("UPDATE staff_assignment SET can_correct_receipt = true WHERE staff_id = ?", staff);
+        postRevision(correction, staffAuth, receiptUpdate)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.stocks[0].quantity").value(3));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM stock_movement m JOIN stock_movement original ON original.id = m.revises_movement_id
+                WHERE original.receipt_line_id = ? AND m.actor_type = 'STAFF' AND m.actor_staff_id = ?
+                """, Long.class, line, staff)).isEqualTo(1);
+
+        postRevision(receipts(store) + "/" + receipt + "/cancellations", staffAuth, cancellation)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        postRevision(saleRevisionPath(store, sale, "corrections"), staffAuth, saleUpdate)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        postRevision(saleRevisionPath(store, sale, "cancellations"), staffAuth, cancellation)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        postRevision(saleRevisionPath(foreign, sale, "corrections"), foreign.authorization(), saleUpdate)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        grantEntitlement(foreign.login().principal().accountId());
+        postRevision(saleRevisionPath(foreign, sale, "corrections"), foreign.authorization(), saleUpdate)
+                .andExpect(status().isNotFound());
+        postRevision(correction, foreign.authorization(), receiptUpdate).andExpect(status().isNotFound());
+
+        jdbc.update("UPDATE entitlement SET expires_at = UTC_TIMESTAMP(6) - INTERVAL 1 SECOND WHERE owner_id = ?", owner);
+        postRevision(correction, staffAuth, receiptUpdate)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        assertThat(balanceValue(item, "quantity")).isEqualTo(3);
+        assertThat(movementCount(item)).isEqualTo(3);
+    }
+
+    /** 두 번째 품목의 부족 재고로 전체 취소가 실패하면 앞선 차감도 롤백한다. */
+    @Test
+    void rollsBackMultiItemReceiptCancellationUntilEveryLineCanBeReversed() throws Exception {
+        StoreFixture store = createStore();
+        grantEntitlement(store.login().principal().accountId());
+        long first = createItem(store);
+        long second = createReceiptItem(store, "두 번째 품목");
+        long receipt = receiveForRevision(store, receiptInput(second, 5) + "," + receiptInput(first, 5));
+        String endpoint = receipts(store) + "/" + receipt + "/cancellations";
+        String reason = "{\"reason\":\"입고 전체 취소\"}";
+
+        postDeduction(store, "issues", store.authorization(), second, ",\"quantity\":4")
+                .andExpect(status().isCreated());
+        postRevision(endpoint, store.authorization(), reason)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"));
+        assertThat(balanceValue(first, "quantity")).isEqualTo(5);
+        assertThat(balanceValue(first, "version")).isEqualTo(1);
+        assertThat(balanceValue(second, "quantity")).isEqualTo(1);
+        assertThat(balanceValue(second, "version")).isEqualTo(2);
+        assertThat(movementCount(first)).isEqualTo(1);
+        assertThat(movementCount(second)).isEqualTo(2);
+
+        receiveForRevision(store, receiptInput(second, 4));
+        postRevision(endpoint, store.authorization(), reason)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.movementIds.length()").value(2))
+                .andExpect(jsonPath("$.data.stocks[0].quantity").value(0))
+                .andExpect(jsonPath("$.data.stocks[1].quantity").value(0));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(DISTINCT m.occurred_at) FROM stock_movement m
+                JOIN stock_movement original ON original.id = m.revises_movement_id
+                JOIN stock_receipt_line l ON l.id = original.receipt_line_id
+                WHERE l.stock_receipt_id = ? AND m.movement_type = 'CANCELLATION'
+                """, Long.class, receipt)).isEqualTo(1);
+        assertThat(balanceValue(first, "version")).isEqualTo(2);
+        assertThat(balanceValue(second, "version")).isEqualTo(4);
+        postRevision(endpoint, store.authorization(), reason)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
+        postRevision(receiptCorrectionPath(store, receipt, receiptLineId(receipt, first)),
+                store.authorization(), "{\"quantity\":1,\"reason\":\"취소 후 재정정\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
+        assertThat(movementCount(first)).isEqualTo(2);
+        assertThat(movementCount(second)).isEqualTo(4);
+    }
+
+    /** 지난 업무 월의 원본을 보존하면서 취소 월에 수량·금액의 차이를 기록한다. */
+    @Test
+    void cancelsPreviousMonthSaleWithoutChangingItsOriginalQuantityOrAmount() throws Exception {
+        StoreFixture store = createStore();
+        grantEntitlement(store.login().principal().accountId());
+        long item = createSaleItem(store, "병 음료", 3300);
+        initialStock(store, item, 5).andExpect(status().isCreated());
+        ZoneId korea = ZoneId.of("Asia/Seoul");
+        LocalDate currentMonth = clock.instant().atZone(korea).toLocalDate().withDayOfMonth(1);
+        LocalDate soldOn = currentMonth.minusMonths(1);
+        Instant soldAt = soldOn.atStartOfDay(korea).toInstant();
+        long sale = transaction.execute(status -> changes.apply(store.login().principal(),
+                store.storeId(), item, MovementType.SALE, -3L, soldAt,
+                new StockMovement.Source(null, null, null, null, 3300L, 10_000L)).getId());
+
+        postRevision(saleRevisionPath(store, sale, "cancellations"), store.authorization(),
+                "{\"reason\":\"지난달 판매 취소\"}")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.stocks[0].quantity").value(5));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM stock_movement
+                WHERE id = ? AND business_date = ? AND quantity_delta = -3 AND sales_amount_delta = 10000
+                """, Long.class, sale, soldOn)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM stock_movement
+                WHERE revises_movement_id = ? AND movement_type = 'CANCELLATION'
+                  AND business_date >= ? AND business_date < ?
+                  AND quantity_delta = 3 AND sales_amount_delta = -10000
+                """, Long.class, sale, currentMonth, currentMonth.plusMonths(1))).isEqualTo(1);
+        getSale(store, sale).andExpect(status().isOk()).andExpect(jsonPath("$.data.quantity").value(3))
+                .andExpect(jsonPath("$.data.amount").value(10_000))
+                .andExpect(jsonPath("$.data.effectiveQuantity").value(0))
+                .andExpect(jsonPath("$.data.effectiveAmount").value(0))
+                .andExpect(jsonPath("$.data.cancelled").value(true));
+        postRevision(saleRevisionPath(store, sale, "cancellations"), store.authorization(),
+                "{\"reason\":\"중복 취소\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
+        assertThat(balanceValue(item, "version")).isEqualTo(3);
+        assertThat(movementCount(item)).isEqualTo(3);
+    }
+
+    /** 판매 정정 뒤 취소는 최초값이 아닌 직전 유효 수량과 금액을 반대로 반영한다. */
+    @Test
+    void saleCorrectionAndCancellationUseTheLatestQuantityAndAmount() throws Exception {
+        StoreFixture store = createStore();
+        grantEntitlement(store.login().principal().accountId());
+        long item = createSaleItem(store, "병 음료", 1200);
+        initialStock(store, item, 5).andExpect(status().isCreated());
+        long sale = createdId(postDeduction(store, "sales", store.authorization(), item,
+                ",\"quantity\":3,\"amount\":3000").andExpect(status().isCreated()));
+
+        postRevision(saleRevisionPath(store, sale, "corrections"), store.authorization(),
+                "{\"quantity\":2,\"amount\":1800,\"reason\":\"영수증 확인\"}")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.stocks[0].quantity").value(3));
+        postRevision(saleRevisionPath(store, sale, "cancellations"), store.authorization(),
+                "{\"reason\":\"판매 취소\"}")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.stocks[0].quantity").value(5));
+
+        assertThat(jdbc.queryForList("""
+                SELECT quantity_delta FROM stock_movement WHERE revises_movement_id = ? ORDER BY balance_version
+                """, Long.class, sale)).containsExactly(1L, 2L);
+        assertThat(jdbc.queryForList("""
+                SELECT sales_amount_delta FROM stock_movement WHERE revises_movement_id = ? ORDER BY balance_version
+                """, Long.class, sale)).containsExactly(-1200L, -1800L);
+        getSale(store, sale).andExpect(status().isOk()).andExpect(jsonPath("$.data.quantity").value(3))
+                .andExpect(jsonPath("$.data.amount").value(3000))
+                .andExpect(jsonPath("$.data.effectiveQuantity").value(0))
+                .andExpect(jsonPath("$.data.effectiveAmount").value(0));
+    }
+
+    private ResultActions postRevision(String path, String authorization, String body) throws Exception {
+        return mvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private long receiveForRevision(StoreFixture store, String lines) throws Exception {
+        return createdId(postReceipt(store, store.authorization(), "2026-12-08T09:30:00+09:00", lines)
+                .andExpect(status().isCreated()));
+    }
+
+    private long receiptLineId(long receipt, long item) {
+        return jdbc.queryForObject("SELECT id FROM stock_receipt_line WHERE stock_receipt_id = ? AND item_id = ?",
+                Long.class, receipt, item);
+    }
+
+    private static String receiptCorrectionPath(StoreFixture store, long receipt, long line) {
+        return receipts(store) + "/" + receipt + "/lines/" + line + "/corrections";
+    }
+
+    private static String saleRevisionPath(StoreFixture store, long sale, String action) {
+        return deductionPath(store, "sales") + "/" + sale + "/" + action;
     }
 
     /** 역순으로 요청해도 원래 응답 순서와 입고 상세·현재고·변동 연결이 일치한다. */
