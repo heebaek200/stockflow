@@ -7,9 +7,11 @@ import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.store.dto.StoreListResponse;
+import com.stockflow.stockflow.store.dto.StoreOnboardingResponse;
 import com.stockflow.stockflow.store.dto.StoreRequest;
 import com.stockflow.stockflow.store.dto.StoreResponse;
 import com.stockflow.stockflow.store.entity.Store;
+import com.stockflow.stockflow.store.enums.OnboardingStepCode;
 import com.stockflow.stockflow.store.service.StoreService;
 import jakarta.validation.Valid;
 import java.time.LocalTime;
@@ -34,7 +36,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
 
-/** 점포 기본 정보의 목록·등록·상세·수정 API를 제공한다. */
+/** 점포 기본 정보와 첫 설정 진행 상태의 조회·등록·수정 API를 제공한다. */
 @RestController
 @RequestMapping(path = "/api/stores", produces = MediaType.APPLICATION_JSON_VALUE)
 public class StoreApiController {
@@ -82,6 +84,28 @@ public class StoreApiController {
         validateStoreId(storeId);
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(),
                 StoreResponse.from(stores.get(principal, storeId))));
+    }
+
+    /** 점주 소유 점포의 첫 설정 체크리스트와 저장된 진행 상태를 조회한다. */
+    @GetMapping("/{storeId}/onboarding")
+    public ResponseEntity<ApiResponse<StoreOnboardingResponse>> getOnboarding(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @PathVariable long storeId) {
+        validateStoreId(storeId);
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(),
+                stores.getOnboarding(principal, storeId)));
+    }
+
+    /** 점주가 확인한 추천 또는 알림 설정 단계를 완료 처리한다. */
+    @PutMapping("/{storeId}/onboarding/{stepCode}/confirmation")
+    public ResponseEntity<ApiResponse<StoreOnboardingResponse>> confirmOnboardingStep(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @PathVariable long storeId,
+            @PathVariable String stepCode) {
+        validateStoreId(storeId);
+        OnboardingStepCode confirmationCode = confirmationStepCode(stepCode);
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(),
+                stores.confirmOnboardingStep(principal, storeId, confirmationCode)));
     }
 
     /** 점주 소유 점포의 기본 정보와 상권 분류를 수정한다. */
@@ -200,5 +224,15 @@ public class StoreApiController {
         if (storeId < 1) {
             throw new InvalidFieldException("storeId", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
         }
+    }
+
+    /** 첫 설정 확인 API에서 허용하는 두 단계 코드만 변환한다. */
+    private static OnboardingStepCode confirmationStepCode(String stepCode) {
+        return switch (stepCode) {
+            case "REORDER_SETTINGS" -> OnboardingStepCode.REORDER_SETTINGS;
+            case "ALERT_SETTINGS" -> OnboardingStepCode.ALERT_SETTINGS;
+            default -> throw new InvalidFieldException("stepCode", FieldErrorCode.INVALID_VALUE,
+                    "확인할 수 있는 단계 코드를 입력해 주세요.");
+        };
     }
 }

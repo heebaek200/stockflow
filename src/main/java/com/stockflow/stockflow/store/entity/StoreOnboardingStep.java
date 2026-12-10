@@ -14,6 +14,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -68,7 +69,7 @@ public class StoreOnboardingStep {
     /** 같은 단계를 다시 완료해도 최초 완료 시각을 유지한다. */
     public void completeOnce(LocalDateTime completedAt) {
         if (this.completedAt == null) {
-            this.completedAt = completedAt;
+            this.completedAt = completedAt.truncatedTo(ChronoUnit.MICROS);
         }
     }
 
