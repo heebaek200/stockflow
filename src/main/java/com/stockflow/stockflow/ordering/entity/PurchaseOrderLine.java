@@ -15,7 +15,9 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** 발주 상세 테이블의 영속 상태를 관리한다. */
+/**
+ * 발주 상세 테이블의 영속 상태를 관리한다.
+ */
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
@@ -39,4 +41,12 @@ public class PurchaseOrderLine {
 
     @Column(name = "quantity", nullable = false)
     private Long quantity;
+
+    public static PurchaseOrderLine create(PurchaseOrder order, Item item, long quantity) {
+        PurchaseOrderLine line = new PurchaseOrderLine();
+        line.purchaseOrder = order;
+        line.item = item;
+        line.quantity = quantity;
+        return line;
+    }
 }
