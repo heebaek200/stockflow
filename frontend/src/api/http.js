@@ -1,7 +1,9 @@
 import { ApiError } from './ApiError.js'
 
 /** 동일 출처에 JSON을 요청하고 공통 API 응답의 데이터 필드를 꺼내 반환한다. */
-export async function request(path, { method = 'GET', body, accessToken, headers = {} } = {}) {
+export async function request(path, {
+    method = 'GET', body, accessToken, headers = {}, readJson = response => response.json(),
+} = {}) {
   let response
   try {
     response = await fetch(path, {
@@ -19,7 +21,7 @@ export async function request(path, { method = 'GET', body, accessToken, headers
   }
 
   if (response.status === 204) return undefined
-  const envelope = await response.json().catch(() => null)
+    const envelope = await readJson(response).catch(() => null)
   if (!response.ok || !envelope) {
     throw new ApiError(response.status, envelope, Number(response.headers.get('Retry-After')))
   }
