@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { routes } from '../../app/routes.js'
-import { listStores } from '../../api/storeApi.js'
+import { getStoreOnboarding, listStores } from '../../api/storeApi.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { StoreCard } from './StoreCard.jsx'
 import { markStoreSelected } from './storeSelectionState.js'
-import { hasSkippedStoreOnboarding, isStoreOnboardingPending } from './storeOnboardingState.js'
+import { resolveStoreSelectionPath } from './storeSelectionNavigation.js'
 
 async function fetchStores() {
   const first = await listStores({ page: 0, size: 100 })
@@ -21,6 +21,8 @@ export function StoresPage({ account }) {
   const [stores, setStores] = useState([])
   const [pending, setPending] = useState(true)
   const [error, setError] = useState()
+  const [selectionError, setSelectionError] = useState()
+  const [selectingStoreId, setSelectingStoreId] = useState()
   const [reloadKey, setReloadKey] = useState(0)
   const owner = account?.role === 'OWNER'
 
@@ -36,6 +38,21 @@ export function StoresPage({ account }) {
     return () => controller.abort()
   }, [load, reloadKey])
 
+  async function selectStore(storeId) {
+    if (selectingStoreId) return
+    setSelectingStoreId(String(storeId))
+    setSelectionError(undefined)
+    try {
+      const path = await resolveStoreSelectionPath(storeId, getStoreOnboarding)
+      markStoreSelected(account.accountId, storeId)
+      window.location.assign(path)
+    } catch (failure) {
+      setSelectionError(failure)
+    } finally {
+      setSelectingStoreId(undefined)
+    }
+  }
+
   if (!owner) return <section className="space-y-5"><h1 className="page-title">점포 관리</h1><StatusMessage error>점포 관리는 점주 계정에서 이용할 수 있습니다.</StatusMessage></section>
   return (
     <section className="space-y-7">
@@ -47,14 +64,15 @@ export function StoresPage({ account }) {
         {pending && <StatusMessage>점포 목록을 불러오는 중입니다.</StatusMessage>}
         <FormError error={error} />
         {error && <Button secondary onClick={() => setReloadKey(value => value + 1)}>다시 불러오기</Button>}
+        <FormError error={selectionError} />
         {!pending && !error && stores.length === 0 && <div className="rounded-lg border border-dashed border-[#b9cabb] bg-[#f5f7f3] px-5 py-10 text-center">
           <h3 className="font-bold text-[#193c2b]">등록된 점포가 없습니다</h3><p className="mt-2 text-sm text-[#5d6f62]">점포 등록을 시작해 주세요.</p>
         </div>}
         {!pending && !error && stores.length > 0 && <div className="grid gap-3">
           {stores.map(store => <StoreCard key={store.id} store={store}
-            onSelect={() => markStoreSelected(account.accountId, store.id)}
-            href={routes.storeSelectionPath(store.id, { onboardingComplete: account.ownerContext?.onboardingComplete,
-              pending: isStoreOnboardingPending(account.accountId, store.id), skipped: hasSkippedStoreOnboarding(account.accountId, store.id) })} />)}
+            pending={selectingStoreId === String(store.id)}
+            disabled={Boolean(selectingStoreId)}
+            onSelect={() => void selectStore(store.id)} />)}
         </div>}
       </div>
     </section>

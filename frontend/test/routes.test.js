@@ -1,15 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { routes } from '../src/app/routes.js'
-import { hasSkippedStoreOnboarding, isStoreOnboardingPending, markStoreOnboardingPending, skipStoreOnboarding } from '../src/pages/stores/storeOnboardingState.js'
-
-function memoryStorage() {
-  const values = new Map()
-  return {
-    getItem: key => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, String(value)),
-  }
-}
 
 test('resolves known store URLs so unsupported screens still pass through store access checks', () => {
   assert.deepEqual(routes.resolveStoreRoute('/stores/27/dashboard'), { storeId: '27', screen: 'dashboard' })
@@ -22,11 +13,9 @@ test('resolves known store URLs so unsupported screens still pass through store 
   }
 })
 
-test('selects onboarding for unfinished setup unless the owner skipped it', () => {
-  assert.equal(routes.storeSelectionPath('27', { onboardingComplete: false }), '/stores/27/onboarding')
-  assert.equal(routes.storeSelectionPath('27', { onboardingComplete: false, skipped: true }), '/stores/27/dashboard')
-  assert.equal(routes.storeSelectionPath('27', { onboardingComplete: true }), '/stores/27/dashboard')
-  assert.equal(routes.storeSelectionPath('27', { onboardingComplete: true, pending: true }), '/stores/27/onboarding')
+test('uses server checklist completion even when legacy pending or skipped flags remain', () => {
+  assert.equal(routes.storeSelectionPath('27', { onboardingComplete: false, skipped: true }), '/stores/27/onboarding')
+  assert.equal(routes.storeSelectionPath('27', { onboardingComplete: true, pending: true }), '/stores/27/dashboard')
 })
 
 test('routes an owner login to the setup guide, dashboard, or store selector', () => {
@@ -45,26 +34,16 @@ test('routes staff login by entitlement and current dashboard permission', () =>
     staffContext: { storeId: 8, canViewDashboard: false } }), '/stores/8/work')
 })
 
-test('uses only the login landing store onboarding state and shares the selection rule', () => {
-  const account = { role: 'OWNER', ownerContext: { activeStoreIds: [27, 28], onboardingComplete: false } }
-  const storage = memoryStorage()
-  skipStoreOnboarding(4, 27, storage)
-  markStoreOnboardingPending(4, 28, storage)
-
-  assert.equal(routes.accountHomePath(account, {
-    pending: isStoreOnboardingPending(4, 27, storage),
-    skipped: hasSkippedStoreOnboarding(4, 27, storage),
-  }), '/stores/27/dashboard')
-  assert.equal(routes.storeSelectionPath('28', {
-    onboardingComplete: false,
-    pending: isStoreOnboardingPending(4, 28, storage),
-    skipped: hasSkippedStoreOnboarding(4, 28, storage),
-  }), '/stores/28/onboarding')
+test('routes a single-store owner from server account completion despite legacy browser flags', () => {
+  assert.equal(routes.accountHomePath({ role: 'OWNER', ownerContext: { activeStoreIds: [27], onboardingComplete: false } }, { skipped: true }), '/stores/27/onboarding')
+  assert.equal(routes.accountHomePath({ role: 'OWNER', ownerContext: { activeStoreIds: [27], onboardingComplete: true } }, { pending: true }), '/stores/27/dashboard')
 })
 
-test('routes a newly registered single store to its pending guide after login', () => {
-  const account = { role: 'OWNER', ownerContext: { activeStoreIds: [28], onboardingComplete: true } }
-  assert.equal(routes.accountHomePath(account, { pending: true }), '/stores/28/onboarding')
+test('routes owners with multiple stores to the store list for per-store checklist selection', () => {
+  const account = { role: 'OWNER', ownerContext: { activeStoreIds: [27, 28], onboardingComplete: true } }
+  assert.equal(routes.accountHomePath(account), '/stores')
+  assert.equal(routes.storeSelectionPath('27', { onboardingComplete: true }), '/stores/27/dashboard')
+  assert.equal(routes.storeSelectionPath('28', { onboardingComplete: false }), '/stores/28/onboarding')
 })
 
 test('redirects direct store URLs unless that same store was selected', () => {

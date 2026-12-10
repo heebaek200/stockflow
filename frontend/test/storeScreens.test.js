@@ -15,7 +15,7 @@ if (!globalThis.navigator?.locks) Object.defineProperty(globalThis, 'navigator',
 })
 
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom' })
-const [{ App }, { StoreDashboardPage }, { StoreSettingsPage }, { StoreOnboardingGuidePage }, { AppLayout }] = await Promise.all([
+const [{ App }, { StoreDashboardPage }, { StoreSettingsPage }, { StoreOnboardingGuidePage, StoreOnboardingConfirmationButton }, { AppLayout }] = await Promise.all([
   vite.ssrLoadModule('/src/app/App.jsx'),
   vite.ssrLoadModule('/src/pages/stores/StoreDashboardPage.jsx'),
   vite.ssrLoadModule('/src/pages/stores/StoreSettingsPage.jsx'),
@@ -50,7 +50,35 @@ test('onboarding waits for server checklist before showing completion state', ()
   }))
   assert.match(html, /설정 진행 상태를 불러오는 중입니다/)
   assert.match(html, /이용권 결제/)
+  assert.match(html, /첫 결제 전에는 점포 설정과 결제를 이용할 수 있습니다/)
   assert.doesNotMatch(html, /미완료|완료\/5/)
+})
+
+test('separates first-payment and expired-entitlement guidance on onboarding', () => {
+  const render = entitlementState => renderToStaticMarkup(React.createElement(StoreOnboardingGuidePage, {
+    account: { accountId: 'owner-1', role: 'OWNER', entitlementActive: entitlementState === 'ACTIVE', ownerContext: { entitlementState } }, storeId: '21',
+  }))
+  const inactive = render('INACTIVE')
+  const active = render('ACTIVE')
+
+  assert.match(inactive, /이용권이 만료되어 설정 변경이 제한됩니다/)
+  assert.match(inactive, /이용권 재결제/)
+  assert.doesNotMatch(inactive, /첫 결제 전에는 점포 설정과 결제를 이용할 수 있습니다/)
+  assert.doesNotMatch(active, /이용권 결제|이용권 재결제/)
+})
+
+test('renders the setup confirmation button before payment and with an active entitlement, but not after expiry', () => {
+  const step = { code: 'REORDER_SETTINGS', completedAt: null }
+  const render = entitlementState => renderToStaticMarkup(React.createElement(StoreOnboardingConfirmationButton, {
+    account: { role: 'OWNER', ownerContext: { entitlementState } },
+    step,
+    action: { code: null },
+    onConfirm() {},
+  }))
+
+  assert.match(render('NOT_PURCHASED'), /<button/)
+  assert.match(render('ACTIVE'), /<button/)
+  assert.equal(render('INACTIVE'), '')
 })
 
 test('store layout remains renderable while account restoration is pending', () => {

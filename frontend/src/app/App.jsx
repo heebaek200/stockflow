@@ -25,7 +25,6 @@ import { StoreWorkPage } from '../pages/stores/StoreWorkPage.jsx'
 import { StoreSettingsPage } from '../pages/stores/StoreSettingsPage.jsx'
 import { StoreRouteFrame } from '../pages/stores/StoreRouteFrame.jsx'
 import { getSelectedStoreId, markStoreSelected } from '../pages/stores/storeSelectionState.js'
-import { hasSkippedStoreOnboarding, isStoreOnboardingPending } from '../pages/stores/storeOnboardingState.js'
 import { routes } from './routes.js'
 import { StaffPage } from '../pages/staff/StaffPage.jsx'
 
@@ -63,13 +62,8 @@ export function App() {
   const isInvalidBillingReturn = isBillingReturnPath && !returnMatch
   const publicPage = ['/', routes.login, routes.signup].includes(pathname)
   const authenticatedLanding = auth.status === 'authenticated' && publicPage
-  const loginStoreId = auth.account?.role === 'OWNER' ? auth.account.ownerContext?.activeStoreIds?.[0] : undefined
-  const skippedOnboarding = loginStoreId != null
-    && hasSkippedStoreOnboarding(auth.account.accountId, loginStoreId)
-  const pendingOnboarding = loginStoreId != null
-    && isStoreOnboardingPending(auth.account.accountId, loginStoreId)
   const requestedPath = auth.status === 'anonymous' && auth.generation && !publicPage ? routes.login
-    : authenticatedLanding ? routes.accountHomePath(auth.account, { pending: pendingOnboarding, skipped: skippedOnboarding }) : pathname
+    : authenticatedLanding ? routes.accountHomePath(auth.account) : pathname
   const requestedStoreRoute = routes.resolveStoreRoute(requestedPath)
   const isStaffBusinessPath = staffBusinessPath.test(requestedPath)
   // 점원은 업무 경로를 우선 최신 계정 정보로 확인해야 만료와 일반 권한 거절을 구분할 수 있다.

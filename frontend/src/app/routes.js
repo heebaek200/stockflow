@@ -4,9 +4,9 @@ export function resolveStoreRoute(pathname) {
   return match ? { storeId: match[1], screen: match[2] } : undefined
 }
 
-/** 한 점포의 체크리스트 완료와 안내 상태로 첫 화면을 반환한다. */
-export function storeSelectionPath(storeId, { onboardingComplete, pending = false, skipped = false }) {
-  const screen = pending || (!onboardingComplete && !skipped) ? 'onboarding' : 'dashboard'
+/** 서버 체크리스트의 완료 여부로 점포 첫 화면을 반환한다. */
+export function storeSelectionPath(storeId, { onboardingComplete }) {
+  const screen = onboardingComplete ? 'dashboard' : 'onboarding'
   return `/stores/${storeId}/${screen}`
 }
 
@@ -17,14 +17,14 @@ export function storeAccessPath(pathname, selectedStoreId) {
   return String(selectedStoreId ?? '') === storeRoute.storeId ? pathname : '/stores'
 }
 
-/** 점주 로그인 후 첫 대상 점포의 상태에 같은 점포 선택 규칙을 적용한다. */
-export function accountHomePath(account, { pending = false, skipped = false } = {}) {
+/** 점주 로그인 후 서버 계정 문맥과 활성 점포 수에 따라 첫 화면을 반환한다. */
+export function accountHomePath(account) {
   if (account?.role === 'STAFF') return staffHomePath(account)
   if (account?.role !== 'OWNER') return routes.account
   const ids = account.ownerContext?.activeStoreIds ?? []
   if (!ids.length) return routes.stores
   if (!account.ownerContext?.onboardingComplete || ids.length === 1) {
-    return storeSelectionPath(ids[0], { onboardingComplete: account.ownerContext?.onboardingComplete, pending, skipped })
+    return storeSelectionPath(ids[0], { onboardingComplete: account.ownerContext?.onboardingComplete })
   }
   return routes.stores
 }

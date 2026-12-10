@@ -1,12 +1,27 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { routes } from '../../app/routes.js'
 import { confirmStoreOnboardingStep, getStoreOnboarding } from '../../api/storeApi.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { onboardingProgress } from './onboardingSteps.js'
+import { canConfirmOnboardingSettings } from './storeOnboardingPolicy.js'
+import {
+  createOnboardingConfirmationGate,
+  onboardingConfirmationButtonState,
+  submitOnboardingConfirmation,
+} from './storeOnboardingConfirmation.js'
 
 const confirmableSteps = new Set(['REORDER_SETTINGS', 'ALERT_SETTINGS'])
+
+/** 이용권과 단계 상태가 확인 요청을 허용할 때만 완료 버튼을 표시한다. */
+export function StoreOnboardingConfirmationButton({ account, step, action, onConfirm }) {
+  if (step.completedAt || !canConfirmOnboardingSettings(account) || !confirmableSteps.has(step.code)) return null
+  const confirmation = onboardingConfirmationButtonState(action, step.code)
+  return <Button secondary disabled={confirmation.disabled} onClick={() => void onConfirm(step.code)}>
+    {confirmation.confirming ? '확인 중…' : '설정 확인 완료'}
+  </Button>
+}
 
 /** 서버의 점포별 체크리스트로 첫 설정을 이어가고 확인 결과를 저장한다. */
 export function StoreOnboardingGuidePage({ account, storeId }) {
@@ -15,7 +30,9 @@ export function StoreOnboardingGuidePage({ account, storeId }) {
   const [loadError, setLoadError] = useState()
   const [action, setAction] = useState({ code: null, errorCode: null, error: null })
   const [reloadKey, setReloadKey] = useState(0)
-  const canManage = account?.role === 'OWNER'
+  const confirmationGate = useRef(null)
+  if (!confirmationGate.current) confirmationGate.current = createOnboardingConfirmationGate()
+  const entitlementState = account?.ownerContext?.entitlementState
   const completedCount = steps.filter(step => step.completedAt).length
 
   const load = useCallback(async signal => {
@@ -38,15 +55,12 @@ export function StoreOnboardingGuidePage({ account, storeId }) {
   }, [load, reloadKey])
 
   async function confirm(stepCode) {
-    setAction({ code: stepCode, errorCode: stepCode, error: null })
-    try {
-      const result = await confirmStoreOnboardingStep(storeId, stepCode)
-      setSteps(onboardingProgress(result?.steps))
-    } catch (error) {
-      setAction({ code: null, errorCode: stepCode, error })
-    } finally {
-      setAction(current => current.code === stepCode ? { ...current, code: null } : current)
-    }
+    return confirmationGate.current.run(() => submitOnboardingConfirmation({
+      stepCode,
+      send: code => confirmStoreOnboardingStep(storeId, code),
+      setSteps,
+      setAction,
+    }))
   }
 
   return (
@@ -57,10 +71,15 @@ export function StoreOnboardingGuidePage({ account, storeId }) {
         <p className="mt-2 text-sm text-[#5d6f62]">서버에 저장된 진행 상태를 확인하고 남은 설정을 이어서 진행하세요.</p>
       </div>
 
-      {account?.entitlementActive === false && <div className="rounded-2xl border border-[#dce4dc] bg-white p-5">
+      {entitlementState === 'NOT_PURCHASED' && <div className="rounded-2xl border border-[#dce4dc] bg-white p-5">
         <h2 className="font-bold">설정을 마치고 운영을 시작하세요</h2>
         <p className="mt-1 text-sm text-[#5d6f62]">첫 결제 전에는 점포 설정과 결제를 이용할 수 있습니다. 운영 기록과 새 추천은 이용권 결제 후 사용할 수 있습니다.</p>
         <a className="mt-3 inline-flex rounded-lg bg-[#204d35] px-4 py-2 text-sm font-semibold text-white" href={routes.billing}>이용권 결제</a>
+      </div>}
+      {entitlementState === 'INACTIVE' && <div className="rounded-2xl border border-[#dce4dc] bg-white p-5">
+        <h2 className="font-bold">이용권이 만료되어 설정 변경이 제한됩니다</h2>
+        <p className="mt-1 text-sm text-[#5d6f62]">이용권을 재결제한 후 첫 설정을 변경할 수 있습니다.</p>
+        <a className="mt-3 inline-flex rounded-lg bg-[#204d35] px-4 py-2 text-sm font-semibold text-white" href={routes.billing}>이용권 재결제</a>
       </div>}
 
       <section className="rounded-2xl border border-[#dce4dc] bg-white p-5" aria-labelledby="cafe-template-title">
@@ -85,7 +104,6 @@ export function StoreOnboardingGuidePage({ account, storeId }) {
       {!loading && !loadError && <ol className="space-y-3">
         {steps.map((step, index) => {
           const complete = Boolean(step.completedAt)
-          const confirming = action.code === step.code
           return <li key={step.code} className="flex flex-wrap items-start gap-4 rounded-2xl border border-[#dce4dc] bg-white p-5">
             <span className={`grid size-9 shrink-0 place-items-center rounded-full font-bold ${complete ? 'bg-[#204d35] text-white' : 'bg-[#e8f2e8] text-[#204d35]'}`} aria-label={complete ? '완료' : `${index + 1}단계`}>
               {complete ? '✓' : index + 1}
@@ -96,9 +114,7 @@ export function StoreOnboardingGuidePage({ account, storeId }) {
             </div>
             <div className="flex flex-wrap items-center gap-3">
               {!complete && <a className="text-sm font-semibold text-[#204d35] underline" href={step.href(storeId)}>설정 열기</a>}
-              {!complete && canManage && confirmableSteps.has(step.code) && <Button secondary disabled={confirming} onClick={() => void confirm(step.code)}>
-                {confirming ? '확인 중…' : '설정 확인 완료'}
-              </Button>}
+              <StoreOnboardingConfirmationButton account={account} step={step} action={action} onConfirm={confirm} />
             </div>
           </li>
         })}
