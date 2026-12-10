@@ -44,13 +44,13 @@ test('settings contains only basic store fields', () => {
   assert.doesNotMatch(html, /시즌|품목 추천|회전율 설정|재고 알림/)
 })
 
-test('onboarding renders all five static guide steps without server completion controls', () => {
+test('onboarding waits for server checklist before showing completion state', () => {
   const html = renderToStaticMarkup(React.createElement(StoreOnboardingGuidePage, {
-    account: { accountId: 'owner-1' }, storeId: '21',
+    account: { accountId: 'owner-1', role: 'OWNER', entitlementActive: false, ownerContext: { entitlementState: 'NOT_PURCHASED' } }, storeId: '21',
   }))
-  for (const title of ['점포 등록', '품목·단위 등록', '초기 재고 입력', '발주 설정', '알림 기준 설정']) assert.match(html, new RegExp(title))
-  assert.match(html, /미완료/)
-  assert.doesNotMatch(html, /확인 완료/)
+  assert.match(html, /설정 진행 상태를 불러오는 중입니다/)
+  assert.match(html, /이용권 결제/)
+  assert.doesNotMatch(html, /미완료|완료\/5/)
 })
 
 test('store layout remains renderable while account restoration is pending', () => {

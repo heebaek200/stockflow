@@ -19,6 +19,7 @@ export function storeAccessPath(pathname, selectedStoreId) {
 
 /** 점주 로그인 후 첫 대상 점포의 상태에 같은 점포 선택 규칙을 적용한다. */
 export function accountHomePath(account, { pending = false, skipped = false } = {}) {
+  if (account?.role === 'STAFF') return staffHomePath(account)
   if (account?.role !== 'OWNER') return routes.account
   const ids = account.ownerContext?.activeStoreIds ?? []
   if (!ids.length) return routes.stores
@@ -26,6 +27,14 @@ export function accountHomePath(account, { pending = false, skipped = false } = 
     return storeSelectionPath(ids[0], { onboardingComplete: account.ownerContext?.onboardingComplete, pending, skipped })
   }
   return routes.stores
+}
+
+/** 점원은 최신 점포 권한에 따라 업무 화면 또는 대시보드로 이동한다. */
+export function staffHomePath(account) {
+  const context = account?.staffContext
+  if (!context?.storeId) return routes.account
+  const screen = account.entitlementActive === false || context.canViewDashboard ? 'dashboard' : 'work'
+  return `/stores/${context.storeId}/${screen}`
 }
 
 /** 점포 화면과 관리 경로를 점주 역할에만 허용한다. */
@@ -48,6 +57,7 @@ export const routes = {
   storeSelectionPath,
   storeAccessPath,
   accountHomePath,
+  staffHomePath,
   ownerAccessPath,
   storeDashboard: storeId => `/stores/${storeId}/dashboard`,
   storeOnboarding: storeId => `/stores/${storeId}/onboarding`,

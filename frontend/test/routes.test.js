@@ -36,6 +36,15 @@ test('routes an owner login to the setup guide, dashboard, or store selector', (
   assert.equal(routes.accountHomePath({ role: 'OWNER', ownerContext: { activeStoreIds: [27, 28], onboardingComplete: true } }), '/stores')
 })
 
+test('routes staff login by entitlement and current dashboard permission', () => {
+  assert.equal(routes.accountHomePath({ role: 'STAFF', entitlementActive: false,
+    staffContext: { storeId: 8, canViewDashboard: false } }), '/stores/8/dashboard')
+  assert.equal(routes.accountHomePath({ role: 'STAFF', entitlementActive: true,
+    staffContext: { storeId: 8, canViewDashboard: true } }), '/stores/8/dashboard')
+  assert.equal(routes.accountHomePath({ role: 'STAFF', entitlementActive: true,
+    staffContext: { storeId: 8, canViewDashboard: false } }), '/stores/8/work')
+})
+
 test('uses only the login landing store onboarding state and shares the selection rule', () => {
   const account = { role: 'OWNER', ownerContext: { activeStoreIds: [27, 28], onboardingComplete: false } }
   const storage = memoryStorage()
