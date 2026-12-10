@@ -27,11 +27,30 @@ test('application entrypoint loads with store and billing route modules', () => 
   assert.equal(typeof App, 'function')
 })
 
-test('dashboard renders the documented analytics wireframe with empty values and no API requests', () => {
-  const html = renderToStaticMarkup(React.createElement(StoreDashboardPage, { store: { name: '테스트점' }, storeId: '21' }))
+test('대시보드는 조회 전 로딩과 점주 전용 후속 연결 영역을 표시한다', () => {
+  const html = renderToStaticMarkup(React.createElement(StoreDashboardPage, { account: { role: 'OWNER' }, store: { name: '테스트점' }, storeId: '21' }))
   assert.match(html, /테스트점/)
   for (const heading of ['월별 운영', '재고 회전율', '일별 소비 입력 마감']) assert.match(html, new RegExp(heading))
-  assert.match(html, /표시할 데이터가 없습니다/)
+  assert.match(html, /월별 통계를 불러오는 중/)
+  assert.match(html, /최근 6개월/)
+  const staffHtml = renderToStaticMarkup(React.createElement(StoreDashboardPage, { account: { role: 'STAFF' }, storeId: '21' }))
+  assert.doesNotMatch(staffHtml, /일별 소비|마감 해제|입력 마감/)
+})
+
+test('월별 차트와 표는 음수·0·빈 월·현재 월과 기준 단위를 표시한다', async () => {
+  const { DashboardMetrics } = await vite.ssrLoadModule('/src/pages/stores/DashboardMetrics.jsx')
+  const html = renderToStaticMarkup(React.createElement(DashboardMetrics, { currentMonth: '2026-12', months: [
+    { month: '2026-10', revenue: 0, itemSales: [] },
+    { month: '2026-11', revenue: -10000, itemSales: [{ itemId: 1, unit: 'EA', quantity: -3 }] },
+    { month: '2026-12', revenue: 0, itemSales: [{ itemId: 1, unit: 'EA', quantity: 0 }, { itemId: 2, unit: 'G', quantity: 12 }, { itemId: 3, unit: 'ML', quantity: 20 }] },
+  ] }))
+  for (const text of ['-10,000', '-3', 'EA', 'G', 'ML', '집계 중', '2026-10', '월별 매출·품목별 순판매량 상세']) assert.ok(html.includes(text), text)
+  assert.match(html, /<svg/)
+  assert.match(html, /<table/)
+  assert.match(html, /overflow-x-auto/)
+  const empty = renderToStaticMarkup(React.createElement(DashboardMetrics, { months: [{ month: '2026-11', revenue: 0, itemSales: [] }] }))
+  assert.match(empty, /집계된 판매 기록이 없습니다/)
+  assert.match(empty, /2026-11/)
 })
 
 test('settings contains only basic store fields', () => {
