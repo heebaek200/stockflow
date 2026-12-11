@@ -2774,6 +2774,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.months[].revenue` | 정수 | 필수 | 64비트 부호 있는 정수 · 월별 매출 합계(원). 조정액은 음수 가능 |
 | 응답 본문 | `data.months[].itemSales` | 객체 배열 | 필수 | 품목별 월 순판매량 목록 |
 | 응답 본문 | `data.months[].itemSales[].itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
+| 응답 본문 | `data.months[].itemSales[].itemName` | 문자열 | 필수 | 1~150자 · 품목의 현재 표시 이름 |
 | 응답 본문 | `data.months[].itemSales[].unit` | 문자열 | 필수 | `EA`, `G`, `ML` · 품목의 기준 단위 |
 | 응답 본문 | `data.months[].itemSales[].quantity` | 정수 | 필수 | 64비트 부호 있는 정수 · 해당 품목의 기준 단위 수량 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
