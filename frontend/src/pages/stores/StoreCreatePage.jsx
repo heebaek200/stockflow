@@ -6,7 +6,6 @@ import { TextField } from '../../components/forms/TextField.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { markStoreSelected } from './storeSelectionState.js'
-import { markStoreOnboardingPending } from './storeOnboardingState.js'
 
 /** Issue #33에서 지정한 점포 등록 경로다. */
 export function StoreCreatePage({ account }) {
@@ -24,7 +23,6 @@ export function StoreCreatePage({ account }) {
     }))
     if (!result) return
     setCreated(true)
-    markStoreOnboardingPending(account.accountId, result.id)
     try {
       const page = await listStores({ page: 0, size: 100 })
       if (page.totalElements === 1) {

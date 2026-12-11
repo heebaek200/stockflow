@@ -1,7 +1,5 @@
 /** 품목 응답의 큰 정수는 원문 그대로 보존해 ID와 재고 버전이 반올림되지 않게 한다. */
-export async function readInventoryJson(response) {
-    const text = await response.text()
-
+export function parseInventoryJson(text) {
     return JSON.parse(text, (_key, value, context) => {
         if (typeof value !== 'number' || !Number.isInteger(value) || Number.isSafeInteger(value)) {
             return value

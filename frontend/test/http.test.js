@@ -2,6 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ApiError } from '../src/api/ApiError.js'
 import { request } from '../src/api/http.js'
+import { parseDashboardJson } from '../src/api/dashboardJson.js'
+
+test('대시보드 전용 JSON 해석은 정수 원문과 공통 오류 계약을 유지한다', async context => {
+  context.mock.method(globalThis, 'fetch', async () => new Response('{"data":{"revenue":9223372036854775807}}'))
+  assert.equal((await request('/api/stores/1/dashboard', { parseJson: parseDashboardJson })).revenue, '9223372036854775807')
+  context.mock.method(globalThis, 'fetch', async () => new Response('{"code":"ACCESS_DENIED","message":"권한 없음"}', { status: 403 }))
+  await assert.rejects(request('/api/stores/1/dashboard', { parseJson: parseDashboardJson }), error => error.status === 403 && error.code === 'ACCESS_DENIED')
+})
 
 test('unwraps data and uses the declared authorization and JSON headers', async context => {
   const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json({ data: { accountId: 9 } }))

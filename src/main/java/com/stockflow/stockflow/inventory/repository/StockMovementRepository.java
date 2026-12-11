@@ -17,6 +17,32 @@ import java.util.Optional;
 
 /** 재고 변동의 기본 저장 및 조회를 제공한다. */
 public interface StockMovementRepository extends JpaRepository<StockMovement, Long> {
+    /** Entity를 로딩하지 않는 월·품목별 판매 집계 결과다. */
+    interface MonthlySales {
+        Integer getSalesYear();
+        Integer getSalesMonth();
+        Long getItemId();
+        String getItemName();
+        com.stockflow.stockflow.inventory.enums.InventoryUnit getUnit();
+        Long getQuantity();
+        Long getRevenue();
+    }
+
+    /** 원본 판매와 그 원본을 참조하는 조정만 처리 업무 월에 합산한다. */
+    @Query("""
+        SELECT year(m.businessDate) AS salesYear, month(m.businessDate) AS salesMonth,
+               b.item.id AS itemId, b.item.name AS itemName, b.item.baseUnit AS unit,
+               SUM(-m.quantityDelta) AS quantity, SUM(COALESCE(m.salesAmountDelta, 0)) AS revenue
+        FROM StockMovement m JOIN m.stockBalance b LEFT JOIN m.revisesMovement original
+        WHERE b.store.id = :storeId AND m.businessDate >= :fromDate AND m.businessDate < :untilDate
+          AND (m.movementType = com.stockflow.stockflow.inventory.enums.MovementType.SALE
+               OR (m.movementType IN (com.stockflow.stockflow.inventory.enums.MovementType.CORRECTION,
+                                     com.stockflow.stockflow.inventory.enums.MovementType.CANCELLATION)
+                   AND original.movementType = com.stockflow.stockflow.inventory.enums.MovementType.SALE))
+        GROUP BY year(m.businessDate), month(m.businessDate), b.item.id, b.item.name, b.item.baseUnit
+        ORDER BY year(m.businessDate), month(m.businessDate), b.item.id
+        """)
+    List<MonthlySales> aggregateMonthlySales(long storeId, LocalDate fromDate, LocalDate untilDate);
 
     /** 초기 재고와 단위 변경을 검사할 때 가장 최근에 기록된 변동을 확인한다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

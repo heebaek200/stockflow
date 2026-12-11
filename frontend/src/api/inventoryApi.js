@@ -1,6 +1,6 @@
 import { requestWithSession } from '../auth/session.js'
 import { request } from './http.js'
-import { inventoryJsonInteger, readInventoryJson } from './inventoryJson.js'
+import { inventoryJsonInteger, parseInventoryJson } from './inventoryJson.js'
 
 /** 점포의 활성 품목 목록을 한 페이지 조회한다. */
 export function listItems(storeId, { page = 0, size = 20 } = {}) {
@@ -48,7 +48,7 @@ export function createInitialStock(storeId, itemId, quantity) {
 
 /** 기존 세션 처리와 공통 오류 응답을 사용하고 품목 JSON의 정밀도를 보존한다. */
 function requestInventory(path, options = {}) {
-    return requestWithSession(accessToken => request(path, { ...options, accessToken, readJson: readInventoryJson }))
+    return requestWithSession(accessToken => request(path, { ...options, accessToken, parseJson: parseInventoryJson }))
 }
 
 /** 필수 nullable 키를 유지하면서 숫자 필드만 JSON 정수로 변환한다. */

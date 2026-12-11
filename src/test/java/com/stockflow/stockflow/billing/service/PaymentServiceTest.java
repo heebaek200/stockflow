@@ -44,6 +44,8 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -152,19 +154,21 @@ class PaymentServiceTest {
         verify(portOne, never()).getPayment(anyString());
     }
 
-    @Test
-    void 확정된_PG_거절은_FAILED와_PAYMENT_DECLINED로_기록한다() {
-        Payment pending = payment(PaymentProvider.KAKAOPAY, PaymentStatus.PENDING, "order-42");
-        Payment failed = payment(PaymentProvider.KAKAOPAY, PaymentStatus.FAILED, "order-42");
+    @ParameterizedTest
+    @CsvSource({"KAKAOPAY, channel-kakao-test", "TOSS_PAY, channel-toss-test"})
+    void 확정된_PG_거절은_FAILED와_PAYMENT_DECLINED로_기록한다(PaymentProvider provider, String channelKey) {
+        Payment pending = payment(provider, PaymentStatus.PENDING, "order-42");
+        Payment failed = payment(provider, PaymentStatus.FAILED, "order-42");
         when(failed.getFailureCode()).thenReturn(PaymentFailureCode.PAYMENT_DECLINED);
         when(transactions.findForConfirmation(OWNER_ID, PAYMENT_ID)).thenReturn(pending);
-        when(portOne.getPayment("order-42")).thenReturn(Optional.of(external("FAILED", 9_900L, "channel-kakao-test")));
+        when(portOne.getPayment("order-42")).thenReturn(Optional.of(external("FAILED", 9_900L, channelKey)));
         when(transactions.fail(OWNER_ID, PAYMENT_ID, PaymentFailureCode.PAYMENT_DECLINED)).thenReturn(failed);
 
         PaymentResponse result = service.confirm(OWNER_ID, PAYMENT_ID);
 
         assertThat(result.status()).isEqualTo(PaymentStatus.FAILED);
         assertThat(result.failureCode()).isEqualTo(PaymentFailureCode.PAYMENT_DECLINED);
+        verify(transactions, never()).approve(anyLong(), anyLong(), anyString(), any(LocalDateTime.class));
     }
 
     @Test
