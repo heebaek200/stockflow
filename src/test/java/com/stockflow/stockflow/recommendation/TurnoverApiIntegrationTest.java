@@ -5,8 +5,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.stockflow.stockflow.account.security.*;
+import com.stockflow.stockflow.inventory.repository.StockMovementRepository;
 import com.stockflow.stockflow.recommendation.service.TurnoverService;
 import jakarta.persistence.EntityManagerFactory;
+import java.math.BigDecimal;
 import java.time.*;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -38,6 +40,7 @@ class TurnoverApiIntegrationTest {
     @Autowired LoginSessions sessions;
     @Autowired AccessTokens tokens;
     @Autowired TurnoverService service;
+    @Autowired StockMovementRepository movements;
     @Autowired EntityManagerFactory factory;
     @Autowired MutableClock clock;
     private long owner, store, otherStore, item;
@@ -110,6 +113,58 @@ class TurnoverApiIntegrationTest {
         movement(item,"2026-12-01","INITIAL_STOCK",14,null);
         movement(item,"2026-12-01","SALE",-10,null);
         movement(item,"2026-12-03","OTHER_ISSUE",-2,null);
+    }
+
+    private void compareOpeningQuantity(long balance, long version, LocalDate fromDate, String expected) {
+        try (var entityManager=factory.createEntityManager()) {
+            Object nativeResult=entityManager.createNativeQuery("""
+                    SELECT COALESCE(SUM(quantity_delta), 0) FROM stock_movement
+                    WHERE stock_balance_id = :balanceId AND balance_version <= :version
+                      AND business_date < :fromDate
+                    """).setParameter("balanceId",balance).setParameter("version",version)
+                    .setParameter("fromDate",fromDate).getSingleResult();
+            Object hqlResult=entityManager.createQuery("""
+                    SELECT COALESCE(SUM(CAST(m.quantityDelta AS BigDecimal)), 0)
+                    FROM StockMovement m
+                    WHERE m.stockBalance.id = :balanceId AND m.balanceVersion <= :version
+                      AND m.businessDate < :fromDate
+                    """,BigDecimal.class).setParameter("balanceId",balance).setParameter("version",version)
+                    .setParameter("fromDate",fromDate).getSingleResult();
+            assertThat(nativeResult).isExactlyInstanceOf(BigDecimal.class);
+            assertThat(hqlResult).isExactlyInstanceOf(BigDecimal.class);
+            assertThat((BigDecimal) nativeResult).isEqualByComparingTo(expected);
+            assertThat((BigDecimal) hqlResult).isEqualByComparingTo(expected);
+            BigDecimal repositoryResult=movements.sumTurnoverOpeningQuantity(balance,version,fromDate);
+            assertThat(repositoryResult).isExactlyInstanceOf(BigDecimal.class).isEqualByComparingTo(expected);
+            System.out.printf("기초 재고 비교: 기대값=%s, Native=%s (%s), HQL=%s (%s), Repository=%s (%s)%n",
+                    expected,nativeResult,nativeResult.getClass().getName(),hqlResult,hqlResult.getClass().getName(),
+                    repositoryResult,repositoryResult.getClass().getName());
+        }
+    }
+
+    @Test void 기초재고합계의Native와Hql반환타입및일반값이같다() {
+        movement(item,"2026-12-01","INITIAL_STOCK",10,null);
+        movement(item,"2026-12-01","SALE",-2,null);
+        movement(item,"2026-12-01","RECEIPT",5,null);
+        movement(item,"2026-12-02","SALE",-1,null);
+        long balance=jdbc.queryForObject("SELECT id FROM stock_balance WHERE item_id=?",Long.class,item);
+        compareOpeningQuantity(balance,4,LocalDate.of(2026,12,2),"13");
+        compareOpeningQuantity(balance,2,LocalDate.of(2026,12,2),"8");
+    }
+
+    @Test void 기초재고합계의Native와Hql은빈결과를BigDecimal영으로반환한다() {
+        long balance=jdbc.queryForObject("SELECT id FROM stock_balance WHERE item_id=?",Long.class,item);
+        compareOpeningQuantity(balance,0,LocalDate.of(2026,12,2),"0");
+    }
+
+    @Test void 기초재고합계의Native와Hql은Long범위초과합계도정확하다() {
+        // 기록 순서의 현재고는 항상 Long 범위지만, 소급 업무일 기준 합계는 Long 범위를 넘는다.
+        movement(item,"2026-12-01","INITIAL_STOCK",Long.MAX_VALUE,null);
+        movement(item,"2026-12-03","SALE",-Long.MAX_VALUE,null);
+        movement(item,"2026-12-01","RECEIPT",Long.MAX_VALUE,null);
+        long balance=jdbc.queryForObject("SELECT id FROM stock_balance WHERE item_id=?",Long.class,item);
+        compareOpeningQuantity(balance,3,LocalDate.of(2026,12,2),"18446744073709551614");
+        compareOpeningQuantity(balance,1,LocalDate.of(2026,12,2),"9223372036854775807");
     }
 
     private void backdatedReceipt() throws Exception {

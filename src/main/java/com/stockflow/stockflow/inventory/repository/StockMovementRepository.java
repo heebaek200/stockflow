@@ -27,12 +27,12 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
     }
 
     /** 소급 입력의 기록 순서와 무관하게 시작일 이전 증감 전체로 기초 재고를 구한다. */
-    @Query(value = """
-        SELECT COALESCE(SUM(quantity_delta), 0)
-        FROM stock_movement
-        WHERE stock_balance_id = :balanceId AND balance_version <= :version
-          AND business_date < :fromDate
-        """, nativeQuery = true)
+    @Query("""
+        SELECT COALESCE(SUM(CAST(m.quantityDelta AS BigDecimal)), 0)
+        FROM StockMovement m
+        WHERE m.stockBalance.id = :balanceId AND m.balanceVersion <= :version
+          AND m.businessDate < :fromDate
+        """)
     BigDecimal sumTurnoverOpeningQuantity(long balanceId, long version, LocalDate fromDate);
 
     /** 기간 내 증감만 현재고 스냅샷 버전까지 읽어 기초 재고와 중복 합산하지 않는다. */
