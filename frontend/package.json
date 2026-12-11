@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@portone/browser-sdk": "^0.2.1",
+    "chart.js": "^4.6.3",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },
@@ -21,6 +22,7 @@
     "@tailwindcss/vite": "^4.1.0",
     "@vitejs/plugin-basic-ssl": "^2.1.0",
     "@vitejs/plugin-react": "^6.0.0",
+    "jsdom": "^31.2.0",
     "tailwindcss": "^4.1.0",
     "vite": "^8.0.0"
   }

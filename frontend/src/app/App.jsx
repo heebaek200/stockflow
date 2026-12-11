@@ -21,12 +21,13 @@ import { StoresPage } from '../pages/stores/StoresPage.jsx'
 import { StoreCreatePage } from '../pages/stores/StoreCreatePage.jsx'
 import { StoreDashboardPage } from '../pages/stores/StoreDashboardPage.jsx'
 import { StoreOnboardingGuidePage } from '../pages/stores/StoreOnboardingGuidePage.jsx'
+import { StoreWorkPage } from '../pages/stores/StoreWorkPage.jsx'
 import { StoreSettingsPage } from '../pages/stores/StoreSettingsPage.jsx'
 import { StoreRouteFrame } from '../pages/stores/StoreRouteFrame.jsx'
 import { getSelectedStoreId, markStoreSelected } from '../pages/stores/storeSelectionState.js'
-import { hasSkippedStoreOnboarding, isStoreOnboardingPending } from '../pages/stores/storeOnboardingState.js'
 import { routes } from './routes.js'
 import { StaffPage } from '../pages/staff/StaffPage.jsx'
+import { ItemsPage } from '../pages/items/ItemsPage.jsx'
 
 const pages = {
   '/': LoginPage,
@@ -39,7 +40,14 @@ const pages = {
   [routes.billing]: BillingPage,
   [routes.staff]: StaffPage,
 }
-const storePages = { dashboard: StoreDashboardPage, onboarding: StoreOnboardingGuidePage, settings: StoreSettingsPage }
+const storePages = {
+  dashboard: StoreDashboardPage,
+  onboarding: StoreOnboardingGuidePage,
+  settings: StoreSettingsPage,
+  work: StoreWorkPage,
+  items: ItemsPage,
+}
+
 const staffBusinessPath = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations|settings)$/
 
 /** 현재 경로에 해당하는 페이지를 공통 레이아웃 안에 표시한다. */
@@ -56,13 +64,8 @@ export function App() {
   const isInvalidBillingReturn = isBillingReturnPath && !returnMatch
   const publicPage = ['/', routes.login, routes.signup].includes(pathname)
   const authenticatedLanding = auth.status === 'authenticated' && publicPage
-  const loginStoreId = auth.account?.role === 'OWNER' ? auth.account.ownerContext?.activeStoreIds?.[0] : undefined
-  const skippedOnboarding = loginStoreId != null
-    && hasSkippedStoreOnboarding(auth.account.accountId, loginStoreId)
-  const pendingOnboarding = loginStoreId != null
-    && isStoreOnboardingPending(auth.account.accountId, loginStoreId)
   const requestedPath = auth.status === 'anonymous' && auth.generation && !publicPage ? routes.login
-    : authenticatedLanding ? routes.accountHomePath(auth.account, { pending: pendingOnboarding, skipped: skippedOnboarding }) : pathname
+    : authenticatedLanding ? routes.accountHomePath(auth.account) : pathname
   const requestedStoreRoute = routes.resolveStoreRoute(requestedPath)
   const isStaffBusinessPath = staffBusinessPath.test(requestedPath)
   // 점원은 업무 경로를 우선 최신 계정 정보로 확인해야 만료와 일반 권한 거절을 구분할 수 있다.
@@ -110,16 +113,16 @@ export function App() {
   const staffBusinessAccessError = (() => {
     if (!isStoreBusinessPath || auth.account?.role !== 'STAFF' || !currentStaffAccount) return null
     const match = path.match(staffBusinessPath)
-    const routeStoreId = Number(match?.[1])
+    const routeStoreId = match?.[1]
     // 다른 점포 여부를 먼저 확인해 타 점포에 만료 상태를 노출하지 않는다.
-    if (currentStaffAccount.role !== 'STAFF' || currentStaffAccount.staffContext?.storeId !== routeStoreId) {
+    if (currentStaffAccount.role !== 'STAFF' || String(currentStaffAccount.staffContext?.storeId ?? '') !== routeStoreId) {
       return { code: 'ACCESS_DENIED' }
     }
     // 소속 점원은 기능별 권한보다 이용권 만료 안내를 먼저 받는다.
     if (currentStaffAccount.entitlementActive === false) return { code: 'ENTITLEMENT_REQUIRED' }
     if (path.endsWith('/dashboard') && !currentStaffAccount.staffContext?.canViewDashboard) return { code: 'ACCESS_DENIED' }
-    // 현재 점원용으로 연결된 화면은 대시보드뿐이므로 owner 전용 화면은 열지 않는다.
-    if (!path.endsWith('/dashboard')) return { code: 'ACCESS_DENIED' }
+    // 소속 점원은 업무 화면과 품목 조회를 사용할 수 있다. 대시보드는 별도 권한을 따른다.
+    if (!['dashboard', 'work', 'items'].includes(match?.[2])) return { code: 'ACCESS_DENIED' }
     return null
   })()
 
@@ -179,7 +182,8 @@ export function App() {
             <Button onClick={() => setStaffAccountRetry(value => value + 1)}>다시 확인</Button>
           </section>}
           {!checking && (accessError || staffBusinessAccessError) && <AccessErrorPage error={accessError ?? staffBusinessAccessError} account={currentStaffAccount ?? auth.account} />}
-          {!checking && !accessError && !staffBusinessAccessError && !staffAccountLoadError && <Page account={currentStaffAccount ?? auth.account} storeId={storeRoute?.storeId} screen={storeRoute?.screen}
+          {!checking && !accessError && !staffBusinessAccessError && !staffAccountLoadError && <Page key={storeRoute?.screen === 'items' ? storeRoute.storeId : undefined}
+            account={currentStaffAccount ?? auth.account} storeId={storeRoute?.storeId} screen={storeRoute?.screen}
             loginDraft={loginDraft} loginError={auth.error}
             invalidReturnPath={isInvalidBillingReturn}
             returnParams={returnMatch ? { provider: returnMatch[1], paymentId: returnMatch[2], outcome: 'result' } : null}
