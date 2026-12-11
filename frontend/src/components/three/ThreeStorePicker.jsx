@@ -156,7 +156,8 @@ export function ThreeStorePicker({
           storeGroups.set(store.id, group)
           sceneResources.push(ringGeometry, ringMaterial)
 
-          group.traverse(object => { if (object.isMesh) pickables.push(object) })
+          // The focus ring is decorative and may overlap a neighbor's platform; it must not win raycasting.
+          group.traverse(object => { if (object.isMesh && object !== ring) pickables.push(object) })
           scene.add(group)
         })
 
