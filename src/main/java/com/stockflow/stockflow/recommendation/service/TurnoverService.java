@@ -61,6 +61,7 @@ public class TurnoverService {
         Item item = item(storeId, itemId);
         StockBalance balance = balances.findByStore_IdAndItem_Id(storeId, itemId).orElseThrow(TurnoverService::notFound);
         Settings setting = settings(item);
+        BigDecimal opening = movements.sumTurnoverOpeningQuantity(balance.getId(), balance.getVersion(), from);
         List<TurnoverMovement> history = movements.findTurnoverMovements(balance.getId(), balance.getVersion(), from, to);
         long netSales = 0, consumption = 0;
         for (TurnoverMovement movement : history) {
@@ -72,7 +73,7 @@ public class TurnoverService {
         }
         LocalDate registered = item.getCreatedAt().atOffset(ZoneOffset.UTC).atZoneSameInstant(BUSINESS_ZONE).toLocalDate();
         LocalDate start = from.isBefore(registered) ? registered : from;
-        Value average = start.isAfter(to) ? null : average(history, start, to, today, balance.getQuantity());
+        Value average = start.isAfter(to) ? null : average(opening, history, start, to, today, balance.getQuantity());
         BigDecimal numerator = setting.templateCode() == TurnoverTemplate.CUSTOM ? null
                 : BigDecimal.valueOf(setting.templateCode() == TurnoverTemplate.NET_SALES ? netSales : consumption);
         BigDecimal turnover = null;
@@ -92,24 +93,25 @@ public class TurnoverService {
                 average == null ? null : average.display(), netSales, consumption);
     }
 
-    /** 변경 없는 구간을 일수로 가중해 일자별 쿼리와 일자별 반복을 모두 피한다. */
-    private Value average(List<TurnoverMovement> history, LocalDate start, LocalDate to, LocalDate today, long current) {
+    /** 기초 재고에 업무일별 증감을 누적하고 무변동 구간을 일수로 가중한다. */
+    private Value average(BigDecimal opening, List<TurnoverMovement> history,
+                          LocalDate start, LocalDate to, LocalDate today, long current) {
         BigDecimal total = BigDecimal.ZERO;
-        long closing = 0;
+        BigDecimal closing = opening;
         LocalDate cursor = start;
         for (TurnoverMovement movement : history) {
             LocalDate day = movement.getBusinessDate();
             if (!day.isBefore(start)) {
-                total = total.add(BigDecimal.valueOf(closing).multiply(BigDecimal.valueOf(ChronoUnit.DAYS.between(cursor, day))));
+                total = total.add(closing.multiply(BigDecimal.valueOf(ChronoUnit.DAYS.between(cursor, day))));
                 cursor = day;
             }
-            closing = movement.getQuantityAfter();
+            closing = closing.add(BigDecimal.valueOf(movement.getQuantityDelta()));
         }
         if (to.equals(today)) {
-            total = total.add(BigDecimal.valueOf(closing).multiply(BigDecimal.valueOf(ChronoUnit.DAYS.between(cursor, to))))
+            total = total.add(closing.multiply(BigDecimal.valueOf(ChronoUnit.DAYS.between(cursor, to))))
                     .add(BigDecimal.valueOf(current));
         } else {
-            total = total.add(BigDecimal.valueOf(closing).multiply(BigDecimal.valueOf(ChronoUnit.DAYS.between(cursor, to) + 1)));
+            total = total.add(closing.multiply(BigDecimal.valueOf(ChronoUnit.DAYS.between(cursor, to) + 1)));
         }
         return new Value(total, BigDecimal.valueOf(ChronoUnit.DAYS.between(start, to) + 1));
     }

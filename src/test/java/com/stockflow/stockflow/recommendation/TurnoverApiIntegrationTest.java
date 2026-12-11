@@ -112,6 +112,40 @@ class TurnoverApiIntegrationTest {
         movement(item,"2026-12-03","OTHER_ISSUE",-2,null);
     }
 
+    private void backdatedReceipt() throws Exception {
+        clock.now.set(Instant.parse("2026-12-01T00:00:00Z"));
+        mvc.perform(post(base(store,item)+"/initial-stock").header("Authorization",auth(principal))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":10}"))
+                .andExpect(status().isCreated());
+        clock.now.set(Instant.parse("2026-12-03T00:00:00Z"));
+        mvc.perform(post("/api/stores/"+store+"/sales").header("Authorization",auth(principal))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"itemId\":"+item+",\"quantity\":2,\"amount\":0}"))
+                .andExpect(status().isCreated());
+        clock.now.set(Instant.parse("2026-12-03T15:00:00Z"));
+        // UTC는 12월 1일이지만 한국 업무일은 12월 2일인 입고를 나중에 기록한다.
+        mvc.perform(post("/api/stores/"+store+"/receipts").header("Authorization",auth(principal))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"receivedAt\":\"2026-12-01T15:30:00Z\",\"items\":[{\"itemId\":"+item+",\"quantity\":5}]}"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test void 소급입고후업무일별증감으로기간마감재고를복원한다() throws Exception {
+        backdatedReceipt();
+        JsonNode data=read(item,"2026-12-02","2026-12-03");
+        assertThat(data.get("averageClosingStock").decimalValue()).isEqualByComparingTo("14");
+        assertThat(data.get("netSales").longValue()).isEqualTo(2);
+        assertThat(data.get("turnover").decimalValue()).isEqualByComparingTo("0.1429");
+        assertThat(read(item,"2026-12-02","2026-12-02").get("averageClosingStock").decimalValue()).isEqualByComparingTo("15");
+        assertThat(read(item,"2026-12-02","2026-12-04").get("averageClosingStock").decimalValue()).isEqualByComparingTo("13.6667");
+    }
+
+    @Test void 소급입고후시작일이전증감전체로기초재고를계산한다() throws Exception {
+        backdatedReceipt();
+        JsonNode data=read(item,"2026-12-03","2026-12-03");
+        assertThat(data.get("averageClosingStock").decimalValue()).isEqualByComparingTo("13");
+        assertThat(data.get("netSales").longValue()).isEqualTo(2);
+        assertThat(data.get("turnover").decimalValue()).isEqualByComparingTo("0.1538");
+    }
+
     @Test void 정확한평균과영분모와정상영을반환한다() throws Exception {
         sample();
         JsonNode data=read(item,"2026-12-01","2026-12-03");
