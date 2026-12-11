@@ -15,13 +15,52 @@ if (!globalThis.navigator?.locks) Object.defineProperty(globalThis, 'navigator',
 })
 
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom' })
-const [{ App }, { StoreDashboardPage }, { StoreSettingsPage }, { StoreOnboardingGuidePage, StoreOnboardingConfirmationButton }, { AppLayout }] = await Promise.all([
+const [{ App }, { StoreDashboardPage }, { StoreSettingsPage }, { StoreOnboardingGuidePage, StoreOnboardingConfirmationButton }, { AppLayout }, { ItemsPage }, { AccountPage }] = await Promise.all([
   vite.ssrLoadModule('/src/app/App.jsx'),
   vite.ssrLoadModule('/src/pages/stores/StoreDashboardPage.jsx'),
   vite.ssrLoadModule('/src/pages/stores/StoreSettingsPage.jsx'),
   vite.ssrLoadModule('/src/pages/stores/StoreOnboardingGuidePage.jsx'),
   vite.ssrLoadModule('/src/components/layout/AppLayout.jsx'),
+  vite.ssrLoadModule('/src/pages/items/ItemsPage.jsx'),
+  vite.ssrLoadModule('/src/pages/account/AccountPage.jsx'),
 ])
+
+test('품목 등록은 첫 결제 전 또는 유효 이용권 상태의 점주에게만 표시한다', () => {
+  const accounts = [
+    [{ role: 'OWNER', ownerContext: { entitlementState: 'NOT_PURCHASED' } }, true],
+    [{ role: 'OWNER', ownerContext: { entitlementState: 'ACTIVE' } }, true],
+    [{ role: 'OWNER', ownerContext: { entitlementState: 'INACTIVE' } }, false],
+    [{ role: 'STAFF', entitlementActive: true, staffContext: { storeId: 21 } }, false],
+  ]
+
+  for (const [account, canCreate] of accounts) {
+    const html = renderToStaticMarkup(React.createElement(ItemsPage, { account, storeId: '21' }))
+    assert.match(html, /품목 목록을 불러오는 중입니다/)
+    assert.equal(/<button[^>]*>품목 등록<\/button>/.test(html), canCreate)
+  }
+})
+
+test('점원 점포 메뉴와 계정 링크는 유효 이용권과 소속 점포를 기준으로 표시한다', () => {
+  const account = {
+    role: 'STAFF', entitlementActive: true, staffContext: { storeId: 21, canViewDashboard: false },
+  }
+  const itemsPath = /href="\/stores\/21\/items"/
+  const dashboardPath = /href="\/stores\/21\/dashboard"/
+  const layout = (staff, storeId) => renderToStaticMarkup(React.createElement(AppLayout, {
+    account: staff, storeId, path: `/stores/${storeId}/items`,
+  }))
+  const accountPage = staff => renderToStaticMarkup(React.createElement(AccountPage, { account: staff }))
+  const expired = { ...account, entitlementActive: false }
+
+  assert.match(layout(account, '21'), itemsPath)
+  assert.doesNotMatch(layout(account, '21'), dashboardPath)
+  assert.match(layout({ ...account, staffContext: { ...account.staffContext, canViewDashboard: true } }, '21'),
+    dashboardPath)
+  assert.doesNotMatch(layout(account, '22'), /href="\/stores\/22\/items"/)
+  assert.doesNotMatch(layout(expired, '21'), itemsPath)
+  assert.match(accountPage(account), itemsPath)
+  assert.doesNotMatch(accountPage(expired), itemsPath)
+})
 
 test('application entrypoint loads with store and billing route modules', () => {
   assert.equal(typeof App, 'function')
