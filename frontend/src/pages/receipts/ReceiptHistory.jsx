@@ -1,9 +1,8 @@
-import {useState} from 'react'
+import {useEffect, useId, useState} from 'react'
 import {FormError} from '../../components/forms/FormError.jsx'
 import {TextField} from '../../components/forms/TextField.jsx'
 import {Button} from '../../components/ui/Button.jsx'
 import {StatusMessage} from '../../components/ui/StatusMessage.jsx'
-import {ReceiptItemSelect} from './ReceiptCreateForm.jsx'
 import {validateReceiptFilters} from './receiptForm.js'
 
 const maxPage = 21_474_836
@@ -21,6 +20,21 @@ export function ReceiptHistory({
     const [filterError, setFilterError] = useState()
     const itemById = new Map(items.map(item => [String(item.id), item]))
     const result = listing.result
+    const filterListId = useId()
+    const [seenItemIds, setSeenItemIds] = useState(() => new Set())
+
+    useEffect(() => {
+        // 현재 페이지와 상세에서 발견한 품목 ID를 이력 조회 후보로 보존한다.
+        const ids = [
+            ...(result?.items ?? []).flatMap(receipt => receipt.items.map(line => String(line.itemId))),
+            ...(detail.result?.items ?? []).map(line => String(line.itemId)),
+        ]
+
+        if (ids.length === 0) return
+        setSeenItemIds(current => ids.every(id => current.has(id)) ? current : new Set([...current, ...ids]))
+    }, [result, detail.result])
+
+    const filterItemIds = new Set([...itemById.keys(), ...seenItemIds])
 
     function change(event) {
         const {name, value} = event.target
@@ -56,8 +70,17 @@ export function ReceiptHistory({
                                value={draft.fromDate} error={fields?.fromDate} onChange={change}/>
                     <TextField label="기간 끝" name="toDate" type="date"
                                value={draft.toDate} error={fields?.toDate} onChange={change}/>
-                    <ReceiptItemSelect label="조회 품목" name="itemId" items={items}
-                                       value={draft.itemId} error={fields?.itemId} onChange={change}/>
+                    <div className="space-y-1">
+                        <TextField label="조회 품목 ID" name="itemId" type="text"
+                                   inputMode="numeric" pattern="[0-9]+" list={filterListId}
+                                   value={draft.itemId} error={fields?.itemId} onChange={change}/>
+                        <datalist id={filterListId}>
+                            {[...filterItemIds].map(id => (
+                                <option key={id} value={id} label={itemById.get(id)?.name ?? `품목 #${id}`}/>
+                            ))}
+                        </datalist>
+                        <p className="text-sm">비워 두면 전체 품목을 조회합니다.</p>
+                    </div>
                 </div>
                 <Button type="submit">조회</Button>
                 <FormError error={filterError}/>
@@ -145,7 +168,7 @@ function ReceiptLines({lines, itemById}) {
                 // 삭제된 품목이 활성 목록에 없어도 이력 행과 수량은 보존한다.
                 return (
                     <li key={line.lineId}>
-                        <span className="font-semibold">{item?.name ?? '품목 정보 없음'}</span>
+                        <span className="font-semibold">{item?.name ?? `품목 #${line.itemId}`}</span>
                         <p>최초 {String(line.quantity)}{unit} · 유효 {String(line.effectiveQuantity)}{unit}</p>
                     </li>
                 )

@@ -35,7 +35,7 @@ const ok = data => Response.json({ data })
 const field = name => [...mountPoint.querySelectorAll('input, select')].find(input => input.name === name)
 
 /** 입력 이벤트와 실제 API 모듈을 사용하고 응답만 테스트에서 제어한다. */
-async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', staffRoute } = {}) {
+async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', staffRoute, catalog = items } = {}) {
   const account = staffRoute
     ? { accountId: 2, role: 'STAFF', entitlementActive: entitlement === 'ACTIVE',
       staffContext: { storeId: 21, canViewDashboard: false } }
@@ -53,7 +53,7 @@ async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', s
     }
     if (history && options.method === 'GET') {
       const path = new URL(url, window.location.origin)
-      if (path.pathname === '/api/stores/21/items') return ok({ items, totalElements: items.length })
+      if (path.pathname === '/api/stores/21/items') return ok({ items: catalog, totalElements: catalog.length })
       if (path.pathname.startsWith('/api/stores/21/receipts')) return history(path)
     }
     const selected = items.find(item => url === `/api/stores/21/items/${item.id}/stock`)
@@ -201,6 +201,83 @@ test('두 품목을 한 번 저장하면 빈 이력에서 새 목록·상세·�
   assert.doesNotMatch(mountPoint.textContent, /조건에 맞는 입고 기록이 없습니다/)
 })
 
+test('저장된 입고의 응답만 유실되면 입력을 잠그고 이력 확인으로 같은 기록을 연다', async context => {
+  let stored
+  let postCount = 0
+  let lookupCount = 0
+  await mount(context, {
+    save(body) {
+      postCount += 1
+      stored = {
+        id: 31, receivedAt: '2026-12-11T00:00:00Z', cancelled: false,
+        items: body.items.map((item, index) => ({ ...item, lineId: index + 1, effectiveQuantity: item.quantity })),
+      }
+      throw new TypeError('응답 연결 끊김')
+    },
+    history(path) {
+      if (path.pathname.endsWith('/31')) return ok(stored)
+      if (path.searchParams.get('size') === '100') {
+        lookupCount += 1
+        assert.equal(path.searchParams.get('fromDate'), '2026-12-11')
+        assert.equal(path.searchParams.get('toDate'), '2026-12-11')
+        assert.equal(path.searchParams.get('itemId'), '7')
+      }
+      return ok({ items: stored ? [stored] : [], page: 0, size: 20, totalElements: stored ? 1 : 0 })
+    },
+  })
+
+  await fill('receivedAt', '2026-12-11T09:00')
+  await fill('items[0].itemId', '7')
+  await fill('items[0].quantity', '2')
+  await click('입고 저장')
+  assert.match(mountPoint.textContent, /저장 결과를 확인할 수 없습니다/)
+  assert.equal(field('items[0].quantity').value, '2')
+  assert.ok(field('receivedAt').matches(':disabled'))
+  await click('입고 저장')
+  assert.equal(postCount, 1)
+
+  await click('저장 결과 확인')
+  assert.equal(lookupCount, 1)
+  assert.match(mountPoint.textContent, /같은 시각과 수량의 입고를 찾았습니다/)
+  assert.match(mountPoint.textContent, /실입고 상세/)
+  assert.doesNotMatch(mountPoint.textContent, /미반영 확인 · 저장 버튼 다시 열기/)
+  assert.equal(postCount, 1)
+
+  await click('반영된 기록 확인 · 입력 비우기')
+  assert.equal(field('items[0].quantity').value, '')
+  assert.equal(postCount, 1)
+})
+
+test('응답 유실 후 이력 확인까지 실패하면 입력을 보존하고 재제출을 막는다', async context => {
+  let posts = 0
+  let probes = 0
+  await mount(context, {
+    save() {
+      posts += 1
+      throw new TypeError('응답 연결 끊김')
+    },
+    history(path) {
+      if (path.searchParams.get('size') === '100') {
+        probes += 1
+        return Response.json({ code: 'INTERNAL_ERROR', message: '이력 확인에 실패했습니다.' }, { status: 500 })
+      }
+      return ok({ items: [], page: 0, size: 20, totalElements: 0 })
+    },
+  })
+
+  await fill('receivedAt', '2026-12-11T09:00')
+  await fill('items[0].itemId', '7')
+  await fill('items[0].quantity', '2')
+  await click('입고 저장')
+  await click('저장 결과 확인')
+  assert.equal(probes, 1)
+  assert.match(mountPoint.textContent, /이력 확인에 실패했습니다/)
+  assert.equal(field('items[0].quantity').value, '2')
+  assert.doesNotMatch(mountPoint.textContent, /미반영 확인 · 저장 버튼 다시 열기/)
+  await click('입고 저장')
+  assert.equal(posts, 1)
+})
+
 test('만료된 점주는 등록 없이 조회할 수 있고, 페이지 이동은 조회 조건을 보존한다', async context => {
   const reads = []
   await mount(context, {
@@ -226,6 +303,42 @@ test('만료된 점주는 등록 없이 조회할 수 있고, 페이지 이동�
     { page: '1', fromDate: '2026-12-01', itemId: '7' },
     { page: '0', fromDate: '2026-12-01', itemId: '8' },
   ])
+})
+
+test('삭제된 품목은 신규 입고에서 제외하고 이력의 후보 또는 직접 입력으로 필터링한다', async context => {
+  const requested = []
+  const receipt = {
+    id: 31, receivedAt: '2026-12-11T09:00:00+09:00', cancelled: false,
+    items: [{ lineId: 2, itemId: 8, quantity: 4, effectiveQuantity: 4 }],
+  }
+  const older = {
+    ...receipt, id: 32, items: [{ lineId: 3, itemId: '9007199254740993', quantity: 3, effectiveQuantity: 3 }],
+  }
+  await mount(context, {
+    catalog: [items[0]],
+    history(path) {
+      const id = path.searchParams.get('itemId')
+      requested.push(id)
+      const matches = id === '9007199254740993' ? [older] : [receipt]
+      return ok({ items: matches, page: 0, size: 20, totalElements: matches.length })
+    },
+  })
+
+  assert.equal(field('items[0].itemId').querySelector('option[value="8"]'), null)
+  assert.match(mountPoint.textContent, /품목 #8/)
+  const suggestions = document.getElementById(field('itemId').getAttribute('list'))
+  assert.equal(suggestions.querySelector('option[value="8"]')?.label, '품목 #8')
+  await fill('itemId', '8')
+  await click('조회')
+  assert.match(mountPoint.textContent, /최초 4 · 유효 4/)
+
+  // 아직 후보에 없는 과거 품목도 정확한 ID를 직접 입력해 조회할 수 있다.
+  assert.equal(suggestions.querySelector('option[value="9007199254740993"]'), null)
+  await fill('itemId', '9007199254740993')
+  await click('조회')
+  assert.match(mountPoint.textContent, /품목 #9007199254740993/)
+  assert.ok(suggestions.querySelector('option[value="8"]'))
+  assert.deepEqual(requested, [null, '8', '9007199254740993'])
 })
 
 test('소속 점원은 대시보드 권한 없이 실입고에 진입하고 입력 폼을 사용할 수 있다', async context => {

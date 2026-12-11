@@ -53,7 +53,7 @@ test('실입고 이력과 상세는 최초 수량과 0인 유효 수량을 구�
   assert.match(html, /실입고 상세/)
   assert.match(html, /취소된 입고입니다/)
   assert.match(html, /최초 9007199254740995 G · 유효 0 G/)
-  assert.match(html, /품목 정보 없음/)
+  assert.match(html, /품목 #8/)
   assert.match(html, /최초 7 · 유효 0/)
   assert.match(html, /<button[^>]*aria-pressed="true"[^>]*>상세 보기<\/button>/)
   assert.match(html, /12\. 11\./)

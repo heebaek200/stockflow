@@ -8,7 +8,7 @@ import {useRequestState} from '../../hooks/useRequestState.js'
 import {validateReceiptForm} from './receiptForm.js'
 
 /** 다품목 입고를 한 요청으로 제출하고, 저장 실패 시 입력과 행별 오류를 유지한다. */
-export function ReceiptCreateForm({storeId, items, onSave, onReadError}) {
+export function ReceiptCreateForm({storeId, items, onSave, onReadError, outcomeUnknown = false}) {
     const [receivedAt, setReceivedAt] = useState('')
     const [lines, setLines] = useState(() => [emptyLine(0)])
     const nextKey = useRef(1)
@@ -34,7 +34,7 @@ export function ReceiptCreateForm({storeId, items, onSave, onReadError}) {
 
     function submit(event) {
         event.preventDefault()
-        if (save.pending) return
+        if (save.pending || outcomeUnknown) return
 
         return save.run(async () => {
             await onSave(validateReceiptForm({receivedAt, items: lines}))
@@ -49,7 +49,7 @@ export function ReceiptCreateForm({storeId, items, onSave, onReadError}) {
         <form className="panel space-y-4" onSubmit={submit}>
             <h2 className="text-xl font-bold">실입고 등록</h2>
             {items.length === 0 && <StatusMessage>입고할 활성 품목이 없습니다.</StatusMessage>}
-            <fieldset disabled={save.pending || items.length === 0} className="space-y-4">
+            <fieldset disabled={save.pending || outcomeUnknown || items.length === 0} className="space-y-4">
                 <TextField label="실입고 시각 (한국 시간)" name="receivedAt"
                            type="datetime-local" step={60} required value={receivedAt} error={fields?.receivedAt}
                            onChange={event => {

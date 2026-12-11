@@ -21,6 +21,8 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     const [catalog, setCatalog] = useState({loading: true})
     const [catalogRetry, setCatalogRetry] = useState(0)
     const [createdStocks, setCreatedStocks] = useState()
+    const [unknownSave, setUnknownSave] = useState()
+    const [createFormKey, setCreateFormKey] = useState(0)
     const accessCheck = useRef(null)
 
     const canCreate = account?.role === 'OWNER'
@@ -151,21 +153,57 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         setQuery(current => ({...current, page}))
     }
 
+    /** 저장 결과가 확정된 경우에만 새 입고의 상세와 현재고를 갱신한다. */
     async function saveReceipt(body) {
         setCreatedStocks(undefined)
 
         try {
             const created = await createReceipt(storeId, body)
+            if (created?.id == null || !Array.isArray(created.stocks)) {
+                throw new Error('입고 저장 응답을 확인할 수 없습니다.')
+            }
+
             setCreatedStocks(created.stocks)
             setSelected({id: created.id})
-            // POST가 이미 성공했으므로 후속 조회 오류는 각 조회 영역에서 처리한다.
             setQuery(current => ({...current, page: 0}))
         } catch (error) {
+            const status = error?.status
+
+            // 서버에 저장됐는지 알 수 없는 경우에는 같은 입력의 재제출을 잠근다.
+            if (status == null || status === 0 || status === 408 || status >= 500
+                || (status >= 200 && status < 300)) {
+                setUnknownSave({body, checking: false, checked: false})
+            }
             if (error?.code === 'ACCESS_DENIED' || error?.code === 'ENTITLEMENT_REQUIRED') {
                 void reportReadError(error)
             }
             throw error
         }
+    }
+
+    /** 새 입고 요청을 보내지 않고 이번 제출과 일치하는 기존 기록을 조회한다. */
+    async function checkUnknownSave() {
+        if (!unknownSave || unknownSave.checking) return
+
+        const {body} = unknownSave
+        setUnknownSave({body, checking: true, checked: false})
+
+        try {
+            const match = await findReceiptFromAttempt(storeId, body)
+            setUnknownSave({body, checking: false, checked: true, match})
+            setQuery(current => ({...current, page: 0}))
+
+            if (match) setSelected({id: match.id})
+        } catch (error) {
+            setUnknownSave({body, checking: false, checked: false, error})
+            void reportReadError(error, true)
+        }
+    }
+
+    /** 기존 기록을 확인했으면 보존하던 입력을 비우고 다음 입고를 시작할 수 있게 한다. */
+    function finishUnknownSave() {
+        setUnknownSave(undefined)
+        setCreateFormKey(current => current + 1)
     }
 
     if (account?.role === 'OWNER' && accessCodes.includes(listing.error?.code)) {
@@ -186,10 +224,40 @@ export function ReceiptsPage({account, storeId, onApiError}) {
                     <Button secondary onClick={() => setCatalogRetry(current => current + 1)}>품목 다시 조회</Button>
                 </div>
             )}
+            {unknownSave && (
+                <section className="panel space-y-3" aria-label="실입고 저장 결과 확인">
+                    <StatusMessage error>
+                        저장 결과를 확인할 수 없습니다. 다시 저장하기 전에 실입고 이력을 확인해 주세요.
+                    </StatusMessage>
+                    <Button secondary disabled={unknownSave.checking} onClick={checkUnknownSave}>
+                        {unknownSave.checking ? '이력 확인 중…' : '저장 결과 확인'}
+                    </Button>
+                    <FormError error={unknownSave.error}/>
+
+                    {unknownSave.match && (
+                        <>
+                            <StatusMessage>같은 시각과 수량의 입고를 찾았습니다. 아래 상세를 확인해 주세요.</StatusMessage>
+                            <Button secondary onClick={finishUnknownSave}>
+                                반영된 기록 확인 · 입력 비우기
+                            </Button>
+                        </>
+                    )}
+
+                    {unknownSave.checked && !unknownSave.match && (
+                        <>
+                            <StatusMessage>조회한 이력에 일치하는 입고가 없습니다. 미반영을 확인한 경우에만 다시 저장해 주세요.</StatusMessage>
+                            <Button secondary onClick={() => setUnknownSave(undefined)}>
+                                미반영 확인 · 저장 버튼 다시 열기
+                            </Button>
+                        </>
+                    )}
+                </section>
+            )}
 
             {canCreate && catalog.items && (
-                <ReceiptCreateForm storeId={storeId} items={items} onSave={saveReceipt}
-                                   onReadError={reportReadError}/>
+                <ReceiptCreateForm key={createFormKey} storeId={storeId} items={items}
+                                   onSave={saveReceipt} onReadError={reportReadError}
+                                   outcomeUnknown={Boolean(unknownSave)}/>
             )}
             {!canCreate && account?.role === 'OWNER' && (
                 <StatusMessage>입고를 등록하려면 유효한 이용권이 필요합니다. 기존 이력은 조회할 수 있습니다.</StatusMessage>
@@ -214,4 +282,32 @@ export function ReceiptsPage({account, storeId, onApiError}) {
                             onSelect={id => setSelected({id})} onRetry={() => setQuery(current => ({...current}))}/>
         </section>
     )
+}
+
+/** 같은 업무일의 이력에서 제출한 시각과 최초 품목별 수량이 일치하는 기록을 찾는다. */
+async function findReceiptFromAttempt(storeId, body) {
+    const businessDate = body.receivedAt.slice(0, 10)
+    const submittedAt = Date.parse(body.receivedAt)
+    const quantities = new Map(body.items.map(line => [String(line.itemId), String(line.quantity)]))
+
+    for (let page = 0; page <= 21_474_836; page += 1) {
+        const result = await listReceipts(storeId, {
+            page,
+            size: 100,
+            fromDate: businessDate,
+            toDate: businessDate,
+            itemId: body.items[0].itemId,
+        })
+
+        // 품목 필터는 해당 품목이 포함된 입고의 모든 상세 줄을 반환한다.
+        const match = result.items.find(receipt => Date.parse(receipt.receivedAt) === submittedAt
+            && receipt.items.length === quantities.size
+            && receipt.items.every(line => quantities.get(String(line.itemId)) === String(line.quantity)))
+
+        if (match) return match
+        if (result.items.length === 0
+            || BigInt(page + 1) * BigInt(result.size) >= BigInt(result.totalElements)) return null
+    }
+
+    throw new Error('조회 가능한 범위를 넘었습니다. 이력에서 저장 결과를 직접 확인해 주세요.')
 }
