@@ -22,6 +22,7 @@ import { StoreCreatePage } from '../pages/stores/StoreCreatePage.jsx'
 import { StoreDashboardPage } from '../pages/stores/StoreDashboardPage.jsx'
 import { StoreOnboardingGuidePage } from '../pages/stores/StoreOnboardingGuidePage.jsx'
 import { StoreSettingsPage } from '../pages/stores/StoreSettingsPage.jsx'
+import { StoreWorkPage } from '../pages/stores/StoreWorkPage.jsx'
 import { StoreRouteFrame } from '../pages/stores/StoreRouteFrame.jsx'
 import { getSelectedStoreId, markStoreSelected } from '../pages/stores/storeSelectionState.js'
 import { hasSkippedStoreOnboarding, isStoreOnboardingPending } from '../pages/stores/storeOnboardingState.js'
@@ -39,7 +40,7 @@ const pages = {
   [routes.billing]: BillingPage,
   [routes.staff]: StaffPage,
 }
-const storePages = { dashboard: StoreDashboardPage, onboarding: StoreOnboardingGuidePage, settings: StoreSettingsPage }
+const storePages = { dashboard: StoreDashboardPage, onboarding: StoreOnboardingGuidePage, settings: StoreSettingsPage, work: StoreWorkPage }
 const staffBusinessPath = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations|settings)$/
 
 /** 현재 경로에 해당하는 페이지를 공통 레이아웃 안에 표시한다. */
@@ -118,8 +119,8 @@ export function App() {
     // 소속 점원은 기능별 권한보다 이용권 만료 안내를 먼저 받는다.
     if (currentStaffAccount.entitlementActive === false) return { code: 'ENTITLEMENT_REQUIRED' }
     if (path.endsWith('/dashboard') && !currentStaffAccount.staffContext?.canViewDashboard) return { code: 'ACCESS_DENIED' }
-    // 현재 점원용으로 연결된 화면은 대시보드뿐이므로 owner 전용 화면은 열지 않는다.
-    if (!path.endsWith('/dashboard')) return { code: 'ACCESS_DENIED' }
+    const staffScreens = new Set(['work', 'dashboard', 'items', 'receipts', 'sales', 'issues', 'stocktakes'])
+    if (!staffScreens.has(match?.[2])) return { code: 'ACCESS_DENIED' }
     return null
   })()
 

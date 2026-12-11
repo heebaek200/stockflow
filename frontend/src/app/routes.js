@@ -19,6 +19,12 @@ export function storeAccessPath(pathname, selectedStoreId) {
 
 /** 점주 로그인 후 첫 대상 점포의 상태에 같은 점포 선택 규칙을 적용한다. */
 export function accountHomePath(account, { pending = false, skipped = false } = {}) {
+  if (account?.role === 'STAFF' && account.staffContext?.storeId) {
+    if (account.entitlementActive && account.staffContext.canViewDashboard) {
+      return routes.storeDashboard(account.staffContext.storeId)
+    }
+    return routes.storeWork(account.staffContext.storeId)
+  }
   if (account?.role !== 'OWNER') return routes.account
   const ids = account.ownerContext?.activeStoreIds ?? []
   if (!ids.length) return routes.stores
@@ -30,7 +36,9 @@ export function accountHomePath(account, { pending = false, skipped = false } = 
 
 /** 점포 화면과 관리 경로를 점주 역할에만 허용한다. */
 export function ownerAccessPath(pathname, account) {
-  const protectedPath = pathname === routes.staff || pathname === routes.stores || pathname === routes.newStore || Boolean(resolveStoreRoute(pathname))
+  const storeRoute = resolveStoreRoute(pathname)
+  if (storeRoute?.screen === 'work' && account?.role === 'OWNER') return routes.account
+  const protectedPath = pathname === routes.staff || pathname === routes.stores || pathname === routes.newStore || Boolean(storeRoute)
   return protectedPath && account?.role !== 'OWNER' ? routes.account : pathname
 }
 
@@ -50,6 +58,7 @@ export const routes = {
   accountHomePath,
   ownerAccessPath,
   storeDashboard: storeId => `/stores/${storeId}/dashboard`,
+  storeWork: storeId => `/stores/${storeId}/work`,
   storeOnboarding: storeId => `/stores/${storeId}/onboarding`,
   storeSettings: storeId => `/stores/${storeId}/settings`,
   billing: '/billing',

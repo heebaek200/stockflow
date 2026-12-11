@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { routes } from '../../app/routes.js'
 import { listStores } from '../../api/storeApi.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
+import { ThreeStorePicker } from '../../components/three/ThreeStorePicker.jsx'
+import { toSceneStores } from '../../components/three/sceneLayout.js'
 import { StoreCard } from './StoreCard.jsx'
 import { markStoreSelected } from './storeSelectionState.js'
 import { hasSkippedStoreOnboarding, isStoreOnboardingPending } from './storeOnboardingState.js'
@@ -16,13 +18,25 @@ async function fetchStores() {
   return items
 }
 
+function getStoreHref(store, account) {
+  return routes.storeSelectionPath(store.id, {
+    onboardingComplete: account.ownerContext?.onboardingComplete,
+    pending: isStoreOnboardingPending(account.accountId, store.id),
+    skipped: hasSkippedStoreOnboarding(account.accountId, store.id),
+  })
+}
+
 /** 점주가 소유 점포를 선택하거나 점포 등록 화면으로 이동한다. */
 export function StoresPage({ account }) {
   const [stores, setStores] = useState([])
   const [pending, setPending] = useState(true)
   const [error, setError] = useState()
   const [reloadKey, setReloadKey] = useState(0)
+  const [webglAvailable, setWebglAvailable] = useState(null)
+  const [focusedStoreId, setFocusedStoreId] = useState('')
   const owner = account?.role === 'OWNER'
+  const sceneStores = useMemo(() => toSceneStores(stores), [stores])
+  const focusedStore = stores.find(store => String(store.id) === focusedStoreId)
 
   const load = useCallback(async signal => {
     setPending(true); setError(undefined)
@@ -36,6 +50,15 @@ export function StoresPage({ account }) {
     return () => controller.abort()
   }, [load, reloadKey])
 
+  const updateWebglStatus = useCallback(available => setWebglAvailable(available), [])
+  const focusStore = useCallback(storeId => setFocusedStoreId(String(storeId ?? '')), [])
+  const openStore = useCallback(storeId => {
+    const store = stores.find(candidate => String(candidate.id) === String(storeId))
+    if (!store) return
+    markStoreSelected(account.accountId, store.id)
+    window.location.assign(getStoreHref(store, account))
+  }, [account, stores])
+
   if (!owner) return <section className="space-y-5"><h1 className="page-title">점포 관리</h1><StatusMessage error>점포 관리는 점주 계정에서 이용할 수 있습니다.</StatusMessage></section>
   return (
     <section className="space-y-7">
@@ -47,14 +70,28 @@ export function StoresPage({ account }) {
         {pending && <StatusMessage>점포 목록을 불러오는 중입니다.</StatusMessage>}
         <FormError error={error} />
         {error && <Button secondary onClick={() => setReloadKey(value => value + 1)}>다시 불러오기</Button>}
+        {!pending && !error && stores.length > 0 && <div className="space-y-3">
+          <h3 className="font-semibold text-[#193c2b]">3D 점포 보기</h3>
+          {webglAvailable === false
+            ? <StatusMessage error>3D 표시를 사용할 수 없습니다. 아래 점포 카드에서 계속 진행할 수 있습니다.</StatusMessage>
+            : <ThreeStorePicker stores={sceneStores} focusedStoreId={focusedStoreId} onSelect={openStore} onFocusStore={focusStore} onStatus={updateWebglStatus} />}
+          <p id="store-keyboard-help" className="text-sm text-[#5d6f62]">
+            3D 모델이나 점포 카드를 한 번 선택해 초점을 옮기세요. 3D 장면에서는 Enter 또는 Space, 아래의 열기 링크나 선택 점포 열기 버튼으로 진입할 수 있습니다.
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3" aria-live="polite">
+            <p className="text-sm text-[#405b48]">{focusedStore ? `${focusedStore.name} 선택됨` : '열 점포를 선택해 주세요.'}</p>
+            <Button disabled={!focusedStore} onClick={() => openStore(focusedStore.id)}>선택 점포 열기</Button>
+          </div>
+        </div>}
         {!pending && !error && stores.length === 0 && <div className="rounded-lg border border-dashed border-[#b9cabb] bg-[#f5f7f3] px-5 py-10 text-center">
           <h3 className="font-bold text-[#193c2b]">등록된 점포가 없습니다</h3><p className="mt-2 text-sm text-[#5d6f62]">점포 등록을 시작해 주세요.</p>
         </div>}
         {!pending && !error && stores.length > 0 && <div className="grid gap-3">
           {stores.map(store => <StoreCard key={store.id} store={store}
-            onSelect={() => markStoreSelected(account.accountId, store.id)}
-            href={routes.storeSelectionPath(store.id, { onboardingComplete: account.ownerContext?.onboardingComplete,
-              pending: isStoreOnboardingPending(account.accountId, store.id), skipped: hasSkippedStoreOnboarding(account.accountId, store.id) })} />)}
+            selected={focusedStoreId === String(store.id)}
+            onSelect={() => focusStore(store.id)}
+            onOpen={() => markStoreSelected(account.accountId, store.id)}
+            href={getStoreHref(store, account)} />)}
         </div>}
       </div>
     </section>
