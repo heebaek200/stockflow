@@ -19,10 +19,10 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
     { label: '설정', href: routes.storeSettings(storeId) },
     { label: '첫 설정 안내', href: routes.storeOnboarding(storeId) },
   ]
-  // 유효 이용권의 소속 점원에게 품목 메뉴를 열고, 대시보드는 별도 권한을 따른다.
+  // 유효 이용권의 소속 점원은 품목·재고와 실입고 메뉴를 사용한다.
   const menu = !storeId ? [] : account?.role === 'STAFF'
     ? account.entitlementActive && String(account.staffContext?.storeId ?? '') === String(storeId)
-      ? [...(account.staffContext?.canViewDashboard ? [ownerMenu[0]] : []), ownerMenu[1]]
+      ? [...(account.staffContext?.canViewDashboard ? [ownerMenu[0]] : []), ownerMenu[1], ownerMenu[2]]
       : []
     : ownerMenu
 

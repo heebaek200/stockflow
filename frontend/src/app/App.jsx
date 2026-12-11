@@ -28,6 +28,7 @@ import { getSelectedStoreId, markStoreSelected } from '../pages/stores/storeSele
 import { routes } from './routes.js'
 import { StaffPage } from '../pages/staff/StaffPage.jsx'
 import { ItemsPage } from '../pages/items/ItemsPage.jsx'
+import { ReceiptsPage } from '../pages/receipts/ReceiptsPage.jsx'
 
 const pages = {
   '/': LoginPage,
@@ -46,6 +47,7 @@ const storePages = {
   settings: StoreSettingsPage,
   work: StoreWorkPage,
   items: ItemsPage,
+  receipts: ReceiptsPage,
 }
 
 const staffBusinessPath = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations|settings)$/
@@ -121,8 +123,8 @@ export function App() {
     // 소속 점원은 기능별 권한보다 이용권 만료 안내를 먼저 받는다.
     if (currentStaffAccount.entitlementActive === false) return { code: 'ENTITLEMENT_REQUIRED' }
     if (path.endsWith('/dashboard') && !currentStaffAccount.staffContext?.canViewDashboard) return { code: 'ACCESS_DENIED' }
-    // 소속 점원은 업무 화면과 품목 조회를 사용할 수 있다. 대시보드는 별도 권한을 따른다.
-    if (!['dashboard', 'work', 'items'].includes(match?.[2])) return { code: 'ACCESS_DENIED' }
+    // 소속 점원은 업무·품목·실입고 화면을 사용할 수 있다. 대시보드는 별도 권한을 따른다.
+    if (!['dashboard', 'work', 'items', 'receipts'].includes(match?.[2])) return { code: 'ACCESS_DENIED' }
     return null
   })()
 
@@ -182,7 +184,7 @@ export function App() {
             <Button onClick={() => setStaffAccountRetry(value => value + 1)}>다시 확인</Button>
           </section>}
           {!checking && (accessError || staffBusinessAccessError) && <AccessErrorPage error={accessError ?? staffBusinessAccessError} account={currentStaffAccount ?? auth.account} />}
-          {!checking && !accessError && !staffBusinessAccessError && !staffAccountLoadError && <Page key={storeRoute?.screen === 'items' ? storeRoute.storeId : undefined}
+          {!checking && !accessError && !staffBusinessAccessError && !staffAccountLoadError && <Page key={['items', 'receipts'].includes(storeRoute?.screen) ? storeRoute.storeId : undefined}
             account={currentStaffAccount ?? auth.account} storeId={storeRoute?.storeId} screen={storeRoute?.screen}
             loginDraft={loginDraft} loginError={auth.error}
             invalidReturnPath={isInvalidBillingReturn}
