@@ -2740,8 +2740,8 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 
 ## 대시보드와 매장 설정
 
-- 대시보드는 이번 달을 포함한 최근 6개월을 기본으로 월 오름차순 반환한다. 집계할 기록이 없는 달은 `revenue: 0`, `itemSales: []`다. 조회 범위의 양 끝을 포함한다. 회전율의 산정 불가 값은 null이다.
-- 시즌은 유효한 날짜만 허용하며 매장 내 날짜가 겹치면 입력 오류다. 납품 소요량 기준에는 `leadTimeDays`가 필요하다. 회전율 `CUSTOM`에는 `customFormula`를 받는다. 허용 변수는 `NET_SALES`, `CONSUMPTION_ISSUES`, `AVERAGE_CLOSING_STOCK`이다. 문법·변수 오류는 `400 VALIDATION_FAILED`의 `customFormula` 필드 오류, 조회 중 계산 불가는 `200`과 `turnover=null`이다.
+- 대시보드는 이번 달을 포함한 최근 6개월을 기본으로 월 오름차순 반환한다. 집계할 기록이 없는 달은 `revenue: 0`, `itemSales: []`다. 조회 범위의 양 끝을 포함한다.
+- 시즌은 유효한 날짜만 허용하며 매장 내 날짜가 겹치면 입력 오류다. 납품 소요량 기준에는 `leadTimeDays`가 필요하다.
 
 <a id="get-api-stores-storeid-dashboard"></a>
 
@@ -2809,7 +2809,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 경로 | `storeId` | 정수 | 필수 | 64비트 양의 정수 · 대상 점포 식별자 |
 | 경로 | `itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
 | 쿼리 | `fromDate` | 문자열 | 필수 | 한국 업무일 · `YYYY-MM-DD` · 한국 업무일 기준 조회 시작일. 포함 |
-| 쿼리 | `toDate` | 문자열 | 필수 | 한국 업무일 · `YYYY-MM-DD` · 한국 업무일 기준 조회 종료일. 포함 |
+| 쿼리 | `toDate` | 문자열 | 필수 | 한국 업무일 · `YYYY-MM-DD` · 조회 종료일(포함). 오늘 이후이면 `400 VALIDATION_FAILED`를 반환한다. `errors[].field`는 `toDate`, `errors[].code`는 `OUT_OF_RANGE`다. |
 
 #### 응답 필드
 
@@ -2829,6 +2829,8 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.consumptionIssues` | 정수 | 필수 | 64비트 부호 있는 정수 · 조회 기간 소비 출고량 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
+
+`data.turnover`와 `data.averageClosingStock`의 숫자 값은 응답 시 소수점 이하 최대 4자리로 `HALF_UP` 반올림한다.
 
 #### 실패 코드
 
@@ -3227,7 +3229,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | HTTP 상태 | 공개 코드 | 발생 조건 |
 |---|---|---|
 | 400 | `INVALID_REQUEST` | JSON이나 요청 형식을 해석할 수 없거나 입력 타입이 맞지 않음 |
-| 400 | `VALIDATION_FAILED` | 필수 필드·허용 범위·업무 입력 제약을 위반함 |
+| 400 | `VALIDATION_FAILED` | 필수 필드·허용 범위·업무 입력 제약을 위반함. 수식 문법 또는 변수 위반 시 `errors[].field`는 `customFormula`다. 허용 문법과 변수는 [재고 회전율](business-rules.md#재고-회전율)을 따른다. |
 | 401 | `UNAUTHENTICATED` | 필요한 인증 정보가 없거나 만료·무효임 |
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 403 | `ENTITLEMENT_REQUIRED` | 유효한 이용권이 필요한 기능을 활성 이용권 없이 요청함 |

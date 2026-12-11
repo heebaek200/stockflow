@@ -17,6 +17,31 @@ import java.util.Optional;
 
 /** 재고 변동의 기본 저장 및 조회를 제공한다. */
 public interface StockMovementRepository extends JpaRepository<StockMovement, Long> {
+    /** 회전율 계산에 필요한 값만 읽어 원본 참조에 대한 추가 조회를 막는다. */
+    interface TurnoverMovement {
+        LocalDate getBusinessDate();
+        Long getQuantityAfter();
+        Long getQuantityDelta();
+        MovementType getMovementType();
+        MovementType getOriginalType();
+    }
+
+    /** 조회 직전 마감의 마지막 이력과 기간 내 이력을 현재고 스냅샷 버전까지만 읽는다. */
+    @Query("""
+        SELECT m.businessDate AS businessDate, m.quantityAfter AS quantityAfter,
+               m.quantityDelta AS quantityDelta, m.movementType AS movementType,
+               original.movementType AS originalType
+        FROM StockMovement m LEFT JOIN m.revisesMovement original
+        WHERE m.stockBalance.id = :balanceId AND m.balanceVersion <= :version
+          AND m.businessDate <= :toDate
+          AND (m.businessDate >= :fromDate OR m.balanceVersion = (
+              SELECT MAX(previous.balanceVersion) FROM StockMovement previous
+              WHERE previous.stockBalance.id = :balanceId AND previous.balanceVersion <= :version
+                AND previous.businessDate < :fromDate))
+        ORDER BY m.businessDate, m.balanceVersion
+        """)
+    List<TurnoverMovement> findTurnoverMovements(long balanceId, long version, LocalDate fromDate, LocalDate toDate);
+
     /** Entity를 로딩하지 않는 월·품목별 판매 집계 결과다. */
     interface MonthlySales {
         Integer getSalesYear();
