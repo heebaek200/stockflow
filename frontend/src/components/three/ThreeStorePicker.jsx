@@ -17,7 +17,10 @@ export function ThreeStorePicker({
 }) {
   const hostRef = useRef(null)
   const focusedStoreIdRef = useRef(focusedStoreId)
+  // Keep callback state changes from restarting the renderer and dropping keyboard focus.
+  const onSelectRef = useRef(onSelect)
   focusedStoreIdRef.current = focusedStoreId
+  onSelectRef.current = onSelect
 
   useEffect(() => {
     let disposed = false
@@ -236,7 +239,7 @@ export function ThreeStorePicker({
           if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
             event.preventDefault()
             const store = stores[Math.max(0, focusIndex)]
-            if (store) onSelect?.(store.id, 'keyboard')
+            if (store) onSelectRef.current?.(store.id, 'keyboard')
             return
           }
           let nextIndex = focusIndex < 0 ? 0 : focusIndex
@@ -331,7 +334,7 @@ export function ThreeStorePicker({
         onLifecycle?.({ event: 'disposed', at: disposedAt, resourceCount })
       }
     }
-  }, [forceUnavailable, onFocusStore, onLifecycle, onSelect, onStatus, selectable, stores])
+  }, [forceUnavailable, onFocusStore, onLifecycle, onStatus, selectable, stores])
 
   return <div className="scene-frame" ref={hostRef} />
 }
