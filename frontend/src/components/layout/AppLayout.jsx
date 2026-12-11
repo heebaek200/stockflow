@@ -3,7 +3,11 @@ import { routes } from '../../app/routes.js'
 /** 여러 페이지에서 공통으로 쓰는 헤더, 메뉴, 본문 영역을 제공한다. */
 export function AppLayout({ children, account, path, wide = false, store, storeId: requestedStoreId }) {
   const loginLayout = path === routes.login
-  const storeId = store?.id ?? requestedStoreId
+  const routeStoreId = store?.id ?? requestedStoreId
+  // Access-denied staff routes must not build menu links from the requested store URL.
+  const storeId = account?.role === 'STAFF' && routeStoreId
+    ? account.staffContext?.storeId
+    : routeStoreId
   // 세션 복구 중에도 보호 경로의 레이아웃은 안전하게 렌더링한다.
   const selectedStore = Boolean(storeId && account)
   const currentStoreName = store?.name ?? (selectedStore ? `점포 ${storeId}` : undefined)
