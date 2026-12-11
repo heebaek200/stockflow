@@ -45,8 +45,10 @@ const origin = process.env.DASHBOARD_UI_ORIGIN || 'https://localhost:5173'
       await page.evaluate(async url => { window.reviewChartJs = await import(url) }, chartModule)
       await page.waitForFunction(() => [...document.querySelectorAll('canvas')].length === 5 && [...document.querySelectorAll('canvas')].every(c => window.reviewChartJs.Chart.getChart(c)))
       assert.equal(await page.getByRole('columnheader').count(), 6)
-      assert.equal(await page.getByRole('columnheader', { name: '동일 품목명 · #1 (EA)', exact: true }).count(), 1)
-      assert.equal(await page.getByRole('columnheader', { name: '동일 품목명 · #4 (EA)', exact: true }).count(), 1)
+      assert.equal(await page.getByRole('columnheader', { name: '동일 품목명 (EA)', exact: true }).count(), 2)
+      assert.equal(await page.getByRole('img', { name: '동일 품목명 순판매량 (EA)', exact: true }).count(), 2)
+      assert.deepEqual(await page.getByRole('table').locator('tbody tr').last().locator('td').allTextContents(), ['0', '0', '120', '250', '5'])
+      assert.doesNotMatch(await page.locator('main').innerText(), / · #\d+/)
       const shape = await page.locator('canvas').first().evaluate(canvas => {
         const chart = window.reviewChartJs.Chart.getChart(canvas), bars = chart.getDatasetMeta(0).data
         const x = Math.round(chart.scales.x.getPixelForValue(0)), y = Math.round(bars[0].y)
@@ -59,13 +61,14 @@ const origin = process.env.DASHBOARD_UI_ORIGIN || 'https://localhost:5173'
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
       renamed = true
       await page.getByRole('button', { name: '조회', exact: true }).click()
-      await page.getByRole('columnheader', { name: '바뀐 이름 · #1 (EA)', exact: true }).waitFor()
+      await page.getByRole('columnheader', { name: '바뀐 이름 (EA)', exact: true }).waitFor()
       large = true
       await page.getByRole('button', { name: '조회', exact: true }).click()
       await page.getByRole('cell', { name: '9,223,372,036,854,775,807', exact: true }).waitFor()
       assert.equal(await page.getByRole('columnheader').count(), 4)
       assert.ok((await page.getByRole('table').innerText()).includes('-9,223,372,036,854,775,808'))
-      for (const [index, expected] of [[0, '월별 매출: 9,223,372,036,854,775,807 원'], [1, '동일 품목명 · #9007199254740992 순판매량: -9,223,372,036,854,775,808 EA']]) {
+      assert.doesNotMatch(await page.locator('main').innerText(), /900719925474099[23]| · #\d+/)
+      for (const [index, expected] of [[0, '월별 매출: 9,223,372,036,854,775,807 원'], [1, '동일 품목명 순판매량: -9,223,372,036,854,775,808 EA']]) {
         const canvas = page.locator('canvas').nth(index)
         await canvas.scrollIntoViewIfNeeded()
         const box = await canvas.boundingBox()
