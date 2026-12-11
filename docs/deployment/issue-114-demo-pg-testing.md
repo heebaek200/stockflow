@@ -41,7 +41,7 @@ DuckDNS 시연 주소에서 PortOne V2의 카카오페이와 토스페이 테스
 
 2026-12-10 시연 DB `stockflow`에서 `refund.portone_idempotency_key`의 `IS_NULLABLE = NO`를 확인했다. `payment.checkout_redirect_url`은 조회되지 않았다. `payment`의 결제사 제약은 기존 `chk_payment_provider_code_code`만 반환됐고 대체 외래 키 `fk_payment_provider_code`는 조회되지 않았다. [결제사 제약 조회 캡처](../qa/infrastructure/issue-114/step-01-portone-schema-state.png)
 
-이 조합은 `contract`의 일부 변경이 반영된 상태다. 토스페이먼츠의 `TOSS_PAY`를 허용하는 최종 결제사 제약 전환은 아직 확인되지 않아 테스트 결제 쓰기를 보류한다.
+이 조합은 `contract`의 일부 변경이 반영된 상태다. 토스페이의 `TOSS_PAY`를 허용하는 최종 결제사 제약 전환은 아직 확인되지 않아 테스트 결제 쓰기를 보류한다.
 
 ## 02. PortOne 정리 재개 전 미확정 건 확인
 
@@ -68,26 +68,17 @@ SELECT COUNT(*) AS unresolved_refunds_without_key
 
 스냅샷 `stockflow-before-portone-contract-20261210`이 원본 `database-stockflow`에서 2026-12-10 11:49 KST에 생성됐으며 `Available` 및 진행 `완료`를 확인했다. 구버전 결제 쓰기·직접 복귀 기간 종료는 별도로 확인한다. [RDS 수동 스냅샷 증빙](../qa/infrastructure/issue-114/step-03-rds-snapshot-available.png)
 
-## 04. 별도 RDS 인스턴스로 백업 복원 확인
+## 04. RDS 스냅샷 복원 검증 보류
 
-1. 시드니 리전의 **RDS → 스냅샷 → 수동**에서 `stockflow-before-portone-contract-20261210`을 선택하고 **작업 → 스냅샷 복원**으로 이동한다.
-2. 새 DB 인스턴스 식별자를 `stockflow-portone-restore-check`로 지정한다. 원본과 같은 VPC 및 DB 서브넷 그룹을 사용하고, **퍼블릭 액세스는 아니요**로 둔다. MySQL `3306`을 시연 EC2에만 허용하는 기존 RDS 보안 그룹을 지정한다. [RDS 스냅샷 복원 설정](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_RestoreFromSnapshot.html)
-3. 복원 대상이 **새 인스턴스**인지 확인하고 생성한다. `Available`이 되면 **복원본** 엔드포인트로 별도 TLS 연결을 열어 01절의 조회 세 개를 실행한다. EC2 `backend.env`는 기존 시연 DB 연결을 유지한다.
-4. 복원본에서 `stockflow`, `refund.portone_idempotency_key = NO`, 기존 `chk_payment_provider_code_code`가 확인되면 복원 검증 결과를 기록한다. 원본 DB와 복원본 엔드포인트, ARN 및 계정 ID는 증빙에서 가린다.
+새 RDS 인스턴스의 추가 비용 때문에 스냅샷 복원 검증은 보류했다. 재현 시에는 [11절의 로컬 논리 백업·복원 검증](#11-로컬-논리-백업과-복원-검증)을 따른다. 이 검증은 로컬 MySQL 덤프를 대상으로 했다.
 
-복원본에 별도 RDS 비용이 발생할 수 있어 복원 검증을 보류했다. 작업자가 임시 복원본의 `Creating` 상태를 보고했다. 원본 DB와 스냅샷을 보존하고 임시 인스턴스만 정리한다. [Amazon RDS 요금](https://aws.amazon.com/rds/pricing/)
-
-### 04-A. 임시 복원본 삭제
-
-1. 시드니 리전 **RDS → 데이터베이스**에서 임시 복원본 `stockflow-portone-restore-check`만 선택하고 **작업 → 삭제**를 연다. `Creating` 상태에서 삭제 메뉴가 비활성화됐거나 AWS가 요청을 거부하면 상태를 새로고침하고 삭제가 가능한 시점에 다시 요청한다.
-2. 임시 복원본의 **최종 스냅샷 생성** 및 **자동 백업 유지** 옵션은 해제한다. 원본 `database-stockflow`와 수동 스냅샷 `stockflow-before-portone-contract-20261210`은 보존한다. [RDS DB 인스턴스 삭제](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_DeleteInstance.html)
-3. 2026-12-10 작업자가 임시 복원본이 RDS 데이터베이스 목록에서 사라졌음을 확인했다. 이 결과를 삭제 완료로 기록한다. 별도 RDS 복원 검증과 시연 DB `contract`는 보류한다.
+2026-12-10 임시 복원본 `stockflow-portone-restore-check`이 생성 중일 때 작업을 중단했다. 작업자가 삭제 후 RDS 목록에서 해당 인스턴스가 사라진 것을 확인했다. 원본 DB와 03절의 수동 스냅샷은 보존했다.
 
 ## 05. PortOne V2 테스트 채널 생성 가능 여부 확인
 
-PortOne 관리자 콘솔의 **결제 연동 → 연동 정보 → 채널 관리 → 채널 추가**를 연다. 환경을 **테스트**로 두고, PortOne V2에서 **카카오페이**와 **토스페이먼츠(신모듈)**를 각각 선택할 수 있는지 확인한다. 이미 테스트 채널이 있으면 목록에서 환경과 PG 이름을 확인한다. [PortOne 테스트 채널 설정](https://developers.portone.io/opi/ko/console/guide/channel-manage?v=v2) · [토스페이먼츠 V2](https://developers.portone.io/opi/ko/integration/pg/v2/tosspayments)
+PortOne 관리자 콘솔의 **결제 연동 → 연동 정보 → 채널 관리**에서 **테스트** 환경의 **카카오페이**와 **토스페이** 채널을 확인한다. [PortOne 테스트 채널 설정](https://developers.portone.io/opi/ko/console/guide/channel-manage?v=v2)
 
-작업자가 테스트 환경의 채널 선택이 가능하다고 확인했다. 현재 결제 계약을 대조한 결과, 신규 연동에 선택할 항목은 카카오페이와 **토스페이**다. 05절의 토스페이먼츠(신모듈)는 최초 조회에 사용한 항목으로 기록한다. [PortOne 토스페이 V2](https://developers.portone.io/opi/ko/integration/pg/v2/tosspay-v2?v=v2)
+최초 조회에서는 이슈 제목을 따라 토스페이먼츠(신모듈)를 확인했다. 이후 구현의 결제 수단 `TOSS_PAY`와 대조해 06절에서 토스페이 직접 연동 채널을 선택했다.
 
 ## 06. 카카오페이·토스페이 테스트 채널 준비
 
@@ -98,6 +89,8 @@ PortOne 관리자 콘솔의 **결제 연동 → 연동 정보 → 채널 관리 
 작업자가 카카오페이와 토스페이 테스트 채널 준비를 완료했다. 결과는 텍스트로 보존한다.
 
 ## 07. PortOne V2 연결 값 준비
+
+시연 점주 계정 사용과 PortOne 테스트 자격 증명의 발급·교체는 배포·외부 연동 담당자에게 요청한다. 로컬 개발자는 저장소 루트의 `.env`를 관리하고, 시연 서버에는 배포 담당자가 EC2의 `~/stockflow-demo/backend.env`에 주입한다.
 
 두 테스트 채널을 만든 상점에서 다음 값을 확인한다. 값은 승인된 비밀 저장소에 보관하고 증빙에는 키 이름과 준비 상태만 남긴다. [PortOne 채널 및 V2 API 키 안내](https://developers.portone.io/opi/ko/console/guide/channel-manage?v=v2)
 
