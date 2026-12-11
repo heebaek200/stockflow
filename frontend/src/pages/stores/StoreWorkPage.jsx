@@ -32,7 +32,7 @@ export function StoreWorkPage({ account, storeId }) {
           <p className="text-sm text-[#5d6f62]">점포 {assignedStoreId}</p>
         </div>
         {webglAvailable === false
-          ? <StatusMessage error>3D 표시를 사용할 수 없습니다. 배정 점포 정보와 업무 메뉴는 계속 사용할 수 있습니다.</StatusMessage>
+          ? <StatusMessage warning>3D 표시를 사용할 수 없습니다. 배정 점포 정보와 업무 메뉴는 계속 사용할 수 있습니다.</StatusMessage>
           : <ThreeStorePicker stores={sceneStores} selectable={false} onStatus={updateWebglStatus} />}
         {webglAvailable === false && <div className="rounded-xl border border-[#dce4dc] bg-[#f5f7f3] p-4 font-semibold text-[#193c2b]">
           배정 점포 · 점포 {assignedStoreId}

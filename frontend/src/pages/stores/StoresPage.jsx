@@ -82,7 +82,7 @@ export function StoresPage({ account }) {
         {!pending && !error && stores.length > 0 && <div className="space-y-3">
           <h3 className="font-semibold text-[#193c2b]">3D 점포 보기</h3>
           {webglAvailable === false
-            ? <StatusMessage error>3D 표시를 사용할 수 없습니다. 아래 점포 카드에서 계속 진행할 수 있습니다.</StatusMessage>
+            ? <StatusMessage warning>3D 표시를 사용할 수 없습니다. 아래 점포 카드에서 계속 진행할 수 있습니다.</StatusMessage>
             : <ThreeStorePicker stores={sceneStores} focusedStoreId={focusedStoreId} onSelect={openStore} onFocusStore={focusStore} onStatus={updateWebglStatus} />}
           <p id="store-keyboard-help" className="text-sm text-[#5d6f62]">
             3D 모델이나 점포 카드를 한 번 선택해 초점을 옮기세요. 3D 장면에서는 Enter 또는 Space, 아래의 열기 링크나 선택 점포 열기 버튼으로 진입할 수 있습니다.

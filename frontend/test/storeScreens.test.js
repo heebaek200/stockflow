@@ -15,16 +15,24 @@ if (!globalThis.navigator?.locks) Object.defineProperty(globalThis, 'navigator',
 })
 
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom' })
-const [{ App }, { StoreDashboardPage }, { StoreSettingsPage }, { StoreOnboardingGuidePage, StoreOnboardingConfirmationButton }, { AppLayout }] = await Promise.all([
+const [{ App }, { StoreDashboardPage }, { StoreSettingsPage }, { StoreOnboardingGuidePage, StoreOnboardingConfirmationButton }, { AppLayout }, { StatusMessage }] = await Promise.all([
   vite.ssrLoadModule('/src/app/App.jsx'),
   vite.ssrLoadModule('/src/pages/stores/StoreDashboardPage.jsx'),
   vite.ssrLoadModule('/src/pages/stores/StoreSettingsPage.jsx'),
   vite.ssrLoadModule('/src/pages/stores/StoreOnboardingGuidePage.jsx'),
   vite.ssrLoadModule('/src/components/layout/AppLayout.jsx'),
+  vite.ssrLoadModule('/src/components/ui/StatusMessage.jsx'),
 ])
 
 test('application entrypoint loads with store and billing route modules', () => {
   assert.equal(typeof App, 'function')
+})
+
+test('the 3D fallback message uses a non-error warning style and keeps status semantics', () => {
+  const html = renderToStaticMarkup(React.createElement(StatusMessage, { warning: true }, '3D 표시를 사용할 수 없습니다. 일반 메뉴를 계속 사용할 수 있습니다.'))
+  assert.match(html, /role="status"/)
+  assert.match(html, /border-amber-200 bg-amber-50 text-amber-900/)
+  assert.doesNotMatch(html, /bg-red-50 text-red-900/)
 })
 
 test('대시보드는 조회 전 로딩과 점주 전용 후속 연결 영역을 표시한다', () => {
