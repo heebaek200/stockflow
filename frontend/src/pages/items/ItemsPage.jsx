@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createItem, deleteItem, getItem, getItemStock, listItems, updateItem } from '../../api/inventoryApi.js'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { Button } from '../../components/ui/Button.jsx'
@@ -11,7 +11,7 @@ const pageSize = 20
 const kindLabels = { RETAIL: '판매 품목', INGREDIENT: '원재료' }
 
 /** 점포별 활성 품목과 현재고를 조회하고, 점주의 품목 관리 동작을 연결한다. */
-export function ItemsPage({ account, storeId }) {
+export function ItemsPage({ account, storeId, onApiError }) {
     const [page, setPage] = useState(0)
     const [reload, setReload] = useState(0)
     const [listing, setListing] = useState({})
@@ -26,32 +26,91 @@ export function ItemsPage({ account, storeId }) {
     const canDelete = account?.role === 'OWNER' && entitlement === 'ACTIVE'
     const busy = saving || remove.pending
 
+    /** 상세에서 조회하거나 저장한 현재고로 목록의 같은 품목 행을 갱신한다. */
+    const updateListedStock = useCallback(stock => {
+        setListing(current => {
+            const stocks = new Map(current.stocks)
+            updateStockRow(stocks, String(stock.itemId), { status: 'fulfilled', value: stock })
+            return { ...current, stocks }
+        })
+    }, [])
+
+    const accessCheck = useRef(null)
+
+    useEffect(() => {
+        accessCheck.current = { pending: null, reported: false }
+        return () => { accessCheck.current = null }
+    }, [storeId, account?.role])
+
+    /** 점원 조회가 거절되면 공통 화면에 알리고, 품목 404는 점포 접근을 한 번 더 확인한다. */
+    const reportItemReadError = useCallback(async (error, fromList = false) => {
+        const check = accessCheck.current
+        if (account?.role !== 'STAFF' || !onApiError || !check || check.reported) return
+
+        function report(accessError) {
+            // 화면을 떠났거나 같은 화면에서 이미 처리한 거절은 다시 전달하지 않는다.
+            if (accessCheck.current !== check || check.reported) return
+            check.reported = true
+            onApiError(accessError)
+        }
+
+        if (error?.code === 'ACCESS_DENIED' || error?.code === 'ENTITLEMENT_REQUIRED') {
+            report(error)
+            return
+        }
+        if (error?.code !== 'RESOURCE_NOT_FOUND') return
+        if (fromList) {
+            report(error)
+            return
+        }
+
+        if (!check.pending) {
+            check.pending = listItems(storeId, { page: 0, size: 1 })
+                .finally(() => { check.pending = null })
+        }
+
+        try {
+            await check.pending
+        } catch (probeError) {
+            if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(probeError?.code)) {
+                report(probeError)
+            }
+        }
+    }, [account?.role, onApiError, storeId])
+
     useEffect(() => {
         let active = true
         setListing({})
 
         listItems(storeId, { page, size: pageSize }).then(async result => {
             if (!active) return
-            setListing({ result })
+            setListing(current => ({ ...current, result }))
 
-            // 현재 페이지의 품목만 조회한다. 한 행의 실패가 활성 목록 전체를 지우지 않게 한다.
-            const stocks = await Promise.allSettled(result.items.map(item => getItemStock(storeId, item.id)))
+            // 한 행의 조회 실패가 목록 전체나 이미 받은 현재고를 지우지 않게 한다.
+            const results = await Promise.allSettled(result.items.map(item =>
+                getItemStock(storeId, item.id).catch(error => {
+                    if (active) void reportItemReadError(error)
+                    throw error
+                })
+            ))
             if (active) {
-                setListing(current => ({
-                    result,
-                    stocks: new Map([
-                        ...result.items.map((item, index) => [String(item.id), stocks[index]]),
-                        ...(current.stocks ?? []),
-                    ]),
-                }))
+                setListing(current => {
+                    const stocks = new Map(current.stocks)
+                    result.items.forEach((item, index) => {
+                        updateStockRow(stocks, String(item.id), results[index])
+                    })
+                    return { ...current, result, stocks }
+                })
             }
         }).catch(error => {
-            if (active) setListing({ error })
+            if (!active) return
+            setListing({ error })
+            // 목록 요청에는 품목 ID가 없으므로 여기서 발생한 404는 점포 접근 오류다.
+            void reportItemReadError(error, true)
         })
 
-        // 페이지나 점포가 바뀌면 뒤늦게 도착한 이전 조회 결과를 버린다.
         return () => { active = false }
-    }, [storeId, page, reload])
+    }, [storeId, page, reload, reportItemReadError])
 
     useEffect(() => {
         let active = true
@@ -61,11 +120,13 @@ export function ItemsPage({ account, storeId }) {
         getItem(storeId, selection).then(item => {
             if (active) setItemDetail({ item })
         }).catch(error => {
-            if (active) setItemDetail({ error })
+            if (!active) return
+            setItemDetail({ error })
+            void reportItemReadError(error)
         })
 
         return () => { active = false }
-    }, [storeId, selection, reload])
+    }, [storeId, selection, reload, reportItemReadError])
 
     function selectItem(itemId) {
         if (selection === String(itemId)) return
@@ -168,12 +229,8 @@ export function ItemsPage({ account, storeId }) {
                     </div>
                     <FormError error={remove.error} />
                     <ItemStockPanel key={selection} storeId={storeId} itemId={selection}
-                                    canInitialize={canEdit} onStockChanged={stock => {
-                        setListing(current => ({
-                            ...current,
-                            stocks: new Map(current.stocks).set(String(stock.itemId), { status: 'fulfilled', value: stock }),
-                        }))
-                    }} />
+                                    canInitialize={canEdit} onStockChanged={updateListedStock}
+                                    onReadError={reportItemReadError} />
                 </section>
             )}
 
@@ -220,4 +277,14 @@ function ItemList({ items, stocks, disabled, onSelect }) {
 function stockLabel(stock) {
     if (!stock) return '조회 중'
     return stock.status === 'fulfilled' ? String(stock.value.quantity) : '조회 실패'
+}
+
+/** 조회 실패보다 성공한 현재고를 우선하고, 성공 결과끼리는 최신 버전을 유지한다. */
+function updateStockRow(stocks, itemId, next) {
+    const current = stocks.get(itemId)
+    if (current?.status === 'fulfilled' && (
+        next.status !== 'fulfilled' || BigInt(next.value.version) < BigInt(current.value.version)
+    )) return
+
+    stocks.set(itemId, next)
 }

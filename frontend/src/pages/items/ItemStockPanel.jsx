@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createInitialStock, getItemStock, listItemMovements } from '../../api/inventoryApi.js'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
@@ -23,7 +23,7 @@ const recordedTime = new Intl.DateTimeFormat('ko-KR', {
 })
 
 /** 선택 품목의 현재고와 변동을 조회하고, 초기 재고를 한 번 저장한다. */
-export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged }) {
+export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged, onReadError }) {
     const [stock, setStock] = useState()
     const [stockError, setStockError] = useState()
     const [refresh, setRefresh] = useState(0)
@@ -34,18 +34,36 @@ export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged 
     const save = useRequestState()
     const historyRequest = useRequestState()
 
+    const latestStock = useRef()
+
+    /** 같은 품목의 오래된 현재고는 건너뛰고, 채택한 결과는 상세와 목록에 함께 반영한다. */
+    const applyStock = useCallback(next => {
+        const current = latestStock.current
+        if (current && BigInt(next.version) < BigInt(current.version)) return
+
+        latestStock.current = next
+        setStock(next)
+        setStockError(undefined)
+        onStockChanged?.(next)
+    }, [onStockChanged])
+
     useEffect(() => {
         let active = true
+        const stockAtStart = latestStock.current
         setStockError(undefined)
 
         getItemStock(storeId, itemId).then(result => {
-            if (active) setStock(result)
+            if (active) applyStock(result)
         }).catch(error => {
-            if (active) setStockError(error)
+            if (!active) return
+
+            // 현재고가 이미 갱신됐어도 접근 거절 응답은 부모 화면에 전달한다.
+            void onReadError?.(error)
+            if (latestStock.current === stockAtStart) setStockError(error)
         })
 
         return () => { active = false }
-    }, [storeId, itemId, refresh])
+    }, [storeId, itemId, refresh, applyStock, onReadError])
 
     const initialized = alreadyRecorded || (stock != null && String(stock.version) !== '0')
     const pending = save.pending || historyRequest.pending
@@ -57,9 +75,12 @@ export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged 
         return save.run(async () => {
             try {
                 const result = await createInitialStock(storeId, itemId, validateInitialStock(quantity))
-                setStock(result.stock)
+                applyStock(result.stock)
                 setSaved(true)
-                onStockChanged?.(result.stock)
+
+                // 저장 전 이력이 계속 표시되지 않도록 비운다. 다음 조회는 버전 0부터 시작한다.
+                setHistory(undefined)
+                historyRequest.clearError()
             } catch (error) {
                 if (error?.code === 'INITIAL_STOCK_ALREADY_STARTED') {
                     // 다른 요청이 먼저 재고를 기록했다면 재입력을 닫고 최신 현재고를 확인한다.
@@ -75,15 +96,19 @@ export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged 
         if (pending) return
 
         return historyRequest.run(async () => {
-            // 변동이 없더라도 응답의 현재고 버전을 다음 조회의 시작점으로 사용한다.
-            const result = await listItemMovements(storeId, itemId, history?.version ?? 0)
-            setHistory({
-                version: result.stock.version,
-                items: [...(history?.items ?? []), ...result.items],
-            })
-            setStock(result.stock)
-            setStockError(undefined)
-            onStockChanged?.(result.stock)
+            try {
+                // 마지막으로 받은 이력 버전 이후의 변동만 이어서 조회한다.
+                const result = await listItemMovements(storeId, itemId, history?.version ?? 0)
+                setHistory({
+                    version: result.stock.version,
+                    items: [...(history?.items ?? []), ...result.items],
+                })
+                applyStock(result.stock)
+            } catch (error) {
+                // 점포 접근 여부는 부모 화면에서 확인한다. 이력 오류도 화면에 남긴다.
+                void onReadError?.(error)
+                throw error
+            }
         })
     }
 
