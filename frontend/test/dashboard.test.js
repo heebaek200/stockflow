@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createDashboardRequest, recentMonths, chartScale, salesSeries, formatMetric } from '../src/pages/stores/dashboardState.js'
+import { createDashboardRequest, recentMonths, salesSeries, formatMetric } from '../src/pages/stores/dashboardState.js'
 import { parseDashboardJson } from '../src/api/dashboardJson.js'
 
 test('64비트 정수는 JSON 해석과 수치 표에서 반올림하지 않는다', () => {
@@ -9,9 +9,6 @@ test('64비트 정수는 JSON 해석과 수치 표에서 반올림하지 않는�
   assert.equal(formatMetric(data.revenue), '9,223,372,036,854,775,807')
   assert.equal(formatMetric(data.quantity), '-9,223,372,036,854,775,808')
   assert.equal(data.message, '숫자 9223372036854775807')
-  const scale = chartScale([data.revenue, data.quantity])
-  assert.equal(formatMetric(scale.max), '9,223,372,036,854,775,807')
-  assert.equal(formatMetric(scale.min), '-9,223,372,036,854,775,808')
   const items = parseDashboardJson('[{"month":"2026-12","itemSales":[{"itemId":9007199254740992,"unit":"EA","quantity":0},{"itemId":9007199254740993,"unit":"EA","quantity":1}]}]')
   assert.equal(salesSeries(items).length, 2)
 })
@@ -20,19 +17,21 @@ test('한국 월 기준 최근 6개월은 연도를 넘어간다', () => {
   assert.deepEqual(recentMonths(new Date('2026-12-31T16:00:00Z')), { fromMonth: '2026-08', toMonth: '2027-01' })
 })
 
-test('음수와 0은 공통 0 기준선을 유지한다', () => {
-  const scale = chartScale([-100, 0, 200])
-  assert.equal(scale.position(-100), 0)
-  assert.ok(Math.abs(scale.position(0) - 100 / 3) < 1e-10)
-  assert.equal(scale.position(200), 100)
-  assert.equal(chartScale([0]).position(0), 50)
-})
-
 test('품목별 기준 단위를 분리하고 빈 월은 판매량 0으로 채운다', () => {
   const series = salesSeries([{ month: '2026-11', itemSales: [] }, { month: '2026-12', itemSales: [
     { itemId: 1, unit: 'EA', quantity: -3 }, { itemId: 2, unit: 'G', quantity: 0 }, { itemId: 3, unit: 'ML', quantity: 12 },
   ] }])
   assert.deepEqual(series.map(s => [s.unit, s.values]), [['EA', [0, -3]], ['G', [0, 0]], ['ML', [0, 12]]])
+})
+
+test('같은 이름의 품목도 식별자별로 분리하고 현재 품목명을 보존한다', () => {
+  const series = salesSeries([{ month: '2026-12', itemSales: [
+    { itemId: '9007199254740992', itemName: '같은 이름', unit: 'EA', quantity: -3 },
+    { itemId: '9007199254740993', itemName: '같은 이름', unit: 'EA', quantity: 5 },
+  ] }])
+  assert.deepEqual(series.map(item => [item.itemId, item.itemName, item.values]), [
+    ['9007199254740992', '같은 이름', [-3]], ['9007199254740993', '같은 이름', [5]],
+  ])
 })
 
 test('두 점포 및 월 조건 변경의 느린 성공·실패 응답은 최신 지표를 덮어쓰지 않는다', async () => {

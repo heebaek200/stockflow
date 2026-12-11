@@ -41,11 +41,13 @@ test('월별 차트와 표는 음수·0·빈 월·현재 월과 기준 단위를
   const { DashboardMetrics } = await vite.ssrLoadModule('/src/pages/stores/DashboardMetrics.jsx')
   const html = renderToStaticMarkup(React.createElement(DashboardMetrics, { currentMonth: '2026-12', months: [
     { month: '2026-10', revenue: 0, itemSales: [] },
-    { month: '2026-11', revenue: -10000, itemSales: [{ itemId: 1, unit: 'EA', quantity: -3 }] },
-    { month: '2026-12', revenue: 0, itemSales: [{ itemId: 1, unit: 'EA', quantity: 0 }, { itemId: 2, unit: 'G', quantity: 12 }, { itemId: 3, unit: 'ML', quantity: 20 }] },
+    { month: '2026-11', revenue: -10000, itemSales: [{ itemId: 1, itemName: '같은 이름', unit: 'EA', quantity: -3 }] },
+    { month: '2026-12', revenue: 0, itemSales: [{ itemId: 1, itemName: '같은 이름', unit: 'EA', quantity: 0 }, { itemId: 2, itemName: '중량 품목', unit: 'G', quantity: 12 }, { itemId: 3, itemName: '같은 이름', unit: 'ML', quantity: 20 }] },
   ] }))
   for (const text of ['-10,000', '-3', 'EA', 'G', 'ML', '집계 중', '2026-10', '월별 매출·품목별 순판매량 상세']) assert.ok(html.includes(text), text)
-  assert.match(html, /<svg/)
+  assert.match(html, /<canvas/)
+  assert.doesNotMatch(html, /<svg/)
+  for (const value of ['같은 이름 · #1', '중량 품목 · #2', '같은 이름 · #3']) assert.ok(html.includes(value))
   assert.match(html, /<table/)
   assert.match(html, /overflow-x-auto/)
   const empty = renderToStaticMarkup(React.createElement(DashboardMetrics, { months: [{ month: '2026-11', revenue: 0, itemSales: [] }] }))

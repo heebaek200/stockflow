@@ -40,7 +40,7 @@ public class DashboardService {
         for (MonthlySales aggregate : aggregates) {
             YearMonth month = YearMonth.of(aggregate.getSalesYear(), aggregate.getSalesMonth());
             items.computeIfAbsent(month, ignored -> new ArrayList<>()).add(new DashboardResponse.ItemSales(
-                    aggregate.getItemId(), aggregate.getUnit(), aggregate.getQuantity()));
+                    aggregate.getItemId(), aggregate.getItemName(), aggregate.getUnit(), aggregate.getQuantity()));
             revenue.merge(month, aggregate.getRevenue(), Math::addExact);
         }
         List<DashboardResponse.Month> months = new ArrayList<>();

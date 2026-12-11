@@ -1,7 +1,4 @@
-/** 표와 차트의 수치 라벨은 64비트 정수를 그대로 표시한다. */
-export function formatMetric(value) {
-  return (typeof value === 'string' ? BigInt(value) : value).toLocaleString('ko-KR')
-}
+export { formatMetric } from '../../components/charts/chartValue.js'
 
 /** 한국 업무 월 기준 최근 6개월을 구한다. */
 export function recentMonths(now = new Date()) {
@@ -11,24 +8,11 @@ export function recentMonths(now = new Date()) {
   return { fromMonth: `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, '0')}`, toMonth: `${year}-${String(month).padStart(2, '0')}` }
 }
 
-/** 모든 값과 0을 포함하는 축을 사용한다. */
-export function chartScale(values) {
-  let min = 0n, max = 0n
-  for (const value of values) {
-    const integer = BigInt(value)
-    if (integer < min) min = integer
-    if (integer > max) max = integer
-  }
-  if (min === max) { min = -1n; max = 1n }
-  // 표시값과 차이는 정수로 보존하고 SVG 비율만 부동소수점으로 바꾼다.
-  return { min, max, position: value => Number(BigInt(value) - min) / Number(max - min) * 100 }
-}
-
 /** 품목과 기준 단위를 분리하고 기록 없는 월의 수량을 0으로 표시한다. */
 export function salesSeries(months) {
   const items = new Map()
   for (const month of months) for (const item of month.itemSales) items.set(`${item.itemId}:${item.unit}`, item)
-  return [...items.values()].map(item => ({ itemId: item.itemId, unit: item.unit,
+  return [...items.values()].map(item => ({ itemId: item.itemId, itemName: item.itemName, unit: item.unit,
     values: months.map(month => month.itemSales.find(value => value.itemId === item.itemId && value.unit === item.unit)?.quantity ?? 0),
   }))
 }

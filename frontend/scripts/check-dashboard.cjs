@@ -30,12 +30,12 @@ const origin = process.env.DASHBOARD_UI_ORIGIN || 'https://localhost:5173'
         if (/^\/api\/stores\/[12]$/.test(path)) return json({ id: Number(path.at(-1)), name: path.endsWith('1') ? '첫째점' : '둘째점' })
         if (path.endsWith('/dashboard')) {
           requests.push(url)
-          if (large) return route.fulfill({ contentType: 'application/json', body: '{"data":{"months":[{"month":"2026-12","revenue":9223372036854775807,"itemSales":[{"itemId":9007199254740992,"unit":"EA","quantity":-9223372036854775808},{"itemId":9007199254740993,"unit":"EA","quantity":1}]}]}}' })
+          if (large) return route.fulfill({ contentType: 'application/json', body: '{"data":{"months":[{"month":"2026-12","revenue":9223372036854775807,"itemSales":[{"itemId":9007199254740992,"itemName":"큰 정수 품목","unit":"EA","quantity":-9223372036854775808},{"itemId":9007199254740993,"itemName":"큰 정수 품목","unit":"EA","quantity":1}]}]}}' })
           const response = { months: [
             { month: '2026-10', revenue: 0, itemSales: [] },
-            { month: '2026-11', revenue: url.searchParams.get('fromMonth') === '2026-01' ? 77777 : path.includes('/1/') ? 11111 : -10000, itemSales: [{ itemId: 1, unit: 'EA', quantity: -3 }] },
+            { month: '2026-11', revenue: url.searchParams.get('fromMonth') === '2026-01' ? 77777 : path.includes('/1/') ? 11111 : -10000, itemSales: [{ itemId: 1, itemName: '판매 품목', unit: 'EA', quantity: -3 }] },
             { month: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit' }).format(new Date()), revenue: 0,
-              itemSales: [{ itemId: 1, unit: 'EA', quantity: 0 }, { itemId: 2, unit: 'G', quantity: 12 }, { itemId: 3, unit: 'ML', quantity: 20 }] },
+              itemSales: [{ itemId: 1, itemName: '판매 품목', unit: 'EA', quantity: 0 }, { itemId: 2, itemName: '중량 품목', unit: 'G', quantity: 12 }, { itemId: 3, itemName: '용량 품목', unit: 'ML', quantity: 20 }] },
           ] }
           if (delayed) { const wait = delayed; delayed = null; await wait }
           return failure ? json(null, failure === 'INTERNAL_ERROR' ? 500 : 403, failure) : json(empty ? { months: response.months.map(m => ({ ...m, revenue: 0, itemSales: [] })) } : response)
