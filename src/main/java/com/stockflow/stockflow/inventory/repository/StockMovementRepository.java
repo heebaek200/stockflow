@@ -22,6 +22,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
         Integer getSalesYear();
         Integer getSalesMonth();
         Long getItemId();
+        String getItemName();
         com.stockflow.stockflow.inventory.enums.InventoryUnit getUnit();
         Long getQuantity();
         Long getRevenue();
@@ -30,7 +31,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
     /** 원본 판매와 그 원본을 참조하는 조정만 처리 업무 월에 합산한다. */
     @Query("""
         SELECT year(m.businessDate) AS salesYear, month(m.businessDate) AS salesMonth,
-               b.item.id AS itemId, b.item.baseUnit AS unit,
+               b.item.id AS itemId, b.item.name AS itemName, b.item.baseUnit AS unit,
                SUM(-m.quantityDelta) AS quantity, SUM(COALESCE(m.salesAmountDelta, 0)) AS revenue
         FROM StockMovement m JOIN m.stockBalance b LEFT JOIN m.revisesMovement original
         WHERE b.store.id = :storeId AND m.businessDate >= :fromDate AND m.businessDate < :untilDate
@@ -38,7 +39,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
                OR (m.movementType IN (com.stockflow.stockflow.inventory.enums.MovementType.CORRECTION,
                                      com.stockflow.stockflow.inventory.enums.MovementType.CANCELLATION)
                    AND original.movementType = com.stockflow.stockflow.inventory.enums.MovementType.SALE))
-        GROUP BY year(m.businessDate), month(m.businessDate), b.item.id, b.item.baseUnit
+        GROUP BY year(m.businessDate), month(m.businessDate), b.item.id, b.item.name, b.item.baseUnit
         ORDER BY year(m.businessDate), month(m.businessDate), b.item.id
         """)
     List<MonthlySales> aggregateMonthlySales(long storeId, LocalDate fromDate, LocalDate untilDate);

@@ -4,9 +4,9 @@ export function resolveStoreRoute(pathname) {
   return match ? { storeId: match[1], screen: match[2] } : undefined
 }
 
-/** 한 점포의 체크리스트 완료와 안내 상태로 첫 화면을 반환한다. */
-export function storeSelectionPath(storeId, { onboardingComplete, pending = false, skipped = false }) {
-  const screen = pending || (!onboardingComplete && !skipped) ? 'onboarding' : 'dashboard'
+/** 서버 체크리스트의 완료 여부로 점포 첫 화면을 반환한다. */
+export function storeSelectionPath(storeId, { onboardingComplete }) {
+  const screen = onboardingComplete ? 'dashboard' : 'onboarding'
   return `/stores/${storeId}/${screen}`
 }
 
@@ -17,21 +17,24 @@ export function storeAccessPath(pathname, selectedStoreId) {
   return String(selectedStoreId ?? '') === storeRoute.storeId ? pathname : '/stores'
 }
 
-/** 점주 로그인 후 첫 대상 점포의 상태에 같은 점포 선택 규칙을 적용한다. */
-export function accountHomePath(account, { pending = false, skipped = false } = {}) {
-  if (account?.role === 'STAFF' && account.staffContext?.storeId) {
-    if (account.entitlementActive && account.staffContext.canViewDashboard) {
-      return routes.storeDashboard(account.staffContext.storeId)
-    }
-    return routes.storeWork(account.staffContext.storeId)
-  }
+/** 점주 로그인 후 서버 계정 문맥과 활성 점포 수에 따라 첫 화면을 반환한다. */
+export function accountHomePath(account) {
+  if (account?.role === 'STAFF') return staffHomePath(account)
   if (account?.role !== 'OWNER') return routes.account
   const ids = account.ownerContext?.activeStoreIds ?? []
   if (!ids.length) return routes.stores
   if (!account.ownerContext?.onboardingComplete || ids.length === 1) {
-    return storeSelectionPath(ids[0], { onboardingComplete: account.ownerContext?.onboardingComplete, pending, skipped })
+    return storeSelectionPath(ids[0], { onboardingComplete: account.ownerContext?.onboardingComplete })
   }
   return routes.stores
+}
+
+/** 점원은 최신 점포 권한에 따라 업무 화면 또는 대시보드로 이동한다. */
+export function staffHomePath(account) {
+  const context = account?.staffContext
+  if (!context?.storeId) return routes.account
+  const screen = account.entitlementActive === false || context.canViewDashboard ? 'dashboard' : 'work'
+  return screen === 'dashboard' ? routes.storeDashboard(context.storeId) : routes.storeWork(context.storeId)
 }
 
 /** 점포 화면과 관리 경로를 점주 역할에만 허용한다. */
@@ -56,6 +59,7 @@ export const routes = {
   storeSelectionPath,
   storeAccessPath,
   accountHomePath,
+  staffHomePath,
   ownerAccessPath,
   storeDashboard: storeId => `/stores/${storeId}/dashboard`,
   storeWork: storeId => `/stores/${storeId}/work`,

@@ -75,7 +75,7 @@ class DashboardApiIntegrationTest {
     }
     private long createItem(long storeId,String name,String unit) {
         jdbc.update("INSERT INTO item(store_id,name,base_unit,item_kind,default_sale_unit_price,created_at,updated_at) VALUES (?,?,?,'RETAIL',777,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",storeId,name,unit);
-        long id=jdbc.queryForObject("SELECT id FROM item WHERE store_id=? AND name=?",Long.class,storeId,name);
+        long id=jdbc.queryForObject("SELECT id FROM item WHERE store_id=? AND name=? AND deleted_at IS NULL",Long.class,storeId,name);
         jdbc.update("INSERT INTO stock_balance(store_id,item_id,quantity,version,created_at,updated_at) VALUES (?,?,100,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",storeId,id);
         return id;
     }
@@ -113,6 +113,29 @@ class DashboardApiIntegrationTest {
         assertThat(result.get(2).get("itemSales").get(0).get("quantity").asLong()).isEqualTo(-3);
     }
     @Test
+    void returnsCurrentNamesForInactiveAndSameNamedItemsWithoutExtraQueries() throws Exception {
+        sale(store,item,3,"10000");
+        jdbc.update("UPDATE item SET name='변경된 품목명',deleted_at=UTC_TIMESTAMP(6) WHERE id=?",item);
+        long sameName=createItem(store,"변경된 품목명","EA");
+        sale(store,sameName,5,"5000");
+        JsonNode values=getDashboard(store,"2026-11","2026-11").get(0).get("itemSales");
+        assertThat(values.size()).isEqualTo(2);
+        assertThat(values.get(0).get("itemId").asLong()).isEqualTo(item);
+        assertThat(values.get(1).get("itemId").asLong()).isEqualTo(sameName);
+        assertThat(values.get(0).path("itemName").asString()).isEqualTo("변경된 품목명");
+        assertThat(values.get(1).path("itemName").asString()).isEqualTo("변경된 품목명");
+        assertThat(values.get(0).get("quantity").asLong()).isEqualTo(3);
+        assertThat(values.get(1).get("quantity").asLong()).isEqualTo(5);
+        jdbc.update("UPDATE item SET name='비활성 품목의 현재 이름' WHERE id=?",item);
+        JsonNode renamed=getDashboard(store,"2026-11","2026-11");
+        assertThat(renamed.get(0).get("revenue").asLong()).isEqualTo(15000);
+        assertThat(renamed.get(0).get("itemSales").get(0).path("itemName").asString()).isEqualTo("비활성 품목의 현재 이름");
+        org.hibernate.stat.Statistics stats=factory.unwrap(SessionFactory.class).getStatistics();
+        stats.clear();
+        dashboard.get(principal,store,"2026-10","2026-12");
+        assertThat(stats.getPrepareStatementCount()).isEqualTo(2); // 소유 점포 검사 1회 + 집계 1회 유지
+    }
+    @Test
     void isolatesStoresAndUsesRecordedAmountsAndUnitsWithoutNPlusOne() throws Exception {
         sale(store,item,3,"10000"); sale(store,grams,4,null); sale(store,millilitres,2,"0");
         long otherItem=createItem(otherStore,"다른품목","EA"); sale(otherStore,otherItem,9,"99000");
@@ -123,6 +146,9 @@ class DashboardApiIntegrationTest {
         assertThat(result.get(0).get("itemSales").get(0).get("unit").asString()).isEqualTo("EA");
         assertThat(result.get(0).get("itemSales").get(1).get("unit").asString()).isEqualTo("G");
         assertThat(result.get(0).get("itemSales").get(2).get("unit").asString()).isEqualTo("ML");
+        assertThat(result.get(0).get("itemSales").get(0).path("itemName").asString()).isEqualTo("판매품목");
+        assertThat(result.get(0).get("itemSales").get(1).path("itemName").asString()).isEqualTo("중량품목");
+        assertThat(result.get(0).get("itemSales").get(2).path("itemName").asString()).isEqualTo("용량품목");
         assertThat(getDashboard(otherStore,"2026-11","2026-11").get(0).get("revenue").asLong()).isEqualTo(99000);
         org.hibernate.stat.Statistics stats=factory.unwrap(SessionFactory.class).getStatistics();
         stats.clear();

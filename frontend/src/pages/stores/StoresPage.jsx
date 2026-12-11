@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { routes } from '../../app/routes.js'
-import { listStores } from '../../api/storeApi.js'
+import { getStoreOnboarding, listStores } from '../../api/storeApi.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
@@ -8,7 +8,7 @@ import { ThreeStorePicker } from '../../components/three/ThreeStorePicker.jsx'
 import { toSceneStores } from '../../components/three/sceneLayout.js'
 import { StoreCard } from './StoreCard.jsx'
 import { markStoreSelected } from './storeSelectionState.js'
-import { hasSkippedStoreOnboarding, isStoreOnboardingPending } from './storeOnboardingState.js'
+import { resolveStoreSelectionPath } from './storeSelectionNavigation.js'
 
 async function fetchStores() {
   const first = await listStores({ page: 0, size: 100 })
@@ -19,11 +19,7 @@ async function fetchStores() {
 }
 
 function getStoreHref(store, account) {
-  return routes.storeSelectionPath(store.id, {
-    onboardingComplete: account.ownerContext?.onboardingComplete,
-    pending: isStoreOnboardingPending(account.accountId, store.id),
-    skipped: hasSkippedStoreOnboarding(account.accountId, store.id),
-  })
+  return routes.storeSelectionPath(store.id, { onboardingComplete: account.ownerContext?.onboardingComplete })
 }
 
 /** 점주가 소유 점포를 선택하거나 점포 등록 화면으로 이동한다. */
@@ -31,9 +27,11 @@ export function StoresPage({ account }) {
   const [stores, setStores] = useState([])
   const [pending, setPending] = useState(true)
   const [error, setError] = useState()
+  const [selectionError, setSelectionError] = useState()
   const [reloadKey, setReloadKey] = useState(0)
   const [webglAvailable, setWebglAvailable] = useState(null)
   const [focusedStoreId, setFocusedStoreId] = useState('')
+  const [selectingStoreId, setSelectingStoreId] = useState('')
   const owner = account?.role === 'OWNER'
   const sceneStores = useMemo(() => toSceneStores(stores), [stores])
   const focusedStore = stores.find(store => String(store.id) === focusedStoreId)
@@ -52,12 +50,22 @@ export function StoresPage({ account }) {
 
   const updateWebglStatus = useCallback(available => setWebglAvailable(available), [])
   const focusStore = useCallback(storeId => setFocusedStoreId(String(storeId ?? '')), [])
-  const openStore = useCallback(storeId => {
+  const openStore = useCallback(async storeId => {
+    if (selectingStoreId) return
     const store = stores.find(candidate => String(candidate.id) === String(storeId))
     if (!store) return
-    markStoreSelected(account.accountId, store.id)
-    window.location.assign(getStoreHref(store, account))
-  }, [account, stores])
+    setSelectingStoreId(String(store.id))
+    setSelectionError(undefined)
+    try {
+      const path = await resolveStoreSelectionPath(store.id, getStoreOnboarding)
+      markStoreSelected(account.accountId, store.id)
+      window.location.assign(path)
+    } catch (failure) {
+      setSelectionError(failure)
+    } finally {
+      setSelectingStoreId('')
+    }
+  }, [account, selectingStoreId, stores])
 
   if (!owner) return <section className="space-y-5"><h1 className="page-title">점포 관리</h1><StatusMessage error>점포 관리는 점주 계정에서 이용할 수 있습니다.</StatusMessage></section>
   return (
@@ -70,6 +78,7 @@ export function StoresPage({ account }) {
         {pending && <StatusMessage>점포 목록을 불러오는 중입니다.</StatusMessage>}
         <FormError error={error} />
         {error && <Button secondary onClick={() => setReloadKey(value => value + 1)}>다시 불러오기</Button>}
+        <FormError error={selectionError} />
         {!pending && !error && stores.length > 0 && <div className="space-y-3">
           <h3 className="font-semibold text-[#193c2b]">3D 점포 보기</h3>
           {webglAvailable === false
@@ -80,7 +89,9 @@ export function StoresPage({ account }) {
           </p>
           <div className="flex flex-wrap items-center justify-between gap-3" aria-live="polite">
             <p className="text-sm text-[#405b48]">{focusedStore ? `${focusedStore.name} 선택됨` : '열 점포를 선택해 주세요.'}</p>
-            <Button disabled={!focusedStore} onClick={() => openStore(focusedStore.id)}>선택 점포 열기</Button>
+            <Button disabled={!focusedStore || Boolean(selectingStoreId)} onClick={() => void openStore(focusedStore.id)}>
+              {selectingStoreId ? '설정 확인 중…' : '선택 점포 열기'}
+            </Button>
           </div>
         </div>}
         {!pending && !error && stores.length === 0 && <div className="rounded-lg border border-dashed border-[#b9cabb] bg-[#f5f7f3] px-5 py-10 text-center">
@@ -89,8 +100,9 @@ export function StoresPage({ account }) {
         {!pending && !error && stores.length > 0 && <div className="grid gap-3">
           {stores.map(store => <StoreCard key={store.id} store={store}
             selected={focusedStoreId === String(store.id)}
+            pending={selectingStoreId === String(store.id)}
             onSelect={() => focusStore(store.id)}
-            onOpen={() => markStoreSelected(account.accountId, store.id)}
+            onOpen={event => { event.preventDefault(); void openStore(store.id) }}
             href={getStoreHref(store, account)} />)}
         </div>}
       </div>

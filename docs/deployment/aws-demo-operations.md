@@ -13,6 +13,11 @@
 | EC2 작업 디렉터리 | `~/stockflow-demo` |
 | 공개 시연 주소 | [DuckDNS HTTPS 주소](https://stockflow-demo.duckdns.org) |
 
+공용 개발·시연·운영의 이메일 발송은 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`에 STARTTLS
+SMTP 접속 정보와 발신 주소를 설정합니다. [Spring Boot 메일 설정](https://docs.spring.io/spring-boot/reference/io/email.html)
+
+DB 변경 시 [배포 DB 스키마 운영](db-schema-operations.md)을 따릅니다.
+
 ## 퇴근 직전 · 서비스 중지
 
 1. 시연 환경을 사용하는 팀원이 없는지 확인한다. **Actions → Demo deployment**에 대기 또는 진행 중인 실행이 있으면 끝날 때까지 기다린다. Actions가 실패하거나 취소된 경우에는 시드니 리전 **Systems Manager → Run Command**에서 해당 실행의 원격 명령도 종료됐는지 확인한다. EC2에 SSH로 접속해 백엔드와 Redis를 순서대로 중지한다.
