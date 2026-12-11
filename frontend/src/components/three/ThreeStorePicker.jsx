@@ -194,8 +194,9 @@ export function ThreeStorePicker({
           if (object?.userData.storeId) {
             const index = stores.findIndex(store => String(store.id) === String(object.userData.storeId))
             if (index >= 0) {
-              focusStore(index, true)
+              // Focus may re-apply the previously selected store; apply the pointer target afterward.
               canvas.focus({ preventScroll: true })
+              focusStore(index, true)
             }
           }
         }
