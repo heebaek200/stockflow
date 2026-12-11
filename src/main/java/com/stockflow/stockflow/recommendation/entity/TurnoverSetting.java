@@ -29,6 +29,19 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Table(name = "turnover_setting")
 public class TurnoverSetting {
+    /** 품목 잠금 아래에서 최초 설정을 만든다. */
+    public static TurnoverSetting create(Item item, TurnoverTemplate template, String formula) {
+        TurnoverSetting setting = new TurnoverSetting();
+        setting.item = item;
+        setting.update(template, formula);
+        return setting;
+    }
+
+    /** 기본 템플릿에는 이전 사용자 수식을 남기지 않는다. */
+    public void update(TurnoverTemplate template, String formula) {
+        this.templateCode = template;
+        this.customFormula = template == TurnoverTemplate.CUSTOM ? formula : null;
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

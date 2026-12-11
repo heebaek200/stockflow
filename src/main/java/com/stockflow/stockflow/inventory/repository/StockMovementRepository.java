@@ -3,6 +3,7 @@ package com.stockflow.stockflow.inventory.repository;
 import com.stockflow.stockflow.inventory.entity.StockMovement;
 import com.stockflow.stockflow.inventory.enums.MovementType;
 import jakarta.persistence.LockModeType;
+import java.math.BigDecimal;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -17,6 +18,34 @@ import java.util.Optional;
 
 /** 재고 변동의 기본 저장 및 조회를 제공한다. */
 public interface StockMovementRepository extends JpaRepository<StockMovement, Long> {
+    /** 회전율 계산에 필요한 값만 읽어 원본 참조에 대한 추가 조회를 막는다. */
+    interface TurnoverMovement {
+        LocalDate getBusinessDate();
+        Long getQuantityDelta();
+        MovementType getMovementType();
+        MovementType getOriginalType();
+    }
+
+    /** 소급 입력의 기록 순서와 무관하게 시작일 이전 증감 전체로 기초 재고를 구한다. */
+    @Query("""
+        SELECT COALESCE(SUM(CAST(m.quantityDelta AS BigDecimal)), 0)
+        FROM StockMovement m
+        WHERE m.stockBalance.id = :balanceId AND m.balanceVersion <= :version
+          AND m.businessDate < :fromDate
+        """)
+    BigDecimal sumTurnoverOpeningQuantity(long balanceId, long version, LocalDate fromDate);
+
+    /** 기간 내 증감만 현재고 스냅샷 버전까지 읽어 기초 재고와 중복 합산하지 않는다. */
+    @Query("""
+        SELECT m.businessDate AS businessDate, m.quantityDelta AS quantityDelta, m.movementType AS movementType,
+               original.movementType AS originalType
+        FROM StockMovement m LEFT JOIN m.revisesMovement original
+        WHERE m.stockBalance.id = :balanceId AND m.balanceVersion <= :version
+          AND m.businessDate >= :fromDate AND m.businessDate <= :toDate
+        ORDER BY m.businessDate, m.balanceVersion
+        """)
+    List<TurnoverMovement> findTurnoverMovements(long balanceId, long version, LocalDate fromDate, LocalDate toDate);
+
     /** Entity를 로딩하지 않는 월·품목별 판매 집계 결과다. */
     interface MonthlySales {
         Integer getSalesYear();
