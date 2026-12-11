@@ -1,0 +1,248 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import React, { act } from 'react'
+import { JSDOM } from 'jsdom'
+import { createServer } from 'vite'
+
+const dom = new JSDOM('<div id="root"></div>', { url: 'https://localhost/stores/21/receipts' })
+const { window } = dom
+for (const name of ['window', 'document', 'location', 'history', 'localStorage', 'sessionStorage']) {
+  Object.defineProperty(globalThis, name, { configurable: true, value: name === 'window' ? window : window[name] })
+}
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true,
+  value: { userAgent: window.navigator.userAgent, locks: { request: (_name, callback) => callback() } },
+})
+globalThis.BroadcastChannel = class { addEventListener() {} postMessage() {} }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const { createRoot } = await import('react-dom/client')
+const vite = await createServer({
+  server: { middlewareMode: true, ws: false, hmr: false }, appType: 'custom',
+})
+test.after(async () => { await vite.close(); window.close() })
+
+const [{ ReceiptCreateForm }, { ReceiptsPage }, { createReceipt }, { signIn }, { App }] = await Promise.all([
+  vite.ssrLoadModule('/src/pages/receipts/ReceiptCreateForm.jsx'),
+  vite.ssrLoadModule('/src/pages/receipts/ReceiptsPage.jsx'),
+  vite.ssrLoadModule('/src/api/receiptApi.js'),
+  vite.ssrLoadModule('/src/auth/session.js'),
+  vite.ssrLoadModule('/src/app/App.jsx'),
+])
+const mountPoint = document.getElementById('root')
+const items = [{ id: 7, name: '원두', baseUnit: 'G' }, { id: 8, name: '우유', baseUnit: 'ML' }]
+const ok = data => Response.json({ data })
+const field = name => [...mountPoint.querySelectorAll('input, select')].find(input => input.name === name)
+
+/** 입력 이벤트와 실제 API 모듈을 사용하고 응답만 테스트에서 제어한다. */
+async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', staffRoute } = {}) {
+  const account = staffRoute
+    ? { accountId: 2, role: 'STAFF', entitlementActive: entitlement === 'ACTIVE',
+      staffContext: { storeId: 21, canViewDashboard: false } }
+    : { accountId: 1, role: 'OWNER', ownerContext: { entitlementState: entitlement } }
+  if (staffRoute) window.history.replaceState(null, '', staffRoute)
+  const token = Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')
+  const unexpected = []
+  context.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === '/api/auth/owners/login' || url === '/api/auth/staff/login') {
+      return ok({ accessToken: `test.${token}.test`, expiresIn: 900 })
+    }
+    if (url === '/api/auth/me') return ok(account)
+    if (url === '/api/stores/21/receipts' && options.method === 'POST' && save) {
+      return save(JSON.parse(options.body))
+    }
+    if (history && options.method === 'GET') {
+      const path = new URL(url, window.location.origin)
+      if (path.pathname === '/api/stores/21/items') return ok({ items, totalElements: items.length })
+      if (path.pathname.startsWith('/api/stores/21/receipts')) return history(path)
+    }
+    const selected = items.find(item => url === `/api/stores/21/items/${item.id}/stock`)
+    if (selected) {
+      const stock = { itemId: selected.id, quantity: selected.id === 7 ? 3 : 20, unit: selected.baseUnit, version: 1 }
+      return stocks ? stocks(stock) : ok(stock)
+    }
+    unexpected.push(url)
+    return new Response(null, { status: 500 })
+  })
+  await signIn(staffRoute ? 'staff' : 'owner', {})
+  const root = createRoot(mountPoint)
+  context.after(async () => {
+    await act(async () => root.unmount())
+    assert.deepEqual(unexpected, [])
+  })
+  const view = staffRoute ? React.createElement(App)
+    : history ? React.createElement(ReceiptsPage, { account, storeId: '21' })
+    : React.createElement(ReceiptCreateForm, { storeId: '21', items, onSave: body => createReceipt('21', body) })
+  await act(async () => root.render(view))
+}
+
+async function click(label) {
+  const target = [...mountPoint.querySelectorAll('button')].find(button => button.textContent === label)
+  assert.ok(target, label)
+  await act(async () => target.click())
+}
+
+async function fill(name, value) {
+  const input = field(name)
+  assert.ok(input, name)
+  const select = input instanceof window.HTMLSelectElement
+  const type = select ? window.HTMLSelectElement : window.HTMLInputElement
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(type.prototype, 'value').set.call(input, value)
+    input.dispatchEvent(new window.Event(select ? 'change' : 'input', { bubbles: true }))
+  })
+}
+
+test('두 번째 행의 서버 오류와 공통 장애 후 입력을 유지하고, 성공한 뒤에만 비운다', async context => {
+  const bodies = []
+  await mount(context, { save(body) {
+    bodies.push(body)
+    if (bodies.length === 1) {
+      return Response.json({
+        code: 'VALIDATION_FAILED', message: '입력값을 확인해 주세요.',
+        errors: [{ field: 'items[1].quantity', message: '두 번째 품목의 수량을 확인해 주세요.' }],
+      }, { status: 400 })
+    }
+    if (bodies.length === 2) {
+      return Response.json({ code: 'INTERNAL_ERROR', message: '입고를 처리하지 못했습니다.' }, { status: 500 })
+    }
+    return Response.json({ data: { id: 31, stocks: [] } }, { status: 201 })
+  } })
+
+  await fill('receivedAt', '2026-12-11T09:00')
+  await fill('items[0].itemId', '7')
+  await fill('items[0].quantity', '2')
+  await click('품목 추가')
+  await fill('items[1].itemId', '8')
+  await fill('items[1].quantity', '4')
+  assert.match(mountPoint.textContent, /현재고 3 G/)
+  assert.match(mountPoint.textContent, /현재고 20 ML/)
+
+  await click('입고 저장')
+  const secondQuantity = field('items[1].quantity')
+  assert.equal(document.getElementById(secondQuantity.getAttribute('aria-describedby')).textContent,
+    '두 번째 품목의 수량을 확인해 주세요.')
+  assert.equal(field('items[0].quantity').value, '2')
+  assert.equal(secondQuantity.value, '4')
+
+  await click('입고 저장')
+  assert.match(mountPoint.textContent, /입고를 처리하지 못했습니다/)
+  assert.equal(field('receivedAt').value, '2026-12-11T09:00')
+  assert.equal(field('items[1].itemId').value, '8')
+  assert.equal(field('items[1].quantity').value, '4')
+  assert.deepEqual(bodies[0], {
+    receivedAt: '2026-12-11T09:00:00+09:00',
+    items: [{ itemId: 7, quantity: 2 }, { itemId: 8, quantity: 4 }],
+  })
+
+  await click('입고 저장')
+  assert.equal(bodies.length, 3)
+  assert.equal(field('receivedAt').value, '')
+  assert.equal(field('items[0].quantity').value, '')
+  assert.equal(field('items[1].quantity'), undefined)
+})
+
+test('품목을 바꾼 뒤 늦게 온 이전 현재고는 표시하지 않고, 행 제거 후 남은 입력을 유지한다', async context => {
+  const previous = Promise.withResolvers()
+  await mount(context, { stocks: stock => stock.itemId === 7 ? previous.promise : ok(stock) })
+
+  await fill('items[0].itemId', '7')
+  await fill('items[0].itemId', '8')
+  await fill('items[0].quantity', '4')
+  await act(async () => previous.resolve(ok({ itemId: 7, quantity: 3, unit: 'G', version: 1 })))
+  assert.match(mountPoint.textContent, /현재고 20 ML/)
+  assert.doesNotMatch(mountPoint.textContent, /현재고 3 G/)
+
+  await click('품목 추가')
+  await click('품목 2 제거')
+  assert.equal(field('items[0].itemId').value, '8')
+  assert.equal(field('items[0].quantity').value, '4')
+  assert.equal(field('items[1].quantity'), undefined)
+})
+
+test('두 품목을 한 번 저장하면 빈 이력에서 새 목록·상세·현재고가 표시된다', async context => {
+  let body
+  const reads = []
+  const receipt = {
+    id: 31, receivedAt: '2026-12-11T09:00:00+09:00', cancelled: false,
+    items: [{ lineId: 1, itemId: 7, quantity: 2, effectiveQuantity: 2 },
+      { lineId: 2, itemId: 8, quantity: 4, effectiveQuantity: 4 }],
+  }
+  await mount(context, {
+    save(data) {
+      body = data
+      return ok({ id: receipt.id, stocks: [
+        { itemId: 7, quantity: 5, version: 2, unit: 'G' },
+        { itemId: 8, quantity: 24, version: 2, unit: 'ML' },
+      ] })
+    },
+    history(path) {
+      reads.push(path.pathname + path.search)
+      if (path.pathname.endsWith('/31')) return ok(receipt)
+      return ok({ items: body ? [receipt] : [], page: 0, size: 20, totalElements: body ? 1 : 0 })
+    },
+  })
+
+  assert.match(mountPoint.textContent, /조건에 맞는 입고 기록이 없습니다/)
+  await fill('receivedAt', '2026-12-11T09:00')
+  await fill('items[0].itemId', '7')
+  await fill('items[0].quantity', '2')
+  await click('품목 추가')
+  await fill('items[1].itemId', '8')
+  await fill('items[1].quantity', '4')
+  await click('입고 저장')
+
+  assert.deepEqual(body.items, [{ itemId: 7, quantity: 2 }, { itemId: 8, quantity: 4 }])
+  assert.equal(reads.filter(url => url.endsWith('/receipts?page=0&size=20')).length, 2)
+  assert.ok(reads.includes('/api/stores/21/receipts/31'))
+  assert.match(mountPoint.textContent, /실입고 상세/)
+  assert.match(mountPoint.textContent, /원두 · 현재고 5 G/)
+  assert.match(mountPoint.textContent, /우유 · 현재고 24 ML/)
+  assert.doesNotMatch(mountPoint.textContent, /조건에 맞는 입고 기록이 없습니다/)
+})
+
+test('만료된 점주는 등록 없이 조회할 수 있고, 페이지 이동은 조회 조건을 보존한다', async context => {
+  const reads = []
+  await mount(context, {
+    entitlement: 'INACTIVE',
+    history(path) {
+      const { page, fromDate, itemId } = Object.fromEntries(path.searchParams)
+      reads.push({ page, fromDate, itemId })
+      return ok({ items: [], page: Number(page), size: 20, totalElements: 60 })
+    },
+  })
+
+  assert.equal(field('receivedAt'), undefined)
+  assert.match(mountPoint.textContent, /기존 이력은 조회할 수 있습니다/)
+  await fill('fromDate', '2026-12-01')
+  await fill('itemId', '7')
+  await click('조회')
+  await click('다음')
+  await fill('itemId', '8')
+  await click('조회')
+
+  assert.deepEqual(reads.slice(1), [
+    { page: '0', fromDate: '2026-12-01', itemId: '7' },
+    { page: '1', fromDate: '2026-12-01', itemId: '7' },
+    { page: '0', fromDate: '2026-12-01', itemId: '8' },
+  ])
+})
+
+test('소속 점원은 대시보드 권한 없이 실입고에 진입하고 입력 폼을 사용할 수 있다', async context => {
+  await mount(context, {
+    staffRoute: '/stores/21/receipts',
+    history: () => ok({ items: [], page: 0, size: 20, totalElements: 0 }),
+  })
+
+  assert.equal(mountPoint.querySelector('h1')?.textContent, '실입고')
+  assert.ok(mountPoint.querySelector('a[href="/stores/21/receipts"]'))
+  assert.equal(mountPoint.querySelector('a[href="/stores/21/dashboard"]'), null)
+  assert.ok(field('receivedAt'))
+})
+
+test('타 점포 실입고 경로는 입고 요청 전에 공통 권한 오류를 표시한다', async context => {
+  await mount(context, { staffRoute: '/stores/22/receipts' })
+
+  assert.equal(mountPoint.querySelector('h1')?.textContent, '권한 없음')
+  assert.equal(field('receivedAt'), undefined)
+})
