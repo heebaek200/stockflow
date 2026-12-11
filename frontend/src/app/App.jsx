@@ -119,7 +119,8 @@ export function App() {
     // 소속 점원은 기능별 권한보다 이용권 만료 안내를 먼저 받는다.
     if (currentStaffAccount.entitlementActive === false) return { code: 'ENTITLEMENT_REQUIRED' }
     if (path.endsWith('/dashboard') && !currentStaffAccount.staffContext?.canViewDashboard) return { code: 'ACCESS_DENIED' }
-    if (!path.endsWith('/dashboard') && !path.endsWith('/work')) return { code: 'ACCESS_DENIED' }
+    const staffScreens = new Set(['work', 'dashboard', 'items', 'receipts', 'sales', 'issues', 'stocktakes'])
+    if (!staffScreens.has(match?.[2])) return { code: 'ACCESS_DENIED' }
     return null
   })()
 

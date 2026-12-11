@@ -9,7 +9,7 @@ const STORES = createDemoStores(storeCount)
 const THREE_STORES = STORES.slice(0, 7)
 const showDiagnostics = new URLSearchParams(location.search).get('diagnostics') === '1'
 
-/** Seven-store validation harness for pointer, keyboard, fallback and lifecycle checks. */
+/** Seven-store validation harness for focus, explicit entry, fallback and lifecycle checks. */
 export function StoreSelectionDemo() {
   const [showScene, setShowScene] = useState(true)
   const [webglAvailable, setWebglAvailable] = useState(null)
@@ -107,6 +107,7 @@ export function StoreSelectionDemo() {
           onStatus={updateWebglStatus}
           onLifecycle={recordLifecycle}
           onFocusStore={updateStoreFocus}
+          forceUnavailable={new URLSearchParams(location.search).get('webgl') === 'off'}
         />}
 
         {showScene && webglAvailable === false && <div className="scene-placeholder" role="status">
@@ -136,8 +137,15 @@ export function StoreSelectionDemo() {
           aria-controls="store-list"
         />}
         <p className="keyboard-help" id="store-keyboard-help">
-          키보드 초점 순서: Tab으로 3D 장면 → 검색창(있는 경우) → 점포 목록 → 장면 버튼으로 이동합니다. 3D 장면 안에서는 화살표/Home/End로 모델을 이동하면 카메라가 따라가고, Tab으로 나가면 전체 보기로 돌아옵니다. Enter/Space로 선택하세요.
+          키보드 초점 순서: Tab으로 3D 장면 → 검색창(있는 경우) → 점포 목록 → 선택 점포 열기 버튼으로 이동합니다. 3D 장면 안에서는 화살표/Home/End로 모델을 이동해 초점을 옮기고 Enter/Space로 진입합니다.
         </p>
+        <div className="result-row">
+          <p aria-live="polite" aria-atomic="true" className="selection-result">
+            {activeStore ? `${activeStore.name} 선택됨 · 점포 ID ${activeStore.id}` : '점포를 선택해 주세요.'}
+          </p>
+          <button className="toggle-scene" type="button" disabled={!activeStore}
+            onClick={() => selectStore(activeStore.id, 'button')}>선택 점포 열기</button>
+        </div>
         <p className="store-count" aria-live="polite">{query ? `${visibleStores.length}곳 검색됨` : `전체 ${STORES.length}곳`}</p>
         <ul className="store-list" id="store-list" aria-label="점포 목록">
           {visibleStores.map(store => <li key={store.id}>
@@ -146,13 +154,13 @@ export function StoreSelectionDemo() {
                 if (element) storeButtonRefs.current.set(store.id, element)
                 else storeButtonRefs.current.delete(store.id)
               }}
-              className={`store-card ${selectedStoreId === store.id ? 'store-card--selected' : ''}`}
+              className={`store-card ${activeStoreId === store.id ? 'store-card--selected' : ''}`}
               type="button"
               aria-describedby="store-keyboard-help"
-              aria-pressed={selectedStoreId === store.id}
+              aria-pressed={activeStoreId === store.id}
               onFocus={() => updateStoreFocus(store.id, 'list')}
               onKeyDown={event => handleStoreKeyDown(event, store)}
-              onClick={event => selectStore(store.id, event.detail === 0 ? 'keyboard' : 'button')}
+              onClick={() => updateStoreFocus(store.id, 'list')}
             >
               <span className="store-icon" style={{ '--store-accent': store.accent }} aria-hidden="true">⌂</span>
               <span className="store-copy"><strong>{store.name}</strong><small>{store.location}</small></span>
@@ -164,7 +172,7 @@ export function StoreSelectionDemo() {
         </ul>
         <p aria-live="polite" aria-atomic="true" className="keyboard-result">
           {activeStore
-            ? `${focusSource === '3d' ? '3D 모델 초점' : '목록 초점'}: ${activeStore.name} · 점포 ID ${activeStore.id}. Enter 또는 Space로 선택하세요.`
+            ? `${focusSource === '3d' ? '3D 모델 초점' : '목록 초점'}: ${activeStore.name} · 점포 ID ${activeStore.id}. 선택 점포 열기 버튼으로 진입하세요.`
             : focusSource === 'search'
               ? '검색창 초점: 점포명, 지역 또는 점포 ID를 입력하세요.'
               : focusSource === 'scene-toggle'
