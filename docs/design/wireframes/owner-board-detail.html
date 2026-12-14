@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>글 상세 | 점주 게시판 | StockFlow</title>
+  <link rel="stylesheet" href="wireframe.css">
+</head>
+<body>
+  <header class="top">
+    <a href="stores.html">StockFlow</a>
+    <a href="owner-board.html">점주 게시판</a>
+    <a href="stores.html">점포 관리</a>
+  </header>
+  <main class="board">
+    <h1>주말 우유 발주량은 어떻게 정하시나요?</h1>
+    <p class="meta"><code>/owner-posts/:postId</code> · BRD-001 · 점주 게시판</p>
+    <article class="card">
+      <strong>질문 · 김하늘 · 내 글</strong> · <span id="post-date">12.14 09:10</span>
+      <p>주말마다 우유가 남거나 일찍 떨어집니다. 발주 전에 어떤 기록을 확인하시나요?</p>
+      <div class="actions">
+        <a class="button secondary" href="owner-board.html">목록</a>
+        <a class="button" href="owner-board-form.html#edit" data-own-post>수정</a>
+        <a class="button secondary" href="#delete" data-own-post>삭제</a>
+      </div>
+    </article>
+    <section class="card" id="comments">
+      <h2>댓글 2개</h2>
+      <article>
+        <strong>이서준</strong> · 12.14 09:30
+        <p>최근 네 번의 토요일과 일요일 판매량을 따로 보고 있어요.</p>
+      </article>
+      <article id="my-comment">
+        <strong>김하늘 · 내 댓글</strong> · 12.14 09:45
+        <p>저도 요일별로 나눠서 확인해 볼게요.</p>
+        <details>
+          <summary>내 댓글 수정·삭제</summary>
+          <p class="notice">모든 점주에게 작성자 이름 ‘김하늘’이 공개됩니다.</p>
+          <label>댓글 수정<textarea rows="2" maxlength="500" required>저도 요일별로 나눠서 확인해 볼게요.</textarea></label>
+          <div class="actions"><button type="button">수정 저장</button><button type="button" class="secondary">댓글 삭제</button></div>
+        </details>
+      </article>
+      <p class="notice">모든 점주에게 작성자 이름 ‘김하늘’이 공개됩니다.</p>
+      <label>댓글 작성 (최대 500자)<textarea rows="3" maxlength="500" required></textarea></label>
+      <button type="button">댓글 등록</button>
+    </section>
+    <section class="card" id="delete" data-own-post>
+      <h2>글을 삭제할까요?</h2>
+      <p>이 글과 모든 댓글이 게시판에서 사라집니다.</p>
+      <div class="actions"><a class="button secondary" href="owner-board-detail.html">취소</a><button type="button">글 삭제</button></div>
+    </section>
+    <details><summary>삭제된 글</summary><p>글을 찾을 수 없습니다.</p><a href="owner-board.html">목록으로</a></details>
+  </main>
+  <script>
+    /** 다른 점주의 글에서는 이름이 같아도 내 댓글만 변경할 수 있다. */
+    const postId = new URLSearchParams(location.search).get('post')
+    const post = [
+      { id: '2', title: '원두 입고일 표시하는 방법', byline: '정보 공유 · 이서준', date: '12.13 15:20',
+        content: '원두 봉투의 윗부분에 입고일을 적어 두면 선반에서도 날짜가 잘 보여요.' },
+      { id: '1', title: '오늘 첫 매장을 열었습니다', byline: '자유 · 김하늘', date: '12.13 11:30',
+        content: '첫 손님이 주문하신 커피를 무사히 내드렸어요. 앞으로 잘 부탁드립니다.', reply: '첫 매장 개업을 축하드려요!' }
+    ].find(item => item.id === postId)
+    if (post) {
+      document.querySelector('h1').textContent = post.title
+      document.querySelector('main > article strong').textContent = post.byline
+      document.querySelector('#post-date').textContent = post.date
+      document.querySelector('main > article p').textContent = post.content
+      document.querySelectorAll('[data-own-post], #comments article:not(#my-comment)').forEach(item => item.remove())
+      document.querySelector('#comments h2').textContent = post.reply ? '댓글 1개' : '댓글 0개'
+      const comment = document.querySelector('#my-comment')
+      if (post.reply) {
+        comment.querySelector('p').textContent = post.reply
+        comment.querySelector('textarea').value = post.reply
+      } else {
+        comment.remove()
+      }
+    }
+  </script>
+</body>
+</html>
