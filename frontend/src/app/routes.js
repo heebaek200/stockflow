@@ -34,12 +34,14 @@ export function staffHomePath(account) {
   const context = account?.staffContext
   if (!context?.storeId) return routes.account
   const screen = account.entitlementActive === false || context.canViewDashboard ? 'dashboard' : 'work'
-  return `/stores/${context.storeId}/${screen}`
+  return screen === 'dashboard' ? routes.storeDashboard(context.storeId) : routes.storeWork(context.storeId)
 }
 
 /** 점포 화면과 관리 경로를 점주 역할에만 허용한다. */
 export function ownerAccessPath(pathname, account) {
-  const protectedPath = pathname === routes.staff || pathname === routes.stores || pathname === routes.newStore || Boolean(resolveStoreRoute(pathname))
+  const storeRoute = resolveStoreRoute(pathname)
+  if (storeRoute?.screen === 'work' && account?.role === 'OWNER') return routes.account
+  const protectedPath = pathname === routes.staff || pathname === routes.stores || pathname === routes.newStore || Boolean(storeRoute)
   return protectedPath && account?.role !== 'OWNER' ? routes.account : pathname
 }
 
@@ -60,6 +62,7 @@ export const routes = {
   staffHomePath,
   ownerAccessPath,
   storeDashboard: storeId => `/stores/${storeId}/dashboard`,
+  storeWork: storeId => `/stores/${storeId}/work`,
   storeOnboarding: storeId => `/stores/${storeId}/onboarding`,
   storeSettings: storeId => `/stores/${storeId}/settings`,
   billing: '/billing',
