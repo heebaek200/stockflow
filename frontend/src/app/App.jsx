@@ -28,6 +28,8 @@ import { getSelectedStoreId, markStoreSelected } from '../pages/stores/storeSele
 import { routes } from './routes.js'
 import { StaffPage } from '../pages/staff/StaffPage.jsx'
 import { ItemsPage } from '../pages/items/ItemsPage.jsx'
+import { SalesPage } from '../pages/inventory/SalesPage.jsx'
+import { IssuesPage } from '../pages/inventory/IssuesPage.jsx'
 
 const pages = {
   '/': LoginPage,
@@ -46,6 +48,8 @@ const storePages = {
   settings: StoreSettingsPage,
   work: StoreWorkPage,
   items: ItemsPage,
+  sales: SalesPage,
+  issues: IssuesPage,
 }
 
 const staffBusinessPath = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations|settings)$/
@@ -122,7 +126,7 @@ export function App() {
     if (currentStaffAccount.entitlementActive === false) return { code: 'ENTITLEMENT_REQUIRED' }
     if (path.endsWith('/dashboard') && !currentStaffAccount.staffContext?.canViewDashboard) return { code: 'ACCESS_DENIED' }
     // 소속 점원은 업무 화면과 품목 조회를 사용할 수 있다. 대시보드는 별도 권한을 따른다.
-    if (!['dashboard', 'work', 'items'].includes(match?.[2])) return { code: 'ACCESS_DENIED' }
+    if (!['dashboard', 'work', 'items', 'sales', 'issues'].includes(match?.[2])) return { code: 'ACCESS_DENIED' }
     return null
   })()
 

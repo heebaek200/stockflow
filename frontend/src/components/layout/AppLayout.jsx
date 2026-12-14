@@ -22,7 +22,7 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
   // 유효 이용권의 소속 점원에게 품목 메뉴를 열고, 대시보드는 별도 권한을 따른다.
   const menu = !storeId ? [] : account?.role === 'STAFF'
     ? account.entitlementActive && String(account.staffContext?.storeId ?? '') === String(storeId)
-      ? [...(account.staffContext?.canViewDashboard ? [ownerMenu[0]] : []), ownerMenu[1]]
+      ? [...(account.staffContext?.canViewDashboard ? [ownerMenu[0]] : []), ownerMenu[1], ownerMenu[3], ownerMenu[4]]
       : []
     : ownerMenu
 

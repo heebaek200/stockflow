@@ -46,6 +46,42 @@ export function createInitialStock(storeId, itemId, quantity) {
     })
 }
 
+/** 점포의 품목을 판매하고 저장 직후 현재고를 반환한다. */
+export function createSale(storeId, { itemId, quantity, amount }) {
+    return requestInventory(`${deductionsPath(storeId)}/sales`, {
+        method: 'POST', body: {
+            itemId: inventoryJsonInteger(itemId),
+            quantity: inventoryJsonInteger(quantity),
+            amount: amount === null ? null : inventoryJsonInteger(amount),
+        },
+    })
+}
+
+/** 점포의 소비 또는 폐기·분실 출고를 기록한다. */
+export function createIssue(storeId, { itemId, quantity, loss = false }) {
+    return requestInventory(`${deductionsPath(storeId)}/issues`, {
+        method: 'POST', body: {
+            itemId: inventoryJsonInteger(itemId),
+            quantity: inventoryJsonInteger(quantity),
+            loss,
+        },
+    })
+}
+
+/** 점주의 점포별 판매 이력을 필터와 페이지 조건으로 조회한다. */
+export function listSales(storeId, { page = 0, size = 20, fromDate, toDate, itemId } = {}) {
+    const query = new URLSearchParams({ page: String(page), size: String(size) })
+    if (fromDate) query.set('fromDate', fromDate)
+    if (toDate) query.set('toDate', toDate)
+    if (itemId) query.set('itemId', String(itemId))
+    return requestInventory(`${deductionsPath(storeId)}/sales?${query}`)
+}
+
+/** 점주의 판매 이력에서 선택한 판매 상세를 조회한다. */
+export function getSale(storeId, saleId) {
+    return requestInventory(`${deductionsPath(storeId)}/sales/${encodeURIComponent(saleId)}`)
+}
+
 /** 기존 세션 처리와 공통 오류 응답을 사용하고 품목 JSON의 정밀도를 보존한다. */
 function requestInventory(path, options = {}) {
     return requestWithSession(accessToken => request(path, { ...options, accessToken, parseJson: parseInventoryJson }))
@@ -65,4 +101,9 @@ function itemBody(body) {
 function itemsPath(storeId, itemId) {
     const path = `/api/stores/${encodeURIComponent(storeId)}/items`
     return itemId === undefined ? path : `${path}/${encodeURIComponent(itemId)}`
+}
+
+/** 판매·출고 API의 공통 점포 경로를 구성한다. */
+function deductionsPath(storeId) {
+    return `/api/stores/${encodeURIComponent(storeId)}`
 }
