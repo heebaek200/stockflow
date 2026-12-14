@@ -42,13 +42,14 @@ test('실입고 API는 선택 필터, 요청 배열 순서와 64비트 정수 �
   await listReceipts(storeId)
   await listReceipts(storeId, { page: 2, fromDate: '2026-12-01', toDate: '2026-12-11', itemId: receiptId })
   const detail = await getReceipt(storeId, receiptId)
+  const requestKey = '53325d69-f262-4f70-ae07-92822738d8f6'
   const result = await createReceipt(storeId, {
     receivedAt: '2026-12-11T09:05:00+09:00',
     items: [
       { itemId: storeId, quantity: receiptId },
       { itemId: '3', quantity: '2' },
     ],
-  })
+  }, requestKey)
 
   assert.deepEqual(calls.map(({ url }) => url), [
     `${path}?page=0&size=20`,
@@ -57,6 +58,7 @@ test('실입고 API는 선택 필터, 요청 배열 순서와 64비트 정수 �
     path,
   ])
   assert.ok(calls.every(({ headers }) => headers.Authorization === `Bearer test.${token}.test`))
+  assert.equal(calls[3].headers['Idempotency-Key'], requestKey)
   assert.equal(calls[3].body, '{"receivedAt":"2026-12-11T09:05:00+09:00","items":[{"itemId":9007199254740993,"quantity":9223372036854775807},{"itemId":3,"quantity":2}]}')
   assert.deepEqual(detail.items, [{ lineId: 2, itemId: 3, quantity: storeId, effectiveQuantity: 0 }])
   assert.equal(detail.cancelled, true)

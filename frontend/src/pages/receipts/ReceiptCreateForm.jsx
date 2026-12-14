@@ -8,10 +8,10 @@ import {useRequestState} from '../../hooks/useRequestState.js'
 import {validateReceiptForm} from './receiptForm.js'
 
 /** 다품목 입고를 한 요청으로 제출하고, 저장 실패 시 입력과 행별 오류를 유지한다. */
-export function ReceiptCreateForm({storeId, items, onSave, onReadError, outcomeUnknown = false}) {
-    const [receivedAt, setReceivedAt] = useState('')
-    const [lines, setLines] = useState(() => [emptyLine(0)])
-    const nextKey = useRef(1)
+export function ReceiptCreateForm({storeId, items, onSave, onReadError, outcomeUnknown = false, initialBody}) {
+    const [receivedAt, setReceivedAt] = useState(() => initialBody?.receivedAt.slice(0, 16) ?? '')
+    const [lines, setLines] = useState(() => initialBody?.items.map((line, key) => ({...line, key})) ?? [emptyLine(0)])
+    const nextKey = useRef(lines.length)
     const save = useRequestState()
     const fields = save.error?.fields
 

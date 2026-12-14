@@ -20,9 +20,10 @@ export function getReceipt(storeId, receiptId) {
 }
 
 /** 폼에서 검증한 여러 품목을 한 건으로 저장하고 반영 직후의 현재고를 받는다. */
-export function createReceipt(storeId, {receivedAt, items}) {
+export function createReceipt(storeId, {receivedAt, items}, requestKey) {
     return requestReceipt(receiptsPath(storeId), {
         method: 'POST',
+        headers: {'Idempotency-Key': requestKey},
         body: {
             receivedAt,
             // 서버가 돌려주는 items[n] 오류를 원래 입력 줄에 연결하도록 순서를 유지한다.
