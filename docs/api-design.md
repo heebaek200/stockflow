@@ -4046,6 +4046,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.items[].items[].itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
 | 응답 본문 | `data.items[].items[].itemName` | 문자열 | 필수 | 1~150자 · 발주 품목의 표시 이름 |
 | 응답 본문 | `data.items[].items[].quantity` | 정수 | 필수 | 64비트 양의 정수 · 해당 품목의 기준 단위 수량 |
+| 응답 본문 | `data.items[].items[].baseUnit` | 문자열 | 필수 · null 허용 | EA, G, ML 중 하나인 발주 상세의 수량 단위 |
 | 응답 본문 | `data.page` | 정수 | 필수 | 64비트 정수 · 0 이상 · 0부터 시작하는 페이지 번호 |
 | 응답 본문 | `data.size` | 정수 | 필수 | 64비트 정수 · 0 이상 · 페이지당 항목 수 |
 | 응답 본문 | `data.totalElements` | 정수 | 필수 | 64비트 정수 · 0 이상 · 조건에 해당하는 전체 건수 |
@@ -4098,6 +4099,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.items[].itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
 | 응답 본문 | `data.items[].itemName` | 문자열 | 필수 | 1~150자 · 발주 품목의 표시 이름 |
 | 응답 본문 | `data.items[].quantity` | 정수 | 필수 | 64비트 양의 정수 · 해당 품목의 기준 단위 수량 |
+| 응답 본문 | `data.items[].baseUnit` | 문자열 | 필수 · null 허용 | EA, G, ML 중 하나인 발주 상세의 수량 단위 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -4152,6 +4154,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.items[].itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
 | 응답 본문 | `data.items[].itemName` | 문자열 | 필수 | 1~150자 · 발주 품목의 표시 이름 |
 | 응답 본문 | `data.items[].quantity` | 정수 | 필수 | 64비트 양의 정수 · 해당 품목의 기준 단위 수량 |
+| 응답 본문 | `data.items[].baseUnit` | 문자열 | 필수 · null 허용 | EA, G, ML 중 하나인 발주 상세의 수량 단위 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -4208,6 +4211,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.items[].itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
 | 응답 본문 | `data.items[].itemName` | 문자열 | 필수 | 1~150자 · 발주 품목의 표시 이름 |
 | 응답 본문 | `data.items[].quantity` | 정수 | 필수 | 64비트 양의 정수 · 해당 품목의 기준 단위 수량 |
+| 응답 본문 | `data.items[].baseUnit` | 문자열 | 필수 · null 허용 | EA, G, ML 중 하나인 발주 상세의 수량 단위 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -4216,7 +4220,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | HTTP 상태 | 공개 코드 | 발생 조건 |
 |---|---|---|
 | 400 | `INVALID_REQUEST` | JSON이나 요청 형식을 해석할 수 없거나 입력 타입이 맞지 않음 |
-| 400 | `VALIDATION_FAILED` | 필수 필드·허용 범위·업무 입력 제약을 위반함 |
+| 400 | `VALIDATION_FAILED` | 필수 필드·허용 범위·업무 입력 제약을 위반함. 저장 단위를 확인할 수 없는 상세의 수량 변경 시 `errors[].field`는 `items[n].quantity`, `errors[].code`는 `INVALID_VALUE`다. |
 | 401 | `UNAUTHENTICATED` | 필요한 인증 정보가 없거나 만료·무효임 |
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 403 | `ENTITLEMENT_REQUIRED` | 유효한 이용권이 필요한 기능을 활성 이용권 없이 요청함 |
