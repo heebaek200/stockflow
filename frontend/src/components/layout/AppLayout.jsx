@@ -3,7 +3,11 @@ import { routes } from '../../app/routes.js'
 /** 여러 페이지에서 공통으로 쓰는 헤더, 메뉴, 본문 영역을 제공한다. */
 export function AppLayout({ children, account, path, wide = false, store, storeId: requestedStoreId }) {
   const loginLayout = path === routes.login
-  const storeId = store?.id ?? requestedStoreId
+  const routeStoreId = store?.id ?? requestedStoreId
+  // Access-denied staff routes must not build menu links from the requested store URL.
+  const storeId = account?.role === 'STAFF' && routeStoreId
+    ? account.staffContext?.storeId
+    : routeStoreId
   // 세션 복구 중에도 보호 경로의 레이아웃은 안전하게 렌더링한다.
   const selectedStore = Boolean(storeId && account)
   const currentStoreName = store?.name ?? (selectedStore ? `점포 ${storeId}` : undefined)
@@ -19,10 +23,14 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
     { label: '설정', href: routes.storeSettings(storeId) },
     { label: '첫 설정 안내', href: routes.storeOnboarding(storeId) },
   ]
-  // 유효 이용권의 소속 점원에게 품목 메뉴를 열고, 대시보드는 별도 권한을 따른다.
+  // 점원 메뉴는 최신 계정의 배정 점포 문맥에서만 제공하고 대시보드는 별도 권한을 따른다.
   const menu = !storeId ? [] : account?.role === 'STAFF'
     ? account.entitlementActive && String(account.staffContext?.storeId ?? '') === String(storeId)
-      ? [...(account.staffContext?.canViewDashboard ? [ownerMenu[0]] : []), ownerMenu[1], ownerMenu[3], ownerMenu[4]]
+      ? [
+        { label: '점원 업무', href: routes.storeWork(storeId) },
+        ...(account.staffContext?.canViewDashboard ? [ownerMenu[0]] : []),
+        ownerMenu[1],
+      ]
       : []
     : ownerMenu
 
