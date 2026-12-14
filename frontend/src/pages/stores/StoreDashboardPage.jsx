@@ -6,6 +6,7 @@ import { FormError } from '../../components/forms/FormError.jsx'
 import { AccessErrorPage } from '../AccessErrorPage.jsx'
 import { createDashboardRequest, recentMonths } from './dashboardState.js'
 import { DashboardMetrics } from './DashboardMetrics.jsx'
+import { TurnoverPanel } from './TurnoverPanel.jsx'
 
 /** 공통 인증·점포 권한 확인 이후 선택 점포의 월별 통계를 표시한다. */
 export function StoreDashboardPage({ account, storeId, store, onApiError }) {
@@ -35,7 +36,7 @@ export function StoreDashboardPage({ account, storeId, store, onApiError }) {
 
   if (denied) return <AccessErrorPage error={state.error} account={account} />
   return <section className="space-y-5">
-    <div><h1 className="page-title">{store?.name ?? `점포 ${storeId}`} 대시보드</h1>
+    <div><h1 className="page-title">{store?.name ?? '점포'} 대시보드</h1>
       <p className="mt-2 text-sm text-[#5d6f62]">월별 매출과 품목별 순판매량을 확인합니다.</p></div>
     <section className="panel min-w-0 grid-cols-1 space-y-4" aria-labelledby="monthly-title">
       <h2 id="monthly-title" className="text-lg font-bold">월별 운영</h2>
@@ -56,8 +57,7 @@ export function StoreDashboardPage({ account, storeId, store, onApiError }) {
         <Button secondary onClick={() => setRetry(value => value + 1)}>다시 시도</Button></div>}
       {state.data && <DashboardMetrics months={state.data.months} />}
     </section>
-    <section className="panel space-y-3" aria-label="회전율 연결 영역"><h2 className="text-lg font-bold">재고 회전율</h2>
-      <p className="text-sm text-[#5d6f62]">품목별 기간 조회와 회전율 컴포넌트가 연결될 영역입니다.</p></section>
+    <TurnoverPanel storeId={storeId} account={account} />
     {account?.role === 'OWNER' && <section className="panel space-y-3" aria-label="소비 마감 연결 영역"><h2 className="text-lg font-bold">일별 소비 입력 마감 · 점주</h2>
       <p className="text-sm text-[#5d6f62]">업무일별 마감 상태와 마감·해제 기능이 연결될 영역입니다.</p></section>}
   </section>

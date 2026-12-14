@@ -2827,12 +2827,15 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
 | 응답 본문 | `data.unit` | 문자열 | 필수 | `EA`, `G`, `ML` · 품목의 기준 단위 |
 | 응답 본문 | `data.turnover` | 숫자 | 필수 · null 허용 | JSON 숫자 · 회전율. 산출 불가이면 null |
+| 응답 본문 | `data.unavailableReason` | 문자열 | 필수 · null 허용 | 산출 불가 사유 코드. `turnover`가 숫자이면 null |
 | 응답 본문 | `data.numerator` | 숫자 | 필수 · null 허용 | JSON 숫자 · 기본 수식의 분자. 사용자 수식은 null |
 | 응답 본문 | `data.averageClosingStock` | 숫자 | 필수 · null 허용 | JSON 숫자 · 일마감 평균 재고. 계산할 데이터가 없으면 null |
 | 응답 본문 | `data.netSales` | 정수 | 필수 | 64비트 부호 있는 정수 · 조회 기간 순판매량 |
 | 응답 본문 | `data.consumptionIssues` | 정수 | 필수 | 64비트 부호 있는 정수 · 조회 기간 소비 출고량 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
+
+산출 불가 시 HTTP `200`을 반환한다. 사유는 `NO_CLOSING_STOCK_DATA`(유효한 일마감 재고 없음) → `ZERO_AVERAGE_CLOSING_STOCK`(반올림 전 평균 재고가 정확히 0) → `DIVISION_BY_ZERO`(수식의 분모가 정확히 0) 순서로 판정하여 처음 해당하는 코드 하나를 반환한다.
 
 `data.turnover`와 `data.averageClosingStock`의 숫자 값은 응답 시 소수점 이하 최대 4자리로 `HALF_UP` 반올림한다.
 

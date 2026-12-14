@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { updateStore } from '../../api/storeApi.js'
+import { TurnoverPanel } from './TurnoverPanel.jsx'
 
 /** Issue #33에서 지정한 점포 기본 정보만 수정한다. */
 export function StoreSettingsPage({ account, storeId, store, onStoreUpdated }) {
@@ -47,6 +48,7 @@ export function StoreSettingsPage({ account, storeId, store, onStoreUpdated }) {
         <TextField label="매장 규모" name="sizeBand" type="text" maxLength={32} value={fields.sizeBand} onChange={change} disabled={!canEdit || save.pending} error={save.error?.fields?.sizeBand} />
         <FormError error={save.error} /><Button type="submit" disabled={!canEdit || save.pending}>점포 정보 저장</Button>
       </form>
+      <TurnoverPanel settings storeId={storeId} account={account} />
     </section>
   )
 }
