@@ -32,6 +32,8 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         ? account.ownerContext?.entitlementState === 'ACTIVE'
         : account?.role === 'STAFF' && account.entitlementActive === true
         && String(account.staffContext?.storeId ?? '') === String(storeId)
+    // 품목 목록이 도착해 입력 폼을 표시할 수 있을 때만 재확인을 허용한다.
+    const showCreateForm = canCreate && Boolean(catalog.items)
 
     useEffect(() => {
         accessCheck.current = {pending: null, reported: false}
@@ -188,7 +190,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
 
     /** 같은 키와 본문만 재전송해 이번 제출의 서버 결과를 확인한다. */
     async function checkUnknownSave() {
-        if (!unknownSave || saving.current) return
+        if (!showCreateForm || !unknownSave || saving.current) return
 
         const attempt = unknownSave
         saving.current = true
@@ -250,7 +252,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
                     <StatusMessage error>
                         저장 결과를 확인할 수 없습니다. 같은 요청으로 저장 결과를 다시 확인해 주세요.
                     </StatusMessage>
-                    <Button secondary disabled={unknownSave.checking} onClick={checkUnknownSave}>
+                    <Button secondary disabled={!showCreateForm || unknownSave.checking} onClick={checkUnknownSave}>
                         {unknownSave.checking ? '저장 결과 확인 중…' : '같은 요청 다시 확인'}
                     </Button>
                     <FormError error={unknownSave.error}/>
@@ -258,7 +260,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
                 </section>
             )}
 
-            {canCreate && catalog.items && (
+            {showCreateForm && (
                 <ReceiptCreateForm key={createFormKey} storeId={storeId} items={items}
                                    onSave={saveReceipt} onReadError={reportReadError}
                                    retryError={retryError} onClearRetryError={() => setRetryError(undefined)}

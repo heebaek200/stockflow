@@ -35,7 +35,8 @@ const ok = data => Response.json({ data })
 const field = name => [...mountPoint.querySelectorAll('input, select')].find(input => input.name === name)
 
 /** 입력 이벤트와 실제 API 모듈을 사용하고 응답만 테스트에서 제어한다. */
-async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', staffRoute, catalog = items } = {}) {
+async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', staffRoute, catalog = items,
+  loadCatalog = () => ok({ items: catalog, totalElements: catalog.length }) } = {}) {
   sessionStorage.clear()
   const account = staffRoute
     ? { accountId: 2, role: 'STAFF', entitlementActive: entitlement === 'ACTIVE',
@@ -54,7 +55,7 @@ async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', s
     }
     if (history && options.method === 'GET') {
       const path = new URL(url, window.location.origin)
-      if (path.pathname === '/api/stores/21/items') return ok({ items: catalog, totalElements: catalog.length })
+      if (path.pathname === '/api/stores/21/items') return loadCatalog()
       if (path.pathname.startsWith('/api/stores/21/receipts')) return history(path)
     }
     const selected = items.find(item => url === `/api/stores/21/items/${item.id}/stock`)
@@ -293,9 +294,15 @@ test('같은 요청이 품목 오류로 거절되면 다른 행을 유지하고 
   const requests = []
   const activeItems = [...items]
   const itemError = '이 점포의 활성 품목을 선택해 주세요.'
+  const delayedCatalog = Promise.withResolvers()
+  let catalogLoads = 0
   let receipt
   const reopen = await mount(context, {
-    catalog: activeItems,
+    loadCatalog() {
+      catalogLoads += 1
+      if (catalogLoads === 1) return ok({ items: activeItems, totalElements: activeItems.length })
+      return delayedCatalog.promise
+    },
     save(body, key) {
       requests.push({ body, key })
       if (requests.length <= 2) throw new TypeError('응답 연결 끊김')
@@ -324,6 +331,17 @@ test('같은 요청이 품목 오류로 거절되면 다른 행을 유지하고 
   await click('입고 저장')
   activeItems.shift()
   await reopen()
+  assert.equal(catalogLoads, 2)
+  assert.equal(field('receivedAt'), undefined)
+  const retry = [...mountPoint.querySelectorAll('button')].find(button => button.textContent === '같은 요청 다시 확인')
+  assert.ok(retry)
+  assert.equal(retry.disabled, true)
+  await click('같은 요청 다시 확인')
+  assert.equal(requests.length, 1)
+
+  await act(async () => delayedCatalog.resolve(ok({ items: activeItems, totalElements: activeItems.length })))
+  assert.equal(retry.disabled, false)
+  assert.equal(field('receivedAt').value, '2026-12-11T09:00')
   assert.equal(field('items[0].itemId').value, '7')
   assert.equal(field('items[0].quantity').value, '2')
   assert.ok(field('receivedAt').matches(':disabled'))
@@ -340,6 +358,9 @@ test('같은 요청이 품목 오류로 거절되면 다른 행을 유지하고 
   assert.ok(rejected.matches(':enabled'))
   assert.equal(rejected.getAttribute('aria-invalid'), 'true')
   assert.equal(document.getElementById(rejected.getAttribute('aria-describedby')).textContent, itemError)
+  assert.equal(rejected.value, '7')
+  assert.equal(field('items[0].quantity').value, '2')
+  assert.equal(field('receivedAt').value, '2026-12-11T09:00')
   assert.equal(field('items[1].itemId').value, '8')
   assert.equal(field('items[1].quantity').value, '4')
 
