@@ -2,6 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { routes } from '../src/app/routes.js'
 
+test('거래처는 점주 관리 경로이고 발주는 점포 경로로 해석한다', () => {
+  assert.equal(routes.ownerAccessPath('/suppliers', { role: 'STAFF' }), '/account')
+  assert.equal(routes.ownerAccessPath('/suppliers', { role: 'OWNER' }), '/suppliers')
+  assert.deepEqual(routes.resolveStoreRoute('/stores/21/orders'), { storeId: '21', screen: 'orders' })
+})
+
 test('resolves known store URLs so unsupported screens still pass through store access checks', () => {
   assert.deepEqual(routes.resolveStoreRoute('/stores/27/dashboard'), { storeId: '27', screen: 'dashboard' })
   assert.deepEqual(routes.resolveStoreRoute('/stores/27/onboarding'), { storeId: '27', screen: 'onboarding' })

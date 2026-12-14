@@ -28,6 +28,7 @@ import { getSelectedStoreId, markStoreSelected } from '../pages/stores/storeSele
 import { routes } from './routes.js'
 import { StaffPage } from '../pages/staff/StaffPage.jsx'
 import { ItemsPage } from '../pages/items/ItemsPage.jsx'
+import { OrdersPage, SuppliersPage } from '../pages/purchase/PurchasePages.jsx'
 
 const pages = {
   '/': LoginPage,
@@ -39,8 +40,10 @@ const pages = {
   [routes.newStore]: StoreCreatePage,
   [routes.billing]: BillingPage,
   [routes.staff]: StaffPage,
+  [routes.suppliers]: SuppliersPage,
 }
 const storePages = {
+  orders: OrdersPage,
   dashboard: StoreDashboardPage,
   onboarding: StoreOnboardingGuidePage,
   settings: StoreSettingsPage,
@@ -78,7 +81,7 @@ export function App() {
   const storeRoute = routes.resolveStoreRoute(path)
   const isStoreBusinessPath = staffBusinessPath.test(path)
   const protectedPath = path === routes.account || path === routes.accountPassword || path === routes.stores || path === routes.newStore
-    || path === routes.staff || path === routes.billing || path === routes.billingReturn || path.startsWith(`${routes.billingReturn}/`) || Boolean(storeRoute)
+    || path === routes.suppliers || path === routes.staff || path === routes.billing || path === routes.billingReturn || path.startsWith(`${routes.billingReturn}/`) || Boolean(storeRoute)
 
   const staffRouteKey = `${auth.generation ?? ''}:${path}`
   const refreshStaffAccount = useCallback(async () => {

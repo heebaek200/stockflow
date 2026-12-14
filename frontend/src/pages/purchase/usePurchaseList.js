@@ -1,0 +1,22 @@
+import { useEffect, useState } from 'react'
+
+/** 현재 조건의 응답만 반영하고 삭제 후 유효 페이지로 보정한다. */
+export function usePurchaseList(load, filters) {
+  const [page, setPage] = useState(0)
+  const [revision, setRevision] = useState(0)
+  const [state, setState] = useState({ pending: true })
+  useEffect(() => {
+    let active = true
+    setState(current => ({ ...current, pending: true, error: undefined }))
+    load({ ...filters, page, size: 20 }).then(result => {
+      if (!active) return
+      if (!result.items.length && page > 0 && BigInt(result.totalElements) <= BigInt(page * 20)) {
+        setPage(Number((BigInt(result.totalElements) > 0n ? BigInt(result.totalElements) - 1n : 0n) / 20n))
+        return
+      }
+      setState({ result, pending: false })
+    }).catch(error => { if (active) setState(current => ({ ...current, error, pending: false })) })
+    return () => { active = false }
+  }, [load, filters, page, revision])
+  return { ...state, page, setPage, refresh: () => setRevision(value => value + 1) }
+}
