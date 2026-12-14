@@ -8,7 +8,7 @@ import { ThreeStorePicker } from '../../components/three/ThreeStorePicker.jsx'
 import { toSceneStores } from '../../components/three/sceneLayout.js'
 import { StoreCard } from './StoreCard.jsx'
 import { markStoreSelected } from './storeSelectionState.js'
-import { resolveStoreSelectionPath } from './storeSelectionNavigation.js'
+import { openStoreSelection } from './storeSelectionNavigation.js'
 
 async function fetchStores() {
   const first = await listStores({ page: 0, size: 100 })
@@ -16,10 +16,6 @@ async function fetchStores() {
   const count = Math.ceil((first.totalElements ?? items.length) / first.size)
   for (let page = 1; page < count; page += 1) items = items.concat((await listStores({ page, size: first.size })).items ?? [])
   return items
-}
-
-function getStoreHref(store, account) {
-  return routes.storeSelectionPath(store.id, { onboardingComplete: account.ownerContext?.onboardingComplete })
 }
 
 /** 점주가 소유 점포를 선택하거나 점포 등록 화면으로 이동한다. */
@@ -57,9 +53,11 @@ export function StoresPage({ account }) {
     setSelectingStoreId(String(store.id))
     setSelectionError(undefined)
     try {
-      const path = await resolveStoreSelectionPath(store.id, getStoreOnboarding)
-      markStoreSelected(account.accountId, store.id)
-      window.location.assign(path)
+      await openStoreSelection(store.id, account.accountId, {
+        loadChecklist: getStoreOnboarding,
+        markSelected: markStoreSelected,
+        navigate: path => window.location.assign(path),
+      })
     } catch (failure) {
       setSelectionError(failure)
     } finally {
@@ -85,7 +83,7 @@ export function StoresPage({ account }) {
             ? <StatusMessage warning>3D 표시를 사용할 수 없습니다. 아래 점포 카드에서 계속 진행할 수 있습니다.</StatusMessage>
             : <ThreeStorePicker stores={sceneStores} focusedStoreId={focusedStoreId} onSelect={openStore} onFocusStore={focusStore} onStatus={updateWebglStatus} />}
           <p id="store-keyboard-help" className="text-sm text-[#5d6f62]">
-            3D 모델이나 점포 카드를 한 번 선택해 초점을 옮기세요. 3D 장면에서는 Enter 또는 Space, 아래의 열기 링크나 선택 점포 열기 버튼으로 진입할 수 있습니다.
+            3D 모델이나 점포 카드를 한 번 선택해 초점을 옮기세요. 3D 장면에서는 Enter 또는 Space, 아래 점포 카드의 열기 버튼이나 선택 점포 열기 버튼으로 진입할 수 있습니다.
           </p>
           <div className="flex flex-wrap items-center justify-between gap-3" aria-live="polite">
             <p className="text-sm text-[#405b48]">{focusedStore ? `${focusedStore.name} 선택됨` : '열 점포를 선택해 주세요.'}</p>
@@ -102,8 +100,7 @@ export function StoresPage({ account }) {
             selected={focusedStoreId === String(store.id)}
             pending={selectingStoreId === String(store.id)}
             onSelect={() => focusStore(store.id)}
-            onOpen={event => { event.preventDefault(); void openStore(store.id) }}
-            href={getStoreHref(store, account)} />)}
+            onOpen={() => { void openStore(store.id) }} />)}
         </div>}
       </div>
     </section>

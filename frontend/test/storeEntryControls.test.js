@@ -13,7 +13,6 @@ test('clicking a store card selects it without invoking the entry action', () =>
   const calls = []
   const card = StoreCard({
     store,
-    href: '/stores/27/dashboard',
     onSelect: () => calls.push('focus'),
     onOpen: () => calls.push('open'),
   })
@@ -26,27 +25,27 @@ test('clicking a store card selects it without invoking the entry action', () =>
   assert.equal(selectionButton.props['aria-pressed'], false)
 })
 
-test('the separate open link invokes entry for the selected store', () => {
+test('the separate open button invokes the checked entry action without a direct URL', () => {
   const calls = []
   const card = StoreCard({
     store,
-    href: '/stores/27/dashboard',
     onSelect: () => calls.push('focus'),
     onOpen: () => calls.push('open'),
   })
-  const [, openLink] = React.Children.toArray(card.props.children)
+  const [, openButton] = React.Children.toArray(card.props.children)
 
-  openLink.props.onClick()
+  openButton.props.onClick()
 
   assert.deepEqual(calls, ['open'])
-  assert.equal(openLink.type, 'a')
-  assert.equal(openLink.props.href, '/stores/27/dashboard')
+  assert.equal(openButton.type, 'button')
+  assert.equal(openButton.props.type, 'button')
+  assert.equal(openButton.props.href, undefined)
+  assert.equal(openButton.props.disabled, false)
 })
 
 test('a focused store card exposes its selected state in rendered markup', () => {
   const html = renderToStaticMarkup(React.createElement(StoreCard, {
     store,
-    href: '/stores/27/dashboard',
     selected: true,
     onSelect() {},
     onOpen() {},
@@ -54,7 +53,8 @@ test('a focused store card exposes its selected state in rendered markup', () =>
 
   assert.match(html, /aria-pressed="true"/)
   assert.match(html, /aria-label="광안리점 선택"/)
-  assert.match(html, /href="\/stores\/27\/dashboard" aria-label="광안리점 열기"/)
+  assert.match(html, /type="button" aria-label="광안리점 열기"/)
+  assert.doesNotMatch(html, /href="\/stores\/27/)
 })
 
 test.after(async () => { await vite.close() })
