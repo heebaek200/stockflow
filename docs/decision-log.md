@@ -475,3 +475,7 @@
 - Google OAuth 웹 콜백을 위해 기존 EC2 탄력적 IPv4에 무료 DuckDNS 서브도메인을 연결한다. TLS 적용 및 검증을 마친 주소를 공식 시연 주소로 사용한다.
 - 시연 환경은 2027년 1월 4일까지 운영한다. 이후 발표·평가 일정, 포트폴리오 활용 여부, AWS 운영 비용을 기준으로 유지 여부를 결정한다. 배포 및 외부 연동 이슈 담당자가 주소 전환과 운영을 맡는다.
 - #89의 전환 검증 범위는 SMTP, Google·네이버 로그인, 기존 인증과 CI/CD HTTPS 검사다. DuckDNS 주소를 사용하는 PG 설정과 테스트 결제·취소·실패·환불 검증은 #114에서 수행한다. [배포 절차 및 검증 기록](deployment/issue-89-demo-email-social-login.md) · [#114](https://github.com/heebaek200/stockflow/issues/114)
+
+## 2026-12-14 점주 전체 게시판
+
+점포 등록 전에도 운영 경험을 나눌 수 있도록 [BRD-001](business-rules.md#owner-board)을 매장별 업무와 분리하고 [게시판 전용 접근 규칙](api-design.md#owner-board)을 둔다. [#166](https://github.com/heebaek200/stockflow/issues/166)

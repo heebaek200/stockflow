@@ -1,6 +1,9 @@
 package com.stockflow.stockflow.ordering.entity;
 
 import com.stockflow.stockflow.inventory.entity.Item;
+import com.stockflow.stockflow.inventory.enums.InventoryUnit;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -42,12 +45,22 @@ public class PurchaseOrderLine {
     @Column(name = "quantity", nullable = false)
     private Long quantity;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "base_unit", length = 32)
+    private InventoryUnit baseUnit;
+
     /** 사용자 입력 순서에 따라 검증된 발주 품목과 수량을 연결한다. */
     public static PurchaseOrderLine create(PurchaseOrder order, Item item, long quantity) {
+        return create(order, item, quantity, item.getBaseUnit());
+    }
+
+    /** 기존 상세 수정에서는 null을 포함한 저장 단위를 그대로 유지한다. */
+    public static PurchaseOrderLine create(PurchaseOrder order, Item item, long quantity, InventoryUnit baseUnit) {
         PurchaseOrderLine line = new PurchaseOrderLine();
         line.purchaseOrder = order;
         line.item = item;
         line.quantity = quantity;
+        line.baseUnit = baseUnit;
         return line;
     }
 }
