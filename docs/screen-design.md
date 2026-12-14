@@ -5,7 +5,7 @@
 | 영역 | 화면 계약 |
 |---|---|
 | 렌더링 | React·Vite Full CSR 및 Tailwind CSS. 화면과 `/api`는 같은 출처에서 제공한다. 브라우저 새로고침은 SPA로 연결한다. |
-| 내비게이션 | 데스크톱 좌측, 모바일 헤더. 헤더에는 현재 점포와 계정 메뉴를 배치한다. 점주는 점포 전환 및 종 아이콘으로 이동하고, 점원은 소속 점포 내 허용 메뉴를 사용한다. |
+| 내비게이션 | 데스크톱 좌측, 모바일 헤더. 헤더에는 현재 점포와 계정 메뉴를 배치한다. 점주는 점포 전환 및 종 아이콘으로 이동한다. ‘점주 게시판’은 점포 선택 전에도 점주의 계정 메뉴에 표시한다. 점원은 소속 점포 내 허용 메뉴를 사용한다. |
 | 입력 우선 화면 | 점원의 재고 입력은 모바일, 점주의 대시보드·설정은 데스크톱을 우선한다. 저장 실패 시 입력값을 유지하고 필드 또는 폼 영역에 오류를 표시한다. |
 
 ## 로그인과 첫 화면
@@ -36,6 +36,9 @@ flowchart TD
 | 점원 업무 | `/stores/:storeId/work` | STR-002 · INV-001~004 | 소속 점원 | 지정된 점포의 입력 화면, 3D 실패 시 버튼 사용 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/work.html) |
 | 점원 관리 | `/staff` | ACC-002 · STR-002 | 점주 | 생성·배정 회수·복원·권한 변경·계정 삭제·비밀번호 재설정 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/staff.html) |
 | 점원 비밀번호 변경 | `/account/password` | ACC-002 | 점원 본인 | 현재 비밀번호 확인, 변경 후 재로그인 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/staff-password.html) |
+| 점주 게시판 | `/owner-posts` | BRD-001 | 전체 점주 | 제목·작성자 중 선택 검색, 말머리·제목·작성자·작성 시각, 글쓰기 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/owner-board.html) |
+| 글 상세 | `/owner-posts/:postId` | BRD-001 | 전체 점주 | 글 요약과 본문, 댓글 목록·입력·수정, 목록 복귀 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/owner-board-detail.html) |
+| 글 작성·수정 | `/owner-posts/new` · `/owner-posts/:postId/edit` | BRD-001 | 작성은 전체 점주, 수정은 작성자 | 말머리 선택, 제목·본문 입력. 수정 시 기존 값을 채운다. 저장하면 상세로 이동한다. | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/owner-board-form.html) |
 | 품목·현재고 | `/stores/:storeId/items` | INV-001 · NTF-001 | 점주·소속 점원 조회 | 품목과 현재고 조회, 점주만 품목 관리·초기 재고·임계값 입력 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/items.html) |
 | 실입고 | `/stores/:storeId/receipts` | INV-002 | 점주·소속 점원 | 여러 품목 입고·이력, 권한별 정정·취소 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/receipts.html) |
 | 판매 | `/stores/:storeId/sales` | INV-003 | 점주·소속 점원 입력 | 판매 입력, 점주의 판매 이력·정정·취소 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/sales.html) |
@@ -59,7 +62,12 @@ flowchart TD
 | 점주 소셜 추가 가입 | 인증 시작 탭에서 기존 이메일 확인 UI를 재사용하며 이름·비밀번호는 요구하지 않는다. 이메일 수정 또는 새로고침 시 다시 확인한다. |
 | 실입고·판매·출고·실사 | 품목을 선택하면 현재고를 보여 준다. 실입고는 여러 품목을 한 건으로 받는다. 판매 기본 단가가 있으면 예상 금액을 제시한다. 선택 입력인 금액을 비운 채 저장하면 0원을 표시한다. |
 | 실사 충돌 | 이전 입력을 유지한다. 최근 재고와 변동 결과를 다시 조회해 표시하고 사용자가 재확인하면 최신 버전으로 저장한다. |
-| 목록 | [API 조회 계약](api-design.md#이력-목록-공통-조회)의 페이지와 검색 조건을 사용한다. 페이지 전환 시 필터를 유지하고 필터 변경 시 첫 페이지로 이동한다. 이력이 없으면 빈 상태를 표시한다. |
+| 목록 | [공통 페이지 조회](api-design.md#공통-페이지-조회)와 각 API의 검색 조건을 사용한다. 페이지 전환 시 필터를 유지하고 필터 변경 시 첫 페이지로 이동한다. 결과가 없으면 빈 상태를 표시한다. |
+| 게시판 공개 안내 | 글·댓글 입력란 위에 [현재 계정](api-design.md#get-api-auth-me)의 `displayName`과 모든 점주에게 공개된다는 안내를 표시한다. 이름과 글·댓글은 HTML을 해석하지 않고 줄바꿈을 유지한다. |
+| 게시판 변경 | [게시판 API](api-design.md#owner-board)의 `mine`이 참인 항목에만 수정·삭제를 표시한다. 글 삭제 확인 시 댓글도 함께 사라짐을 알린다. 점원의 게시판 접근과 타인 글 수정 주소로의 직접 접근은 권한 오류로 안내한다. |
+| 게시판 목록 복귀 | 상세·작성·수정에서 돌아오거나 글을 삭제하면 기존 검색 조건과 페이지로 목록을 조회한다. |
+| 댓글 페이지 | 등록 후 목록을 다시 조회해 마지막 페이지로 이동한다. 수정·삭제 후에는 현재 페이지를 갱신한다. |
+| 글·댓글 페이지 보정 | 삭제로 현재 페이지가 비면 마지막 페이지로 이동한다. 마지막 페이지는 최신 목록 응답 기준 `max(0, ceil(totalElements / size) - 1)`이다. |
 | 발주 | 목록·상세에는 품목별 수량과 저장 단위를 표시한다. 수정 폼은 기존 행에 저장 단위, 새 행에 선택 품목의 기준 단위를 표시한다. 저장 단위가 없으면 `단위 확인 불가`를 표시하고 수량 입력을 막는다. |
 | 추천 | 월별 매출과 판매량은 서로 다른 단위로 표시한다. 월별 실제 발주와 다음 달 권장 발주를 분리하고, 발주가 없는 월은 0, 추천 산출 불가는 `—`와 사유를 표시한다. 현재 월에는 집계 중을 표시한다. 이력에는 당시 계산 근거를 보여 준다. |
 | 알림 | 종 아이콘은 전체 미열람 수를 표시한다. 개별 또는 전체 읽음을 제공한다. 개별 알림에서는 권한이 있는 관련 화면으로 이동한다. |

@@ -23,6 +23,20 @@ classDiagram
 
 [인증 API 계약](api-design.md#인증과-요청-보호)
 
+## 점주 전체 게시판
+
+```mermaid
+classDiagram
+    OwnerBoardApiController --> OwnerBoardService
+    OwnerBoardService --> OwnerPostRepository
+    OwnerBoardService --> OwnerPostCommentRepository
+    Owner "1" -- "0..*" OwnerPost
+    Owner "1" -- "0..*" OwnerPostComment
+    OwnerPost "1" -- "0..*" OwnerPostComment
+```
+
+[게시판 API 계약](api-design.md#owner-board)
+
 ## 재고와 추천
 
 ```mermaid
