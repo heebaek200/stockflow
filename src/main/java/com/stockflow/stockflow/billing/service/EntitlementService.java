@@ -73,11 +73,16 @@ public class EntitlementService {
     @Transactional(readOnly = true)
     public EntitlementResponse responseFor(Payment payment) {
         return entitlements.findByPaymentId(payment.getId())
-                .map(entitlement -> new EntitlementResponse(
-                        offset(entitlement.getAcquiredAt()),
-                        offset(entitlement.getStartsAt()),
-                        offset(entitlement.getExpiresAt())))
+                .map(this::responseFor)
                 .orElse(null);
+    }
+
+    /** 이미 조회된 이용권을 결제 응답 DTO로 변환 */
+    public EntitlementResponse responseFor(Entitlement entitlement) {
+        return new EntitlementResponse(
+                offset(entitlement.getAcquiredAt()),
+                offset(entitlement.getStartsAt()),
+                offset(entitlement.getExpiresAt()));
     }
 
     /** 환불되지 않은 이용권 중 시작 시각이 가장 늦은 이용권을 반환 */

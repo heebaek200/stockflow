@@ -123,8 +123,9 @@ export function App() {
     // 소속 점원은 기능별 권한보다 이용권 만료 안내를 먼저 받는다.
     if (currentStaffAccount.entitlementActive === false) return { code: 'ENTITLEMENT_REQUIRED' }
     if (path.endsWith('/dashboard') && !currentStaffAccount.staffContext?.canViewDashboard) return { code: 'ACCESS_DENIED' }
-    // 소속 점원은 업무·품목·실입고 화면을 사용할 수 있다. 대시보드는 별도 권한을 따른다.
-    if (!['dashboard', 'work', 'items', 'receipts'].includes(match?.[2])) return { code: 'ACCESS_DENIED' }
+    // 아직 구현되지 않은 업무 경로는 일반 '화면을 찾을 수 없음' 안내를 사용한다.
+    const staffScreens = new Set(['work', 'dashboard', 'items', 'receipts', 'sales', 'issues', 'stocktakes'])
+    if (!staffScreens.has(match?.[2])) return { code: 'ACCESS_DENIED' }
     return null
   })()
 
