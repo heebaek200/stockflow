@@ -5,10 +5,10 @@
 | 도메인 | 테이블 수 |
 |---|---:|
 | 계정·점포 | 8 |
-| 품목·재고·발주 | 9 |
+| 품목·재고·발주 | 10 |
 | 추천·분석 | 5 |
 | 결제·이용권·알림 | 6 |
-| **합계** | **28** |
+| **합계** | **29** |
 
 ## DB 환경과 스키마 관리
 
@@ -75,6 +75,7 @@ erDiagram
     item ||--o{ purchase_order_line : ordered_as
     store ||--o{ stock_receipt : records
     stock_receipt ||--|{ stock_receipt_line : contains
+    stock_receipt |o--o| stock_receipt_request : identifies
     item ||--o{ stock_receipt_line : received_as
     store ||--o{ stock_balance : maintains
     item ||--|| stock_balance : tracked_in
@@ -291,6 +292,20 @@ erDiagram
 | `actor_staff_id` | 작업 점원 | `BIGINT` | 허용 | — | FK `staff.id` |
 
 실입고 한 건마다 헤더 한 행을 생성한다.
+
+### `stock_receipt_request` · 실입고 요청
+
+| 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
+|---|---|---|---|---|---|
+| `store_id` | 점포 ID | `BIGINT` | 불가 | — | — |
+| `actor_type` | 작업자 역할 | `VARCHAR(32)` | 불가 | — | — |
+| `actor_account_id` | 작업자 계정 ID | `BIGINT` | 불가 | — | — |
+| `request_key` | 요청 키 | `VARCHAR(36)` | 불가 | — | — |
+| `request_hash` | 본문 비교값 | `BINARY(32)` | 불가 | — | SHA-256 |
+| `receipt_id` | 실입고 ID | `BIGINT` | 허용 | — | `UNIQUE` · FK `stock_receipt.id` |
+| `response_body` | 최초 성공 데이터 | `JSON` | 허용 | — | — |
+
+`PRIMARY KEY (store_id, actor_type, actor_account_id, request_key)`. 요청 기록과 최초 성공 데이터는 입고·재고 반영과 같은 트랜잭션에서 확정한다. 재요청 동작은 [실입고 등록 API](api-design.md#post-api-stores-storeid-receipts)를 따른다.
 
 ### `stock_receipt_line` · 실입고 상세
 

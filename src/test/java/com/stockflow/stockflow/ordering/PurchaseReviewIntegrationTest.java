@@ -245,7 +245,7 @@ class PurchaseReviewIntegrationTest {
         jdbc.execute("CREATE TABLE "+table+" (id BIGINT PRIMARY KEY, quantity BIGINT NOT NULL)");
         try {
             jdbc.execute("INSERT INTO "+table+" VALUES(1,500)");
-            String script=new org.springframework.core.io.ClassPathResource("db/migration/V005__purchase_order_line_base_unit.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8)
+            String script=new org.springframework.core.io.ClassPathResource("db/migration/V006__purchase_order_line_base_unit.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8)
                 .replace("purchase_order_line",table);
             for(String statement:script.split(";")) if(!statement.isBlank()) jdbc.execute(statement);
             assertThat(jdbc.queryForMap("SELECT * FROM "+table+" WHERE id=1").get("base_unit")).isNull();

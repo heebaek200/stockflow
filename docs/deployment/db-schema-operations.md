@@ -10,6 +10,8 @@
 `ddl-auto=validate` 환경은 애플리케이션 기동 전에 선적용해야 합니다.
 인증 버전 정보가 없는 기존 점원 세션은 재로그인이 필요합니다. 구버전 서버가 인증 요청을 처리하지 않도록 전체 인증 서버를 새 코드로 교체해야 합니다.
 
+기존 시연·운영 DB는 [V005 SQL](../../src/main/resources/db/migration/V005__stock_receipt_request.sql)을 수동 적용합니다. 테이블이 [실입고 요청 스키마](../database-design.md#stock_receipt_request--실입고-요청)와 일치하는지 확인한 뒤 `ddl-auto=validate`로 애플리케이션을 기동합니다.
+
 공통 제약 SQL이 중간에 실패하면 MySQL의 암묵적 커밋으로 앞선 구문이 이미 적용됐을 수 있습니다. 기동 로그에서 실패한 버전과 제약을 확인한 뒤
 `information_schema`에서 실제 적용 상태를 대조합니다. 공용 개발에서는 `common_schema_history`에서 실패한 버전의 성공 이력 여부도 확인합니다.
 원인을 해결한 뒤 공용 개발 앱을 재기동하고 미적용 구문만 실행된 뒤 성공 이력이 기록되는지 확인합니다. 시연·운영에서는 검토된 복구 SQL을 배포 단계에서 적용한 후
