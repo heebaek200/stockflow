@@ -30,7 +30,6 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
         { label: '점원 업무', href: routes.storeWork(storeId) },
         ...(account.staffContext?.canViewDashboard ? [ownerMenu[0]] : []),
         ownerMenu[1],
-        ownerMenu[2],
       ]
       : []
     : ownerMenu

@@ -35,14 +35,14 @@ const ok = data => Response.json({ data })
 const field = name => [...mountPoint.querySelectorAll('input, select')].find(input => input.name === name)
 
 /** 입력 이벤트와 실제 API 모듈을 사용하고 응답만 테스트에서 제어한다. */
-async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', staffRoute, catalog = items,
+async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', staffRoute, ownerRoute, catalog = items,
   loadCatalog = () => ok({ items: catalog, totalElements: catalog.length }) } = {}) {
   sessionStorage.clear()
   const account = staffRoute
     ? { accountId: 2, role: 'STAFF', entitlementActive: entitlement === 'ACTIVE',
       staffContext: { storeId: 21, canViewDashboard: false } }
     : { accountId: 1, role: 'OWNER', ownerContext: { entitlementState: entitlement } }
-  if (staffRoute) window.history.replaceState(null, '', staffRoute)
+  if (staffRoute || ownerRoute) window.history.replaceState(null, '', staffRoute ?? ownerRoute)
   const token = Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')
   const unexpected = []
   context.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -50,6 +50,7 @@ async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', s
       return ok({ accessToken: `test.${token}.test`, expiresIn: 900 })
     }
     if (url === '/api/auth/me') return ok(account)
+    if (ownerRoute && url === '/api/stores/21' && options.method === 'GET') return ok({ id: 21, name: '테스트 점포' })
     if (url === '/api/stores/21/receipts' && options.method === 'POST' && save) {
       return save(JSON.parse(options.body), options.headers['Idempotency-Key'])
     }
@@ -72,7 +73,7 @@ async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', s
     await act(async () => root.unmount())
     assert.deepEqual(unexpected, [])
   })
-  const view = staffRoute ? React.createElement(App)
+  const view = staffRoute || ownerRoute ? React.createElement(App)
     : history ? React.createElement(ReceiptsPage, { account, storeId: '21' })
     : React.createElement(ReceiptCreateForm, { storeId: '21', items, onSave: body => createReceipt('21', body, crypto.randomUUID()) })
   await act(async () => root.render(view))
@@ -446,7 +447,7 @@ test('소속 점원은 대시보드 권한 없이 실입고에 진입하고 입�
   })
 
   assert.equal(mountPoint.querySelector('h1')?.textContent, '실입고')
-  assert.ok(mountPoint.querySelector('a[href="/stores/21/receipts"]'))
+  assert.ok(mountPoint.querySelector('a[href="/stores/21/work"]'))
   assert.equal(mountPoint.querySelector('a[href="/stores/21/dashboard"]'), null)
   assert.ok(field('receivedAt'))
 })
@@ -456,4 +457,33 @@ test('타 점포 실입고 경로는 입고 요청 전에 공통 권한 오류�
 
   assert.equal(mountPoint.querySelector('h1')?.textContent, '권한 없음')
   assert.equal(field('receivedAt'), undefined)
+  assert.ok(mountPoint.querySelector('a[href="/stores/21/work"]'))
+  assert.equal(mountPoint.querySelector('a[href="/stores/22/work"]'), null)
+})
+
+test('점원 업무 화면의 실입고 링크는 배정 점포를 사용한다', async context => {
+  await mount(context, { staffRoute: '/stores/21/work' })
+
+  const workMenu = mountPoint.querySelector('nav[aria-label="점원 업무 메뉴"]')
+  assert.ok(workMenu?.querySelector('a[href="/stores/21/receipts"]'))
+})
+
+test('아직 연결되지 않은 점원 업무 경로는 기존 화면 없음 안내를 표시한다', async context => {
+  await mount(context, { staffRoute: '/stores/21/sales' })
+
+  assert.equal(mountPoint.querySelector('h1')?.textContent, '화면을 찾을 수 없음')
+  assert.equal(field('receivedAt'), undefined)
+})
+
+test('점주 메뉴의 실입고 링크로 점포 확인 후 실입고 화면을 연다', async context => {
+  const { markStoreSelected } = await vite.ssrLoadModule('/src/pages/stores/storeSelectionState.js')
+  markStoreSelected(1, 21)
+  await mount(context, {
+    ownerRoute: '/stores/21/receipts',
+    history: () => ok({ items: [], page: 0, size: 20, totalElements: 0 }),
+  })
+
+  assert.equal(mountPoint.querySelector('h1')?.textContent, '실입고')
+  assert.ok(mountPoint.querySelector('a[href="/stores/21/receipts"]'))
+  assert.ok(field('receivedAt'))
 })

@@ -18,8 +18,7 @@ test('staff menus use the assigned store when a different store URL is denied', 
   assert.match(html, /접근 권한이 없습니다\./)
   assert.match(html, /href="\/stores\/7\/work"/)
   assert.match(html, /href="\/stores\/7\/dashboard"/)
-  assert.match(html, /href="\/stores\/7\/receipts"/)
-  assert.doesNotMatch(html, /href="\/stores\/8\/(?:work|dashboard|receipts)"/)
+  assert.doesNotMatch(html, /href="\/stores\/8\/(?:work|dashboard)"/)
 })
 
 test('staff without an assigned store does not get a store menu from a requested URL', () => {
