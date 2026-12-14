@@ -164,3 +164,116 @@ test('발주 상세 조회 실패를 같은 화면에서 재시도한다', async
   assert.match(point.textContent, /발주 상세/)
   assert.match(point.textContent, /삭제 품목/)
 })
+
+test('거래처 페이지 실패 후 이전 목록을 숨기고 같은 페이지를 재시도한다', async t => {
+  let fail = true
+  const calls = []
+  await mount(t, { handler(path, query) {
+    calls.push(query.get('page'))
+    if (query.get('page') === '1' && fail) return Response.json({ message: '목록 실패' }, { status: 500 })
+    return ok({ items: [{ id: query.get('page') === '1' ? 2 : 1, name: query.get('page') === '1' ? '다음 거래처' : '이전 거래처' }], totalElements: 21 })
+  } })
+  await click('다음')
+  assert.equal(point.querySelector('tbody'), null)
+  assert.doesNotMatch(point.textContent, /이전 거래처/)
+  fail = false; await click('다시 조회')
+  assert.match(point.querySelector('tbody').textContent, /다음 거래처/)
+  assert.deepEqual(calls, ['0', '1', '1'])
+})
+
+test('발주 기간 실패 후 이전 목록을 숨기고 같은 필터를 재시도한다', async t => {
+  let fail = true
+  const calls = []
+  await mount(t, { orders: true, handler(path, query) {
+    if (path.endsWith('/orders')) {
+      calls.push(query.get('fromDate'))
+      if (query.get('fromDate') && fail) return Response.json({ message: '기간 조회 실패' }, { status: 500 })
+      return ok({ items: [{ ...order, supplierName: query.get('fromDate') ? '새 기간 거래처' : '이전 기간 거래처' }], totalElements: 1 })
+    }
+    return ok({ items: [], totalElements: 0 })
+  } })
+  await change('fromDate', '2026-12-01'); await click('조회')
+  assert.equal(point.querySelector('tbody'), null)
+  assert.doesNotMatch(point.textContent, /이전 기간 거래처/)
+  fail = false; await click('다시 조회')
+  assert.match(point.querySelector('tbody').textContent, /새 기간 거래처/)
+  assert.deepEqual(calls, [null, '2026-12-01', '2026-12-01'])
+})
+
+for (const orders of [false, true]) for (const first of ['PUT', 'DELETE']) {
+  test(`${orders ? '발주' : '거래처'} ${first} 지연 중 중복·반대 변경을 차단하고 실패 초안을 보존한다`, async t => {
+    const pending = Promise.withResolvers(), calls = []
+    t.mock.method(window, 'confirm', () => true)
+    const current = { ...order, items: [{ ...order.items[0], baseUnit: 'G' }] }
+    await mount(t, { orders, handler(path, query, options) {
+      if (['PUT', 'DELETE'].includes(options.method)) { calls.push(options.method); return pending.promise }
+      if (path.endsWith('/orders/9')) return ok(current)
+      if (path.endsWith('/orders')) return ok({ items: [current], totalElements: 1 })
+      if (path.endsWith('/items')) return ok({ items: [{ id: 2, name: '원두', baseUnit: 'G' }], totalElements: 1 })
+      if (path.endsWith('/suppliers/1')) return ok({ id: 1, name: '유통', contact: null })
+      return ok({ items: [{ id: 1, name: '유통', contact: null }], totalElements: 1 })
+    } })
+    await click(orders ? '2026-12-11' : '유통'); await click(orders ? '발주 수정' : '거래처 수정')
+    await change(orders ? 'items[0].quantity' : 'name', orders ? '7' : '작성 초안')
+    const form = point.querySelector(orders ? '[name="orderedOn"]' : '[name="name"]').closest('form')
+    const submit = () => form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }))
+    const remove = [...point.querySelectorAll('button')].find(row => row.textContent === (orders ? '발주 삭제' : '거래처 삭제'))
+    await act(async () => { if (first === 'PUT') { submit(); submit() } else { remove.click(); remove.click() } })
+    await act(async () => { submit(); remove.click() })
+    assert.deepEqual(calls, [first])
+    assert.equal(form.querySelector('button[type="submit"]').disabled, true)
+    assert.equal(remove.disabled, true)
+    await act(async () => pending.resolve(Response.json({ message: '변경 실패', code: 'INTERNAL_ERROR' }, { status: 500 })))
+    assert.equal(point.querySelector(orders ? '[name="items[0].quantity"]' : '[name="name"]').value, orders ? '7' : '작성 초안')
+    assert.match(point.textContent, /변경 실패/)
+  })
+}
+
+test('동명 거래처는 연락처로 구분하고 두 번째 거래처 ID를 저장한다', async t => {
+  const saved = []
+  await mount(t, { orders: true, handler(path, query, options) {
+    if (options.method === 'POST') { const value = JSON.parse(options.body); saved.push(value); return ok({ ...order, supplierId: value.supplierId }) }
+    if (path.endsWith('/suppliers')) return ok({ items: [{ id: 1, name: '바다유통', contact: '02-1111-1111' }, { id: 2, name: '바다유통', contact: '02-2222-2222' }, { id: 3, name: '연락처없음', contact: null }], totalElements: 3 })
+    if (path.endsWith('/items')) return ok({ items: [{ id: 2, name: '원두', baseUnit: 'G' }], totalElements: 1 })
+    return path.endsWith('/9') ? ok(order) : ok({ items: [], totalElements: 0 })
+  } })
+  await click('발주 등록')
+  const select = point.querySelector('[name="supplierId"]')
+  assert.match(select.textContent, /바다유통 · 02-1111-1111/)
+  assert.match(select.textContent, /바다유통 · 02-2222-2222/)
+  assert.match(select.textContent, /연락처없음 · 연락처 없음/)
+  await change('supplierId', '2'); await change('orderedOn', '2026-12-14'); await change('items[0].itemId', '2'); await change('items[0].quantity', '500'); await click('발주 저장')
+  assert.equal(saved[0].supplierId, 2)
+})
+
+test('발주 화면은 현재 단위 대신 저장 단위를 쓰고 null 단위 수량을 잠근다', async t => {
+  const current = { ...order, items: [{ itemId: 2, itemName: '원두', quantity: 500, baseUnit: 'G' }, { itemId: 3, itemName: '기존 품목', quantity: 7, baseUnit: null }] }
+  await mount(t, { orders: true, handler(path) {
+    if (path.endsWith('/orders')) return ok({ items: [current], totalElements: 1 })
+    if (path.endsWith('/orders/9')) return ok(current)
+    if (path.endsWith('/items')) return ok({ items: [{ id: 2, name: '원두', baseUnit: 'ML' }, { id: 4, name: '새 품목', baseUnit: 'EA' }], totalElements: 2 })
+    return ok({ items: [], totalElements: 0 })
+  } })
+  assert.match(point.querySelector('tbody').textContent, /500 G/)
+  await click('2026-12-11'); assert.match(point.querySelector('ul').textContent, /500 G/)
+  await click('발주 수정')
+  assert.match(point.querySelector('[name="items[0].itemId"]').selectedOptions[0].textContent, /원두 · G/)
+  assert.equal(point.querySelector('[name="items[1].quantity"]').disabled, true)
+  assert.match(point.querySelector('[name="items[1].itemId"]').textContent, /단위 확인 불가/)
+  await click('품목 추가'); await change('items[2].itemId', '4')
+  assert.match(point.querySelector('[name="items[2].itemId"]').selectedOptions[0].textContent, /새 품목 · EA/)
+})
+
+test('마지막 페이지 삭제 후 유효한 이전 페이지로 보정한다', async t => {
+  let deleted = false
+  t.mock.method(window, 'confirm', () => true)
+  await mount(t, { handler(path, query, options) {
+    if (options.method === 'DELETE') { deleted = true; return new Response(null, { status: 204 }) }
+    if (path.endsWith('/21')) return ok({ id: 21, name: '마지막 거래처' })
+    const page = Number(query.get('page') ?? 0)
+    return ok({ items: page === 1 && deleted ? [] : [{ id: page === 1 ? 21 : 1, name: page === 1 ? '마지막 거래처' : '첫 거래처' }], totalElements: deleted ? 20 : 21 })
+  } })
+  await click('다음'); await click('마지막 거래처'); await click('거래처 삭제')
+  assert.match(point.textContent, /1 페이지/)
+  assert.match(point.querySelector('tbody').textContent, /첫 거래처/)
+})

@@ -26,7 +26,7 @@ export function referenceOptions(active, previous = []) {
   const ids = new Set(active.map(row => String(row.id)))
   return [...active, ...previous.filter(row => !ids.has(String(row.id))).map(row => ({ ...row, inactive: true }))]
 }
-export function validateOrder(values, suppliers, items) {
+export function validateOrder(values, suppliers, items, previousOrder) {
   const errors = {}, seen = new Set()
   if (!validDate(values.orderedOn)) errors.orderedOn = '올바른 발주일을 입력해 주세요.'
   if (!positive(values.supplierId) || !suppliers.some(row => String(row.id) === values.supplierId)) errors.supplierId = '선택 가능한 거래처를 확인해 주세요.'
@@ -36,6 +36,9 @@ export function validateOrder(values, suppliers, items) {
     else if (seen.has(row.itemId)) errors[`items[${index}].itemId`] = '같은 품목을 중복 선택할 수 없습니다.'
     seen.add(row.itemId)
     if (!positive(row.quantity)) errors[`items[${index}].quantity`] = '수량은 1~9223372036854775807의 정수로 입력해 주세요.'
+    const previous = previousOrder?.items.find(item => String(item.itemId) === row.itemId)
+    if (previous && previous.baseUnit == null && String(previous.quantity) !== row.quantity)
+      errors[`items[${index}].quantity`] = '저장 단위를 확인할 수 없는 상세의 수량은 변경할 수 없습니다.'
   })
   if (Object.keys(errors).length) invalid(errors)
   return { supplierId: BigInt(values.supplierId).toString(), orderedOn: values.orderedOn,

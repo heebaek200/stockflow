@@ -131,6 +131,7 @@ CREATE TABLE purchase_order_line (
   , purchase_order_id BIGINT NOT NULL
   , item_id           BIGINT NOT NULL
   , quantity          BIGINT NOT NULL
+  , base_unit         VARCHAR(32) NULL
   , CONSTRAINT uq_purchase_order_line_purchase_order_id_item_id UNIQUE (purchase_order_id, item_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 

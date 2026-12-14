@@ -13,6 +13,7 @@ export function formatSupplierContact(value) {
 
 /** 하이픈 바로 옆에서 삭제해도 커서가 멈추지 않도록 실제 숫자를 함께 지운다. */
 export function editSupplierContact(previous, value, cursor, inputType = '') {
+  if (/\s$/.test(value)) return { value, cursor }
   if (inputType.startsWith('delete') && previous.replace(/\D/g, '') === value.replace(/\D/g, '')
     && previous.length === value.length + 1 && previous.includes('-')
     && formatSupplierContact(previous.replace(/-/g, '')) === previous) {

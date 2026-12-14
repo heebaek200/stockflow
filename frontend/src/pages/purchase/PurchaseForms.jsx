@@ -16,7 +16,7 @@ export function PurchaseSelect({ label, options, error, ...props }) {
     </select>{error && <p id={`${id}-error`} className="text-sm text-[#912f28]">{error}</p>}</div>
 }
 
-export function SupplierForm({ supplier, onSave, onCancel, onBusy, disabled }) {
+export function SupplierForm({ supplier, onSave, onCancel, isMutationPending, disabled }) {
   const [values, setValues] = useState({ name: supplier?.name ?? '', contact: formatSupplierContact(supplier?.contact ?? '') })
   const save = useRequestState()
   const contactInput = useRef(null)
@@ -38,9 +38,8 @@ export function SupplierForm({ supplier, onSave, onCancel, onBusy, disabled }) {
   }
   async function submit(event) {
     event.preventDefault()
-    if (save.pending || disabled) return
-    onBusy(true)
-    try { await save.run(() => onSave(validateSupplier(values))) } finally { onBusy(false) }
+    if (save.pending || disabled || isMutationPending?.()) return
+    await save.run(() => onSave(validateSupplier(values)))
   }
   return <form className="panel" onSubmit={submit} noValidate>
     <h2 className="text-xl font-bold">{supplier ? '거래처 수정' : '거래처 등록'}</h2>
@@ -53,25 +52,27 @@ export function SupplierForm({ supplier, onSave, onCancel, onBusy, disabled }) {
   </form>
 }
 
-export function OrderForm({ order, suppliers, items, onSave, onCancel, onBusy, disabled }) {
+export function OrderForm({ order, suppliers, items, onSave, onCancel, isMutationPending, disabled }) {
   const [values, setValues] = useState(() => ({ supplierId: String(order?.supplierId ?? ''), orderedOn: order?.orderedOn ?? '',
     items: order ? order.items.map(row => ({ itemId: String(row.itemId), quantity: String(row.quantity) })) : [{ itemId: '', quantity: '' }] }))
   const save = useRequestState()
   const supplierOptions = referenceOptions(suppliers, order ? [{ id: order.supplierId, name: order.supplierName }] : [])
-  const itemOptions = referenceOptions(items, order?.items.map(row => ({ id: row.itemId, name: row.itemName })) ?? [])
+  const itemOptions = referenceOptions(items, order?.items.map(row => ({ id: row.itemId, name: row.itemName })) ?? []).map(item => {
+    const previous = order?.items.find(row => String(row.itemId) === String(item.id))
+    return previous ? { ...item, baseUnit: previous.baseUnit, name: previous.baseUnit == null ? `${item.name} · 단위 확인 불가` : item.name } : item
+  })
   function change(name, value) { setValues(current => ({ ...current, [name]: value })); save.clearError() }
   function changeRow(index, name, value) { change('items', values.items.map((row, i) => i === index ? { ...row, [name]: value } : row)) }
   async function submit(event) {
     event.preventDefault()
-    if (save.pending || disabled) return
-    onBusy(true)
-    try { await save.run(() => onSave(validateOrder(values, supplierOptions, itemOptions))) } finally { onBusy(false) }
+    if (save.pending || disabled || isMutationPending?.()) return
+    await save.run(() => onSave(validateOrder(values, supplierOptions, itemOptions, order)))
   }
   return <form className="panel" onSubmit={submit} noValidate>
     <h2 className="text-xl font-bold">{order ? '발주 수정' : '발주 등록'}</h2>
     <p className="text-sm text-[#405b48]">발주 기록은 실입고와 별개이며 현재고에 반영되지 않습니다. 비활성 대상은 기존 발주 수정에서만 유지할 수 있습니다.</p>
     <fieldset disabled={save.pending || disabled} className="space-y-4">
-      <PurchaseSelect label="거래처" name="supplierId" required options={supplierOptions} value={values.supplierId}
+      <PurchaseSelect label="거래처" name="supplierId" required options={supplierOptions.map(row => ({ ...row, name: `${row.name} · ${row.contact ?? '연락처 없음'}` }))} value={values.supplierId}
         onChange={event => change('supplierId', event.target.value)} error={save.error?.fields?.supplierId} />
       <TextField label="발주일" name="orderedOn" type="date" required value={values.orderedOn}
         onChange={event => change('orderedOn', event.target.value)} error={save.error?.fields?.orderedOn} />
@@ -80,6 +81,7 @@ export function OrderForm({ order, suppliers, items, onSave, onCancel, onBusy, d
           options={itemOptions.map(item => ({ ...item, disabled: values.items.some((other, i) => i !== index && other.itemId === String(item.id)) }))}
           onChange={event => changeRow(index, 'itemId', event.target.value)} error={save.error?.fields?.[`items[${index}].itemId`]} />
         <div className="min-w-0 break-words"><TextField label={`수량 ${index + 1}`} name={`items[${index}].quantity`} required inputMode="numeric" value={row.quantity}
+          disabled={Boolean(order?.items.some(item => String(item.itemId) === row.itemId && item.baseUnit == null))}
           onChange={event => changeRow(index, 'quantity', event.target.value)} error={save.error?.fields?.[`items[${index}].quantity`]} /></div>
         <div className="sm:pt-6"><Button secondary disabled={values.items.length === 1} onClick={() => change('items', values.items.filter((_, i) => i !== index))}>품목 {index + 1} 제거</Button></div>
       </div>)}

@@ -273,8 +273,11 @@ erDiagram
 | `purchase_order_id` | 발주 | `BIGINT` | 불가 | — | FK `purchase_order.id` |
 | `item_id` | 품목 | `BIGINT` | 불가 | — | FK `item.id` |
 | `quantity` | 수량 | `BIGINT` | 불가 | — | `> 0` |
+| `base_unit` | 발주 수량 단위 | `VARCHAR(32)` | 허용 | — | `EA`, `G`, `ML` |
 
 `UNIQUE (purchase_order_id, item_id)`. 품목은 헤더와 같은 점포에 속해야 한다.
+
+기존 상세는 저장 당시 단위를 확인할 수 있는 행만 채우고, 나머지는 `NULL`로 유지한다.
 
 ### `stock_receipt` · 실입고
 

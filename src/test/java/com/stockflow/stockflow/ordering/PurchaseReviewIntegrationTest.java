@@ -184,4 +184,71 @@ class PurchaseReviewIntegrationTest {
             .content(body(supplierA,true))).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest()).andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(failed).get("errors").get(0).get("field").asString()).isEqualTo("items[1].itemId");
     }
+
+    @Test
+    void unitsSnapshotAfterItemChangeAndDeletion() throws Exception {
+        String input = "{\"supplierId\":%d,\"orderedOn\":\"2026-12-08\",\"items\":[{\"itemId\":%d,\"quantity\":500}]}".formatted(supplierA, low);
+        String created = mvc.perform(MockMvcRequestBuilders.post(path()).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON).content(input))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isCreated())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.items[0].baseUnit").value("G"))
+            .andReturn().getResponse().getContentAsString();
+        long id = json.readTree(created).get("data").get("id").asLong();
+        String changed = "{\"name\":\"낮은품목\",\"baseUnit\":\"ML\",\"itemKind\":\"INGREDIENT\",\"defaultSaleUnitPrice\":null,\"shortageThreshold\":null,\"overstockThreshold\":null}";
+        assertThat(request("PUT", "/api/stores/"+store+"/items/"+low, changed)).isEqualTo(200);
+        for (int i=0; i<2; i++) {
+            mvc.perform(MockMvcRequestBuilders.get(path()).header("Authorization",auth))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.items[0].items[0].baseUnit").value("G"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.items[0].items[0].quantity").value(500));
+            mvc.perform(MockMvcRequestBuilders.get(path()+"/"+id).header("Authorization",auth))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.items[0].baseUnit").value("G"));
+            if (i==0) assertThat(request("DELETE","/api/stores/"+store+"/items/"+low,null)).isEqualTo(204);
+        }
+    }
+
+    @Test
+    void unitsPreserveNewAndUnknownReject() throws Exception {
+        PurchaseService.OrderView original = purchases.saveOrder(principal,store,null,new PurchaseService.OrderInput(supplierA,LocalDate.of(2026,12,8),List.of(new PurchaseService.LineInput(low,500L))));
+        jdbc.update("UPDATE item SET base_unit='ML' WHERE store_id=?",store);
+        PurchaseService.OrderView updated = purchases.saveOrder(principal,store,original.id(),new PurchaseService.OrderInput(supplierA,LocalDate.of(2026,12,8),List.of(new PurchaseService.LineInput(low,500L),new PurchaseService.LineInput(high,7L))));
+        assertThat(updated.items()).extracting(line->line.baseUnit().name()).containsExactly("G","ML");
+        jdbc.update("UPDATE purchase_order_line SET base_unit=NULL WHERE purchase_order_id=? AND item_id=?",original.id(),low);
+        String invalid="{\"supplierId\":%d,\"orderedOn\":\"2026-12-09\",\"items\":[{\"itemId\":%d,\"quantity\":8},{\"itemId\":%d,\"quantity\":501}]}".formatted(supplierB,high,low);
+        mvc.perform(MockMvcRequestBuilders.put(path()+"/"+original.id()).header("Authorization",auth).contentType(MediaType.APPLICATION_JSON).content(invalid))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code").value("VALIDATION_FAILED"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.errors[0].field").value("items[1].quantity"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.errors[0].code").value("INVALID_VALUE"));
+        PurchaseService.OrderView unchanged=purchases.order(principal,store,original.id());
+        assertThat(unchanged.supplierId()).isEqualTo(supplierA);
+        assertThat(unchanged.orderedOn()).isEqualTo(original.orderedOn());
+        assertThat(unchanged.items()).extracting(PurchaseService.Line::quantity).containsExactly(500L,7L);
+        assertThat(unchanged.items().getFirst().baseUnit()).isNull();
+        PurchaseService.OrderView kept=purchases.saveOrder(principal,store,original.id(),new PurchaseService.OrderInput(supplierA,original.orderedOn(),List.of(new PurchaseService.LineInput(low,500L),new PurchaseService.LineInput(high,9L))));
+        assertThat(kept.items().getFirst().baseUnit()).isNull();
+    }
+
+    @Test
+    void unitsFailureRollsBackHeaderLinesAndUnits() {
+        PurchaseService.OrderView original=purchases.saveOrder(principal,store,null,new PurchaseService.OrderInput(supplierA,LocalDate.of(2026,12,8),List.of(new PurchaseService.LineInput(low,500L))));
+        String trigger="purchase_unit_failure_"+store;
+        jdbc.execute("CREATE TRIGGER "+trigger+" BEFORE INSERT ON purchase_order_line FOR EACH ROW BEGIN IF NEW.purchase_order_id="+original.id()+" THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='unit rollback'; END IF; END");
+        try {
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->purchases.saveOrder(principal,store,original.id(),new PurchaseService.OrderInput(supplierB,LocalDate.of(2026,12,9),List.of(new PurchaseService.LineInput(low,900L),new PurchaseService.LineInput(high,7L))))).isInstanceOf(RuntimeException.class);
+        } finally { jdbc.execute("DROP TRIGGER "+trigger); }
+        assertThat(purchases.order(principal,store,original.id())).isEqualTo(original);
+    }
+
+    @Test
+    void unitsMigrationKeepsLegacyUnknown() throws Exception {
+        String table="purchase_unit_legacy_"+store;
+        jdbc.execute("CREATE TABLE "+table+" (id BIGINT PRIMARY KEY, quantity BIGINT NOT NULL)");
+        try {
+            jdbc.execute("INSERT INTO "+table+" VALUES(1,500)");
+            String script=new org.springframework.core.io.ClassPathResource("db/migration/V005__purchase_order_line_base_unit.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8)
+                .replace("purchase_order_line",table);
+            for(String statement:script.split(";")) if(!statement.isBlank()) jdbc.execute(statement);
+            assertThat(jdbc.queryForMap("SELECT * FROM "+table+" WHERE id=1").get("base_unit")).isNull();
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->jdbc.execute("UPDATE "+table+" SET base_unit='PACK'")).isInstanceOf(RuntimeException.class);
+        } finally { jdbc.execute("DROP TABLE "+table); }
+    }
 }

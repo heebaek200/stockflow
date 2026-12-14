@@ -28,3 +28,15 @@ test('하이픈 옆 Backspace·Delete와 전체 삭제가 동작한다', () => {
   assert.deepEqual(editSupplierContact('010-1234-5678', '', 0, 'deleteContentBackward'), { value: '', cursor: 0 })
   assert.deepEqual(editSupplierContact('1588-1234', '15881234', 4, 'deleteContentBackward'), { value: '15881234', cursor: 4 })
 })
+
+test('전화번호 뒤 공백과 내선 메모의 순차 입력을 보존한다', () => {
+  let value = '010-1234-5678'
+  for (const character of ' 내선 12') {
+    const next = value + character
+    const edited = editSupplierContact(value, next, next.length, 'insertText')
+    assert.equal(edited.value, next)
+    assert.equal(edited.cursor, next.length)
+    value = edited.value
+  }
+  assert.equal(value, '010-1234-5678 내선 12')
+})
