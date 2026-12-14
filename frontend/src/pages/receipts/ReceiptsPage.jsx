@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {listItems} from '../../api/inventoryApi.js'
-import {createReceipt, getReceipt, listReceipts} from '../../api/receiptApi.js'
+import {getItemStock, listItems} from '../../api/inventoryApi.js'
+import {cancelReceipt, correctReceiptLine, createReceipt, getReceipt, listReceipts} from '../../api/receiptApi.js'
 import {FormError} from '../../components/forms/FormError.jsx'
 import {Button} from '../../components/ui/Button.jsx'
 import {StatusMessage} from '../../components/ui/StatusMessage.jsx'
@@ -22,6 +22,9 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     const [catalog, setCatalog] = useState({loading: true})
     const [catalogRetry, setCatalogRetry] = useState(0)
     const [createdStocks, setCreatedStocks] = useState()
+    const [stockMessage, setStockMessage] = useState('')
+    const [mutationStocks, setMutationStocks] = useState([])
+    const [recentRevisionReason, setRecentRevisionReason] = useState()
     const [unknownSave, setUnknownSave] = useState(() => readPendingAttempt(attemptStorageKey))
     const [retryError, setRetryError] = useState()
     const [createFormKey, setCreateFormKey] = useState(0)
@@ -32,6 +35,11 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         ? account.ownerContext?.entitlementState === 'ACTIVE'
         : account?.role === 'STAFF' && account.entitlementActive === true
         && String(account.staffContext?.storeId ?? '') === String(storeId)
+    const canCorrect = (account?.role === 'OWNER' && account.ownerContext?.entitlementState === 'ACTIVE')
+        || (account?.role === 'STAFF' && account.entitlementActive === true
+            && account.staffContext?.canCorrectReceipt === true
+            && String(account.staffContext?.storeId ?? '') === String(storeId))
+    const canCancel = account?.role === 'OWNER' && account.ownerContext?.entitlementState === 'ACTIVE'
     // 품목 목록이 도착해 입력 폼을 표시할 수 있을 때만 재확인을 허용한다.
     const showCreateForm = canCreate && Boolean(catalog.items)
 
@@ -148,6 +156,34 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         }
     }, [storeId, selected, reportReadError])
 
+    async function refreshAfterMutation(receiptId, result, message) {
+        setCreatedStocks(result.stocks ?? [])
+        setStockMessage(message)
+        setMutationStocks(result.stocks ?? [])
+        setQuery(current => ({...current}))
+        setSelected(current => String(current?.id ?? '') === String(receiptId)
+            ? {...current, reload: (current.reload ?? 0) + 1} : current)
+    }
+
+    async function refreshReceiptDetail(receiptId) {
+        const current = await getReceipt(storeId, receiptId)
+        const stocks = await Promise.all(current.items.map(line => getItemStock(storeId, line.itemId)))
+        setDetail({result: current})
+        setMutationStocks(stocks)
+        setQuery(value => ({...value}))
+    }
+
+    async function correctLine(receiptId, lineId, body) {
+        const result = await correctReceiptLine(storeId, receiptId, lineId, body)
+        await refreshAfterMutation(receiptId, result, '입고 수량 정정 후 현재고를 갱신했습니다.')
+    }
+
+    async function cancelWholeReceipt(receiptId, body) {
+        const result = await cancelReceipt(storeId, receiptId, body)
+        setRecentRevisionReason({receiptId: String(receiptId), action: '입고 전체 취소', reason: body.reason})
+        await refreshAfterMutation(receiptId, result, '입고 취소 후 현재고를 갱신했습니다.')
+    }
+
     function search(filters) {
         setSelected(undefined)
         setQuery({page: 0, filters})
@@ -225,6 +261,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
 
         sessionStorage.removeItem(attemptStorageKey)
         setCreatedStocks(created.stocks)
+        setStockMessage('실입고를 저장했습니다.')
         setSelected({id: created.id})
         setQuery(current => ({...current, page: 0}))
     }
@@ -271,14 +308,15 @@ export function ReceiptsPage({account, storeId, onApiError}) {
             )}
 
             {createdStocks && (
-                <section className="panel space-y-2" aria-label="입고 저장 결과">
-                    <StatusMessage>실입고를 저장했습니다.</StatusMessage>
-                    <p className="text-sm">입고 반영 직후 기준입니다.</p>
-                    <ul>
+                <section className="panel space-y-2" aria-label="현재고">
+                    {stockMessage && <StatusMessage>{stockMessage}</StatusMessage>}
+                    <h2 className="text-lg font-bold">현재고</h2>
+                    <p className="text-sm">최근 처리 후 서버에서 확인한 수량입니다.</p>
+                    <ul className="space-y-1">
                         {createdStocks.map(stock => (
-                            <li key={stock.itemId}>
-                                {itemById.get(String(stock.itemId))?.name ?? '품목 정보 없음'}
-                                {' · 현재고 '}{String(stock.quantity)} {stock.unit}
+                            <li key={stock.itemId} className="flex items-center justify-between gap-3 rounded-lg bg-[#f5f8f4] px-3 py-2">
+                                <span>{itemById.get(String(stock.itemId))?.name ?? `품목 #${stock.itemId}`}</span>
+                                <strong>{String(stock.quantity)} {stock.unit}</strong>
                             </li>
                         ))}
                     </ul>
@@ -287,7 +325,11 @@ export function ReceiptsPage({account, storeId, onApiError}) {
 
             <ReceiptHistory items={items} page={query.page} listing={listing} detail={detail}
                             selectedId={selected?.id} onSearch={search} onPageChange={changePage}
-                            onSelect={id => setSelected({id})} onRetry={() => setQuery(current => ({...current}))}/>
+                            onSelect={id => { setMutationStocks([]); setSelected({id, reload: 0}) }}
+                            onRetry={() => setQuery(current => ({...current}))} canCorrect={canCorrect}
+                            canCancel={canCancel} stocks={mutationStocks} onCorrectLine={correctLine}
+                             onCancelReceipt={cancelWholeReceipt} onRefreshDetail={refreshReceiptDetail}
+                             recentRevisionReason={recentRevisionReason}/>
         </section>
     )
 }

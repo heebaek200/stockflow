@@ -82,6 +82,24 @@ export function getSale(storeId, saleId) {
     return requestInventory(`${deductionsPath(storeId)}/sales/${encodeURIComponent(saleId)}`)
 }
 
+/** 판매 수량과 금액을 사유와 함께 정정한다. */
+export function correctSale(storeId, saleId, {quantity, amount, reason}) {
+    return requestInventory(`${deductionsPath(storeId)}/sales/${encodeURIComponent(saleId)}/corrections`, {
+        method: 'POST', body: {
+            quantity: inventoryJsonInteger(quantity),
+            amount: inventoryJsonInteger(amount),
+            reason,
+        },
+    })
+}
+
+/** 판매를 사유와 함께 취소한다. */
+export function cancelSale(storeId, saleId, {reason}) {
+    return requestInventory(`${deductionsPath(storeId)}/sales/${encodeURIComponent(saleId)}/cancellations`, {
+        method: 'POST', body: {reason},
+    })
+}
+
 /** 기존 세션 처리와 공통 오류 응답을 사용하고 품목 JSON의 정밀도를 보존한다. */
 function requestInventory(path, options = {}) {
     return requestWithSession(accessToken => request(path, { ...options, accessToken, parseJson: parseInventoryJson }))

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createIssue, createSale, getItemStock, getSale, listItems, listSales } from '../../api/inventoryApi.js'
+import { cancelSale, correctSale, createIssue, createSale, getItemStock, getSale, listItems, listSales } from '../../api/inventoryApi.js'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
+import { AdjustmentForm } from './AdjustmentForm.jsx'
 
 const pageSize = 20
 const unitLabels = { EA: '개', G: 'g', ML: 'mL' }
@@ -17,6 +18,7 @@ const won = new Intl.NumberFormat('ko-KR')
 export function StockDeductionPage({ account, storeId, mode }) {
     const isSale = mode === 'sale'
     const isOwner = account?.role === 'OWNER'
+    const canMutateSale = isOwner && account?.ownerContext?.entitlementState === 'ACTIVE'
     const [itemsState, setItemsState] = useState({ pending: true, items: [] })
     const [itemId, setItemId] = useState('')
     const [stockState, setStockState] = useState({ pending: false })
@@ -33,6 +35,8 @@ export function StockDeductionPage({ account, storeId, mode }) {
     const [selectedSaleId, setSelectedSaleId] = useState('')
     const [saleDetailReload, setSaleDetailReload] = useState(0)
     const [saleDetail, setSaleDetail] = useState({})
+    const [saleMutationStocks, setSaleMutationStocks] = useState([])
+    const [recentSaleCancellationReason, setRecentSaleCancellationReason] = useState()
     const save = useRequestState()
 
     const eligibleItems = useMemo(() => isSale
@@ -138,9 +142,37 @@ export function StockDeductionPage({ account, storeId, mode }) {
         setFilters({ ...draftFilters })
     }
 
+    async function refreshSaleAfterMutation(result) {
+        setSaleMutationStocks(result.stocks ?? [])
+        setSaleDetailReload(value => value + 1)
+        setHistoryReload(value => value + 1)
+    }
+
+    async function refreshSelectedSale() {
+        const [result, stock] = await Promise.all([
+            getSale(storeId, selectedSaleId),
+            getItemStock(storeId, saleDetail.result.itemId),
+        ])
+        setSaleDetail({result})
+        setSaleMutationStocks([stock])
+        setHistoryReload(value => value + 1)
+    }
+
+    async function correctSelectedSale(body) {
+        const result = await correctSale(storeId, selectedSaleId, body)
+        await refreshSaleAfterMutation(result)
+    }
+
+    async function cancelSelectedSale(body) {
+        const result = await cancelSale(storeId, selectedSaleId, body)
+        setRecentSaleCancellationReason({saleId: String(selectedSaleId), reason: body.reason})
+        await refreshSaleAfterMutation(result)
+    }
+
     const formError = save.error
     const shortage = formError?.code === 'INSUFFICIENT_STOCK'
     const historyResult = history.result
+    const historyFields = history.error?.fields
     const hasNextPage = historyResult && BigInt(historyResult.totalElements) > BigInt((historyPage + 1) * pageSize)
 
     return (
@@ -210,17 +242,21 @@ export function StockDeductionPage({ account, storeId, mode }) {
                     <p className="mt-1 text-sm text-[#5d6f62]">점주 계정에서만 판매 이력과 상세를 확인할 수 있습니다.</p>
                 </div>
                 <form className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" onSubmit={applyFilters}>
-                    <TextField label="기간 시작" name="fromDate" type="date" value={draftFilters.fromDate} onChange={changeFilters} />
+                    <TextField label="기간 시작" name="fromDate" type="date" value={draftFilters.fromDate}
+                        onChange={changeFilters} error={historyFields?.fromDate} />
                     <div className="[&>div>p]:whitespace-nowrap">
                         <TextField label="기간 끝" name="toDate" type="date" value={draftFilters.toDate}
-                            onChange={changeFilters} error={history.error?.fields?.toDate} />
+                            onChange={changeFilters} error={historyFields?.toDate} />
                     </div>
                     <label className="grid gap-1 text-sm font-semibold">품목
                         <select name="itemId" value={draftFilters.itemId} onChange={changeFilters}
+                            aria-invalid={Boolean(historyFields?.itemId)}
+                            aria-describedby={historyFields?.itemId ? 'sale-item-filter-error' : undefined}
                             className="w-full rounded-lg border border-[#c9d6cb] bg-white px-3 py-2.5">
                             <option value="">전체 품목</option>
                             {itemsState.items.map(item => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
                         </select>
+                        {historyFields?.itemId && <span id="sale-item-filter-error" className="font-normal text-[#912f28]">{historyFields.itemId}</span>}
                     </label>
                     <div className="flex items-end"><Button type="submit">조회</Button></div>
                 </form>
@@ -243,6 +279,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
                                     <td className="px-3 py-2">{formatInteger(sale.effectiveQuantity)} {unitLabels[item?.baseUnit] ?? item?.baseUnit ?? ''}</td>
                                     <td className="whitespace-nowrap px-3 py-2">{formatWon(sale.effectiveAmount)}</td>
                                     <td className="px-3 py-2"><Button secondary onClick={() => {
+                                        setSaleMutationStocks([])
                                         setSelectedSaleId(String(sale.id))
                                         setSaleDetailReload(value => value + 1)
                                     }}>상세</Button></td>
@@ -267,6 +304,31 @@ export function StockDeductionPage({ account, storeId, mode }) {
                         <div><dt className="text-[#5d6f62]">유효 금액</dt><dd>{formatWon(saleDetail.result.effectiveAmount)}</dd></div>
                         <div><dt className="text-[#5d6f62]">상태</dt><dd>{saleDetail.result.cancelled ? '취소됨' : '유효'}</dd></div>
                     </dl>}
+                    {saleDetail.result?.cancelled && recentSaleCancellationReason?.saleId === String(saleDetail.result.id) && <aside className="mt-3 rounded-xl border border-[#cfe0d2] bg-[#f3f8f3] p-4" aria-label="판매 취소 사유">
+                        <div className="flex items-center gap-2">
+                            <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-full bg-[#dcebdd] text-[#24543a]">✓</span>
+                            <div>
+                                <h4 className="font-semibold text-[#214a34]">판매 취소 사유</h4>
+                                <p className="text-xs text-[#5d6f62]">이번 화면에서 취소가 완료된 사유입니다.</p>
+                            </div>
+                        </div>
+                        <p className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-white/80 px-3 py-2 text-sm text-[#26392d]">{recentSaleCancellationReason.reason}</p>
+                    </aside>}
+                    {saleMutationStocks.length > 0 && <section aria-label="정정·취소 후 현재고" className="mt-3 rounded-lg bg-[#f5f7f3] p-3">
+                        <h4 className="font-semibold">현재고</h4>
+                        <ul>{saleMutationStocks.map(stock => <li key={stock.itemId}>
+                            {itemsState.items.find(item => String(item.id) === String(stock.itemId))?.name ?? `품목 #${stock.itemId}`}
+                            {' · '}{formatInteger(stock.quantity)} {unitLabels[stock.unit] ?? stock.unit}
+                        </li>)}</ul>
+                    </section>}
+                    {saleDetail.result && canMutateSale && !saleDetail.result.cancelled && <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                        <AdjustmentForm key={`${saleDetail.result.id}:correction:${saleDetail.result.effectiveQuantity}:${saleDetail.result.effectiveAmount}`}
+                            title="판매 정정" initialQuantity={saleDetail.result.effectiveQuantity}
+                            initialAmount={saleDetail.result.effectiveAmount} includeAmount onSubmit={correctSelectedSale}
+                            onRefresh={refreshSelectedSale}/>
+                        <AdjustmentForm key={`${saleDetail.result.id}:cancellation`} title="판매 취소"
+                            onSubmit={cancelSelectedSale} onRefresh={refreshSelectedSale}/>
+                    </div>}
                 </section>}
             </section>}
         </section>
