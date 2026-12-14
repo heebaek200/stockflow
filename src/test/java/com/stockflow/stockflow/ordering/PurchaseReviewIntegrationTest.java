@@ -230,11 +230,12 @@ class PurchaseReviewIntegrationTest {
     @Test
     void unitsFailureRollsBackHeaderLinesAndUnits() {
         PurchaseService.OrderView original=purchases.saveOrder(principal,store,null,new PurchaseService.OrderInput(supplierA,LocalDate.of(2026,12,8),List.of(new PurchaseService.LineInput(low,500L))));
-        String trigger="purchase_unit_failure_"+store;
-        jdbc.execute("CREATE TRIGGER "+trigger+" BEFORE INSERT ON purchase_order_line FOR EACH ROW BEGIN IF NEW.purchase_order_id="+original.id()+" THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='unit rollback'; END IF; END");
+        String constraint="purchase_unit_failure_"+store;
+        jdbc.execute("ALTER TABLE purchase_order_line ADD CONSTRAINT "+constraint+" CHECK (purchase_order_id <> "+original.id()+" OR quantity <> 900)");
         try {
-            org.assertj.core.api.Assertions.assertThatThrownBy(()->purchases.saveOrder(principal,store,original.id(),new PurchaseService.OrderInput(supplierB,LocalDate.of(2026,12,9),List.of(new PurchaseService.LineInput(low,900L),new PurchaseService.LineInput(high,7L))))).isInstanceOf(RuntimeException.class);
-        } finally { jdbc.execute("DROP TRIGGER "+trigger); }
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->purchases.saveOrder(principal,store,original.id(),new PurchaseService.OrderInput(supplierB,LocalDate.of(2026,12,9),List.of(new PurchaseService.LineInput(low,900L),new PurchaseService.LineInput(high,7L))))).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class).hasMessageContaining(constraint);
+        } finally { jdbc.execute("ALTER TABLE purchase_order_line DROP CHECK "+constraint); }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME=?",Long.class,constraint)).isZero();
         assertThat(purchases.order(principal,store,original.id())).isEqualTo(original);
     }
 

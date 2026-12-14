@@ -40,3 +40,12 @@ test('전화번호 뒤 공백과 내선 메모의 순차 입력을 보존한다'
   }
   assert.equal(value, '010-1234-5678 내선 12')
 })
+
+test('전화번호만 앞뒤 공백과 함께 붙여넣으면 공백 제거 후 포맷한다', () => {
+  for (const raw of ['01012345678 ', ' 01012345678 ', '\t01012345678\n', ' 02-1234-5678 ']) {
+    const result = editSupplierContact('', raw, raw.length, 'insertFromPaste')
+    assert.equal(result.value, raw.includes('02-') ? '02-1234-5678' : '010-1234-5678')
+    assert.equal(result.cursor, result.value.length)
+    assert.equal(validateSupplier({ name: '유통', contact: result.value }).contact, result.value)
+  }
+})

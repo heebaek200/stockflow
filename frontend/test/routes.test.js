@@ -72,3 +72,14 @@ test('restricts store screens and store management to owners', () => {
   assert.equal(routes.ownerAccessPath('/stores/27/items', staff), '/account')
   assert.equal(routes.ownerAccessPath('/stores/27/dashboard', owner), '/stores/27/dashboard')
 })
+
+test('main 점원 업무 규칙과 거래처·발주 점주 전용 규칙을 함께 보존한다', () => {
+  const owner = { role: 'OWNER' }, staff = { role: 'STAFF', entitlementActive: true, staffContext: { storeId: 9, canViewDashboard: false } }
+  assert.equal(routes.ownerAccessPath('/stores/9/work', owner), '/account')
+  assert.equal(routes.ownerAccessPath('/suppliers', owner), '/suppliers')
+  assert.equal(routes.ownerAccessPath('/stores/9/orders', owner), '/stores/9/orders')
+  assert.equal(routes.ownerAccessPath('/suppliers', staff), '/account')
+  assert.equal(routes.ownerAccessPath('/stores/9/orders', staff), '/account')
+  assert.equal(routes.staffHomePath(staff), '/stores/9/work')
+  assert.equal(routes.staffHomePath({ ...staff, staffContext: { ...staff.staffContext, canViewDashboard: true } }), '/stores/9/dashboard')
+})

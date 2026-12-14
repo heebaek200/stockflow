@@ -62,7 +62,11 @@ export function OrderForm({ order, suppliers, items, onSave, onCancel, isMutatio
     return previous ? { ...item, baseUnit: previous.baseUnit, name: previous.baseUnit == null ? `${item.name} · 단위 확인 불가` : item.name } : item
   })
   function change(name, value) { setValues(current => ({ ...current, [name]: value })); save.clearError() }
-  function changeRow(index, name, value) { change('items', values.items.map((row, i) => i === index ? { ...row, [name]: value } : row)) }
+  function changeRow(index, name, value) {
+    const previous = name === 'itemId' ? order?.items.find(item => String(item.itemId) === value && item.baseUnit == null) : undefined
+    change('items', values.items.map((row, i) => i === index
+      ? { ...row, [name]: value, ...(previous ? { quantity: String(previous.quantity) } : {}) } : row))
+  }
   async function submit(event) {
     event.preventDefault()
     if (save.pending || disabled || isMutationPending?.()) return

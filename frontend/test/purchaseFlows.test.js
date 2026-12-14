@@ -277,3 +277,29 @@ test('마지막 페이지 삭제 후 유효한 이전 페이지로 보정한다'
   assert.match(point.textContent, /1 페이지/)
   assert.match(point.querySelector('tbody').textContent, /첫 거래처/)
 })
+
+for (const scenario of ['제거 후 재추가', '다른 품목 변경 후 재선택']) {
+  test(`단위 미확인 품목 ${scenario} 시 저장 수량을 복원하고 저장한다`, async t => {
+    const previous = { ...order, items: [{ itemId: 2, itemName: '기존 품목', quantity: 7, baseUnit: null }, { itemId: 3, itemName: '유지 품목', quantity: 2, baseUnit: 'G' }] }
+    const sent = []
+    await mount(t, { orders: true, handler(path, query, options) {
+      if (options.method === 'PUT') { sent.push(JSON.parse(options.body)); return ok(previous) }
+      if (path.endsWith('/orders/9')) return ok(previous)
+      if (path.endsWith('/orders')) return ok({ items: [previous], totalElements: 1 })
+      if (path.endsWith('/suppliers')) return ok({ items: [{ id: 1, name: '유통' }], totalElements: 1 })
+      return ok({ items: [{ id: 2, name: '기존 품목', baseUnit: 'ML' }, { id: 3, name: '유지 품목', baseUnit: 'G' }, { id: 4, name: '다른 품목', baseUnit: 'EA' }], totalElements: 3 })
+    } })
+    await click('2026-12-11'); await click('발주 수정')
+    let index = 0
+    if (scenario === '제거 후 재추가') { await click('품목 1 제거'); await click('품목 추가'); index = 1 }
+    else { await change('items[0].itemId', '4'); await change('items[0].quantity', '99') }
+    await change(`items[${index}].itemId`, '2')
+    const quantity = point.querySelector(`[name="items[${index}].quantity"]`)
+    assert.equal(quantity.value, '7')
+    assert.equal(quantity.disabled, true)
+    await click('발주 저장')
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].items.find(row => row.itemId === 2).quantity, 7)
+    assert.equal(point.querySelector('[name="orderedOn"]'), null)
+  })
+}

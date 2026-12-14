@@ -12,3 +12,11 @@ export async function resolveStoreSelectionPath(storeId, loadChecklist) {
   const onboardingComplete = onboardingSteps.every(step => Boolean(completedAtByCode.get(step.code)))
   return routes.storeSelectionPath(storeId, { onboardingComplete })
 }
+
+/** 점포별 서버 상태를 확인하고 선택 기록을 남긴 뒤, 유일한 진입 동작을 실행한다. */
+export async function openStoreSelection(storeId, accountId, { loadChecklist, markSelected, navigate }) {
+  const path = await resolveStoreSelectionPath(storeId, loadChecklist)
+  markSelected(accountId, storeId)
+  navigate(path)
+  return path
+}
