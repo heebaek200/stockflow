@@ -8,9 +8,9 @@
 | 수동 배포 및 장애 복구 | [#84 배포와 복구 검증](issue-84-aws-demo-cicd.md#deploy-and-recover) |
 | DuckDNS HTTPS 설정 | [#89 도메인용 Nginx 예제 설치](issue-89-demo-email-social-login.md#18-duckdns-https-서버-연결-및-두-주소-확인) |
 | AWS 리전 | 시드니 `ap-southeast-2` |
-| EC2 | `stockflow-server-1` |
+| EC2 | A `stockflow-server-1` (Nginx·백엔드·공유 Redis), B `stockflow-server-2` (백엔드) |
 | RDS | `database-stockflow` |
-| EC2 작업 디렉터리 | `~/stockflow-demo` |
+| Compose 작업 디렉터리 | A `/home/ubuntu/stockflow-demo`, B `/etc/stockflow/backend-b` |
 | 공개 시연 주소 | [DuckDNS HTTPS 주소](https://stockflow-demo.duckdns.org) |
 
 공용 개발·시연·운영의 이메일 발송은 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`에 STARTTLS
@@ -20,44 +20,54 @@ DB 변경 시 [배포 DB 스키마 운영](db-schema-operations.md)을 따릅니
 
 ## 퇴근 직전 · 서비스 중지
 
-1. 시연 환경을 사용하는 팀원이 없는지 확인한다. **Actions → Demo deployment**에 대기 또는 진행 중인 실행이 있으면 끝날 때까지 기다린다. Actions가 실패하거나 취소된 경우에는 시드니 리전 **Systems Manager → Run Command**에서 해당 실행의 원격 명령도 종료됐는지 확인한다. EC2에 SSH로 접속해 백엔드와 Redis를 순서대로 중지한다.
+1. 팀원의 시연·DB 작업과 **Actions → Demo deployment** 실행이 끝난 뒤 진행한다. 배포가 취소되거나 실패했다면 **Systems Manager → Run Command**에서 해당 원격 명령도 종료됐는지 확인한다.
+2. **B의 Session Manager 셸**에서 백엔드를 먼저 중지한다.
 
    ```bash
-   cd ~/stockflow-demo &&
-     sudo docker compose stop backend &&
-     sudo docker compose stop redis &&
-     sudo docker compose ps --all --format '{{.Service}}: {{.State}}' backend redis
+   sudo docker compose --project-directory /etc/stockflow/backend-b stop backend
    ```
 
-2. `backend: exited`와 `redis: exited`를 확인한 뒤 **RDS → 데이터베이스 → `database-stockflow` → 작업 → 일시 중지**를 실행한다.
-3. **EC2 → 인스턴스 → `stockflow-server-1` → 인스턴스 상태 → 인스턴스 중지(Stop)**를 실행한다. RDS와 EC2가 모두 `중지됨(Stopped)`이면 완료다.
+3. **A의 관리자 셸**에서 백엔드를 중지한 뒤 공유 Redis를 중지한다.
 
-같은 주소와 데이터로 복구할 수 있도록 EC2 인스턴스, 탄력적 IP, DuckDNS A 레코드와 Compose 볼륨을 유지한다. 중지 중에는 시연 URL과 인증서 자동 갱신을 사용할 수 없다.
+   ```bash
+   sudo docker compose --project-directory /home/ubuntu/stockflow-demo stop backend &&
+     sudo docker compose --project-directory /home/ubuntu/stockflow-demo stop redis
+   ```
+
+4. 두 서버의 중지 명령이 성공하면 **RDS → 데이터베이스 → `database-stockflow` → 작업 → 일시 중지**를 실행한다. **EC2 → 인스턴스**에서 `stockflow-server-1`과 `stockflow-server-2`를 선택하고 **인스턴스 상태 → 인스턴스 중지(Stop)**를 실행한다. RDS 한 대와 EC2 두 대가 모두 `중지됨(Stopped)`이면 완료다.
+
+기존 컨테이너와 Redis 볼륨, A의 탄력적 IP와 DuckDNS A 레코드는 유지한다. 중지 중에는 시연 URL과 인증서 자동 갱신을 사용할 수 없다.
 
 ## 출근 직후 · 서비스 복구
 
-1. 같은 리전에서 RDS와 EC2를 시작한다. RDS가 `사용 가능(Available)`이고 EC2 상태 검사가 통과하면 기존 탄력적 IP로 SSH 접속한다.
-2. Redis를 시작하고 `PONG`을 확인한다.
+1. 시드니 리전에서 RDS `database-stockflow`와 EC2 두 대를 시작한다. RDS가 `사용 가능(Available)`이고 EC2 상태 검사가 통과하면 A·B에 접속한다. B는 **EC2 → stockflow-server-2 → 연결 → Session Manager**를 사용한다.
+2. **A**에서 공유 Redis를 먼저 시작한다. `PONG`이 나오면 다음 단계로 진행한다.
 
    ```bash
-   cd ~/stockflow-demo &&
-     sudo docker compose start redis &&
-     sudo docker compose exec -T redis redis-cli PING
+   sudo docker compose --project-directory /home/ubuntu/stockflow-demo start redis &&
+     sudo docker compose --project-directory /home/ubuntu/stockflow-demo exec -T redis redis-cli PING
    ```
 
-3. `PONG`이 확인되면 백엔드와 Nginx를 시작한다. `docker compose start backend`는 중지 직전 컨테이너를 재사용한다. 컨테이너가 삭제된 경우에는 [#84 백엔드 재생성 절차](issue-84-aws-demo-cicd.md#recreate-backend)에서 마지막 정상 버전의 override를 확인한다.
+3. **A**에서 백엔드와 Nginx를 시작하고 인증서 갱신 상태를 확인한다.
 
    ```bash
-   cd ~/stockflow-demo &&
-     sudo docker compose start backend &&
+   sudo docker compose --project-directory /home/ubuntu/stockflow-demo start backend &&
      sudo nginx -t &&
      sudo systemctl start nginx &&
      sudo /snap/bin/certbot renew --cert-name stockflow-demo-domain &&
      systemctl is-active snap.certbot.renew.timer
    ```
 
-4. 백엔드 기동 후 로컬 PC에서 DuckDNS HTTPS 주소의 `/login` `200`과 미인증 `/api/auth/me` `401 application/json`을 모두 확인한다. API가 `502`이거나 HTML을 반환하면 [백엔드 직접 호출과 Nginx 응답 비교](issue-89-demo-email-social-login.md#18-a-백엔드와-두-https-api-응답-비교)를 실행한다. TLS 오류가 나면 Certbot의 인증서 만료일과 HTTP `80`의 ACME 경로를 확인한다. 기존 탄력적 IPv4로 HTTPS를 점검할 때는 `stockflow-demo-ip` 인증서 만료일도 확인한다.
-5. 새 배포를 시작하기 전에 **Systems Manager → Fleet Manager → 관리형 노드**에서 `stockflow-server-1`의 Ping 상태가 `Online`인지 확인한다. 목록에서 빠졌으면 [#84 SSM 연결 진단](issue-84-aws-demo-cicd.md#ssm-setup)을 참조한다.
+4. **B**에서 기존 백엔드 컨테이너를 시작한다. 기동 후 아래 두 번째 명령이 `401`을 반환하면 B가 준비된 것이다.
+
+   ```bash
+   sudo docker compose --project-directory /etc/stockflow/backend-b start backend
+   curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api/auth/me
+   ```
+
+5. 로컬 PC에서 A의 DuckDNS HTTPS 주소로 `/login`이 `200`, 미인증 `/api/auth/me`가 `401 application/json`을 반환하는지 확인한다. API가 `502`이거나 HTML을 반환하면 [백엔드 직접 호출과 Nginx 응답 비교](issue-89-demo-email-social-login.md#18-a-백엔드와-두-https-api-응답-비교)를 따른다. TLS 오류가 나면 Certbot 만료일과 HTTP `80`의 ACME 경로를 확인한다. 탄력적 IPv4로 HTTPS를 점검할 때는 `stockflow-demo-ip` 인증서 만료일도 확인한다.
+
+`docker compose start`는 중지 직전 버전의 컨테이너를 재사용한다. A의 백엔드 컨테이너가 삭제됐다면 [#84 백엔드 재생성 절차](issue-84-aws-demo-cicd.md#recreate-backend)를 따른다. 새 배포 전에는 **Systems Manager → Fleet Manager**에서 대상 EC2의 Ping 상태가 `Online`인지 확인한다. [SSM 연결 진단](issue-84-aws-demo-cicd.md#ssm-setup)
 
 Actions가 배포 실패 또는 서버 상태 미확인을 보고하면 Summary의 SSM Command ID로 Run Command를 확인한다. 공개 HTTPS 검사만 실패한 경우 EC2에 적용된 버전과 복구 디렉터리를 먼저 확인한다. [#84 수동 복구](issue-84-aws-demo-cicd.md#manual-recovery)
 
@@ -97,7 +107,7 @@ Actions가 배포 실패 또는 서버 상태 미확인을 보고하면 Summary�
 | 3 | DuckDNS A 레코드에서 시연 탄력적 IPv4를 제거한 뒤 해당 IP를 연결 해제하고 릴리스한다. | DuckDNS가 이전 IP를 반환하지 않음. 프로젝트 탄력적 IP 할당 없음 |
 | 4 | 시연 RDS를 삭제한다. 최종 스냅샷·자동 백업 보존 여부는 사전 결정에 따른다. 수동 스냅샷과 보존된 자동 백업은 별도로 확인한다. | RDS 삭제, 보존 대상 이외의 스냅샷과 백업 없음 |
 | 5 | 프로젝트 ECR의 이미지와 저장소를 정리한다. | 보관 결정에 해당하지 않는 프로젝트 이미지와 저장소 없음 |
-| 6 | 프로젝트 전용 IAM 역할·인스턴스 프로파일·보안 그룹과 GitHub 시연 배포 시크릿 3개를 정리한다. | 배포 역할 `stockflow-demo-github-deploy`와 `DEMO_AWS_ROLE_ARN`, `DEMO_EC2_INSTANCE_ID`, `DEMO_HTTPS_ORIGIN` 제거 확인 |
+| 6 | 프로젝트 전용 IAM 역할·인스턴스 프로파일·보안 그룹과 [GitHub 시연 배포 시크릿](issue-84-aws-demo-cicd.md#09-github-actions-저장소-시크릿-등록)을 정리한다. | 배포 역할 `stockflow-demo-github-deploy`와 등록된 시연 배포 시크릿 제거 확인 |
 
 공유 리소스, 기본 VPC 및 기본 보안 그룹은 삭제 대상에서 제외한다. GitHub OIDC 공급자를 신뢰하는 다른 IAM 역할이 있으면 공급자를 보존한다. 프로젝트 전용으로 추가한 유료 리소스와 Billing의 잔여 비용을 확인한다. [AWS OIDC 공급자 삭제 영향](https://docs.aws.amazon.com/IAM/latest/APIReference/API_DeleteOpenIDConnectProvider.html)
 
@@ -114,3 +124,4 @@ Actions가 배포 실패 또는 서버 상태 미확인을 보고하면 Summary�
 | [#83](issue-83-aws-demo-first-deploy.md) | 대기 | 첫 중지·복구 검증 대기 | 중지 상태 및 복구 후 HTTPS 응답 캡처 |
 | [#84](issue-84-aws-demo-cicd.md) | 2026-12-08 | V004 적용, 수동 트리거 배포와 이전 버전 복구, 공개 HTTPS 확인. EC2·RDS 중지 후 재개 검증 대기 | [의도적 복구 시험](https://github.com/heebaek200/stockflow/actions/runs/47968412661) · [정상 배포](https://github.com/heebaek200/stockflow/actions/runs/47969359205) |
 | [#89](issue-89-demo-email-social-login.md) | 2026-12-09 | DuckDNS 시연 주소와 Certbot 갱신을 적용하고 CI/CD의 공개 HTTPS 검사 통과 확인 | [DuckDNS 적용 후 정상 배포](https://github.com/heebaek200/stockflow/actions/runs/48266774740) |
+| [#85](issue-85-aws-two-app-servers.md) | 2026-12-14 | 출근 직후 서비스 복구 절차에 따라 RDS와 A·B 두 서버의 시연 환경을 복구했다. | 운영자 복구 완료 확인 |

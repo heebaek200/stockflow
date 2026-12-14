@@ -14,6 +14,8 @@ mode=$4
 [[ "$origin" =~ ^https://[A-Za-z0-9.-]+$ ]]
 [[ "$mode" == deploy || "$mode" == test-rollback ]]
 
+# Let the runner restore B if A cannot even prepare its recovery directory.
+trap 'printf "DEPLOY_FAILED_STAGE=baseline\nDEPLOY_RESULT=before-switch\n"' EXIT
 cd /home/ubuntu/stockflow-demo
 exec 9>/var/lock/stockflow-demo-deploy.lock
 flock -n 9 || { echo 'Another StockFlow deployment is in progress.'; exit 1; }
@@ -151,6 +153,7 @@ mv -T "$web_root" "$work/previous-frontend"
 mv -T "$work/next-frontend" "$web_root"
 
 stage=verify-https
+[[ $(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q backend)") == "$backend_image" ]]
 if ! verify_demo_https "$origin" --connect-to '::127.0.0.1:' >> "$work/deploy.log" 2>&1; then
   exit 1
 fi
