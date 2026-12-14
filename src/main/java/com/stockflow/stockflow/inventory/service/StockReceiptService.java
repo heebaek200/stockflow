@@ -16,12 +16,18 @@ import com.stockflow.stockflow.inventory.entity.Item;
 import com.stockflow.stockflow.inventory.entity.StockMovement;
 import com.stockflow.stockflow.inventory.entity.StockReceipt;
 import com.stockflow.stockflow.inventory.entity.StockReceiptLine;
+import com.stockflow.stockflow.inventory.entity.StockReceiptAttempt.Key;
 import com.stockflow.stockflow.inventory.enums.MovementType;
 import com.stockflow.stockflow.inventory.repository.ItemRepository;
+import com.stockflow.stockflow.inventory.repository.StockReceiptAttemptRepository;
+import com.stockflow.stockflow.inventory.repository.StockReceiptAttemptRepository.StoredAttempt;
 import com.stockflow.stockflow.inventory.repository.StockReceiptLineRepository;
 import com.stockflow.stockflow.inventory.repository.StockReceiptRepository;
 import com.stockflow.stockflow.store.entity.Store;
 import jakarta.persistence.EntityManager;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -39,6 +45,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 /** 점포별 실입고 등록과 이력 조회를 처리한다. */
 @Service
@@ -52,6 +59,8 @@ public class StockReceiptService {
     private final ItemRepository items;
     private final StockChangeService changes;
     private final EntityManager entityManager;
+    private final StockReceiptAttemptRepository attempts;
+    private final ObjectMapper json;
 
     /**
      * 실제 입고 한 건을 등록하고, 반영 직후 품목별 현재고와 버전을 반환한다.
@@ -64,10 +73,24 @@ public class StockReceiptService {
      * 변동 이력이 모두 롤백된다. 성공 응답의 품목 순서는 원래 요청 순서를 따른다.
      */
     @Transactional
-    public StockReceiptResponse.Created create(AccountPrincipal principal, long storeId,
+    public StockReceiptResponse.Created create(AccountPrincipal principal, long storeId, String requestKey,
                                                StockReceiptRequest.Create request) {
         // 입고 데이터를 저장하기 전에 현재 점포 범위와 유효 이용권을 공통 인가로 확인한다.
         authorization.require(principal, storeId, StoreAuthorization.Permission.STORE_WRITE);
+
+        Instant receivedAt = request.receivedAt().truncatedTo(ChronoUnit.MICROS);
+        Key attemptKey = requestKey == null ? null
+                : new Key(storeId, principal.role().name(), principal.accountId(), requestKey);
+        if (attemptKey != null) {
+            byte[] hash = requestHash(receivedAt, request.items());
+            StoredAttempt prior = attempts.lock(attemptKey, hash);
+            if (!MessageDigest.isEqual(hash, prior.requestHash())) {
+                throw new BusinessException(ErrorCode.CONFLICT);
+            }
+            if (prior.responseBody() != null) {
+                return json.readValue(prior.responseBody(), StockReceiptResponse.Created.class);
+            }
+        }
 
         Set<Long> seenItemIds = new HashSet<>();
         for (var input : request.items()) {
@@ -89,7 +112,6 @@ public class StockReceiptService {
                 ? entityManager.getReference(Staff.class, principal.accountId()) : null;
 
         // 헤더와 변동 이력이 DATETIME(6)의 같은 시각을 기록하도록 정밀도를 맞춘다.
-        Instant receivedAt = request.receivedAt().truncatedTo(ChronoUnit.MICROS);
         // 이번 요청의 모든 상세를 같은 헤더에 연결한다. 이후 품목 처리에 실패하면 이 헤더도 함께 롤백된다.
         StockReceipt receipt = receipts.save(StockReceipt.record(
                 entityManager.getReference(Store.class, storeId),
@@ -131,7 +153,24 @@ public class StockReceiptService {
             // 현재고 응답은 잠금 순서와 별개로 원래 요청 순서를 유지한다.
             stocks[input.index()] = InventoryResponse.Stock.from(movement.getStockBalance());
         }
-        return new StockReceiptResponse.Created(receipt.getId(), List.of(stocks));
+        StockReceiptResponse.Created created = new StockReceiptResponse.Created(receipt.getId(), List.of(stocks));
+        if (attemptKey != null) {
+            attempts.complete(attemptKey, created.id(), json.writeValueAsString(created));
+        }
+        return created;
+    }
+
+    /** 저장 정밀도의 시각과 요청 순서의 정수 값으로 본문 비교값을 만든다. */
+    private static byte[] requestHash(Instant receivedAt, List<StockReceiptRequest.Line> lines) {
+        StringBuilder canonical = new StringBuilder(receivedAt.toString());
+        for (StockReceiptRequest.Line line : lines) {
+            canonical.append('|').append(line.itemId()).append(':').append(line.quantity());
+        }
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("실입고 요청 비교값을 생성하지 못했습니다.", exception);
+        }
     }
 
     /** 한국 업무일과 품목으로 필터링한 입고 목록을 조회한다. */
