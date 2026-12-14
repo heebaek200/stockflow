@@ -42,6 +42,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -2224,6 +2225,81 @@ class InventoryApiIntegrationTest {
         return deductionPath(store, "sales") + "/" + sale + "/" + action;
     }
 
+    /** 같은 내용의 별개 입고는 새 키로 저장하고, 기존 키의 응답은 최초 현재고까지 보존한다. */
+    @Test
+    void separateReceiptKeysPreserveIdenticalRealReceipts() throws Exception {
+        StoreFixture store = createStore();
+        grantEntitlement(store.login().principal().accountId());
+        long item = createItem(store);
+        String firstKey = UUID.randomUUID().toString();
+        String secondKey = UUID.randomUUID().toString();
+
+        long first = createdId(postKeyedReceipt(store, firstKey, item, 2).andExpect(status().isCreated()));
+        long second = createdId(postKeyedReceipt(store, secondKey, item, 2).andExpect(status().isCreated()));
+        long replay = createdId(postKeyedReceipt(store, firstKey, item, 2).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.stocks[0].quantity").value(2))
+                .andExpect(jsonPath("$.data.stocks[0].version").value(1)));
+
+        assertThat(second).isNotEqualTo(first);
+        assertThat(replay).isEqualTo(first);
+        postKeyedReceipt(store, firstKey, item, 3).andExpect(status().isConflict());
+        assertThat(receiptCount(store)).isEqualTo(2);
+        assertThat(balanceValue(item, "quantity")).isEqualTo(4);
+    }
+
+    /** 첫 요청의 커밋이 늦어질 때도 같은 키로 재시도하면 재고를 한 번만 반영한다. */
+    @Test
+    void concurrentReceiptRetriesWaitForFirstCommitAndReuseItsResult() throws Exception {
+        StoreFixture store = createStore();
+        grantEntitlement(store.login().principal().accountId());
+        long item = createItem(store);
+        String key = UUID.randomUUID().toString();
+        CountDownLatch firstWritten = new CountDownLatch(1);
+        CountDownLatch allowCommit = new CountDownLatch(1);
+        CountDownLatch retryStarted = new CountDownLatch(1);
+
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            Future<Long> first = workers.submit(() -> transaction.execute(status -> {
+                try {
+                    long id = createdId(postKeyedReceipt(store, key, item, 2).andExpect(status().isCreated()));
+                    firstWritten.countDown();
+                    assertThat(allowCommit.await(10, TimeUnit.SECONDS)).isTrue();
+                    return id;
+                } catch (Exception exception) {
+                    throw new IllegalStateException(exception);
+                }
+            }));
+            try {
+                assertThat(firstWritten.await(10, TimeUnit.SECONDS)).isTrue();
+                Future<Long> retry = workers.submit(() -> {
+                    retryStarted.countDown();
+                    return createdId(postKeyedReceipt(store, key, item, 2).andExpect(status().isCreated()));
+                });
+                assertThat(retryStarted.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> retry.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                allowCommit.countDown();
+                assertThat(retry.get(10, TimeUnit.SECONDS)).isEqualTo(first.get(10, TimeUnit.SECONDS));
+                assertReceiptMovement(first.get(10, TimeUnit.SECONDS), item, 2);
+            } finally {
+                allowCommit.countDown();
+            }
+        }
+        assertThat(receiptCount(store)).isEqualTo(1);
+        assertThat(balanceValue(item, "quantity")).isEqualTo(2);
+        assertThat(balanceValue(item, "version")).isEqualTo(1);
+    }
+
+    /** 같은 업무 시각을 사용해 요청 키의 차이만 비교한다. */
+    private ResultActions postKeyedReceipt(StoreFixture store, String key, long item, long quantity) throws Exception {
+        return mvc.perform(post(receipts(store))
+                .header(HttpHeaders.AUTHORIZATION, store.authorization())
+                .header("Idempotency-Key", key)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"receivedAt":"2026-12-08T09:30:00+09:00","items":[%s]}
+                        """.formatted(receiptInput(item, quantity))));
+    }
+
     /** 역순으로 요청해도 원래 응답 순서와 입고 상세·현재고·변동 연결이 일치한다. */
     @Test
     void createsOneReceiptAndLinksBothStockMovementsToItsLines() throws Exception {
@@ -2486,6 +2562,10 @@ class InventoryApiIntegrationTest {
             sessions.revoke(login.principal());
         }
         for (long owner : owners) {
+            jdbc.update("""
+                    DELETE a FROM stock_receipt_request a JOIN store s ON s.id = a.store_id
+                    WHERE s.owner_id = ?
+                    """, owner);
             // 정정·취소 행이 원본 변동을 참조하므로 원본보다 먼저 삭제한다.
             jdbc.update("""
                     DELETE m FROM stock_movement m JOIN stock_balance b ON b.id = m.stock_balance_id
