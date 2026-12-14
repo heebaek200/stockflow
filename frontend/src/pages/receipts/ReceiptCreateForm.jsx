@@ -8,34 +8,44 @@ import {useRequestState} from '../../hooks/useRequestState.js'
 import {validateReceiptForm} from './receiptForm.js'
 
 /** 다품목 입고를 한 요청으로 제출하고, 저장 실패 시 입력과 행별 오류를 유지한다. */
-export function ReceiptCreateForm({storeId, items, onSave, onReadError, outcomeUnknown = false, initialBody}) {
+export function ReceiptCreateForm({
+    storeId, items, onSave, onReadError, retryError, onClearRetryError, outcomeUnknown = false, initialBody,
+}) {
     const [receivedAt, setReceivedAt] = useState(() => initialBody?.receivedAt.slice(0, 16) ?? '')
     const [lines, setLines] = useState(() => initialBody?.items.map((line, key) => ({...line, key})) ?? [emptyLine(0)])
     const nextKey = useRef(lines.length)
     const save = useRequestState()
-    const fields = save.error?.fields
+    const error = retryError ?? save.error
+    const fields = error?.fields
+
+    /** 입력을 바꾸면 이전 제출과 재확인의 오류를 함께 지운다. */
+    function clearErrors() {
+        save.clearError()
+        onClearRetryError?.()
+    }
 
     function changeLine(key, field, value) {
         setLines(current => current.map(line => line.key === key ? {...line, [field]: value} : line))
-        save.clearError()
+        clearErrors()
     }
 
     function addLine() {
         const line = emptyLine(nextKey.current++)
         setLines(current => [...current, line])
-        save.clearError()
+        clearErrors()
     }
 
     function removeLine(key) {
         setLines(current => current.filter(line => line.key !== key))
         // 행이 빠지면 서버의 배열 인덱스와 이전 오류의 위치가 달라진다.
-        save.clearError()
+        clearErrors()
     }
 
     function submit(event) {
         event.preventDefault()
         if (save.pending || outcomeUnknown) return
 
+        onClearRetryError?.()
         return save.run(async () => {
             await onSave(validateReceiptForm({receivedAt, items: lines}))
 
@@ -54,7 +64,7 @@ export function ReceiptCreateForm({storeId, items, onSave, onReadError, outcomeU
                            type="datetime-local" step={60} required value={receivedAt} error={fields?.receivedAt}
                            onChange={event => {
                                setReceivedAt(event.target.value);
-                               save.clearError()
+                               clearErrors()
                            }}/>
 
                 {lines.map(({key, itemId, quantity}, index) => {
@@ -90,7 +100,7 @@ export function ReceiptCreateForm({storeId, items, onSave, onReadError, outcomeU
                 </div>
             </fieldset>
 
-            <FormError error={save.error}/>
+            <FormError error={error}/>
             {fields?.items && <StatusMessage error>{fields.items}</StatusMessage>}
         </form>
     )
@@ -107,6 +117,10 @@ export function ReceiptItemSelect({label, name, items, value, onChange, error, r
                     aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}
                     className="w-full rounded-lg border border-[#c9d6cb] bg-white px-3 py-2.5">
                 <option value="">{required ? '품목을 선택해 주세요' : '전체 품목'}</option>
+                {/* 새로고침 후 활성 목록에서 사라진 품목도 오류가 난 행에서 식별할 수 있게 한다. */}
+                {required && value && !items.some(item => String(item.id) === value) && (
+                    <option value={value} disabled>품목 #{value} (선택할 수 없음)</option>
+                )}
                 {items.map(item => (
                     <option key={item.id} value={String(item.id)}>{item.name} · {item.baseUnit}</option>
                 ))}

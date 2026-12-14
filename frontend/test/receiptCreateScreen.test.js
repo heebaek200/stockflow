@@ -289,6 +289,72 @@ test('서버 저장 후 응답이 끊기면 같은 키만 다시 보내고 재�
   assert.equal(field('items[0].quantity').value, '')
 })
 
+test('같은 요청이 품목 오류로 거절되면 다른 행을 유지하고 새 키로 수정한 입고를 저장한다', async context => {
+  const requests = []
+  const activeItems = [...items]
+  const itemError = '이 점포의 활성 품목을 선택해 주세요.'
+  let receipt
+  const reopen = await mount(context, {
+    catalog: activeItems,
+    save(body, key) {
+      requests.push({ body, key })
+      if (requests.length <= 2) throw new TypeError('응답 연결 끊김')
+      if (body.items.some(line => !activeItems.some(item => item.id === line.itemId))) {
+        return Response.json({
+          code: 'VALIDATION_FAILED', message: '입력값을 확인해 주세요.',
+          errors: [{ field: 'items[0].itemId', code: 'INVALID_VALUE', message: itemError }],
+        }, { status: 400 })
+      }
+      receipt = { id: 31, receivedAt: body.receivedAt, cancelled: false,
+        items: [{ ...body.items[0], lineId: 1, effectiveQuantity: body.items[0].quantity }] }
+      return ok({ id: receipt.id, stocks: [{ itemId: 8, quantity: 24, unit: 'ML', version: 2 }] })
+    },
+    history(path) {
+      if (path.pathname.endsWith('/31')) return ok(receipt)
+      return ok({ items: receipt ? [receipt] : [], page: 0, size: 20, totalElements: Number(Boolean(receipt)) })
+    },
+  })
+
+  await fill('receivedAt', '2026-12-11T09:00')
+  await fill('items[0].itemId', '7')
+  await fill('items[0].quantity', '2')
+  await click('품목 추가')
+  await fill('items[1].itemId', '8')
+  await fill('items[1].quantity', '4')
+  await click('입고 저장')
+  activeItems.shift()
+  await reopen()
+  assert.equal(field('items[0].itemId').value, '7')
+  assert.equal(field('items[0].quantity').value, '2')
+  assert.ok(field('receivedAt').matches(':disabled'))
+
+  await click('같은 요청 다시 확인')
+  assert.deepEqual(requests[1], requests[0])
+  assert.ok(field('receivedAt').matches(':disabled'))
+  assert.equal(sessionStorage.length, 1)
+
+  await click('같은 요청 다시 확인')
+  assert.deepEqual(requests[2], requests[0])
+  assert.equal(sessionStorage.length, 0)
+  const rejected = field('items[0].itemId')
+  assert.ok(rejected.matches(':enabled'))
+  assert.equal(rejected.getAttribute('aria-invalid'), 'true')
+  assert.equal(document.getElementById(rejected.getAttribute('aria-describedby')).textContent, itemError)
+  assert.equal(field('items[1].itemId').value, '8')
+  assert.equal(field('items[1].quantity').value, '4')
+
+  await click('품목 1 제거')
+  assert.equal(field('items[0].itemId').value, '8')
+  assert.equal(field('items[0].quantity').value, '4')
+  assert.equal(field('receivedAt').value, '2026-12-11T09:00')
+  assert.ok(!mountPoint.textContent.includes(itemError))
+  await click('입고 저장')
+  assert.equal(requests.length, 4)
+  assert.notEqual(requests[3].key, requests[0].key)
+  assert.deepEqual(requests[3].body, { ...requests[0].body, items: [{ itemId: 8, quantity: 4 }] })
+  assert.match(mountPoint.textContent, /우유 · 현재고 24 ML/)
+})
+
 test('만료된 점주는 등록 없이 조회할 수 있고, 페이지 이동은 조회 조건을 보존한다', async context => {
   const reads = []
   await mount(context, {

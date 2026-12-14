@@ -23,6 +23,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     const [catalogRetry, setCatalogRetry] = useState(0)
     const [createdStocks, setCreatedStocks] = useState()
     const [unknownSave, setUnknownSave] = useState(() => readPendingAttempt(attemptStorageKey))
+    const [retryError, setRetryError] = useState()
     const [createFormKey, setCreateFormKey] = useState(0)
     const accessCheck = useRef(null)
     const saving = useRef(false)
@@ -197,6 +198,13 @@ export function ReceiptsPage({account, storeId, onApiError}) {
             setUnknownSave(undefined)
             setCreateFormKey(current => current + 1)
         } catch (error) {
+            if (error?.status === 400 && error.code === 'VALIDATION_FAILED') {
+                // 저장 거절이 확정됐으므로 이전 키를 지우고 현재 폼의 입력은 유지한다.
+                sessionStorage.removeItem(attemptStorageKey)
+                setRetryError(error)
+                setUnknownSave(undefined)
+                return
+            }
             setUnknownSave({...attempt, checking: false, error})
             if (error?.code === 'ACCESS_DENIED' || error?.code === 'ENTITLEMENT_REQUIRED') {
                 void reportReadError(error)
@@ -253,6 +261,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
             {canCreate && catalog.items && (
                 <ReceiptCreateForm key={createFormKey} storeId={storeId} items={items}
                                    onSave={saveReceipt} onReadError={reportReadError}
+                                   retryError={retryError} onClearRetryError={() => setRetryError(undefined)}
                                    outcomeUnknown={Boolean(unknownSave)} initialBody={unknownSave?.body}/>
             )}
             {!canCreate && account?.role === 'OWNER' && (
