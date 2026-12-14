@@ -1,6 +1,7 @@
 package com.stockflow.stockflow.billing.repository;
 
 import com.stockflow.stockflow.billing.entity.Entitlement;
+import com.stockflow.stockflow.billing.dto.EntitlementExpiryCandidate;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -15,6 +16,24 @@ import org.springframework.data.repository.query.Param;
 /** 이용권의 기본 저장 및 조회를 제공 */
 public interface EntitlementRepository
         extends JpaRepository<Entitlement, Long> {
+
+    /** 계정별로 아직 만료되지 않은 미환불 이용권 중 최종 만료 시각을 조회한다. */
+    @Query("""
+            select new com.stockflow.stockflow.billing.dto.EntitlementExpiryCandidate(
+                e.owner.id, max(e.expiresAt))
+            from Entitlement e
+            where e.expiresAt > :now
+              and not exists (
+                  select r.id
+                  from Refund r
+                  where r.payment.id = e.payment.id
+                    and r.status = com.stockflow.stockflow.billing.enums.RefundStatus.SUCCEEDED
+              )
+            group by e.owner.id
+            """)
+    List<EntitlementExpiryCandidate> findLatestFutureExpiresAtByOwner(
+            @Param("now") LocalDateTime now
+    );
 
     /** 점주의 이용권 전체 조회 */
     @Query("""

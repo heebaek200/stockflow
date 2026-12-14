@@ -11,11 +11,17 @@ import com.stockflow.stockflow.account.security.AccessTokens;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.security.LoginSessions;
 import com.stockflow.stockflow.notification.enums.NotificationType;
+import com.stockflow.stockflow.notification.repository.EmailDeliveryRepository;
+import com.stockflow.stockflow.notification.repository.NotificationRepository;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +34,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -43,6 +51,9 @@ class NotificationApiIntegrationTest {
     @Autowired StringRedisTemplate redis;
     @Autowired LoginSessions sessions;
     @Autowired AccessTokens tokens;
+    @Autowired NotificationRepository notifications;
+    @Autowired EmailDeliveryRepository emailDeliveries;
+    @Autowired PlatformTransactionManager transactionManager;
 
     private final List<Long> owners = new ArrayList<>();
     private final List<LoginSessions.Login> logins = new ArrayList<>();
@@ -160,6 +171,61 @@ class NotificationApiIntegrationTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
 
+    /** DB 고유 제약과 원자 선점으로 두 서버의 동일 이벤트·메일 중복을 막고 실패 상태를 기록한다. */
+    @Test
+    void deduplicatesConcurrentNotificationAndEmailDeliveryAttempts() throws Exception {
+        long ownerId = createOwner();
+        String eventKey = "entitlement:expires:20261221T090000000000:days:7";
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+        transaction.executeWithoutResult(status -> {
+            notifications.insertIfAbsent(ownerId, null, null, "ENTITLEMENT_EXPIRY", eventKey, NOTIFIED_AT, true);
+            notifications.insertIfAbsent(ownerId, null, null, "ENTITLEMENT_EXPIRY", eventKey, NOTIFIED_AT, true);
+        });
+        long notificationId = jdbc.queryForObject(
+                "SELECT id FROM notification WHERE owner_id = ? AND event_key = ?", Long.class, ownerId, eventKey);
+        transaction.executeWithoutResult(status -> {
+            emailDeliveries.insertIfAbsent(notificationId);
+            emailDeliveries.insertIfAbsent(notificationId);
+        });
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE owner_id = ? AND event_key = ?",
+                Long.class, ownerId, eventKey)).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM email_delivery WHERE notification_id = ?",
+                Long.class, notificationId)).isEqualTo(1L);
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            Future<Integer> first = workers.submit(() -> claimAtSameTime(transaction, notificationId, ready, start));
+            Future<Integer> second = workers.submit(() -> claimAtSameTime(transaction, notificationId, ready, start));
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            assertThat(first.get(10, TimeUnit.SECONDS)).isNotEqualTo(second.get(10, TimeUnit.SECONDS));
+            assertThat(first.get()).isIn(0, 1);
+            assertThat(second.get()).isIn(0, 1);
+        }
+
+        transaction.executeWithoutResult(status -> emailDeliveries.markFailed(notificationId));
+        assertThat(jdbc.queryForMap("SELECT status, attempt_count FROM email_delivery WHERE notification_id = ?",
+                notificationId))
+                .containsEntry("status", "FAILED")
+                .containsEntry("attempt_count", 1);
+    }
+
+    private int claimAtSameTime(TransactionTemplate transaction, long notificationId,
+                                CountDownLatch ready, CountDownLatch start) throws InterruptedException {
+        ready.countDown();
+        if (!start.await(5, TimeUnit.SECONDS)) {
+            throw new IllegalStateException("동시 발송 선점 시작 신호를 기다리지 못했습니다.");
+        }
+        Integer result = transaction.execute(status -> emailDeliveries.claimInitialAttempt(notificationId, NOTIFIED_AT));
+        if (result == null) {
+            throw new IllegalStateException("발송 선점 결과가 없습니다.");
+        }
+        return result;
+    }
+
     /** 공유 테스트 스키마에서 이 클래스가 만든 데이터와 로그인만 정리한다. */
     @AfterEach
     void removeFixtures() {
@@ -167,6 +233,8 @@ class NotificationApiIntegrationTest {
             sessions.revoke(login.principal());
         }
         for (long ownerId : owners) {
+            jdbc.update("DELETE FROM email_delivery WHERE notification_id IN "
+                    + "(SELECT id FROM notification WHERE owner_id = ?)", ownerId);
             jdbc.update("DELETE FROM notification WHERE owner_id = ?", ownerId);
             jdbc.update("DELETE FROM staff_assignment WHERE staff_id IN (SELECT id FROM staff WHERE owner_id = ?)", ownerId);
             jdbc.update("DELETE FROM staff WHERE owner_id = ?", ownerId);

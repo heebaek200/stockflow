@@ -3,6 +3,7 @@ package com.stockflow.stockflow.notification.repository;
 import com.stockflow.stockflow.notification.entity.Notification;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -10,6 +11,30 @@ import org.springframework.data.repository.query.Param;
 
 /** 점주별 헤더 알림의 조회와 읽음 상태 변경을 처리한다. */
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
+
+    /** 중복 방지 저장 후 이메일 발송 행과 연결할 알림 ID를 조회한다. */
+    @Query("""
+            SELECT n.id
+            FROM Notification n
+            WHERE n.owner.id = :ownerId AND n.eventKey = :eventKey
+            """)
+    Optional<Long> findIdByOwnerIdAndEventKey(@Param("ownerId") long ownerId,
+                                              @Param("eventKey") String eventKey);
+
+    /** 이벤트 키가 이미 있으면 기존 행을 유지하고, 없을 때만 알림을 추가한다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            INSERT INTO notification (owner_id, store_id, item_id, type_code, event_key, notified_at, header_visible)
+            VALUES (:ownerId, :storeId, :itemId, :typeCode, :eventKey, :notifiedAt, :headerVisible)
+            ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)
+            """, nativeQuery = true)
+    void insertIfAbsent(@Param("ownerId") long ownerId,
+                        @Param("storeId") Long storeId,
+                        @Param("itemId") Long itemId,
+                        @Param("typeCode") String typeCode,
+                        @Param("eventKey") String eventKey,
+                        @Param("notifiedAt") LocalDateTime notifiedAt,
+                        @Param("headerVisible") boolean headerVisible);
 
     /**
      * 현재 점주의 헤더 알림 한 페이지를 발생 시각과 ID 내림차순으로 조회한다.

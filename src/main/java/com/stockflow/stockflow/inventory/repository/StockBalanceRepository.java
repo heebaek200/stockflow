@@ -1,8 +1,11 @@
 package com.stockflow.stockflow.inventory.repository;
 
 import com.stockflow.stockflow.inventory.entity.StockBalance;
+import com.stockflow.stockflow.notification.dto.StockAlertCandidate;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -12,6 +15,27 @@ import org.springframework.data.repository.query.Param;
 
 /** 품목별 현재고를 조회하고 재고 변경을 직렬화한다. */
 public interface StockBalanceRepository extends JpaRepository<StockBalance, Long> {
+
+    /** 예약 시각이 지난 점포 중 현재 부족·과잉 상태인 활성 품목을 조회한다. */
+    @Query("""
+            SELECT new com.stockflow.stockflow.notification.dto.StockAlertCandidate(
+                s.owner.id, s.id, i.id,
+                CASE
+                    WHEN i.shortageThreshold IS NOT NULL AND b.quantity < i.shortageThreshold
+                        THEN com.stockflow.stockflow.notification.enums.NotificationType.STOCK_SHORTAGE
+                    ELSE com.stockflow.stockflow.notification.enums.NotificationType.STOCK_EXCESS
+                END,
+                s.stockHeaderEnabled, s.stockEmailEnabled)
+            FROM StockBalance b
+            JOIN b.item i
+            JOIN b.store s
+            WHERE i.deletedAt IS NULL
+              AND s.stockAlertTime <= :sendTime
+              AND (s.stockHeaderEnabled = true OR s.stockEmailEnabled = true)
+              AND ((i.shortageThreshold IS NOT NULL AND b.quantity < i.shortageThreshold)
+                OR (i.overstockThreshold IS NOT NULL AND b.quantity > i.overstockThreshold))
+            """)
+    List<StockAlertCandidate> findStockAlertsDueBefore(@Param("sendTime") LocalTime sendTime);
 
     Optional<StockBalance> findByStore_IdAndItem_Id(long storeId, long itemId);
 

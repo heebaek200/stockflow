@@ -8,6 +8,7 @@ import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.account.entity.Staff;
 import com.stockflow.stockflow.account.enums.ActorType;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
+import com.stockflow.stockflow.inventory.entity.Item;
 import com.stockflow.stockflow.inventory.entity.StockBalance;
 import com.stockflow.stockflow.inventory.entity.StockMovement;
 import com.stockflow.stockflow.inventory.entity.Stocktake;
@@ -16,9 +17,13 @@ import com.stockflow.stockflow.inventory.repository.ItemRepository;
 import com.stockflow.stockflow.inventory.repository.StockBalanceRepository;
 import com.stockflow.stockflow.inventory.repository.StockMovementRepository;
 import com.stockflow.stockflow.inventory.repository.StocktakeRepository;
+import com.stockflow.stockflow.notification.enums.NotificationType;
+import com.stockflow.stockflow.notification.service.NotificationCreationService;
+import com.stockflow.stockflow.store.entity.Store;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -41,6 +46,7 @@ public class StockChangeService {
     private final StockBalanceRepository balances;
     private final StockMovementRepository movements;
     private final StocktakeRepository stocktakes;
+    private final NotificationCreationService notificationCreation;
     private final EntityManager entityManager;
     private final Clock clock;
 
@@ -159,10 +165,49 @@ public class StockChangeService {
         // JPQL UPDATE로 바뀐 수량과 버전을 다시 읽어 새 버전을 변동 이력에 연결한다.
         entityManager.refresh(balance);
 
-        return movements.save(StockMovement.record(balance, type, before, delta,
+        StockMovement movement = movements.save(StockMovement.record(balance, type, before, delta,
                 occurredAt.atZone(BUSINESS_ZONE).toLocalDate(),
                 LocalDateTime.ofInstant(occurredAt, ZoneOffset.UTC),
                 actor.type(), actor.owner(), actor.staff(), source));
+
+        createStockAlertOnEntry(balance, before, after);
+        return movement;
+    }
+
+    /** 상태가 새로 부족·과잉이 된 경우에만 현재 트랜잭션에 알림을 추가한다. */
+    private void createStockAlertOnEntry(StockBalance balance, long before, long after) {
+        Item item = balance.getItem();
+        Store store = balance.getStore();
+        AlertState previousState = alertState(before, item.getShortageThreshold(), item.getOverstockThreshold());
+        AlertState currentState = alertState(after, item.getShortageThreshold(), item.getOverstockThreshold());
+        if (currentState == AlertState.NORMAL || currentState == previousState) {
+            return;
+        }
+
+        boolean headerVisible = Boolean.TRUE.equals(store.getStockHeaderEnabled());
+        boolean emailEnabled = Boolean.TRUE.equals(store.getStockEmailEnabled());
+        if (!headerVisible && !emailEnabled) {
+            return;
+        }
+
+        Instant now = clock.instant();
+        NotificationType type = currentState == AlertState.SHORTAGE
+                ? NotificationType.STOCK_SHORTAGE : NotificationType.STOCK_EXCESS;
+        LocalDate businessDate = now.atZone(BUSINESS_ZONE).toLocalDate();
+        notificationCreation.createStockAlert(
+                store.getOwner().getId(), store.getId(), item.getId(), type, businessDate,
+                LocalDateTime.ofInstant(now, ZoneOffset.UTC), headerVisible, emailEnabled);
+    }
+
+    /** 품목 기준과 수량으로 현재의 재고 경고 상태를 계산한다. */
+    private static AlertState alertState(long quantity, Long shortageThreshold, Long overstockThreshold) {
+        if (shortageThreshold != null && quantity < shortageThreshold) {
+            return AlertState.SHORTAGE;
+        }
+        if (overstockThreshold != null && quantity > overstockThreshold) {
+            return AlertState.EXCESS;
+        }
+        return AlertState.NORMAL;
     }
 
     /** 로그인 계정의 역할에 맞는 작업자 정보를 가져온다. */
@@ -184,6 +229,10 @@ public class StockChangeService {
 
     /** 실사와 변동 이력에 함께 기록할 작업자 정보다. */
     private record Actor(ActorType type, Owner owner, Staff staff) {
+    }
+
+    private enum AlertState {
+        NORMAL, SHORTAGE, EXCESS
     }
 
     /** 같은 현재고에 속하는 입고·판매 원본을 확인하고, 이미 취소된 원본은 거절한다. */

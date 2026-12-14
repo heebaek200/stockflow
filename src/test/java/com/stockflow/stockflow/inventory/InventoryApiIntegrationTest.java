@@ -88,6 +88,49 @@ class InventoryApiIntegrationTest {
     private final List<Long> owners = new ArrayList<>();
     private final List<LoginSessions.Login> logins = new ArrayList<>();
 
+    /** 공통 재고 변경으로 부족 상태에 처음 진입하면 같은 트랜잭션에 알림을 저장한다. */
+    @Test
+    void createsStockShortageNotificationWhenBalanceEntersShortageState() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        initialStock(fixture, item, 11).andExpect(status().isCreated());
+
+        transaction.executeWithoutResult(status -> applyDelta(fixture, item, -2));
+        transaction.executeWithoutResult(status -> applyDelta(fixture, item, -1));
+
+        assertThat(jdbc.queryForList("""
+                SELECT type_code, event_key, header_visible
+                FROM notification WHERE owner_id = ? AND store_id = ? AND item_id = ?
+                """, fixture.login().principal().accountId(), fixture.storeId(), item))
+                .singleElement()
+                .satisfies(notification -> {
+                    assertThat(notification.get("type_code")).isEqualTo("STOCK_SHORTAGE");
+                    assertThat(notification.get("event_key").toString())
+                            .startsWith("stock:" + fixture.storeId() + ":item:" + item + ":STOCK_SHORTAGE:");
+                    assertThat(notification.get("header_visible")).isEqualTo(true);
+                });
+    }
+
+    /** 알림 생성 뒤 업무 트랜잭션이 실패하면 재고 변동과 알림을 함께 롤백한다. */
+    @Test
+    void rollsBackStockAlertWhenInventoryTransactionFailsAfterAlertCreation() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        initialStock(fixture, item, 29).andExpect(status().isCreated());
+
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+            changes.apply(fixture.login().principal(), fixture.storeId(), item, MovementType.RECEIPT,
+                    2L, Instant.parse("2026-12-14T01:00:00Z"), StockMovement.Source.none());
+            throw new IllegalStateException("업무 후속 처리 실패 재현");
+        })).isInstanceOf(IllegalStateException.class)
+                .hasMessage("업무 후속 처리 실패 재현");
+
+        assertThat(balanceValue(item, "quantity")).isEqualTo(29);
+        assertThat(movementCount(item)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE item_id = ?", Long.class, item))
+                .isZero();
+    }
+
     /** 품목 등록과 현재고 행을 함께 검증하고 DB의 활성 이름 고유 제약을 확인한다. */
     @Test
     void createsZeroBalanceAndRejectsDuplicateActiveNamesWithinTheSameStore() throws Exception {
@@ -2486,6 +2529,9 @@ class InventoryApiIntegrationTest {
             sessions.revoke(login.principal());
         }
         for (long owner : owners) {
+            jdbc.update("DELETE FROM email_delivery WHERE notification_id IN "
+                    + "(SELECT id FROM notification WHERE owner_id = ?)", owner);
+            jdbc.update("DELETE FROM notification WHERE owner_id = ?", owner);
             // 정정·취소 행이 원본 변동을 참조하므로 원본보다 먼저 삭제한다.
             jdbc.update("""
                     DELETE m FROM stock_movement m JOIN stock_balance b ON b.id = m.stock_balance_id
