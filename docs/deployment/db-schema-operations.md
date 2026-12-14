@@ -15,6 +15,9 @@
 원인을 해결한 뒤 공용 개발 앱을 재기동하고 미적용 구문만 실행된 뒤 성공 이력이 기록되는지 확인합니다. 시연·운영에서는 검토된 복구 SQL을 배포 단계에서 적용한 후
 앱을 기동해 검증합니다. 성공 이력을 임의로 등록하거나 버전 SQL 전체를 일괄 재실행하지 않습니다.
 
+발주 단위 저장 기능을 배포할 때는 기존 시연·운영 DB에서 `purchase_order_line.base_unit` 컬럼과 `ck_purchase_order_line_base_unit` 제약의 존재·정의를 앱 기동 전에 확인합니다.
+[V006 SQL](https://github.com/heebaek200/stockflow/blob/a38f18fa37de2dd1c3ff7870c31bcbeeb4433cad/src/main/resources/db/migration/V006__purchase_order_line_base_unit.sql)에서 누락된 구문만 적용합니다. 이전 발주용 V005로 적용한 구문도 건너뜁니다. 기존 정의가 SQL과 다르면 적용을 중단하고 확인합니다.
+
 ## PortOne DB 전환
 
 MySQL 8.4에서 대상 DB를 백업하고 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`에 해당 환경의 접속 정보를 설정합니다.
