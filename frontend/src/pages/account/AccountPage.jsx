@@ -18,6 +18,10 @@ export function AccountPage({ account }) {
       <h1 className="page-title">내 계정</h1>
       <FormError error={logout.error} />
       {account && <AccountSummary account={account} pending={logout.pending} onLogout={endSession} />}
+      {account?.role === 'STAFF' && account.entitlementActive && account.staffContext?.storeId && (
+        <a className="text-sm font-semibold text-[#204d35] underline"
+          href={`/stores/${encodeURIComponent(account.staffContext.storeId)}/items`}>품목·재고 조회</a>
+      )}
     </section>
   )
 }

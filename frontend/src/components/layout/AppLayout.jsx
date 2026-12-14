@@ -23,11 +23,15 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
     { label: '설정', href: routes.storeSettings(storeId) },
     { label: '첫 설정 안내', href: routes.storeOnboarding(storeId) },
   ]
-  // 점원은 배정 점포의 업무 화면을 기본으로 사용하고 허용된 경우에만 대시보드를 본다.
+  // 점원 메뉴는 최신 계정의 배정 점포 문맥에서만 제공하고 대시보드는 별도 권한을 따른다.
   const menu = !storeId ? [] : account?.role === 'STAFF'
-    ? account.entitlementActive && account.staffContext?.canViewDashboard
-      ? [{ label: '점원 업무', href: routes.storeWork(storeId) }, ownerMenu[0]]
-      : account.entitlementActive ? [{ label: '점원 업무', href: routes.storeWork(storeId) }] : []
+    ? account.entitlementActive && String(account.staffContext?.storeId ?? '') === String(storeId)
+      ? [
+        { label: '점원 업무', href: routes.storeWork(storeId) },
+        ...(account.staffContext?.canViewDashboard ? [ownerMenu[0]] : []),
+        ownerMenu[1],
+      ]
+      : []
     : ownerMenu
 
   return (

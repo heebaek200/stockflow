@@ -1,0 +1,85 @@
+import { useId, useState } from 'react'
+import { FormError } from '../../components/forms/FormError.jsx'
+import { TextField } from '../../components/forms/TextField.jsx'
+import { Button } from '../../components/ui/Button.jsx'
+import { useRequestState } from '../../hooks/useRequestState.js'
+import { baseUnits, itemFormValues, itemKinds, validateItemForm } from './itemForm.js'
+
+const kindLabels = { RETAIL: '판매 품목', INGREDIENT: '원재료' }
+
+/** 등록·수정 입력을 관리하고 검증 결과를 부모 화면의 저장 함수에 전달한다. */
+export function ItemEditorForm({ item, onSave, onCancel }) {
+    const [values, setValues] = useState(() => itemFormValues(item))
+    const save = useRequestState()
+    const editing = item != null
+
+    function change(event) {
+        const { name, value } = event.target
+        setValues(current => ({ ...current, [name]: value }))
+        save.clearError()
+    }
+
+    function submit(event) {
+        event.preventDefault()
+        if (save.pending) return
+
+        // 상세 응답에서 읽은 임계값도 함께 검증해 수정 요청에 보존한다.
+        return save.run(() => onSave(validateItemForm(values)))
+    }
+
+    function fieldError(name) {
+        const error = save.error
+        if (error?.fields?.[name]) return error.fields[name]
+
+        // 이 폼의 생성·수정 계약에서는 CONFLICT가 활성 품목명 중복을 뜻한다.
+        if (name === 'name' && error?.code === 'CONFLICT') {
+            return '같은 이름의 활성 품목이 이미 있습니다.'
+        }
+        if (name === 'baseUnit' && error?.code === 'ITEM_UNIT_LOCKED') {
+            return '재고 이력이 있는 품목의 기준 단위는 변경할 수 없습니다.'
+        }
+        return undefined
+    }
+
+    return (
+        <form className="panel" onSubmit={submit}>
+            <h2 className="text-xl font-bold">{editing ? '품목 수정' : '품목 등록'}</h2>
+            <fieldset disabled={save.pending} className="grid gap-4 sm:grid-cols-2">
+                <TextField label="품목명" name="name" type="text" required maxLength={150}
+                           value={values.name} onChange={change} error={fieldError('name')} />
+                <ItemSelect label="품목 유형" name="itemKind" options={itemKinds} labels={kindLabels}
+                            value={values.itemKind} onChange={change} error={fieldError('itemKind')} />
+                <ItemSelect label="기준 단위" name="baseUnit" options={baseUnits}
+                            value={values.baseUnit} onChange={change} error={fieldError('baseUnit')} />
+                <TextField label="기본 판매 단가(원)" name="defaultSaleUnitPrice" type="text"
+                           inputMode="numeric" pattern="[0-9]+" value={values.defaultSaleUnitPrice}
+                           onChange={change} error={fieldError('defaultSaleUnitPrice')} />
+            </fieldset>
+            <FormError error={save.error} />
+            <div className="flex flex-wrap gap-3">
+                <Button type="submit" disabled={save.pending}>
+                    {save.pending ? '저장 중…' : editing ? '변경 저장' : '품목 등록'}
+                </Button>
+                {onCancel && <Button secondary disabled={save.pending} onClick={onCancel}>취소</Button>}
+            </div>
+        </form>
+    )
+}
+
+/** 선택 필드의 레이블과 서버 오류를 입력 요소에 연결한다. */
+function ItemSelect({ label, name, options, labels, value, onChange, error }) {
+    const id = useId()
+
+    return (
+        <div className="space-y-1">
+            <label htmlFor={id} className="block text-sm font-semibold">{label}</label>
+            <select id={id} name={name} required value={value} onChange={onChange}
+                    aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}
+                    className="w-full rounded-lg border border-[#c9d6cb] bg-white px-3 py-2.5">
+                <option value="">선택해 주세요</option>
+                {options.map(option => <option key={option} value={option}>{labels?.[option] ?? option}</option>)}
+            </select>
+            {error && <p id={`${id}-error`} className="text-sm text-[#912f28]">{error}</p>}
+        </div>
+    )
+}

@@ -21,10 +21,12 @@ import com.stockflow.stockflow.billing.client.dto.PortOneCancellationResponse;
 import com.stockflow.stockflow.billing.client.dto.PortOnePaymentResponse;
 import com.stockflow.stockflow.billing.client.TossPayChannel;
 import com.stockflow.stockflow.billing.client.PortOnePaymentClient;
+import com.stockflow.stockflow.billing.dto.EntitlementResponse;
 import com.stockflow.stockflow.billing.dto.PaymentListResponse;
 import com.stockflow.stockflow.billing.dto.PaymentPrepareResponse;
 import com.stockflow.stockflow.billing.dto.PaymentResponse;
 import com.stockflow.stockflow.billing.dto.RefundResponse;
+import com.stockflow.stockflow.billing.entity.Entitlement;
 import com.stockflow.stockflow.billing.entity.Payment;
 import com.stockflow.stockflow.billing.entity.Refund;
 import com.stockflow.stockflow.billing.enums.PaymentFailureCode;
@@ -39,6 +41,7 @@ import com.stockflow.stockflow.billing.service.PaymentTransactions.PreparedRefun
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -354,6 +357,66 @@ class PaymentServiceTest {
         assertThat(result.page()).isEqualTo(2);
         assertThat(result.size()).isEqualTo(25);
         verify(payments).findAllByOwner_IdOrderByRequestedAtDescIdDesc(OWNER_ID, PageRequest.of(2, 25));
+    }
+
+    @Test
+    void 결제_목록의_연관_데이터는_결제별이_아닌_페이지_단위로_조회한다() {
+        Payment first = payment(PaymentProvider.KAKAOPAY, PaymentStatus.PENDING, "order-42");
+        Payment second = payment(PaymentProvider.TOSS_PAY, PaymentStatus.FAILED, "order-43");
+        when(second.getId()).thenReturn(43L);
+        when(payments.findAllByOwner_IdOrderByRequestedAtDescIdDesc(eq(OWNER_ID), any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of(first, second), PageRequest.of(0, 20), 2));
+        when(entitlements.findAllByPayment_IdIn(List.of(PAYMENT_ID, 43L))).thenReturn(List.of());
+        when(refunds.findAllByPayment_IdInOrderByPayment_IdAscRequestedAtDescIdDesc(List.of(PAYMENT_ID, 43L)))
+                .thenReturn(List.of());
+
+        PaymentListResponse result = service.list(OWNER_ID, 0, 20);
+
+        assertThat(result.items()).hasSize(2);
+        assertThat(result.items()).extracting(PaymentResponse::status)
+                .containsExactly(PaymentStatus.PENDING, PaymentStatus.FAILED);
+        verify(entitlements).findAllByPayment_IdIn(List.of(PAYMENT_ID, 43L));
+        verify(refunds).findAllByPayment_IdInOrderByPayment_IdAscRequestedAtDescIdDesc(
+                List.of(PAYMENT_ID, 43L));
+        verify(entitlementService, never()).responseFor(any(Payment.class));
+        verify(refunds, never()).findTopByPayment_IdAndStatusNotOrderByRequestedAtDescIdDesc(
+                anyLong(), eq(RefundStatus.PENDING));
+    }
+
+    @Test
+    void 결제_목록은_가장_최근의_확정_환불_상태를_표시하고_성공_환불을_환불_가능_대상에서_제외한다() {
+        Payment approved = payment(PaymentProvider.KAKAOPAY, PaymentStatus.APPROVED, "order-42");
+        Entitlement entitlement = mock(Entitlement.class);
+        when(entitlement.getId()).thenReturn(71L);
+        when(entitlement.getPayment()).thenReturn(approved);
+        when(entitlement.getAcquiredAt()).thenReturn(LocalDateTime.ofInstant(NOW, ZoneOffset.UTC));
+        EntitlementResponse entitlementResponse = new EntitlementResponse(
+                OffsetDateTime.parse("2026-12-07T12:00:00Z"),
+                OffsetDateTime.parse("2026-12-07T12:00:00Z"),
+                OffsetDateTime.parse("2027-01-06T12:00:00Z"));
+        Refund latestSucceeded = refund(approved, RefundStatus.SUCCEEDED, "success", "success-key", "success-id");
+        Refund olderFailed = refund(approved, RefundStatus.FAILED, "failed", "failed-key", "failed-id");
+        when(payments.findAllByOwner_IdOrderByRequestedAtDescIdDesc(eq(OWNER_ID), any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of(approved), PageRequest.of(0, 20), 1));
+        when(entitlements.findAllByPayment_IdIn(List.of(PAYMENT_ID))).thenReturn(List.of(entitlement));
+        when(refunds.findAllByPayment_IdInOrderByPayment_IdAscRequestedAtDescIdDesc(List.of(PAYMENT_ID)))
+                .thenReturn(List.of(latestSucceeded, olderFailed))
+                .thenReturn(List.of(olderFailed));
+        when(entitlementService.responseFor(entitlement)).thenReturn(entitlementResponse);
+        when(entitlementService.latestUnrefunded(OWNER_ID)).thenReturn(entitlement);
+
+        PaymentResponse response = service.list(OWNER_ID, 0, 20).items().getFirst();
+
+        assertThat(response.refundStatus()).isEqualTo(RefundStatus.SUCCEEDED);
+        assertThat(response.entitlement()).isEqualTo(entitlementResponse);
+        assertThat(response.refundable()).isFalse();
+
+        PaymentResponse failedRefundResponse = service.list(OWNER_ID, 0, 20).items().getFirst();
+
+        assertThat(failedRefundResponse.refundStatus()).isEqualTo(RefundStatus.FAILED);
+        assertThat(failedRefundResponse.entitlement()).isEqualTo(entitlementResponse);
+        assertThat(failedRefundResponse.refundable()).isTrue();
+        verify(entitlementService).latestUnrefunded(OWNER_ID);
     }
 
     @Test

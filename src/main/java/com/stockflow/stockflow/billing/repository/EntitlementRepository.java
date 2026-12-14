@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -77,6 +78,9 @@ public interface EntitlementRepository
     Optional<Entitlement> findByPaymentId(
             @Param("paymentId") Long paymentId
     );
+
+    /** 결제 목록에 포함된 결제들의 이용권을 한 번에 조회 */
+    List<Entitlement> findAllByPayment_IdIn(Collection<Long> paymentIds);
 
     /** 이용권 연장 시 점주의 이용권 행을 잠금 조회 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
