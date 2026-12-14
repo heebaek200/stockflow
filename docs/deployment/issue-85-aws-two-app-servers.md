@@ -591,11 +591,13 @@ PY
 
 두 서버용 워크플로가 `main`에 반영되면 **Actions → Demo deployment → Run workflow**에서 `main`을 선택하고 Foundation CI를 통과한 커밋의 전체 SHA와 `deploy`를 지정한다. 스키마 변경이 있으면 [배포 DB 스키마 운영](db-schema-operations.md)을 먼저 따른다.
 
-워크플로는 두 서버의 SSM 접근을 확인하고 한 번 발행한 백엔드 다이제스트를 B와 A에 순서대로 적용한다. 각 서버에서 후보 컨테이너가 임시 루프백 포트로 기동해 미인증 `GET /api/auth/me`에 HTTP 401을 반환하면 기존 백엔드를 교체하고 실행 이미지와 응답을 확인한다. 프런트엔드 배포와 HTTPS 검사는 A에서 진행한다.
+워크플로는 SSM으로 A와 B의 실행 이미지 다이제스트를 비교한다. 한쪽이라도 조회할 수 없거나 값이 다르면 전환 전에 중단한다. 실패한 배포 작업만 재실행해도 다시 비교한다.
 
-Actions 요약에서 `B apply: applied`, A 전환 성공과 공개 HTTPS 검사 성공을 확인한다. B의 후보가 실패하면 기존 컨테이너를 유지한다. B 교체 중 실패하면 B 자체 복구를 시도한다. A가 교체 전 실패하거나 롤백을 확인하면 같은 실행에서 B도 이전 이미지로 복구한다.
+두 서버가 같은 버전이면 한 번 발행한 백엔드 다이제스트를 B와 A에 순서대로 적용한다. 각 서버에서 후보 컨테이너가 임시 루프백 포트로 기동해 미인증 `GET /api/auth/me`에 HTTP 401을 반환하면 기존 백엔드를 교체하고 실행 이미지와 응답을 확인한다. 프런트엔드 배포와 HTTPS 검사는 A에서 진행한다.
 
-SSM 결과가 불명확하면 Actions 요약의 명령 ID로 Run Command 결과와 두 서버의 실행 이미지를 확인한다. B의 배포 로그와 이전 이미지 참조는 `/etc/stockflow/backend-b/.release-<실행 ID>-<시도 번호>/`의 `deploy.log`와 `previous`에 있다. 전환 후 외부 HTTPS 점검만 실패하면 양쪽 모두 새 릴리스를 유지한다. [장애 확인 및 복구](issue-84-aws-demo-cicd.md#manual-recovery)
+Actions 요약에서 `B apply: applied`, A 전환 성공과 공개 HTTPS 검사 성공을 확인한다. B의 후보가 실패하면 기존 컨테이너를 유지한다. B 교체 중 실패하면 B 자체 복구를 시도한다. A의 SSM 명령 거절·미전달이 확인되거나 A가 교체 전 실패 또는 롤백 완료를 보고하면 B도 이전 이미지로 복구한다.
+
+SSM 제출·실행 결과가 불명확하면 B를 자동으로 되돌리지 않는다. 전환 후 외부 HTTPS 점검만 실패하면 양쪽 모두 새 릴리스를 유지한다. B의 `/etc/stockflow/backend-b/.release-<실행 ID>-<시도 번호>/`에는 `deploy.log`와 이전·배포 대상 이미지 참조(`previous`, `target`)가 있다. [장애 확인 및 A·B 수동 복구](issue-84-aws-demo-cicd.md#manual-recovery)
 
 ## 이후 단계
 

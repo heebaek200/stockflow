@@ -84,6 +84,8 @@ if [[ "$action" == apply ]]; then
   [[ "$previous" =~ ^[0-9]{12}\.dkr\.ecr\.ap-southeast-2\.amazonaws\.com/stockflow-demo@sha256:[0-9a-f]{64}$ ]]
   target="${previous%@*}@$digest"
   printf '%s\n' "$previous" > "$state/previous"
+  # Manual recovery must not overwrite a different release that went live later.
+  printf '%s\n' "$target" > "$state/target"
   stage=pull-image
   export PATH="$PATH:/snap/bin"
   aws ecr get-login-password --region ap-southeast-2 |
