@@ -31,6 +31,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
     const [draftFilters, setDraftFilters] = useState({ fromDate: '', toDate: '', itemId: '' })
     const [filters, setFilters] = useState({ fromDate: '', toDate: '', itemId: '' })
     const [selectedSaleId, setSelectedSaleId] = useState('')
+    const [saleDetailReload, setSaleDetailReload] = useState(0)
     const [saleDetail, setSaleDetail] = useState({})
     const save = useRequestState()
 
@@ -94,7 +95,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
             if (active) setSaleDetail({ error })
         })
         return () => { active = false }
-    }, [isOwner, selectedSaleId, storeId])
+    }, [isOwner, saleDetailReload, selectedSaleId, storeId])
 
     function changeItem(event) {
         setItemId(event.target.value)
@@ -208,9 +209,12 @@ export function StockDeductionPage({ account, storeId, mode }) {
                     <h2 id="sales-history-title" className="text-xl font-bold">판매 이력</h2>
                     <p className="mt-1 text-sm text-[#5d6f62]">점주 계정에서만 판매 이력과 상세를 확인할 수 있습니다.</p>
                 </div>
-                <form className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" onSubmit={applyFilters}>
+                <form className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" onSubmit={applyFilters}>
                     <TextField label="기간 시작" name="fromDate" type="date" value={draftFilters.fromDate} onChange={changeFilters} />
-                    <TextField label="기간 끝" name="toDate" type="date" value={draftFilters.toDate} onChange={changeFilters} />
+                    <div className="[&>div>p]:whitespace-nowrap">
+                        <TextField label="기간 끝" name="toDate" type="date" value={draftFilters.toDate}
+                            onChange={changeFilters} error={history.error?.fields?.toDate} />
+                    </div>
                     <label className="grid gap-1 text-sm font-semibold">품목
                         <select name="itemId" value={draftFilters.itemId} onChange={changeFilters}
                             className="w-full rounded-lg border border-[#c9d6cb] bg-white px-3 py-2.5">
@@ -240,7 +244,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
                                     <td className="whitespace-nowrap px-3 py-2">{formatWon(sale.effectiveAmount)}</td>
                                     <td className="px-3 py-2"><Button secondary onClick={() => {
                                         setSelectedSaleId(String(sale.id))
-                                        setSaleDetail({ pending: true })
+                                        setSaleDetailReload(value => value + 1)
                                     }}>상세</Button></td>
                                 </tr>
                             })}</tbody>
