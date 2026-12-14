@@ -54,10 +54,10 @@ async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', s
     if (url === '/api/stores/21/receipts' && options.method === 'POST' && save) {
       return save(JSON.parse(options.body), options.headers['Idempotency-Key'])
     }
-    if (history && options.method === 'GET') {
+    if (options.method === 'GET') {
       const path = new URL(url, window.location.origin)
       if (path.pathname === '/api/stores/21/items') return loadCatalog()
-      if (path.pathname.startsWith('/api/stores/21/receipts')) return history(path)
+      if (history && path.pathname.startsWith('/api/stores/21/receipts')) return history(path)
     }
     const selected = items.find(item => url === `/api/stores/21/items/${item.id}/stock`)
     if (selected) {
@@ -468,11 +468,16 @@ test('점원 업무 화면의 실입고 링크는 배정 점포를 사용한다'
   assert.ok(workMenu?.querySelector('a[href="/stores/21/receipts"]'))
 })
 
-test('아직 연결되지 않은 점원 업무 경로는 기존 화면 없음 안내를 표시한다', async context => {
-  await mount(context, { staffRoute: '/stores/21/sales' })
+test('점원은 판매 화면에서 판매 입력을 사용할 수 있고 판매 이력은 볼 수 없다', async context => {
+  await mount(context, {
+    staffRoute: '/stores/21/sales',
+    catalog: [{ id: 7, name: '원두', itemKind: 'RETAIL', baseUnit: 'EA', defaultSaleUnitPrice: 1200 }],
+  })
 
-  assert.equal(mountPoint.querySelector('h1')?.textContent, '화면을 찾을 수 없음')
-  assert.equal(field('receivedAt'), undefined)
+  assert.equal(mountPoint.querySelector('h1')?.textContent, '판매')
+  assert.ok(field('quantity'))
+  assert.ok(field('amount'))
+  assert.equal(mountPoint.querySelector('#sales-history-title'), null)
 })
 
 test('점주 메뉴의 실입고 링크로 점포 확인 후 실입고 화면을 연다', async context => {
