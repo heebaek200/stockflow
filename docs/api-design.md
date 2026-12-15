@@ -1970,7 +1970,7 @@
 | 응답 본문 | `data.calculation.expectedAvailableStock` | 숫자 | 필수 · `data.calculation`이 있는 경우 | JSON 숫자 · 예정 입고일 시작의 예상 가용 재고 |
 | 응답 본문 | `data.calculation.safetyStock` | 숫자 | 필수 · `data.calculation`이 있는 경우 | JSON 숫자 · 산정에 적용한 안전재고량 |
 | 응답 본문 | `data.calculation.observedDays` | 정수 | 필수 · `data.calculation`이 있는 경우 | 64비트 정수 · 0 이상 · 품목 참조 기간의 관측 일수 |
-| 응답 본문 | `data.calculation.receiptCount` | 정수 | 필수 · `data.calculation`이 있는 경우 | 64비트 정수 · 0 이상 · 매장 이력 사용 여부를 판정한 실입고 횟수 |
+| 응답 본문 | `data.calculation.receiptCount` | 정수 | 필수 · `data.calculation`이 있는 경우 | 64비트 정수 · 0 이상 · 추천 산정 당시 매장 이력 사용 여부를 판정한 실입고 횟수 |
 | 응답 본문 | `data.calculation.settings` | 객체 | 필수 · `data.calculation`이 있는 경우 | 산정에 적용한 품목 설정 |
 | 응답 본문 | `data.calculation.settings.lookbackDays` | 정수 | 필수 · `data.calculation`이 있는 경우 | 1~32767 · 소모량 참조 기간의 일수 |
 | 응답 본문 | `data.calculation.settings.coverageDays` | 정수 | 필수 · `data.calculation`이 있는 경우 | 1~32767 · 추가 발주로 확보할 기간의 일수 |
@@ -2049,7 +2049,7 @@
 | 응답 본문 | `data.items[].calculation.expectedAvailableStock` | 숫자 | 필수 · `data.items[].calculation`이 있는 경우 | JSON 숫자 · 예정 입고일 시작의 예상 가용 재고 |
 | 응답 본문 | `data.items[].calculation.safetyStock` | 숫자 | 필수 · `data.items[].calculation`이 있는 경우 | JSON 숫자 · 산정에 적용한 안전재고량 |
 | 응답 본문 | `data.items[].calculation.observedDays` | 정수 | 필수 · `data.items[].calculation`이 있는 경우 | 64비트 정수 · 0 이상 · 품목 참조 기간의 관측 일수 |
-| 응답 본문 | `data.items[].calculation.receiptCount` | 정수 | 필수 · `data.items[].calculation`이 있는 경우 | 64비트 정수 · 0 이상 · 해당 품목의 실입고 횟수 |
+| 응답 본문 | `data.items[].calculation.receiptCount` | 정수 | 필수 · `data.items[].calculation`이 있는 경우 | 64비트 정수 · 0 이상 · 추천 산정 당시 매장 이력 사용 여부를 판정한 실입고 횟수 |
 | 응답 본문 | `data.items[].calculation.settings` | 객체 | 필수 · `data.items[].calculation`이 있는 경우 | 산정에 적용한 품목 설정 |
 | 응답 본문 | `data.items[].calculation.settings.lookbackDays` | 정수 | 필수 · `data.items[].calculation`이 있는 경우 | 1~32767 · 소모량 참조 기간의 일수 |
 | 응답 본문 | `data.items[].calculation.settings.coverageDays` | 정수 | 필수 · `data.items[].calculation`이 있는 경우 | 1~32767 · 추가 발주로 확보할 기간의 일수 |
@@ -2125,7 +2125,7 @@
 | 응답 본문 | `data.calculation.expectedAvailableStock` | 숫자 | 필수 · `data.calculation`이 있는 경우 | JSON 숫자 · 예정 입고일 시작의 예상 가용 재고 |
 | 응답 본문 | `data.calculation.safetyStock` | 숫자 | 필수 · `data.calculation`이 있는 경우 | JSON 숫자 · 산정에 적용한 안전재고량 |
 | 응답 본문 | `data.calculation.observedDays` | 정수 | 필수 · `data.calculation`이 있는 경우 | 64비트 정수 · 0 이상 · 품목 참조 기간의 관측 일수 |
-| 응답 본문 | `data.calculation.receiptCount` | 정수 | 필수 · `data.calculation`이 있는 경우 | 64비트 정수 · 0 이상 · 해당 품목의 실입고 횟수 |
+| 응답 본문 | `data.calculation.receiptCount` | 정수 | 필수 · `data.calculation`이 있는 경우 | 64비트 정수 · 0 이상 · 추천 산정 당시 매장 이력 사용 여부를 판정한 실입고 횟수 |
 | 응답 본문 | `data.calculation.settings` | 객체 | 필수 · `data.calculation`이 있는 경우 | 산정에 적용한 품목 설정 |
 | 응답 본문 | `data.calculation.settings.lookbackDays` | 정수 | 필수 · `data.calculation`이 있는 경우 | 1~32767 · 소모량 참조 기간의 일수 |
 | 응답 본문 | `data.calculation.settings.coverageDays` | 정수 | 필수 · `data.calculation`이 있는 경우 | 1~32767 · 추가 발주로 확보할 기간의 일수 |
