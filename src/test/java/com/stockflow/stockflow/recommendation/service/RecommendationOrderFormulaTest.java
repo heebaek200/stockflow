@@ -1,6 +1,7 @@
 package com.stockflow.stockflow.recommendation.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.stockflow.stockflow.recommendation.enums.SafetyStockBasis;
 import com.stockflow.stockflow.recommendation.service.TurnoverFormula.Value;
@@ -9,6 +10,18 @@ import org.junit.jupiter.api.Test;
 
 /** REC-001의 매장 이력 선택과 발주 단위 경계를 검증한다. */
 class RecommendationOrderFormulaTest {
+
+    /** 최대 정수 자체는 유효하고, 단위 올림으로 최대값을 넘은 결과만 거절한다. */
+    @Test
+    void rejectsOnlyTheRoundedQuantityOutsideLongRange() {
+        assertThat(RecommendationOrderFormula.recommendedQuantity(
+                Value.of(1), Value.of(0), Value.of(0), Long.MAX_VALUE, 1)).isEqualTo(Long.MAX_VALUE);
+        assertThat(RecommendationOrderFormula.recommendedQuantity(
+                Value.of(0), Value.of(0), Value.of(0), Long.MAX_VALUE, 2)).isZero();
+        assertThatThrownBy(() -> RecommendationOrderFormula.recommendedQuantity(
+                Value.of(1), Value.of(0), Value.of(0), Long.MAX_VALUE, 2))
+                .isInstanceOf(ArithmeticException.class);
+    }
 
     @Test
     void requiresBothReceiptAndObservationThresholds() {

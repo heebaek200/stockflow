@@ -48,8 +48,8 @@ class AreaUsageReferenceRepositoryIntegrationTest {
         assertProfile(SALES, SIZE, "3304.8", "15120", "463.5", "119.3");
         assertProfile("TIER_HIGH", "LARGE_BAKERY", "6426", "29400", "901.3", "160.7");
         // 컵과 마들렌은 모두 EA라도 같은 비교 품목으로 취급하지 않는다.
-        assertThat(references.findComparableReferences(AREA, SALES, SIZE, "MADELEINE", InventoryUnit.EA)).isEmpty();
-        assertThat(references.findComparableReferences(AREA, SALES, SIZE, "MILK_WHITE", InventoryUnit.EA)).isEmpty();
+        assertThat(references.findComparableReferences(AREA, SALES, SIZE, "MADELEINE", InventoryUnit.EA, null)).isEmpty();
+        assertThat(references.findComparableReferences(AREA, SALES, SIZE, "MILK_WHITE", InventoryUnit.EA, null)).isEmpty();
     }
 
     private void assertProfile(String sales, String size, String bean, String milk, String syrup, String cup) {
@@ -60,7 +60,7 @@ class AreaUsageReferenceRepositoryIntegrationTest {
     }
 
     private void assertUsage(String sales, String size, String key, InventoryUnit unit, String expected) {
-        List<AreaUsageReference> rows = references.findComparableReferences(AREA, sales, size, key, unit);
+        List<AreaUsageReference> rows = references.findComparableReferences(AREA, sales, size, key, unit, null);
         assertThat(rows).as("%s / %s / %s", sales, size, key).hasSize(1);
         assertThat(rows.getFirst().getAverageDailyUsage()).isEqualByComparingTo(expected);
     }
@@ -68,7 +68,7 @@ class AreaUsageReferenceRepositoryIntegrationTest {
     @Test
     void returnsOriginalDailyUsageAndSource() {
         List<AreaUsageReference> rows = references.findComparableReferences(
-                AREA, SALES, SIZE, BEAN, InventoryUnit.G);
+                AREA, SALES, SIZE, BEAN, InventoryUnit.G, null);
         assertThat(rows).hasSize(1);
         AreaUsageReference row = rows.getFirst();
         assertThat(row.getAverageDailyUsage()).isEqualByComparingTo("3304.8000");
@@ -79,19 +79,33 @@ class AreaUsageReferenceRepositoryIntegrationTest {
     @Test
     void requiresEveryComparisonField() {
         // 매번 한 조건만 바꿔 특정 필터가 빠져도 테스트가 실패하도록 한다.
-        assertThat(references.findComparableReferences("TEST_OTHER", SALES, SIZE, BEAN, InventoryUnit.G)).isEmpty();
-        assertThat(references.findComparableReferences(AREA, "TIER_LOW", SIZE, BEAN, InventoryUnit.G)).isEmpty();
-        assertThat(references.findComparableReferences(AREA, SALES, "SMALL_TAKEOUT", BEAN, InventoryUnit.G)).isEmpty();
-        assertThat(references.findComparableReferences(AREA, SALES, SIZE, "MATCHA_POWDER", InventoryUnit.G)).isEmpty();
-        assertThat(references.findComparableReferences(AREA, SALES, SIZE, BEAN, InventoryUnit.EA)).isEmpty();
+        assertThat(references.findComparableReferences("TEST_OTHER", SALES, SIZE, BEAN, InventoryUnit.G, null)).isEmpty();
+        assertThat(references.findComparableReferences(AREA, "TIER_LOW", SIZE, BEAN, InventoryUnit.G, null)).isEmpty();
+        assertThat(references.findComparableReferences(AREA, SALES, "SMALL_TAKEOUT", BEAN, InventoryUnit.G, null)).isEmpty();
+        assertThat(references.findComparableReferences(AREA, SALES, SIZE, "MATCHA_POWDER", InventoryUnit.G, null)).isEmpty();
+        assertThat(references.findComparableReferences(AREA, SALES, SIZE, BEAN, InventoryUnit.EA, null)).isEmpty();
     }
 
     @Test
     void retainsAllSourcesWithoutPickingOneArbitrarily() {
         insert("TEST_SECOND_SOURCE");
-        assertThat(references.findComparableReferences(AREA, SALES, SIZE, BEAN, InventoryUnit.G))
+        assertThat(references.findComparableReferences(AREA, SALES, SIZE, BEAN, InventoryUnit.G, null))
                 .extracting(AreaUsageReference::getSourceKey)
                 .containsExactlyInAnyOrder("SYNTHETIC_JEONPO1_RECIPE_V1", "TEST_SECOND_SOURCE");
+    }
+
+    /** 같은 비교 조건을 가진 두 행 중 요청한 ID만 조회하고, 다른 조건의 행은 대체하지 않는다. */
+    @Test
+    void filtersByIdWithoutBypassingStoreOrItemConditions() {
+        insert("TEST_SECOND_SOURCE");
+        long id = jdbc.queryForObject("""
+                SELECT id FROM area_usage_reference WHERE area_code=? AND source_key='TEST_SECOND_SOURCE'
+                """, Long.class, AREA);
+        assertThat(references.findComparableReferences(AREA, SALES, SIZE, BEAN, InventoryUnit.G, id))
+                .extracting(AreaUsageReference::getSourceKey).containsExactly("TEST_SECOND_SOURCE");
+        assertThat(references.findComparableReferences("TEST_OTHER", SALES, SIZE, BEAN, InventoryUnit.G, id)).isEmpty();
+        assertThat(references.findComparableReferences(AREA, SALES, SIZE, "MILK_WHITE", InventoryUnit.ML, id)).isEmpty();
+        assertThat(references.findComparableReferences(AREA, SALES, SIZE, BEAN, InventoryUnit.G, -1L)).isEmpty();
     }
 
     private void insert(String source) {

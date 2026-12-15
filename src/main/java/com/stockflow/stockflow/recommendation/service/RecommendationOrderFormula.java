@@ -37,11 +37,20 @@ final class RecommendationOrderFormula {
 
         // 추가 필요량과 최소 주문 수량을 같은 분모로 비교한 다음 발주 단위로 올린다.
         BigDecimal minimumNumerator = BigDecimal.valueOf(minimumOrderQuantity).multiply(denominator);
-        return additionalNeed.numerator().max(minimumNumerator)
+        BigDecimal rounded = additionalNeed.numerator().max(minimumNumerator)
                 .divide(denominator.multiply(multiple), 0, RoundingMode.CEILING)
-                .multiply(multiple)
-                .longValueExact();
+                .multiply(multiple);
+
+        // 발주 단위 올림 결과가 64비트 정수 범위를 초과하면 산출을 중단한다.
+        if (rounded.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0) {
+            throw new QuantityOverflow();
+        }
+
+        return rounded.longValueExact();
     }
+
+    /** 발주량 범위 초과를 다른 산술 오류와 구분한다. */
+    static final class QuantityOverflow extends ArithmeticException {}
 
     /** 품목 설정의 기준을 선택하고 안전재고 비율을 적용한다. */
     static Value safetyStock(SafetyStockBasis basis, BigDecimal rate,

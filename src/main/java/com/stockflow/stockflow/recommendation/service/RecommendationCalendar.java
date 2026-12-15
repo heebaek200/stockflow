@@ -2,6 +2,9 @@ package com.stockflow.stockflow.recommendation.service;
 
 import com.stockflow.stockflow.inventory.enums.BusinessDayType;
 import com.stockflow.stockflow.recommendation.entity.StoreSeason;
+import com.stockflow.stockflow.recommendation.enums.ForecastBasis;
+import com.stockflow.stockflow.recommendation.enums.SafetyStockBasis;
+import com.stockflow.stockflow.recommendation.service.ItemReorderSettingService.Settings;
 import com.stockflow.stockflow.recommendation.service.RecommendationDailyDemand.Pattern;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -57,6 +60,43 @@ final class RecommendationCalendar {
             case 9, 10, 11 -> "AUTUMN";
             default -> "WINTER";
         };
+    }
+
+    /** 공휴일 기준 자료가 지원하는 날짜 범위다. */
+    private static final LocalDate FIRST_DATE = LocalDate.of(2025, 1, 1);
+    private static final LocalDate LAST_DATE = LocalDate.of(2027, 12, 31);
+
+    /** 추천에 필요한 모든 날짜가 공휴일 자료 범위에 포함되는지 확인한다. */
+    static boolean covers(RecommendationRun run, RecommendationInputs.Data data) {
+
+        Settings settings = data.settings();
+
+        // 다음 달 수요는 해당 월의 마지막 날까지 계산한다.
+        if (run.today().isBefore(FIRST_DATE)
+                || run.targetMonth().atEndOfMonth().isAfter(LAST_DATE)) {
+            return false;
+        }
+
+        // 일별 예측에 실제로 사용하는 가장 오래된 관측일을 확인한다.
+        if (data.hasStoreHistory()
+                && settings.forecastBasis() == ForecastBasis.DAILY_AVERAGE
+                && data.consumption().firstKey().isBefore(FIRST_DATE)) {
+            return false;
+        }
+
+        // 커버 기간과 유통기한 중 더 긴 기간까지 확인한다.
+        int days = Math.max(settings.coverageDays(),
+                settings.shelfLifeDays() == null ? 0 : settings.shelfLifeDays());
+
+        if (run.expectedReceiptOn().plusDays(days - 1L).isAfter(LAST_DATE)) {
+            return false;
+        }
+
+        // 납품 소요량 기준일 때만 납품 기간을 추가로 검사한다.
+        return settings.safetyStockBasis()
+                != SafetyStockBasis.LEAD_TIME_CONSUMPTION_PERCENT
+                || !run.today().plusDays(settings.leadTimeDays() - 1L)
+                .isAfter(LAST_DATE);
     }
 
     /** 시작일에서 종료일까지 포함한다. 연말을 넘으면 두 구간 중 하나에 속하는지 본다. */

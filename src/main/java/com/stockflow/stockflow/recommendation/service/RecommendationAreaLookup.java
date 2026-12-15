@@ -19,7 +19,9 @@ class RecommendationAreaLookup {
      * itemKey는 품목 대응 관계에 따라 결정된 비교 품목 키를 전달받는다.
      */
     List<AreaUsageReference> findCandidates(
-            RecommendationInputs.Data data, String itemKey) {
+            RecommendationInputs.Data data,
+            String itemKey,
+            Long referenceId) {
 
         // 매장 자체 이력이 충분하면 상권 자료를 조회할 필요가 없다.
         if (data.hasStoreHistory()) {
@@ -48,7 +50,8 @@ class RecommendationAreaLookup {
                 store.getSalesBand(),
                 store.getSizeBand(),
                 itemKey,
-                data.item().getBaseUnit());
+                data.item().getBaseUnit(),
+                referenceId);
     }
 
     /** 설정이 없거나 공백만 입력된 비교 조건을 확인한다. */

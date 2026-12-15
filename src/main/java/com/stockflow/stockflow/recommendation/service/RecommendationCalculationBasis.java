@@ -16,7 +16,7 @@ final class RecommendationCalculationBasis {
 
     /**
      * 추천 실행일과 예정 입고일을 기준으로
-     * 예상 소비 기간 및 안전재고용 일평균을 계산한다.
+     * 예상 소비 기간 및 커버 기간의 전체 예상 소비량을 계산한다.
      */
     static CalculationBasis create(
             LocalDate today,
@@ -40,15 +40,11 @@ final class RecommendationCalculationBasis {
                         settings.coverageDays(),
                         dailyDemand);
 
-        // 커버 기간 전체 예상 소비량을 커버 일수로 나눈다.
-        // 안전재고 계산 전에 반올림하거나 올림하지 않는다.
-        Value dailyAverage = coverageConsumption.divide(
-                Value.of(settings.coverageDays()));
-
-        // 기존 발주량 계산 서비스가 사용할 계산 기준을 반환한다.
+        // 계산한 커버 기간 합계를 그대로 전달한다.
+        // 발주량과 안전재고 계산에서 동일한 합계를 재사용한다.
         return new CalculationBasis(
                 beforeReceiptStart,
                 leadTimeStart,
-                dailyAverage);
+                coverageConsumption);
     }
 }

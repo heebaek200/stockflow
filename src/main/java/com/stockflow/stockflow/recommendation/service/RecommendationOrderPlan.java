@@ -25,20 +25,22 @@ final class RecommendationOrderPlan {
     static Result calculate(
             RecommendationForecast forecast,
             Settings settings,
-            LocalDate expectedReceiptOn,
             long currentStock,
             Consumption consumption) {
 
-        // 예정 입고일부터 품목에 설정된 커버 기간만큼 예상 소비량을 합산한다.
-        Value coverageConsumption = forecast.coverageDemand(
-                expectedReceiptOn, settings.coverageDays());
+        // 최초 계산한 커버 기간 예상 소비량을 재사용한다.
+        Value coverageConsumption = consumption.coverageConsumption();
 
-        // 품목 설정에 따라 일평균 또는 납품 소요 기간의 예상 소비량을 사용한다.
-        // 안전재고 비율은 계산 과정에서 반올림하지 않는다.
+        // 커버 기간의 합계로 일평균을 계산한다.
+        // 날짜별 소모량을 다시 조회하거나 합산하지 않는다.
+        Value dailyAverage = coverageConsumption.divide(
+                Value.of(settings.coverageDays()));
+
+        // 품목별 기준에 따라 안전재고를 계산한다.
         Value safetyStock = RecommendationOrderFormula.safetyStock(
                 settings.safetyStockBasis(),
                 settings.safetyStockRate(),
-                consumption.dailyAverage(),
+                dailyAverage,
                 consumption.leadTimeConsumption());
 
         // 추가 필요량에 최소 주문 수량을 적용하고 최종 발주 단위로 올린다.
@@ -103,7 +105,7 @@ final class RecommendationOrderPlan {
      * 예상 가용재고는 최소 0으로 제한하고 부족분은 발주량에 이월하지 않는다.
      */
     record Consumption(
-            Value dailyAverage,
+            Value coverageConsumption,
             Value leadTimeConsumption,
             Value beforeReceiptConsumption,
             Value availableStock,
@@ -133,7 +135,7 @@ final class RecommendationOrderPlan {
                 LocalDate expectedReceiptOn,
                 LocalDate beforeReceiptStart,
                 LocalDate leadTimeStart,
-                Value dailyAverage) {
+                Value coverageConsumption) {
 
             // 입고 전 소비 기간의 시작일부터 예정 입고일 전날까지 일수를 계산한다.
             // 예정 입고일은 커버 기간에 포함되므로 여기서는 제외한다.
@@ -182,7 +184,7 @@ final class RecommendationOrderPlan {
             // 간결 생성자에서 음수 가용재고를 0으로 보정한다.
             // 품절 경고를 위한 입고 전 예상 소비량은 그대로 전달한다.
             return new Consumption(
-                    dailyAverage,
+                    coverageConsumption,
                     leadTimeConsumption,
                     beforeReceiptConsumption,
                     availableStock,

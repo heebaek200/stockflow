@@ -64,7 +64,6 @@ record RecommendationRun(
                 RecommendationOrderPlan.calculate(
                         forecast,
                         data.settings(),
-                        expectedReceiptOn,
                         data.balance().getQuantity(),
                         consumption);
 

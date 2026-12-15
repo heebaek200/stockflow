@@ -66,8 +66,8 @@ class RecommendationForecastSelectorTest {
         RecommendationForecast forecast = assertInstanceOf(Selected.class, selection).forecast();
         LocalDate arrival = LocalDate.of(2024, 3, 5);
         RecommendationOrderPlan.Consumption input = RecommendationOrderPlan.Consumption.from(
-                forecast, settings, 0, arrival, arrival, null, forecast.dailyDemand(arrival));
-        RecommendationOrderPlan.Result plan = RecommendationOrderPlan.calculate(forecast, settings, arrival, 0, input);
+                forecast, settings, 0, arrival, arrival, null, forecast.coverageDemand(arrival, settings.coverageDays()));
+        RecommendationOrderPlan.Result plan = RecommendationOrderPlan.calculate(forecast, settings, 0, input);
 
         assertThat(plan.coverageConsumption().numerator()).isEqualByComparingTo(
                 plan.coverageConsumption().denominator().multiply(new BigDecimal("41.4")));
@@ -95,7 +95,7 @@ class RecommendationForecastSelectorTest {
         AreaUsageReference row = mock(AreaUsageReference.class);
         when(row.getAverageDailyUsage()).thenReturn(new BigDecimal("3304.8000"));
         when(row.getSourceKey()).thenReturn("TEST_SOURCE");
-        when(lookup.findCandidates(data, KEY)).thenReturn(List.of(row));
+        when(lookup.findCandidates(data, KEY, null)).thenReturn(List.of(row));
         RecommendationForecast forecast = assertInstanceOf(Selected.class, selectWithoutHistory(data)).forecast();
         assertThat(forecast.source()).isEqualTo(RecommendationSource.AREA_REFERENCE);
         assertThat(forecast.sourceKey()).isEqualTo("TEST_SOURCE");
@@ -105,7 +105,7 @@ class RecommendationForecastSelectorTest {
     @Test
     void missingEvidenceProducesAReasonInsteadOfAZeroForecast() {
         RecommendationInputs.Data data = inputs(9, 7, ForecastBasis.DAILY_AVERAGE);
-        when(lookup.findCandidates(data, KEY)).thenReturn(List.of());
+        when(lookup.findCandidates(data, KEY, null)).thenReturn(List.of());
         Unavailable result = assertInstanceOf(Unavailable.class, selectWithoutHistory(data));
         assertThat(result.reason()).isNotBlank();
     }
@@ -115,7 +115,7 @@ class RecommendationForecastSelectorTest {
         RecommendationInputs.Data data = inputs(0, 0, ForecastBasis.DAILY_AVERAGE);
         AreaUsageReference first = mock(AreaUsageReference.class);
         AreaUsageReference second = mock(AreaUsageReference.class);
-        when(lookup.findCandidates(data, KEY)).thenReturn(List.of(first, second));
+        when(lookup.findCandidates(data, KEY, null)).thenReturn(List.of(first, second));
         MultipleReferences result = assertInstanceOf(MultipleReferences.class, selectWithoutHistory(data));
         assertThat(result.candidates()).containsExactlyInAnyOrder(first, second);
     }

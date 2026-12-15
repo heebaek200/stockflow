@@ -33,7 +33,7 @@ class RecommendationAreaLookupTest {
     @Test
     void skipsAreaQueryAtBothThresholdsEvenWithZeroConsumption() {
         // 마감으로 확인된 0도 관측 일수에 포함한다.
-        assertThat(lookup.findCandidates(data(10, 7), "BEAN_ESPRESSO")).isEmpty();
+        assertThat(lookup.findCandidates(data(10, 7), "BEAN_ESPRESSO", null)).isEmpty();
         verifyNoInteractions(references);
     }
 
@@ -43,18 +43,26 @@ class RecommendationAreaLookupTest {
         AreaUsageReference first = mock(AreaUsageReference.class);
         AreaUsageReference second = mock(AreaUsageReference.class);
         when(references.findComparableReferences("AREA", "TIER_MID", "MEDIUM_STANDARD",
-                "BEAN_ESPRESSO", InventoryUnit.G)).thenReturn(List.of(first, second));
-        assertThat(lookup.findCandidates(data(receipts, days), "BEAN_ESPRESSO"))
+                "BEAN_ESPRESSO", InventoryUnit.G, null)).thenReturn(List.of(first, second));
+        assertThat(lookup.findCandidates(data(receipts, days), "BEAN_ESPRESSO", null))
                 .containsExactly(first, second);
         verify(references).findComparableReferences("AREA", "TIER_MID", "MEDIUM_STANDARD",
-                "BEAN_ESPRESSO", InventoryUnit.G);
+                "BEAN_ESPRESSO", InventoryUnit.G, null);
+    }
+
+    /** 지정 ID가 Repository까지 전달되는지 확인해 전체 조회로 돌아가는 회귀를 막는다. */
+    @Test
+    void forwardsConfiguredReferenceIdToRepository() {
+        lookup.findCandidates(data(0, 0), "BEAN_ESPRESSO", 42L);
+        verify(references).findComparableReferences("AREA", "TIER_MID", "MEDIUM_STANDARD",
+                "BEAN_ESPRESSO", InventoryUnit.G, 42L);
     }
 
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"  "})
     void doesNotInferTheComparisonKeyFromTheItemName(String key) {
-        assertThat(lookup.findCandidates(data(0, 0), key)).isEmpty();
+        assertThat(lookup.findCandidates(data(0, 0), key, null)).isEmpty();
         verifyNoInteractions(references);
     }
 
@@ -62,7 +70,7 @@ class RecommendationAreaLookupTest {
     @CsvSource({",MID,MEDIUM", "AREA,' ',MEDIUM", "AREA,MID,"})
     void skipsTheQueryForIncompleteStoreProfiles(String area, String sales, String size) {
         store.updateBasicInfo("테스트 매장", area, sales, size);
-        assertThat(lookup.findCandidates(data(0, 0), "BEAN_ESPRESSO")).isEmpty();
+        assertThat(lookup.findCandidates(data(0, 0), "BEAN_ESPRESSO", null)).isEmpty();
         verifyNoInteractions(references);
     }
 

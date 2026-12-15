@@ -29,7 +29,7 @@ class RecommendationOrderPlanTest {
     @Test
     void sameDayArrivalKeepsCurrentStockAndSkipsUnusedPeriods() {
         Consumption input = Consumption.from(storeForecast(), dailySettings(null, 1), 7,
-                ARRIVAL, ARRIVAL, null, Value.of(5));
+                ARRIVAL, ARRIVAL, null, Value.of(15));
         assertThat(input.beforeReceiptConsumption().isZero()).isTrue();
         assertThat(input.availableStock().display()).isEqualByComparingTo("7");
         assertThat(input.shelfLifeConsumption()).isNull();
@@ -50,13 +50,13 @@ class RecommendationOrderPlanTest {
                 ForecastBasis.DAILY_AVERAGE, SafetyStockBasis.LEAD_TIME_CONSUMPTION_PERCENT,
                 new BigDecimal("0.75"), 1, 1);
         Consumption input = Consumption.from(forecast, settings, 5, arrival,
-                arrival.minusDays(2), arrival.minusDays(1), Value.of(4));
+                arrival.minusDays(2), arrival.minusDays(1), Value.of(12));
         // 2월 28일 전체 평균 4 + 29일 화요일 평균 2. 3월 1일부터는 전체 평균 4다.
         assertThat(input.beforeReceiptConsumption().display()).isEqualByComparingTo("6");
         assertThat(input.availableStock().isZero()).isTrue();
         assertThat(input.leadTimeConsumption().display()).isEqualByComparingTo("2");
         assertThat(input.shelfLifeConsumption().display()).isEqualByComparingTo("8");
-        Result plan = RecommendationOrderPlan.calculate(forecast, settings, arrival, 5, input);
+        Result plan = RecommendationOrderPlan.calculate(forecast, settings, 5, input);
         assertThat(plan.safetyStock().display()).isEqualByComparingTo("1.5");
         assertThat(plan.recommendedQuantity()).isEqualTo(14);
         assertThat(plan.warnings()).containsExactlyInAnyOrder(
@@ -70,9 +70,9 @@ class RecommendationOrderPlanTest {
                 new BigDecimal("0.75"), 1, 1);
         RecommendationForecast forecast = storeForecast();
         LocalDate arrival = ARRIVAL.plusDays(1);
-        Consumption input = Consumption.from(forecast, settings, 5, arrival, ARRIVAL, ARRIVAL, Value.of(5));
+        Consumption input = Consumption.from(forecast, settings, 5, arrival, ARRIVAL, ARRIVAL, Value.of(15));
         assertThat(input.leadTimeConsumption().isZero()).isTrue();
-        Result plan = RecommendationOrderPlan.calculate(forecast, settings, arrival, 5, input);
+        Result plan = RecommendationOrderPlan.calculate(forecast, settings, 5, input);
         assertThat(plan.availableStock().isZero()).isTrue();
         assertThat(plan.safetyStock().isZero()).isTrue();
         assertThat(plan.warnings()).isEmpty();
@@ -81,7 +81,7 @@ class RecommendationOrderPlanTest {
     @Test
     void rejectsReversedDatesInsteadOfAssumingZeroConsumption() {
         assertThatThrownBy(() -> Consumption.from(storeForecast(), dailySettings(null, 1), 1,
-                ARRIVAL, ARRIVAL.plusDays(1), null, Value.of(5)))
+                ARRIVAL, ARRIVAL.plusDays(1), null, Value.of(15)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -93,8 +93,8 @@ class RecommendationOrderPlanTest {
         Settings settings = new Settings((short) 28, (short) 2, null, null, ForecastBasis.DAILY_AVERAGE,
                 SafetyStockBasis.DAILY_CONSUMPTION_PERCENT, new BigDecimal("0.40"), 1, 1);
         Value projected = Value.of(stock).add(Value.of(before).negate());
-        Result plan = RecommendationOrderPlan.calculate(storeForecast(), settings, ARRIVAL, stock,
-                new Consumption(Value.of(5), null, Value.of(before), projected, null));
+        Result plan = RecommendationOrderPlan.calculate(storeForecast(), settings, stock,
+                new Consumption(Value.of(10), null, Value.of(before), projected, null));
 
         assertThat(plan.recommendedQuantity()).isEqualTo(expectedOrder);
         assertThat(plan.availableStock().display()).isEqualByComparingTo(BigDecimal.valueOf(expectedAvailable));
@@ -107,8 +107,8 @@ class RecommendationOrderPlanTest {
 
     @Test
     void roundsTheActualNeedUpToTwoLots() {
-        Result plan = RecommendationOrderPlan.calculate(storeForecast(), dailySettings(null, 1), ARRIVAL, 7,
-                new Consumption(Value.of(5), null, Value.of(5), Value.of(2), null));
+        Result plan = RecommendationOrderPlan.calculate(storeForecast(), dailySettings(null, 1), 7,
+                new Consumption(Value.of(15), null, Value.of(5), Value.of(2), null));
         assertThat(plan.coverageConsumption().display()).isEqualByComparingTo("15");
         assertThat(plan.safetyStock().display()).isEqualByComparingTo("2");
         assertThat(plan.availableStock().display()).isEqualByComparingTo("2");
@@ -118,8 +118,8 @@ class RecommendationOrderPlanTest {
 
     @Test
     void doesNotApplyMinimumWhenStockExactlyCoversDemandAndSafetyStock() {
-        Result plan = RecommendationOrderPlan.calculate(storeForecast(), dailySettings(null, 25), ARRIVAL, 17,
-                new Consumption(Value.of(5), null, Value.of(0), Value.of(17), null));
+        Result plan = RecommendationOrderPlan.calculate(storeForecast(), dailySettings(null, 25), 17,
+                new Consumption(Value.of(15), null, Value.of(0), Value.of(17), null));
         assertThat(plan.recommendedQuantity()).isZero();
         assertThat(plan.warnings()).isEmpty();
     }
@@ -129,8 +129,8 @@ class RecommendationOrderPlanTest {
         Settings settings = new Settings((short) 56, (short) 3, (short) 2, null,
                 ForecastBasis.DAILY_AVERAGE, SafetyStockBasis.LEAD_TIME_CONSUMPTION_PERCENT,
                 new BigDecimal("0.75"), 25, 12);
-        Result plan = RecommendationOrderPlan.calculate(storeForecast(), settings, ARRIVAL, 10,
-                new Consumption(Value.of(5), Value.of(10), Value.of(10), Value.of(0), null));
+        Result plan = RecommendationOrderPlan.calculate(storeForecast(), settings, 10,
+                new Consumption(Value.of(15), Value.of(10), Value.of(10), Value.of(0), null));
         // 15 + 7.5 = 22.5 → 최소 주문량 25 → 발주 단위 12로 올림한 36.
         assertThat(plan.safetyStock().display()).isEqualByComparingTo("7.5");
         assertThat(plan.recommendedQuantity()).isEqualTo(36);
@@ -144,8 +144,8 @@ class RecommendationOrderPlanTest {
         when(reference.getSourceKey()).thenReturn("TEST_SOURCE");
         // 가용재고는 호출자가 넘긴 값이다. 입고 전 소비 기간의 정책을 여기서 결정하지 않는다.
         Result plan = RecommendationOrderPlan.calculate(RecommendationForecast.fromAreaReference(reference),
-                dailySettings((short) 4, 1), ARRIVAL, 4,
-                new Consumption(Value.of(5), null, Value.of(5), Value.of(0), Value.of(20)));
+                dailySettings((short) 4, 1), 4,
+                new Consumption(Value.of(15), null, Value.of(5), Value.of(0), Value.of(20)));
         // 올림 전 17은 유통기간 예상량 20보다 작지만 최종 발주량 24는 초과한다.
         assertThat(plan.recommendedQuantity()).isEqualTo(24);
         assertThat(plan.warnings()).containsExactlyInAnyOrder(RecommendationWarning.AREA_ESTIMATE,
@@ -154,8 +154,8 @@ class RecommendationOrderPlanTest {
 
     @Test
     void equalityDoesNotTriggerShortageOrExpiryWarnings() {
-        Result plan = RecommendationOrderPlan.calculate(storeForecast(), dailySettings((short) 5, 1), ARRIVAL, 5,
-                new Consumption(Value.of(5), null, Value.of(5), Value.of(0), Value.of(24)));
+        Result plan = RecommendationOrderPlan.calculate(storeForecast(), dailySettings((short) 5, 1), 5,
+                new Consumption(Value.of(15), null, Value.of(5), Value.of(0), Value.of(24)));
         assertThat(plan.recommendedQuantity()).isEqualTo(24);
         assertThat(plan.warnings()).isEmpty();
     }

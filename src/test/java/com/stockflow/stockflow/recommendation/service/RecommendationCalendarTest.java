@@ -6,17 +6,51 @@ import static org.mockito.Mockito.when;
 
 import com.stockflow.stockflow.inventory.enums.BusinessDayType;
 import com.stockflow.stockflow.recommendation.entity.StoreSeason;
+import com.stockflow.stockflow.recommendation.enums.ForecastBasis;
+import com.stockflow.stockflow.recommendation.enums.SafetyStockBasis;
+import com.stockflow.stockflow.recommendation.service.ItemReorderSettingService.Settings;
 import com.stockflow.stockflow.recommendation.service.RecommendationDailyDemand.Pattern;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 
 /** 공휴일 우선순위와 기본·사용자 시즌의 날짜 경계를 검증한다. */
 class RecommendationCalendarTest {
+
+    /** 일별 예측에서 실제로 사용하는 관측일만 달력 시작일과 비교한다. */
+    @Test
+    void checksFirstObservedDayOnlyForDailyStoreHistory() {
+        LocalDate today = LocalDate.of(2025, 1, 8);
+        RecommendationRun run = new RecommendationRun(
+                today.atStartOfDay().atOffset(ZoneOffset.ofHours(9)), today);
+        TreeMap<LocalDate, BigDecimal> observations = new TreeMap<>();
+        for (int days = 1; days <= 7; days++) {
+            observations.put(today.minusDays(days), BigDecimal.ZERO);
+        }
+        Settings daily = settingsFor(ForecastBasis.DAILY_AVERAGE);
+        assertThat(RecommendationCalendar.covers(run, new RecommendationInputs.Data(
+                null, null, daily, 10, observations, List.of()))).isTrue();
+
+        // 2024년 표본은 날짜 유형을 비교하는 경우에만 지원 범위 밖이다.
+        observations.put(today.minusDays(8), BigDecimal.ONE);
+        assertThat(RecommendationCalendar.covers(run, new RecommendationInputs.Data(
+                null, null, daily, 10, observations, List.of()))).isFalse();
+        assertThat(RecommendationCalendar.covers(run, new RecommendationInputs.Data(
+                null, null, daily, 9, observations, List.of()))).isTrue();
+        assertThat(RecommendationCalendar.covers(run, new RecommendationInputs.Data(
+                null, null, settingsFor(ForecastBasis.MONTHLY_AVERAGE), 10, observations, List.of()))).isTrue();
+    }
+
+    private static Settings settingsFor(ForecastBasis basis) {
+        return new Settings((short) 28, (short) 7, null, null, basis,
+                SafetyStockBasis.DAILY_CONSUMPTION_PERCENT, new BigDecimal("0.4"), 1, 1);
+    }
 
     @Test
     void classifiesHolidayBeforeWeekendAndKeepsDefaultSeasonBoundaries() {

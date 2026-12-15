@@ -69,18 +69,12 @@ class RecommendationForecastSelector {
             return new Selected(forecast);
         }
 
-        // 매장 이력이 부족한 경우에만 상권 비교 데이터를 조회한다.
-        List<AreaUsageReference> candidates =
-                areaLookup.findCandidates(data, itemKey);
-
-        // 후보가 한 건이어도 서버에서 지정한 자료 ID와 일치해야 한다.
-        // 지정한 자료가 없다면 다른 자료로 임의 대체하지 않는다.
-        if (referenceId.isPresent()) {
-            candidates = candidates.stream()
-                    .filter(candidate ->
-                            referenceId.get().equals(candidate.getId()))
-                    .toList();
-        }
+        // 매장 이력이 부족하면 상권 비교 자료를 조회한다.
+        // 지정한 자료 ID까지 DB 조회 조건에 포함해 불필요한 객체 생성을 줄인다.
+        List<AreaUsageReference> candidates = areaLookup.findCandidates(
+                data,
+                itemKey,
+                referenceId.orElse(null));
 
         // 매장 이력과 비교 가능한 상권 자료가 모두 부족한 경우다.
         // 권장 발주량을 임의로 0으로 만들지 않고 산출 불가 사유를 반환한다.
@@ -113,7 +107,19 @@ class RecommendationForecastSelector {
     record Unavailable(String reason)
             implements Selection {}
 
-    /** 비교 가능한 상권 자료가 여러 건이어서 추가 선정이 필요한 상태다. */
+    /** 비교 조건을 통과한 후보에서 지정한 자료를 선택한다. */
     record MultipleReferences(List<AreaUsageReference> candidates)
-            implements Selection {}
+            implements Selection {
+
+        RecommendationForecast resolve(long referenceId) {
+
+            // 후보 목록을 한 번만 탐색하고 예측 객체로 변환한다.
+            return candidates.stream()
+                    .filter(candidate -> candidate.getId() == referenceId)
+                    .findFirst()
+                    .map(RecommendationForecast::fromAreaReference)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "비교 대상에 없는 상권 참고량입니다."));
+        }
+    }
 }

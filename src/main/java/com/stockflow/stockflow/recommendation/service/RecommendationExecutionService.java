@@ -7,8 +7,6 @@ import com.stockflow.stockflow.recommendation.dto.RecommendationRequest;
 import com.stockflow.stockflow.recommendation.dto.RecommendationResponse;
 import com.stockflow.stockflow.recommendation.entity.AreaUsageReference;
 import java.util.Optional;
-import com.stockflow.stockflow.recommendation.enums.ForecastBasis;
-import com.stockflow.stockflow.recommendation.enums.SafetyStockBasis;
 import com.stockflow.stockflow.recommendation.service.ItemReorderSettingService.Settings;
 import com.stockflow.stockflow.recommendation.service.RecommendationForecastSelector.MultipleReferences;
 import com.stockflow.stockflow.recommendation.service.RecommendationForecastSelector.Selected;
@@ -104,7 +102,8 @@ public class RecommendationExecutionService {
         Settings settings = data.settings();
 
         // 공휴일 자료가 부족하면 수량 계산과 스냅샷 저장을 건너뛴다.
-        if (!hasCalendarCoverage(run, data)) {
+        if (configuration.publicHolidays().isEmpty()
+                || !RecommendationCalendar.covers(run, data)) {
             return run.unavailable(data, "추천 계산 기간의 공휴일 자료가 부족합니다.");
         }
 
@@ -148,20 +147,9 @@ public class RecommendationExecutionService {
             forecast = selected.forecast();
         } else if (selection instanceof MultipleReferences multiple) {
 
-            // 비교 가능한 자료가 여러 건이면 서버 선정 기준을 적용한다.
-            // 조회 순서만 보고 첫 번째 자료를 임의로 사용하지 않는다.
-            long referenceId = rules.selectReference(
-                    multiple.candidates());
-
-            // 최초 비교 조건을 통과한 후보 안에서만 선정할 수 있다.
-            AreaUsageReference reference = multiple.candidates()
-                    .stream()
-                    .filter(candidate -> candidate.getId() == referenceId)
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalStateException(
-                            "비교 대상에 없는 상권 참고량입니다."));
-
-            forecast = RecommendationForecast.fromAreaReference(reference);
+            // 지정한 상권 자료의 검증과 예측 객체 생성을 위임한다.
+            forecast = multiple.resolve(
+                    rules.selectReference(multiple.candidates()));
         } else {
             throw new IllegalStateException(
                     "지원하지 않는 추천 근거입니다.");
@@ -184,42 +172,7 @@ public class RecommendationExecutionService {
                 calendar,
                 basis.beforeReceiptStart(),
                 basis.leadTimeStart(),
-                basis.dailyAverage());
-    }
-
-    /** 날짜 분류에 사용하는 관측일과 예상 소비 기간이 검증된 달력 범위 안에 있는지 확인한다. */
-    private boolean hasCalendarCoverage(RecommendationRun run, RecommendationInputs.Data data) {
-        Settings settings = data.settings();
-        LocalDate arrival = run.expectedReceiptOn();
-
-        // 기준 파일에서 전체 날짜를 대조한 연도만 허용한다.
-        // 설정에 2028년 공휴일 한 건을 추가해도 해당 연도 전체를 허용하지 않는다.
-        LocalDate first = LocalDate.of(2025, 1, 1);
-        LocalDate last = LocalDate.of(2027, 12, 31);
-
-        // 다음 달 수요는 월말까지 계산한다. 공휴일 미설정 환경에서는 저장하지 않는다.
-        if (configuration.publicHolidays().isEmpty() || run.today().isBefore(first)
-                || run.targetMonth().atEndOfMonth().isAfter(last)) {
-            return false;
-        }
-
-        // 일평균 방식에서 날짜 유형을 비교하는 실제 관측일만 검사한다.
-        if (data.hasStoreHistory()
-                && settings.forecastBasis() == ForecastBasis.DAILY_AVERAGE
-                && data.consumption().firstKey().isBefore(first)) {
-            return false;
-        }
-
-        // 입고일을 첫날로 세므로 마지막 날짜는 시작일 + 일수 - 1이다.
-        int days = Math.max(settings.coverageDays(),
-                settings.shelfLifeDays() == null ? 0 : settings.shelfLifeDays());
-        if (arrival.plusDays(days - 1L).isAfter(last)) {
-            return false;
-        }
-
-        // 납품 소요량 기준만 오늘부터 납품 기간을 추가로 확인한다.
-        return settings.safetyStockBasis() != SafetyStockBasis.LEAD_TIME_CONSUMPTION_PERCENT
-                || !run.today().plusDays(settings.leadTimeDays() - 1L).isAfter(last);
+                basis.coverageConsumption());
     }
 
     /**
@@ -258,6 +211,6 @@ public class RecommendationExecutionService {
     public record CalculationBasis(
             LocalDate beforeReceiptStart,
             LocalDate leadTimeStart,
-            Value dailyAverage
+            Value coverageConsumption
     ) {}
 }

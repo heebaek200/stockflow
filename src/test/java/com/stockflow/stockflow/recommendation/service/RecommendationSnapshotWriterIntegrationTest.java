@@ -86,8 +86,9 @@ class RecommendationSnapshotWriterIntegrationTest {
         Value before = Value.of(2);
         Value projected = Value.of(balance.getQuantity()).add(before.negate());
         RecommendationOrderPlan.Result plan = RecommendationOrderPlan.calculate(
-                forecast, applied, arrival, balance.getQuantity(),
-                new RecommendationOrderPlan.Consumption(Value.of(5), null, before, projected, null));
+                forecast, applied, balance.getQuantity(),
+                new RecommendationOrderPlan.Consumption(forecast.coverageDemand(arrival, applied.coverageDays()),
+                        null, before, projected, null));
         Result result = RecommendationResultFactory.create(data, forecast, plan, calendar, today);
         RecommendationResponse response = writer.save(item, OffsetDateTime.parse("2026-12-14T10:00:00+09:00"),
                 arrival, YearMonth.from(today).plusMonths(1), result);

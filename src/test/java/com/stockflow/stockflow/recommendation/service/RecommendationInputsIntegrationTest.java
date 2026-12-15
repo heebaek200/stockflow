@@ -23,7 +23,6 @@ import com.stockflow.stockflow.recommendation.dto.RecommendationResponse;
 import com.stockflow.stockflow.recommendation.entity.AreaUsageReference;
 import com.stockflow.stockflow.recommendation.enums.RecommendationDataSource;
 import com.stockflow.stockflow.recommendation.enums.RecommendationWarning;
-import com.stockflow.stockflow.recommendation.service.RecommendationExecutionService.CalculationBasis;
 import com.stockflow.stockflow.recommendation.service.RecommendationExecutionService.Rules;
 import com.stockflow.stockflow.recommendation.service.RecommendationSettings.ItemMapping;
 import com.stockflow.stockflow.recommendation.service.TurnoverFormula.Value;
@@ -136,6 +135,34 @@ class RecommendationInputsIntegrationTest {
         long itemId = createItem(storeId);
         prepareStoreHistory(itemId);
         assertZeroRecommendation(itemId, TODAY);
+    }
+
+    /** 64비트 최대 최소주문량을 짝수로 올리면 저장할 수 없다. 실제 재고와 이력은 그대로 유지한다. */
+    @Test
+    void postReturnsNoneWhenOrderMultipleExceedsLongRange() throws Exception {
+        long itemId = createItem(storeId);
+        prepareStoreHistory(itemId);
+        addPeriodSettings(itemId, 7, 0);
+        jdbc.update("UPDATE item_reorder_setting SET minimum_order_quantity=?,order_multiple=2 WHERE item_id=?",
+                Long.MAX_VALUE, itemId);
+        // 최근 7일의 판매 7개로 하루 평균 1개, 커버 7일 수요 7개가 현재고 5개를 초과한다.
+        jdbc.update("""
+                INSERT INTO stock_movement(stock_balance_id,balance_version,movement_type,quantity_before,
+                    quantity_delta,quantity_after,business_date,occurred_at,actor_type,actor_owner_id)
+                SELECT id,version,'SALE',12,-7,5,?,?,'OWNER',? FROM stock_balance WHERE item_id=?
+                """, TODAY.minusDays(1), TODAY.minusDays(1).atTime(3, 0), ownerId, itemId);
+
+        postRecommendation(storeId, requestBody(itemId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.data.sourceType").value("NONE"))
+                .andExpect(jsonPath("$.data.explanation").value(org.hamcrest.Matchers.containsString("수량 범위")))
+                .andExpect(jsonPath("$.data.id").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.recommendedQuantity").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.calculation").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.dayTypeDemands").isEmpty());
+        assertNoSnapshot(itemId);
+        assertThat(jdbc.queryForObject("SELECT quantity FROM stock_balance WHERE item_id=?",
+                Long.class, itemId)).isEqualTo(5L);
     }
 
     /** 입고일 포함 7일이 12월 31일에 끝나면 저장하고 하루만 넘어가도 저장하지 않는다. */
@@ -425,13 +452,14 @@ class RecommendationInputsIntegrationTest {
                 area, storeId);
         jdbc.update("UPDATE item SET base_unit='G', item_kind='INGREDIENT' WHERE id=?", itemId);
 
-        // 기간만 고정하고 일평균은 서비스에서 선택한 상권 자료의 실제 예측값을 사용한다.
+        // 커버 기간 합계는 서비스에서 선택한 상권 자료의 실제 예측값을 사용한다.
         Rules rules = mock(Rules.class);
         when(rules.publicHolidays(any(), any(), any())).thenReturn(Set.of());
         when(rules.itemKey(storeId, itemId)).thenReturn("BEAN_ESPRESSO");
         when(rules.calculationBasis(any(), any(), any(), any())).thenAnswer(call -> {
             Function<LocalDate, Value> demand = call.getArgument(3);
-            return new CalculationBasis(TODAY, TODAY, demand.apply(TODAY));
+            return RecommendationCalculationBasis.create(call.getArgument(0), call.getArgument(1),
+                    call.getArgument(2), demand);
         });
         RecommendationResponse result = execution.recommend(
                 owner(), storeId, new RecommendationRequest(itemId, TODAY.plusDays(1)), rules);
@@ -460,7 +488,8 @@ class RecommendationInputsIntegrationTest {
         Rules rules = referenceRules(itemId, selectedId);
         when(rules.calculationBasis(any(), any(), any(), any())).thenAnswer(call -> {
             Function<LocalDate, Value> demand = call.getArgument(3);
-            return new CalculationBasis(TODAY, TODAY, demand.apply(TODAY));
+            return RecommendationCalculationBasis.create(call.getArgument(0), call.getArgument(1),
+                    call.getArgument(2), demand);
         });
 
         RecommendationResponse result = execution.recommend(
@@ -627,7 +656,7 @@ class RecommendationInputsIntegrationTest {
         assertThat(selection).isInstanceOf(RecommendationForecastSelector.Selected.class);
         RecommendationForecast forecast = ((RecommendationForecastSelector.Selected) selection).forecast();
         return service.calculateAndSave(run, data, forecast, calendar,
-                run.today(), run.today(), forecast.dailyDemand(run.today()));
+                run.today(), run.today(), forecast.coverageDemand(run.expectedReceiptOn(), data.settings().coverageDays()));
     }
 
     @Test
@@ -647,9 +676,10 @@ class RecommendationInputsIntegrationTest {
         RecommendationInputs.Data data = inputs.load(owner(), storeId, itemId, TODAY);
         RecommendationCalendar calendar = new RecommendationCalendar(Set.of(), data.seasons());
         RecommendationForecast forecast = RecommendationForecast.fromAreaReference(
-                areaLookup.findCandidates(data, "BEAN_ESPRESSO").getFirst());
+                areaLookup.findCandidates(data, "BEAN_ESPRESSO", null).getFirst());
         suspended.executeWithoutResult(status -> assertThrows(IllegalTransactionStateException.class,
-                () -> service.calculateAndSave(run, data, forecast, calendar, TODAY, TODAY, forecast.dailyDemand(TODAY))));
+                () -> service.calculateAndSave(run, data, forecast, calendar, TODAY, TODAY,
+                        forecast.coverageDemand(TODAY, data.settings().coverageDays()))));
 
         // 저장 직후에는 같은 트랜잭션에서 조회되고, 롤백 후에는 DB에 남지 않아야 한다.
         RecommendationResponse response = calculateAndSave(itemId, run);
@@ -674,11 +704,11 @@ class RecommendationInputsIntegrationTest {
 
         // 품목 대응 키는 테스트에서 명시하며 실제 점포와 품목은 인가된 조회 결과를 사용한다.
         RecommendationInputs.Data data = inputs.load(owner(), storeId, itemId, TODAY);
-        List<AreaUsageReference> candidates = areaLookup.findCandidates(data, "BEAN_ESPRESSO");
+        List<AreaUsageReference> candidates = areaLookup.findCandidates(data, "BEAN_ESPRESSO", null);
         assertThat(candidates).hasSize(1);
         assertThat(candidates.getFirst().getAverageDailyUsage()).isEqualByComparingTo("3304.8000");
         assertThat(candidates.getFirst().getSourceKey()).isEqualTo(AreaUsageReferenceFixture.SOURCE);
-        assertThat(areaLookup.findCandidates(data, "MILK_WHITE")).isEmpty();
+        assertThat(areaLookup.findCandidates(data, "MILK_WHITE", null)).isEmpty();
     }
 
     @Test
