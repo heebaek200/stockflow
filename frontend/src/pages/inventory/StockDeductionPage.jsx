@@ -71,11 +71,13 @@ export function StockDeductionPage({ account, storeId, mode }) {
             return undefined
         }
         let active = true
-        setStockState({ pending: true })
+        // Keep the last version while refreshing so a delayed older mutation response
+        // cannot become the new comparison baseline during the pending request.
+        setStockState(current => ({ ...current, pending: true, error: undefined }))
         getItemStock(storeId, itemId).then(stock => {
-            if (active) setStockState({ stock, pending: false })
+            if (active) setStockState(current => withLatestStock(current, stock))
         }).catch(error => {
-            if (active) setStockState({ error, pending: false })
+            if (active) setStockState(current => ({...current, error, pending: false}))
         })
         return () => { active = false }
     }, [storeId, itemId, selectedItem, stockRefreshToken])
@@ -136,11 +138,12 @@ export function StockDeductionPage({ account, storeId, mode }) {
             : createIssue(storeId, { itemId, quantity, loss }))
         if (!result) return
 
-        setStockState({ stock: result.stock, pending: false })
+        if (result.stock && String(result.stock.itemId) === itemIdRef.current) {
+            setStockState(current => withLatestStock(current, result.stock))
+        }
         if (isSale && result.stock && saleDetail.result
             && String(result.stock.itemId) === String(saleDetail.result.itemId)) {
-            setSaleMutationStocks(current => current.map(stock =>
-                String(stock.itemId) === String(result.stock.itemId) ? result.stock : stock))
+            setSaleMutationStocks(current => mergeLatestStocks(current, [result.stock]))
         }
         setSavedMessage(isSale ? '판매를 저장하고 현재고를 갱신했습니다.' : '출고를 저장하고 현재고를 갱신했습니다.')
         setQuantity('1')
@@ -167,11 +170,11 @@ export function StockDeductionPage({ account, storeId, mode }) {
         const stocks = result.stocks ?? []
         if (selectedSaleIdRef.current === String(saleId)) {
             saleDetailRequestRef.current += 1
-            setSaleMutationStocks(stocks)
+            setSaleMutationStocks(current => mergeLatestStocks(current, stocks))
             setSaleDetailReload(value => value + 1)
         }
         const selectedStock = stocks.find(stock => String(stock.itemId) === itemIdRef.current)
-        if (selectedStock) setStockState({stock: selectedStock, pending: false})
+        if (selectedStock) setStockState(current => withLatestStock(current, selectedStock))
         setStockRefreshToken(value => value + 1)
         setHistoryReload(value => value + 1)
     }
@@ -187,8 +190,8 @@ export function StockDeductionPage({ account, storeId, mode }) {
         ])
         if (selectedSaleIdRef.current !== saleId || saleDetailRequestRef.current !== requestId) return
         setSaleDetail({result})
-        setSaleMutationStocks([stock])
-        if (String(itemId) === itemIdRef.current) setStockState({stock, pending: false})
+        setSaleMutationStocks(current => mergeLatestStocks(current, [stock]))
+        if (String(itemId) === itemIdRef.current) setStockState(current => withLatestStock(current, stock))
         setHistoryReload(value => value + 1)
     }
 
@@ -239,9 +242,9 @@ export function StockDeductionPage({ account, storeId, mode }) {
                     </label>
                     <div className="rounded-lg bg-[#f5f7f3] p-3 text-sm">
                         <span>현재고 </span>
-                        <strong>{stockState.pending ? '조회 중' : stockState.stock
+                        <strong>{stockState.pending ? '조회 중' : stockState.error ? '조회 실패' : stockState.stock
                             ? `${formatInteger(stockState.stock.quantity)} ${unitLabels[stockState.stock.unit] ?? stockState.stock.unit}`
-                            : stockState.error ? '조회 실패' : '확인할 수 없음'}</strong>
+                            : '확인할 수 없음'}</strong>
                         {stockState.error && <FormError error={stockState.error} />}
                     </div>
                     <TextField label={`수량 (${unitLabels[selectedItem?.baseUnit] ?? selectedItem?.baseUnit ?? '단위'})`}
@@ -410,6 +413,29 @@ function formatInteger(value) {
 
 function formatWon(value) {
     return `${formatInteger(value)}원`
+}
+
+/** 같은 품목의 재고는 version이 같거나 더 큰 응답만 화면에 반영한다. */
+function isStockAtLeastAsNew(next, current) {
+    if (current?.version == null || next?.version == null) return true
+    try { return BigInt(next.version) >= BigInt(current.version) } catch { return true }
+}
+
+/** 등록 폼의 현재고를 더 최신이거나 같은 버전의 응답으로만 교체한다. */
+function withLatestStock(current, stock) {
+    if (String(current.stock?.itemId ?? '') === String(stock.itemId)
+        && !isStockAtLeastAsNew(stock, current.stock)) return {...current, pending: false}
+    return {stock, pending: false}
+}
+
+/** 상세 현재고 목록에서도 품목별 버전을 비교해 오래된 응답을 버린다. */
+function mergeLatestStocks(current, incoming) {
+    const byId = new Map(current.map(stock => [String(stock.itemId), stock]))
+    for (const stock of incoming) {
+        const previous = byId.get(String(stock.itemId))
+        if (!previous || isStockAtLeastAsNew(stock, previous)) byId.set(String(stock.itemId), stock)
+    }
+    return [...byId.values()]
 }
 
 function formatDate(value) {
