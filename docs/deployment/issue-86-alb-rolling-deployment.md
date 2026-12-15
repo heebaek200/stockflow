@@ -646,4 +646,85 @@ A 자체 복구 판정에는 기존 이미지 ID, 로컬 백엔드와 Nginx의 �
 
 **2026-12-15 로컬 모의 검증.** `python3 -B -m unittest discover -s deploy/demo` 17건과 준비 상태 컨트롤러 테스트 3건을 통과했다. B가 HTTP 502를 반환하는 셸 모의 실행에서 A의 내부 응답이 204 또는 기존 이미지의 404이면 `rolled-back`, 503이면 `rollback-unverified`로 판정했다.
 
-**실제 배포 대기.** 동일 HTTPS 주소에서 배포 전·중·후 화면과 인증 API 응답, 로그인 유지 여부를 기록한다. 첫 대상의 상태 검사 실패 시 A 배포 중단과 서비스 유지 여부도 별도로 확인한다. 09절의 분산 결과는 배포 중 연속성 검증에 포함하지 않는다.
+**실제 배포 검증 완료.** 정상 순차 배포와 로그인 유지 결과는 14절, B 상태 검사 실패 시 자동 복구와 A 배포 중단 결과는 15절에 기록했다.
+
+## 12. 순차 배포 전 시연 DB 확인
+
+[배포 #9](https://github.com/heebaek200/stockflow/actions/runs/49223283935) 이후 [#180 병합 커밋](https://github.com/heebaek200/stockflow/commit/ab7588e5268633312ddf40ff506d034e5c792c47)까지 V005와 V006이 추가됐다. 시연 RDS에서 스키마를 조회할 수 있는 운영 계정으로 실행한다.
+
+```sql
+SELECT EXISTS (
+           SELECT 1 FROM information_schema.tables
+            WHERE table_schema = 'stockflow' AND table_name = 'stock_receipt_request'
+       ) AS v005_table
+     , (SELECT CONCAT(column_type, ' nullable=', is_nullable)
+          FROM information_schema.columns
+         WHERE table_schema = 'stockflow' AND table_name = 'purchase_order_line'
+           AND column_name = 'base_unit') AS v006_column
+     , (SELECT check_clause FROM information_schema.check_constraints
+         WHERE constraint_schema = 'stockflow'
+           AND constraint_name = 'ck_purchase_order_line_base_unit') AS v006_check;
+```
+
+`v005_table`이 1이면 `SHOW CREATE TABLE stockflow.stock_receipt_request`로 기존 정의를 확인한다. [DB 스키마 운영](db-schema-operations.md#신규-db-준비-및-기존-db-변경)에 따라 누락된 구문만 적용하고 기존 정의가 다르면 배포를 보류한다.
+
+**조회 결과.** 시연 RDS의 `SHOW CREATE TABLE` 결과가 V005의 컬럼 7개, 복합 기본 키, 고유 키와 외래 키 정의에 일치했다. V006의 `base_unit`은 `VARCHAR(32) NULL`이며 CHECK 제약은 NULL 또는 `EA`, `G`, `ML`을 허용한다. 두 SQL 모두 재적용하지 않았다. 배포 대상 커밋은 [Foundation CI #202](https://github.com/heebaek200/stockflow/actions/runs/49472219359)를 통과했다.
+
+## 13. 배포 전·중·후 HTTPS 연속 측정
+
+로컬 PC의 저장소 루트에서 [측정 스크립트](../../deploy/demo/monitor_rollout.py)를 인자 없이 실행한다. 로그인 대상은 [운영 매뉴얼](aws-demo-operations.md#적용-환경)의 공개 시연 주소로 고정되어 있다. 활성 점포가 있는 테스트 점주로 한 번 로그인한다.
+
+```powershell
+python -B deploy/demo/monitor_rollout.py
+```
+
+1. 첫 출력이 `화면=200 대시보드=200 실패=0`이면 측정을 유지한 채 배포를 시작한다.
+2. 각 회차에 `/login`의 HTML과 첫 활성 점포의 인증된 대시보드 API를 조회하고 2초 후 반복한다. 10분마다 같은 세션의 쿠키로 토큰을 갱신한다. 실패한 요청은 재시도하지 않는다.
+3. Actions 종료 후 다음 10회 단위 출력까지 기다린 뒤 Ctrl+C로 종료한다. 임시 폴더의 CSV에는 UTC 시각, 요청 종류, 결과만 남는다. 실행 시간대와 대조해 배포 전·중·후 응답과 전체 실패 0건을 확인한다.
+
+**배포 전 첫 측정.** 로그인 화면과 점주 대시보드가 모두 HTTP 200을 반환했고 누적 실패는 0건이었다.
+
+## 14. 정상 순차 배포
+
+13절의 측정을 유지한 채 [Demo deployment](https://github.com/heebaek200/stockflow/actions/workflows/demo-deploy.yml)에서 **Run workflow**를 선택한다. 브랜치는 `main`, `commit`은 12절에서 확인한 `ab7588e5268633312ddf40ff506d034e5c792c47`, `mode`는 `deploy`로 지정한다.
+
+**2026-12-15 [Demo deployment #11](https://github.com/heebaek200/stockflow/actions/runs/49478070671) 성공.** [서버 전환 로그](https://github.com/heebaek200/stockflow/actions/runs/49478070671/job/152315189416)에서 B의 정상 복귀 후 A를 제외한 순서를 확인했다. 시각은 KST 기준이다.
+
+| 대상 | 등록 해제 요청 | 드레이닝 완료 | 적용 결과 | ALB 정상 복귀 |
+|---|---|---|---|---|
+| B | 15:19:50 | 15:24:56 | `applied` | 15:26:08 |
+| A | 15:26:12 | 15:31:18 | `deployed` | 15:32:25 |
+
+배포 후 러너에서 로그인 화면과 JS·CSS는 200, 미인증 `/api/auth/me`는 401을 반환했다.
+
+**연속 측정 결과.** 로컬 CSV의 첫 340회(15:14:15~15:33:19)를 [첫 작업](https://github.com/heebaek200/stockflow/actions/runs/49478070671/job/152314457819) 시작과 서버 전환 작업 종료로 나눴다.
+
+| 구간 | 로그인 화면 200 | 인증 대시보드 200 |
+|---|---:|---:|
+| 배포 전 | 69 | 69 |
+| 배포 중 (15:18:08~15:32:30) | 256 | 256 |
+| 배포 후 | 15 | 15 |
+
+최초 점주 로그인과 계정 조회, 15:24:20 세션 갱신도 각각 200이었다. 재로그인 없이 총 683건 모두 성공했고 연결 실패·타임아웃·5xx는 각각 0건이었다.
+
+## 15. B의 ALB 상태 검사 실패와 복구
+
+시연 사용이 없는 시간에 운영자가 진행한다. 시험 중에는 A 한 대가 공개 API를 처리한다. A 교체 후 실패를 유도하는 `test-rollback`은 사용하지 않는다.
+
+1. 13절 측정을 새로 시작한다. 대상 그룹의 A·B가 모두 `Healthy`이고 B의 보안 그룹이 04-2절과 일치하는지 확인한다. B의 [보안 그룹 변경](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/changing-security-group.html) 화면을 열어 둔다.
+2. 14절과 동일한 커밋으로 새 `deploy` 실행을 시작한다. **Deploy and check the demo environment → Drain and deploy B and verify its return**에서 첫 `B: drain complete`를 확인한다. A가 `Healthy`이고 B가 대상 목록에서 사라진 동안 B에서만 `stockflow-demo-backend-sg` 연결을 해제하고 저장한다. 이미 `B: register-targets`가 출력됐거나 B가 다시 보이면 변경하지 않는다. 공유 규칙, A, B의 기존 두 그룹은 변경하지 않는다.
+3. `B apply: applied` 후 B가 [상태 검사](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html)를 통과하지 못하는지 확인한다. 240초 대기 후 `B failed ALB health checks`에 이어 두 번째 `B: deregister-targets`가 출력되면 즉시 B에 원래 그룹을 다시 연결한다. 작업 종료까지 기다리지 않는다.
+4. `B restore: restored`와 `B: healthy`, A 등록 해제·배포 단계 건너뜀, 공개 요청 실패 0건을 확인한다. 복구 후에도 해당 실행은 실패로 종료된다. 실행 전후 다이제스트가 같으면 다른 이미지로의 전환은 검증 범위에서 제외한다.
+
+실행 취소, 예기치 않은 오류, A 상태 이상 시 B의 보안 그룹 연결을 즉시 원복한다. 두 대상이 정상으로 돌아오지 않으면 11-1절에 따라 복구한다.
+
+**2026-12-15 [Demo deployment #12](https://github.com/heebaek200/stockflow/actions/runs/49481321279) 장애 복구 검증 통과.** [사전 검사](https://github.com/heebaek200/stockflow/actions/runs/49481321279/job/152325315338)에서 A·B의 기존 이미지가 모두 `sha256:af1a4b73c1f2…`였다. #11과 같은 커밋을 다시 빌드한 이미지(`sha256:965c5b0d6ee4…`)를 B에 적용했다. 운영자는 B의 보안 그룹을 분리한 뒤 2개, 두 번째 등록 해제 시 원복한 뒤 3개가 연결된 것을 확인했다.
+
+| 시각(KST) | [서버 전환 로그](https://github.com/heebaek200/stockflow/actions/runs/49481321279/job/152325946435) |
+|---|---|
+| 15:48:54 | B 이미지 적용 성공 후 ALB 재등록 |
+| 15:52:55~15:52:56 | B 상태 검사 시간 초과(`unhealthy`)로 복구 시작, B 등록 해제 |
+| 15:58:34 | `B restore: restored` 후 B 재등록 |
+| 15:58:43 | `B: healthy` 확인 후 최초 상태 검사 실패를 유지해 작업 종료. A 등록 해제와 배포는 모두 `skipped` |
+
+**공개 HTTPS 연속성.** 15:36:08~15:59:38 첫 420회 동안 화면과 인증 대시보드 각 420건, 점주 로그인과 계정 조회 각 1건, 세션 갱신 2건이 모두 200이었다. B의 첫 재등록부터 상태 검사 시간 초과까지 화면과 대시보드 각 72건이 포함된다. 총 844건 중 연결 실패·타임아웃·5xx는 각각 0건이었다.
