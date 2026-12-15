@@ -1,0 +1,555 @@
+﻿단계,조건,종류,EXPLAIN,노드,회당 행,반복
+기준,all-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+기준,all-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,270000,1
+기준,all-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.deleted_at is null),270000,1
+기준,all-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+기준,all-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+기준,all-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Limit: 20 row(s),20,1
+기준,all-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20,1
+기준,all-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,"-> Sort: p.created_at DESC, p.id DESC",20,1
+기준,all-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.deleted_at is null),270000,1
+기준,all-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+기준,all-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20
+기준,all-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+기준,all-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,270000,1
+기준,all-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.deleted_at is null),270000,1
+기준,all-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+기준,all-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+기준,all-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+기준,all-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20020,1
+기준,all-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,"-> Sort: p.created_at DESC, p.id DESC",20020,1
+기준,all-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.deleted_at is null),270000,1
+기준,all-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+기준,all-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20020
+기준,kim-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+기준,kim-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,27000,1
+기준,kim-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+기준,kim-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+기준,kim-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.1,270000
+기준,kim-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+기준,kim-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Limit: 20 row(s),20,1
+기준,kim-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,20,1
+기준,kim-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,"-> Sort: p.created_at DESC, p.id DESC",166,1
+기준,kim-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+기준,kim-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+기준,kim-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.12,166
+기준,kim-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,166
+기준,kim-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+기준,kim-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,27000,1
+기준,kim-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+기준,kim-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+기준,kim-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.1,270000
+기준,kim-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+기준,kim-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+기준,kim-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,20020,1
+기준,kim-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,"-> Sort: p.created_at DESC, p.id DESC",199394,1
+기준,kim-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+기준,kim-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+기준,kim-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.1,199394
+기준,kim-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,199394
+기준,lee-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+기준,lee-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,540,1
+기준,lee-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+기준,lee-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+기준,lee-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.002,270000
+기준,lee-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+기준,lee-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Limit: 20 row(s),20,1
+기준,lee-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,20,1
+기준,lee-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,"-> Sort: p.created_at DESC, p.id DESC",7773,1
+기준,lee-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+기준,lee-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+기준,lee-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.00257,7773
+기준,lee-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,7773
+기준,lee-p20,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+기준,lee-p20,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,540,1
+기준,lee-p20,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+기준,lee-p20,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+기준,lee-p20,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.002,270000
+기준,lee-p20,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+기준,lee-p20,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Limit/Offset: 20/400 row(s),20,1
+기준,lee-p20,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,420,1
+기준,lee-p20,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,"-> Sort: p.created_at DESC, p.id DESC",210273,1
+기준,lee-p20,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+기준,lee-p20,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+기준,lee-p20,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.002,210273
+기준,lee-p20,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,210273
+기준,contains-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+기준,contains-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,54000,1
+기준,contains-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '%교대%' escape '!')),54000,1
+기준,contains-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+기준,contains-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,54000
+기준,contains-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Limit: 20 row(s),20,1
+기준,contains-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20,1
+기준,contains-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,"-> Sort: p.created_at DESC, p.id DESC",20,1
+기준,contains-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '%교대%' escape '!')),54000,1
+기준,contains-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+기준,contains-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20
+기준,contains-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+기준,contains-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,54000,1
+기준,contains-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '%교대%' escape '!')),54000,1
+기준,contains-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+기준,contains-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,54000
+기준,contains-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+기준,contains-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20020,1
+기준,contains-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,"-> Sort: p.created_at DESC, p.id DESC",20020,1
+기준,contains-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '%교대%' escape '!')),54000,1
+기준,contains-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+기준,contains-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20020
+기준,prefix-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+기준,prefix-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,27000,1
+기준,prefix-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '교대%' escape '!')),27000,1
+기준,prefix-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+기준,prefix-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,27000
+기준,prefix-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Limit: 20 row(s),20,1
+기준,prefix-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20,1
+기준,prefix-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,"-> Sort: p.created_at DESC, p.id DESC",20,1
+기준,prefix-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '교대%' escape '!')),27000,1
+기준,prefix-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+기준,prefix-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20
+기준,prefix-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+기준,prefix-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,27000,1
+기준,prefix-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '교대%' escape '!')),27000,1
+기준,prefix-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+기준,prefix-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,27000
+기준,prefix-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+기준,prefix-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20020,1
+기준,prefix-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,"-> Sort: p.created_at DESC, p.id DESC",20020,1
+기준,prefix-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '교대%' escape '!')),27000,1
+기준,prefix-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+기준,prefix-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20020
+1,all-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+1,all-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,270000,1
+1,all-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+1,all-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+1,all-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Limit: 20 row(s),20,1
+1,all-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20,1
+1,all-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.deleted_at is null),20,1
+1,all-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),20,1
+1,all-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20
+1,all-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+1,all-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,270000,1
+1,all-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+1,all-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+1,all-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+1,all-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20020,1
+1,all-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.deleted_at is null),20020,1
+1,all-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),20020,1
+1,all-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20020
+1,kim-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+1,kim-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,27000,1
+1,kim-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+1,kim-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.1,270000
+1,kim-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+1,kim-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Limit: 20 row(s),20,1
+1,kim-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,20,1
+1,kim-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),166,1
+1,kim-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),166,1
+1,kim-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.12,166
+1,kim-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,166
+1,kim-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+1,kim-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,27000,1
+1,kim-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+1,kim-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.1,270000
+1,kim-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+1,kim-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+1,kim-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,20020,1
+1,kim-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),199394,1
+1,kim-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),199394,1
+1,kim-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.1,199394
+1,kim-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,199394
+1,lee-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+1,lee-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,540,1
+1,lee-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+1,lee-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.002,270000
+1,lee-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+1,lee-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Limit: 20 row(s),20,1
+1,lee-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,20,1
+1,lee-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),7773,1
+1,lee-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),7773,1
+1,lee-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.00257,7773
+1,lee-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,7773
+1,lee-p20,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+1,lee-p20,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,540,1
+1,lee-p20,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+1,lee-p20,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.002,270000
+1,lee-p20,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+1,lee-p20,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Limit/Offset: 20/400 row(s),20,1
+1,lee-p20,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,420,1
+1,lee-p20,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),210273,1
+1,lee-p20,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),210273,1
+1,lee-p20,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.002,210273
+1,lee-p20,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,210273
+1,contains-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+1,contains-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,54000,1
+1,contains-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.title like '%교대%' escape '!'),54000,1
+1,contains-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+1,contains-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,54000
+1,contains-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Limit: 20 row(s),20,1
+1,contains-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20,1
+1,contains-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '%교대%' escape '!')),20,1
+1,contains-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),112,1
+1,contains-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20
+1,contains-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+1,contains-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,54000,1
+1,contains-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.title like '%교대%' escape '!'),54000,1
+1,contains-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+1,contains-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,54000
+1,contains-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+1,contains-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20020,1
+1,contains-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '%교대%' escape '!')),20020,1
+1,contains-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),100138,1
+1,contains-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20020
+1,prefix-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+1,prefix-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,27000,1
+1,prefix-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.title like '교대%' escape '!'),27000,1
+1,prefix-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+1,prefix-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,27000
+1,prefix-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Limit: 20 row(s),20,1
+1,prefix-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20,1
+1,prefix-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '교대%' escape '!')),20,1
+1,prefix-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),204,1
+1,prefix-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20
+1,prefix-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+1,prefix-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,27000,1
+1,prefix-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.title like '교대%' escape '!'),27000,1
+1,prefix-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+1,prefix-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,27000
+1,prefix-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+1,prefix-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20020,1
+1,prefix-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '교대%' escape '!')),20020,1
+1,prefix-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),198762,1
+1,prefix-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20020
+2,all-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 9,-> Aggregate: count(0),1,1
+2,all-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 9,-> Nested loop inner join,270000,1
+2,all-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 9,-> Table scan on o,901,1
+2,all-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+2,all-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Limit: 20 row(s)  (actual time=975..975 rows=20 loops=1),20,1
+2,all-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20 row(s) per chunk  (actual time=975..975 rows=20 loops=1)",20,1
+2,all-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Stream results,270000,1
+2,all-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Nested loop inner join,270000,1
+2,all-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Table scan on o,901,1
+2,all-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+2,all-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 9,-> Aggregate: count(0),1,1
+2,all-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 9,-> Nested loop inner join,270000,1
+2,all-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 9,-> Table scan on o,901,1
+2,all-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+2,all-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Limit/Offset: 20/20000 row(s)  (actual time=1209..1209 rows=20 loops=1),20,1
+2,all-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20020 row(s) per chunk  (actual time=1206..1209 rows=20020 loops=1)",20020,1
+2,all-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Stream results,270000,1
+2,all-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Nested loop inner join,270000,1
+2,all-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Table scan on o,901,1
+2,all-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+2,kim-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Aggregate: count(0),1,1
+2,kim-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Nested loop inner join,27000,1
+2,kim-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),1,1
+2,kim-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Table scan on o,901,1
+2,kim-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",27000,1
+2,kim-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Limit: 20 row(s)  (actual time=79.4..79.4 rows=20 loops=1),20,1
+2,kim-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20 row(s) per chunk  (actual time=79.4..79.4 rows=20 loops=1)",20,1
+2,kim-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Stream results,27000,1
+2,kim-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Nested loop inner join,27000,1
+2,kim-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),1,1
+2,kim-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Table scan on o,901,1
+2,kim-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",27000,1
+2,kim-p1000,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Aggregate: count(0),1,1
+2,kim-p1000,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Nested loop inner join,27000,1
+2,kim-p1000,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),1,1
+2,kim-p1000,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Table scan on o,901,1
+2,kim-p1000,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",27000,1
+2,kim-p1000,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Limit/Offset: 20/20000 row(s)  (actual time=127..127 rows=20 loops=1),20,1
+2,kim-p1000,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20020 row(s) per chunk  (actual time=123..126 rows=20020 loops=1)",20020,1
+2,kim-p1000,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Stream results,27000,1
+2,kim-p1000,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Nested loop inner join,27000,1
+2,kim-p1000,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),1,1
+2,kim-p1000,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Table scan on o,901,1
+2,kim-p1000,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",27000,1
+2,lee-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Aggregate: count(0),1,1
+2,lee-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Nested loop inner join,540,1
+2,lee-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),2,1
+2,lee-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Table scan on o,901,1
+2,lee-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",270,2
+2,lee-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Limit: 20 row(s)  (actual time=1.99..1.99 rows=20 loops=1),20,1
+2,lee-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20 row(s) per chunk  (actual time=1.98..1.99 rows=20 loops=1)",20,1
+2,lee-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Stream results,540,1
+2,lee-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Nested loop inner join,540,1
+2,lee-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),2,1
+2,lee-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Table scan on o,901,1
+2,lee-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",270,2
+2,lee-p20,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Aggregate: count(0),1,1
+2,lee-p20,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Nested loop inner join,540,1
+2,lee-p20,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),2,1
+2,lee-p20,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,-> Table scan on o,901,1
+2,lee-p20,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",270,2
+2,lee-p20,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Limit/Offset: 20/400 row(s)  (actual time=2.23..2.23 rows=20 loops=1),20,1
+2,lee-p20,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,"-> Sort: p.created_at DESC, p.id DESC, limit input to 420 row(s) per chunk  (actual time=2.18..2.22 rows=420 loops=1)",420,1
+2,lee-p20,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Stream results,540,1
+2,lee-p20,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Nested loop inner join,540,1
+2,lee-p20,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),2,1
+2,lee-p20,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,-> Table scan on o,901,1
+2,lee-p20,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",270,2
+2,contains-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Aggregate: count(0),1,1
+2,contains-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Nested loop inner join,54000,1
+2,contains-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Table scan on o,901,1
+2,contains-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Filter: (p.title like '%교대%' escape '!'),59.9,901
+2,contains-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+2,contains-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Limit: 20 row(s)  (actual time=758..758 rows=20 loops=1),20,1
+2,contains-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20 row(s) per chunk  (actual time=758..758 rows=20 loops=1)",20,1
+2,contains-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Stream results,54000,1
+2,contains-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Nested loop inner join,54000,1
+2,contains-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Table scan on o,901,1
+2,contains-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Filter: (p.title like '%교대%' escape '!'),59.9,901
+2,contains-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+2,contains-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Aggregate: count(0),1,1
+2,contains-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Nested loop inner join,54000,1
+2,contains-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Table scan on o,901,1
+2,contains-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Filter: (p.title like '%교대%' escape '!'),59.9,901
+2,contains-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+2,contains-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Limit/Offset: 20/20000 row(s)  (actual time=801..801 rows=20 loops=1),20,1
+2,contains-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20020 row(s) per chunk  (actual time=798..800 rows=20020 loops=1)",20020,1
+2,contains-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Stream results,54000,1
+2,contains-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Nested loop inner join,54000,1
+2,contains-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Table scan on o,901,1
+2,contains-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Filter: (p.title like '%교대%' escape '!'),59.9,901
+2,contains-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+2,prefix-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Aggregate: count(0),1,1
+2,prefix-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Nested loop inner join,27000,1
+2,prefix-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Table scan on o,901,1
+2,prefix-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Filter: (p.title like '교대%' escape '!'),30,901
+2,prefix-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+2,prefix-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Limit: 20 row(s)  (actual time=699..699 rows=20 loops=1),20,1
+2,prefix-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20 row(s) per chunk  (actual time=699..699 rows=20 loops=1)",20,1
+2,prefix-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Stream results,27000,1
+2,prefix-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Nested loop inner join,27000,1
+2,prefix-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Table scan on o,901,1
+2,prefix-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Filter: (p.title like '교대%' escape '!'),30,901
+2,prefix-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+2,prefix-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Aggregate: count(0),1,1
+2,prefix-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Nested loop inner join,27000,1
+2,prefix-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Table scan on o,901,1
+2,prefix-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Filter: (p.title like '교대%' escape '!'),30,901
+2,prefix-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+2,prefix-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Limit/Offset: 20/20000 row(s)  (actual time=718..718 rows=20 loops=1),20,1
+2,prefix-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20020 row(s) per chunk  (actual time=716..718 rows=20020 loops=1)",20020,1
+2,prefix-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Stream results,27000,1
+2,prefix-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Nested loop inner join,27000,1
+2,prefix-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Table scan on o,901,1
+2,prefix-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,-> Filter: (p.title like '교대%' escape '!'),30,901
+2,prefix-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 9,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+3,all-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 10,-> Aggregate: count(0),1,1
+3,all-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 10,-> Nested loop inner join,270000,1
+3,all-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 10,-> Table scan on o,901,1
+3,all-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+3,all-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Limit: 20 row(s)  (actual time=834..834 rows=20 loops=1),20,1
+3,all-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20 row(s) per chunk  (actual time=834..834 rows=20 loops=1)",20,1
+3,all-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Stream results,270000,1
+3,all-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Nested loop inner join,270000,1
+3,all-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Table scan on o,901,1
+3,all-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+3,all-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 10,-> Aggregate: count(0),1,1
+3,all-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 10,-> Nested loop inner join,270000,1
+3,all-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 10,-> Table scan on o,901,1
+3,all-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+3,all-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Limit/Offset: 20/20000 row(s)  (actual time=1533..1533 rows=20 loops=1),20,1
+3,all-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20020 row(s) per chunk  (actual time=1530..1533 rows=20020 loops=1)",20020,1
+3,all-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Stream results,270000,1
+3,all-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Nested loop inner join,270000,1
+3,all-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Table scan on o,901,1
+3,all-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+3,kim-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Aggregate: count(0),1,1
+3,kim-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Nested loop inner join,27000,1
+3,kim-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),1,1
+3,kim-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Table scan on o,901,1
+3,kim-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",27000,1
+3,kim-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Limit: 20 row(s)  (actual time=88.8..88.8 rows=20 loops=1),20,1
+3,kim-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20 row(s) per chunk  (actual time=88.8..88.8 rows=20 loops=1)",20,1
+3,kim-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Stream results,27000,1
+3,kim-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Nested loop inner join,27000,1
+3,kim-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),1,1
+3,kim-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Table scan on o,901,1
+3,kim-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",27000,1
+3,kim-p1000,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Aggregate: count(0),1,1
+3,kim-p1000,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Nested loop inner join,27000,1
+3,kim-p1000,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),1,1
+3,kim-p1000,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Table scan on o,901,1
+3,kim-p1000,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",27000,1
+3,kim-p1000,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Limit/Offset: 20/20000 row(s)  (actual time=98.8..98.8 rows=20 loops=1),20,1
+3,kim-p1000,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20020 row(s) per chunk  (actual time=96..98.3 rows=20020 loops=1)",20020,1
+3,kim-p1000,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Stream results,27000,1
+3,kim-p1000,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Nested loop inner join,27000,1
+3,kim-p1000,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),1,1
+3,kim-p1000,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Table scan on o,901,1
+3,kim-p1000,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",27000,1
+3,lee-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Aggregate: count(0),1,1
+3,lee-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Nested loop inner join,540,1
+3,lee-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),2,1
+3,lee-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Table scan on o,901,1
+3,lee-p0,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",270,2
+3,lee-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Limit: 20 row(s)  (actual time=2.34..2.35 rows=20 loops=1),20,1
+3,lee-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20 row(s) per chunk  (actual time=2.34..2.35 rows=20 loops=1)",20,1
+3,lee-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Stream results,540,1
+3,lee-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Nested loop inner join,540,1
+3,lee-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),2,1
+3,lee-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Table scan on o,901,1
+3,lee-p0,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",270,2
+3,lee-p20,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Aggregate: count(0),1,1
+3,lee-p20,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Nested loop inner join,540,1
+3,lee-p20,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),2,1
+3,lee-p20,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,-> Table scan on o,901,1
+3,lee-p20,count,o ALL None Using where 예상 901 / p ref brd2 Using index condition 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",270,2
+3,lee-p20,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Limit/Offset: 20/400 row(s)  (actual time=2.28..2.28 rows=20 loops=1),20,1
+3,lee-p20,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,"-> Sort: p.created_at DESC, p.id DESC, limit input to 420 row(s) per chunk  (actual time=2.23..2.27 rows=420 loops=1)",420,1
+3,lee-p20,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Stream results,540,1
+3,lee-p20,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Nested loop inner join,540,1
+3,lee-p20,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),2,1
+3,lee-p20,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,-> Table scan on o,901,1
+3,lee-p20,list,o ALL None Using where; Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",270,2
+3,contains-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Aggregate: count(0),1,1
+3,contains-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Nested loop inner join,54000,1
+3,contains-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Table scan on o,901,1
+3,contains-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Filter: (p.title like '%교대%' escape '!'),59.9,901
+3,contains-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+3,contains-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Limit: 20 row(s)  (actual time=804..804 rows=20 loops=1),20,1
+3,contains-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20 row(s) per chunk  (actual time=804..804 rows=20 loops=1)",20,1
+3,contains-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Stream results,54000,1
+3,contains-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Nested loop inner join,54000,1
+3,contains-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Table scan on o,901,1
+3,contains-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Filter: (p.title like '%교대%' escape '!'),59.9,901
+3,contains-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+3,contains-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Aggregate: count(0),1,1
+3,contains-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Nested loop inner join,54000,1
+3,contains-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Table scan on o,901,1
+3,contains-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Filter: (p.title like '%교대%' escape '!'),59.9,901
+3,contains-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+3,contains-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Limit/Offset: 20/20000 row(s)  (actual time=844..844 rows=20 loops=1),20,1
+3,contains-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20020 row(s) per chunk  (actual time=840..843 rows=20020 loops=1)",20020,1
+3,contains-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Stream results,54000,1
+3,contains-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Nested loop inner join,54000,1
+3,contains-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Table scan on o,901,1
+3,contains-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Filter: (p.title like '%교대%' escape '!'),59.9,901
+3,contains-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+3,prefix-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Aggregate: count(0),1,1
+3,prefix-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Nested loop inner join,27000,1
+3,prefix-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Table scan on o,901,1
+3,prefix-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Filter: (p.title like '교대%' escape '!'),30,901
+3,prefix-p0,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+3,prefix-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Limit: 20 row(s)  (actual time=698..698 rows=20 loops=1),20,1
+3,prefix-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20 row(s) per chunk  (actual time=698..698 rows=20 loops=1)",20,1
+3,prefix-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Stream results,27000,1
+3,prefix-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Nested loop inner join,27000,1
+3,prefix-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Table scan on o,901,1
+3,prefix-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Filter: (p.title like '교대%' escape '!'),30,901
+3,prefix-p0,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+3,prefix-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Aggregate: count(0),1,1
+3,prefix-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Nested loop inner join,27000,1
+3,prefix-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Table scan on o,901,1
+3,prefix-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Filter: (p.title like '교대%' escape '!'),30,901
+3,prefix-p1000,count,o ALL None None 예상 901 / p ref brd2 Using index condition; Using where 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+3,prefix-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Limit/Offset: 20/20000 row(s)  (actual time=721..721 rows=20 loops=1),20,1
+3,prefix-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,"-> Sort: p.created_at DESC, p.id DESC, limit input to 20020 row(s) per chunk  (actual time=718..720 rows=20020 loops=1)",20020,1
+3,prefix-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Stream results,27000,1
+3,prefix-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Nested loop inner join,27000,1
+3,prefix-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Table scan on o,901,1
+3,prefix-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,-> Filter: (p.title like '교대%' escape '!'),30,901
+3,prefix-p1000,list,o ALL None Using temporary; Using filesort 예상 901 / p ref brd2 Using index condition; Using where 예상 10,"-> Index lookup on p using brd2 (owner_id=o.id, deleted_at=NULL), with index condition: (p.deleted_at is null)",300,901
+final1,all-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+final1,all-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,270000,1
+final1,all-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+final1,all-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+final1,all-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Limit: 20 row(s),20,1
+final1,all-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20,1
+final1,all-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.deleted_at is null),20,1
+final1,all-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),20,1
+final1,all-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20
+final1,all-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+final1,all-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,270000,1
+final1,all-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+final1,all-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+final1,all-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+final1,all-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20020,1
+final1,all-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.deleted_at is null),20020,1
+final1,all-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),20020,1
+final1,all-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20020
+final1,kim-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+final1,kim-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,27000,1
+final1,kim-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+final1,kim-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.1,270000
+final1,kim-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+final1,kim-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Limit: 20 row(s),20,1
+final1,kim-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,20,1
+final1,kim-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),166,1
+final1,kim-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),166,1
+final1,kim-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.12,166
+final1,kim-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,166
+final1,kim-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+final1,kim-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,27000,1
+final1,kim-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+final1,kim-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.1,270000
+final1,kim-p1000,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+final1,kim-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+final1,kim-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,20020,1
+final1,kim-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),199394,1
+final1,kim-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),199394,1
+final1,kim-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.1,199394
+final1,kim-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,199394
+final1,lee-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+final1,lee-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,540,1
+final1,lee-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+final1,lee-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.002,270000
+final1,lee-p0,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+final1,lee-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Limit: 20 row(s),20,1
+final1,lee-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,20,1
+final1,lee-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),7773,1
+final1,lee-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),7773,1
+final1,lee-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.00257,7773
+final1,lee-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,7773
+final1,lee-p20,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+final1,lee-p20,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,540,1
+final1,lee-p20,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+final1,lee-p20,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.002,270000
+final1,lee-p20,count,p ref brd1 Using index condition 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+final1,lee-p20,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Limit/Offset: 20/400 row(s),20,1
+final1,lee-p20,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,420,1
+final1,lee-p20,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),210273,1
+final1,lee-p20,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),210273,1
+final1,lee-p20,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.002,210273
+final1,lee-p20,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,210273
+final1,contains-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+final1,contains-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,54000,1
+final1,contains-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.title like '%교대%' escape '!'),54000,1
+final1,contains-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+final1,contains-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,54000
+final1,contains-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Limit: 20 row(s),20,1
+final1,contains-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20,1
+final1,contains-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '%교대%' escape '!')),20,1
+final1,contains-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),112,1
+final1,contains-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20
+final1,contains-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+final1,contains-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,54000,1
+final1,contains-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.title like '%교대%' escape '!'),54000,1
+final1,contains-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+final1,contains-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,54000
+final1,contains-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+final1,contains-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20020,1
+final1,contains-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '%교대%' escape '!')),20020,1
+final1,contains-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),100138,1
+final1,contains-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20020
+final1,prefix-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+final1,prefix-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,27000,1
+final1,prefix-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.title like '교대%' escape '!'),27000,1
+final1,prefix-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+final1,prefix-p0,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,27000
+final1,prefix-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Limit: 20 row(s),20,1
+final1,prefix-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20,1
+final1,prefix-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '교대%' escape '!')),20,1
+final1,prefix-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),204,1
+final1,prefix-p0,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20
+final1,prefix-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+final1,prefix-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,27000,1
+final1,prefix-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.title like '교대%' escape '!'),27000,1
+final1,prefix-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,"-> Index lookup on p using brd1 (deleted_at=NULL), with index condition: (p.deleted_at is null)",270000,1
+final1,prefix-p1000,count,p ref brd1 Using index condition; Using where 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,27000
+final1,prefix-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+final1,prefix-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20020,1
+final1,prefix-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '교대%' escape '!')),20020,1
+final1,prefix-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Index lookup on p using brd1 (deleted_at=NULL) (reverse),198762,1
+final1,prefix-p1000,list,p ref brd1 Using where; Backward index scan 예상 144237 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20020
