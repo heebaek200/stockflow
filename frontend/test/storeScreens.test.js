@@ -116,14 +116,17 @@ test('동일 이름 품목은 식별자를 노출하지 않고 각각의 차트�
   assert.deepEqual(cells, ['0', '-3', '5'])
 })
 
-test('settings contains only basic store fields', () => {
+test('점포 설정은 기본 정보와 회전율 설정의 품목 로딩 상태를 표시한다', () => {
   const html = renderToStaticMarkup(React.createElement(StoreSettingsPage, {
     account: { role: 'OWNER', ownerContext: { entitlementState: 'ACTIVE' } }, storeId: '21',
     store: { id: 21, name: '테스트점', areaCode: 'SEOUL' }, onStoreUpdated() {},
   }))
   assert.match(html, /점포 이름/)
   for (const field of ['지역 코드', '매출 구간', '매장 규모']) assert.match(html, new RegExp(field))
-  assert.doesNotMatch(html, /시즌|품목 추천|회전율 설정|재고 알림/)
+  assert.match(html, /aria-label="회전율 설정"/)
+  assert.match(html, /<h2[^>]*>회전율 설정<\/h2>/)
+  assert.match(html, /품목을 불러오는 중입니다/)
+  assert.doesNotMatch(html, /시즌|품목 추천|재고 알림/)
 })
 
 test('onboarding waits for server checklist before showing completion state', () => {
