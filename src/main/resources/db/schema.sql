@@ -131,6 +131,7 @@ CREATE TABLE purchase_order_line (
   , purchase_order_id BIGINT NOT NULL
   , item_id           BIGINT NOT NULL
   , quantity          BIGINT NOT NULL
+  , base_unit         VARCHAR(32) NULL
   , CONSTRAINT uq_purchase_order_line_purchase_order_id_item_id UNIQUE (purchase_order_id, item_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
@@ -141,6 +142,19 @@ CREATE TABLE stock_receipt (
   , actor_type     VARCHAR(32) NOT NULL
   , actor_owner_id BIGINT      NULL
   , actor_staff_id BIGINT      NULL
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE stock_receipt_request (
+    store_id         BIGINT      NOT NULL
+  , actor_type       VARCHAR(32) NOT NULL
+  , actor_account_id BIGINT      NOT NULL
+  , request_key      VARCHAR(36) NOT NULL
+  , request_hash     BINARY(32)  NOT NULL
+  , receipt_id       BIGINT      NULL
+  , response_body    JSON        NULL
+  , PRIMARY KEY (store_id, actor_type, actor_account_id, request_key)
+  , CONSTRAINT uq_stock_receipt_request_receipt UNIQUE (receipt_id)
+  , CONSTRAINT fk_stock_receipt_request_receipt FOREIGN KEY (receipt_id) REFERENCES stock_receipt (id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 CREATE TABLE stock_receipt_line (

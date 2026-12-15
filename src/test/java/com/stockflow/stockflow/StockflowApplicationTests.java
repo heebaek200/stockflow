@@ -333,7 +333,13 @@ class StockflowApplicationTests {
         assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).startsWith("8.4.");
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
-                """, Integer.class)).isEqualTo(28);
+                """, Integer.class)).isEqualTo(29);
+        // 같은 점포·작업자의 동일 요청 키를 DB에서 한 건으로 제한한다.
+        assertThat(jdbc.queryForList("""
+                SELECT COLUMN_NAME FROM information_schema.STATISTICS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'stock_receipt_request'
+                  AND INDEX_NAME = 'PRIMARY'
+                """, String.class)).containsExactlyInAnyOrder("store_id", "actor_type", "actor_account_id", "request_key");
         assertThat(jdbc.queryForList("SELECT code FROM payment_provider_code ORDER BY code", String.class))
                 .containsExactly("KAKAOPAY", "TOSS_PAY", "TOSS_PAYMENTS");
         String email = UUID.randomUUID() + "@example.test";

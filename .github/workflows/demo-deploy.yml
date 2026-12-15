@@ -151,39 +151,72 @@ jobs:
           role-session-name: stockflow-${{ github.run_id }}-${{ github.run_attempt }}
           mask-aws-account-id: true
 
-      - name: Verify Run Command on the demo instance
-        env:
+      - name: Verify Run Command and the common rollback image
+        env: &preflight-env
           DEMO_INSTANCE_ID: ${{ secrets.DEMO_EC2_INSTANCE_ID }}
+          B_INSTANCE_ID: ${{ secrets.DEMO_EC2_B_INSTANCE_ID }}
           DEPLOY_COMMIT: ${{ inputs.commit }}
-        run: |
+          DEMO_ORIGIN: ${{ secrets.DEMO_HTTPS_ORIGIN }}
+        run: &preflight-script |
           set -euo pipefail
-          if [[ ! "$DEMO_INSTANCE_ID" =~ ^i-[0-9a-f]+$ ]]; then
-            echo '::error::Set DEMO_EC2_INSTANCE_ID to the demo instance ID.'
+          [[ "$DEMO_ORIGIN" =~ ^https://[A-Za-z0-9.-]+$ ]] || { echo '::error::Invalid DEMO_HTTPS_ORIGIN'; exit 1; }
+          if [[ ! "$DEMO_INSTANCE_ID" =~ ^i-[0-9a-f]+$ || ! "$B_INSTANCE_ID" =~ ^i-[0-9a-f]+$ || "$DEMO_INSTANCE_ID" == "$B_INSTANCE_ID" ]]; then
+            echo '::error::Set DEMO_EC2_INSTANCE_ID and DEMO_EC2_B_INSTANCE_ID to distinct demo instances.'
             exit 1
           fi
 
+          # Report the host role and digest only. Both must identify the same rollback baseline.
+          probe=$(cat <<'SH'
+          set -eu
+          if [ -f /home/ubuntu/stockflow-demo/compose.yaml ]; then
+            cd /home/ubuntu/stockflow-demo
+            host=A
+          else
+            cd /etc/stockflow/backend-b
+            host=B
+          fi
+          image=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q backend)")
+          case "$image" in
+            */stockflow-demo@sha256:*) printf '%s %s\n' "$host" "${image##*@}" ;;
+            *) exit 1 ;;
+          esac
+          SH
+          )
+          params=$(jq -n --arg probe "$probe" '{commands:[$probe],executionTimeout:["30"]}')
           printf 'AWS preflight commit: %s\n' "$DEPLOY_COMMIT" | tee -a "$GITHUB_STEP_SUMMARY"
           if ! command_id=$(aws ssm send-command --document-name AWS-RunShellScript \
-            --instance-ids "$DEMO_INSTANCE_ID" --timeout-seconds 60 \
-            --parameters '{"commands":["echo stockflow-ssm-ok"],"executionTimeout":["30"]}' \
+            --instance-ids "$DEMO_INSTANCE_ID" "$B_INSTANCE_ID" --timeout-seconds 60 \
+            --parameters "$params" \
             --query 'Command.CommandId' --output text 2>/dev/null); then
             echo 'AWS preflight failed to send Run Command.' | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           printf 'Preflight SSM Command ID: %s\n' "$command_id" | tee -a "$GITHUB_STEP_SUMMARY"
-          aws ssm wait command-executed --command-id "$command_id" --instance-id "$DEMO_INSTANCE_ID" 2>/dev/null || true
-          if ! invocation=$(aws ssm get-command-invocation --command-id "$command_id" \
-            --instance-id "$DEMO_INSTANCE_ID" --output json 2>/dev/null); then
-            echo 'AWS preflight could not retrieve the Run Command result.' | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          jq -c '{Status, StatusDetails, ResponseCode}' <<< "$invocation" | tee -a "$GITHUB_STEP_SUMMARY"
-          if ! jq -e '.Status == "Success" and .ResponseCode == 0 and (.StandardOutputContent | rtrimstr("\n")) == "stockflow-ssm-ok"' \
-            <<< "$invocation" > /dev/null; then
-            echo 'AWS preflight Run Command failed or returned unexpected output.' | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          echo 'AWS OIDC and Run Command verified.' >> "$GITHUB_STEP_SUMMARY"
+          baseline=
+          for target in "$DEMO_INSTANCE_ID" "$B_INSTANCE_ID"; do
+            if [[ "$target" == "$DEMO_INSTANCE_ID" ]]; then host=A; else host=B; fi
+            aws ssm wait command-executed --command-id "$command_id" --instance-id "$target" 2>/dev/null || true
+            if ! invocation=$(aws ssm get-command-invocation --command-id "$command_id" \
+              --instance-id "$target" --output json 2>/dev/null); then
+              echo 'AWS preflight could not retrieve the Run Command result.' | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            jq -c '{Status, StatusDetails, ResponseCode}' <<< "$invocation" | tee -a "$GITHUB_STEP_SUMMARY"
+            if ! current=$(jq -er 'select(.Status == "Success" and .ResponseCode == 0) | .StandardOutputContent' <<< "$invocation") ||
+              [[ ! "$current" =~ ^$host\ sha256:[0-9a-f]{64}$ ]]; then
+              echo "Could not verify the running backend digest on $host. Deployment stopped." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            digest=${current#* }
+            echo "$host running backend: $digest" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [[ -n "$baseline" && "$baseline" != "$digest" ]]; then
+              recovery_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/deployment/issue-84-aws-demo-cicd.md#manual-recovery"
+              echo "Backend digests differ. [Recover the last common release]($recovery_url) before retrying." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            baseline=$digest
+          done
+          echo 'AWS OIDC and Run Command verified on A and B.' >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     name: Publish build artifacts to ECR
@@ -261,7 +294,7 @@ jobs:
     name: Deploy and check the demo environment
     needs: publish
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions:
       contents: read
       id-token: write
@@ -278,14 +311,38 @@ jobs:
           role-session-name: stockflow-${{ github.run_id }}-${{ github.run_attempt }}
           mask-aws-account-id: true
 
-      - name: Apply images through Run Command
-        id: release
+      # Re-running only failed jobs can reuse an earlier successful aws-preflight job.
+      - name: Recheck both running images on retry
+        if: ${{ github.run_attempt != '1' }}
+        env: *preflight-env
+        run: *preflight-script
+
+      - name: Prepare the Run Command for A before switching B
         env:
           BACKEND_DIGEST: ${{ needs.publish.outputs.backend-digest }}
           FRONTEND_DIGEST: ${{ needs.publish.outputs.frontend-digest }}
-          DEMO_INSTANCE_ID: ${{ secrets.DEMO_EC2_INSTANCE_ID }}
           DEMO_ORIGIN: ${{ secrets.DEMO_HTTPS_ORIGIN }}
           DEPLOY_MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          [[ "$BACKEND_DIGEST" =~ ^sha256:[0-9a-f]{64}$ && "$FRONTEND_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$DEPLOY_MODE" == deploy || "$DEPLOY_MODE" == test-rollback ]]
+          jq -n --rawfile script deploy/demo/deploy-release.sh --rawfile probe deploy/demo/verify-demo-https.sh \
+            --arg backend "$BACKEND_DIGEST" --arg frontend "$FRONTEND_DIGEST" \
+            --arg origin "$DEMO_ORIGIN" --arg mode "$DEPLOY_MODE" \
+            '{commands: ["#!/usr/bin/env bash", ("set -- " + ([$backend, $frontend, $origin, $mode] | @sh)), $probe, $script], executionTimeout: ["900"]}' \
+            > "$RUNNER_TEMP/stockflow-ssm-params.json"
+
+      - name: Deploy the published backend to B
+        env:
+          B_INSTANCE_ID: ${{ secrets.DEMO_EC2_B_INSTANCE_ID }}
+          BACKEND_DIGEST: ${{ needs.publish.outputs.backend-digest }}
+        run: bash deploy/demo/run-b-command.sh apply
+
+      - name: Apply images through Run Command on A
+        id: release
+        env:
+          DEMO_INSTANCE_ID: ${{ secrets.DEMO_EC2_INSTANCE_ID }}
           DEPLOY_COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
@@ -293,16 +350,6 @@ jobs:
           recovery_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/deployment/issue-84-aws-demo-cicd.md#manual-recovery"
           report "Deploy commit: $DEPLOY_COMMIT"
           report "[Manual recovery procedure]($recovery_url)"
-          if [[ ! "$DEMO_ORIGIN" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
-            report 'Failed stage: preflight. Set DEMO_HTTPS_ORIGIN to the HTTPS origin without a trailing slash.'
-            exit 1
-          fi
-          jq -n --rawfile script deploy/demo/deploy-release.sh --rawfile probe deploy/demo/verify-demo-https.sh \
-            --arg backend "$BACKEND_DIGEST" --arg frontend "$FRONTEND_DIGEST" \
-            --arg origin "$DEMO_ORIGIN" --arg mode "$DEPLOY_MODE" \
-            '{commands: ["#!/usr/bin/env bash", ("set -- " + ([$backend, $frontend, $origin, $mode] | @sh)), $probe, $script], executionTimeout: ["900"]}' \
-            > "$RUNNER_TEMP/stockflow-ssm-params.json"
-
           invocation="$RUNNER_TEMP/stockflow-ssm-result.json"
           aws_error="$RUNNER_TEMP/stockflow-ssm-error.txt"
           aws_error_code() {
@@ -314,7 +361,15 @@ jobs:
             --parameters "file://$RUNNER_TEMP/stockflow-ssm-params.json" --query 'Command.CommandId' --output text \
             2> "$aws_error") || [[ ! "$command_id" =~ ^[0-9a-f-]{36}$ ]]; then
             error_code=$(aws_error_code)
-            report "Failed stage: ssm-submit. Run Command submission unconfirmed (${error_code:-no command ID received}). Check Systems Manager before retrying."
+            # Only a definitive rejection proves A did not start. A lost response is ambiguous.
+            case "$error_code" in
+              InvalidInstanceId|AccessDenied|AccessDeniedException|InvalidDocument|InvalidDocumentVersion|\
+              InvalidParameters|UnsupportedPlatformType|MaxDocumentSizeExceeded|ValidationException)
+                report "Failed stage: ssm-submit. A command rejected ($error_code) before switching."
+                echo 'result=before-switch' >> "$GITHUB_OUTPUT"
+                ;;
+              *) report "Failed stage: ssm-submit. Run Command submission unconfirmed (${error_code:-no command ID received}). Check Systems Manager before retrying." ;;
+            esac
             exit 1
           fi
           report "SSM Command ID: $command_id"
@@ -348,13 +403,20 @@ jobs:
                 *)
                   report_status
                   report_server_result
+                  if [[ -z "$result" && "$response_code" == -1 && ( "$details" == 'Delivery Timed Out' || "$details" == Undeliverable ) ]]; then
+                    report 'Failed stage: ssm-delivery. A did not receive the command.'
+                    result=before-switch
+                  fi
                   if [[ "$status" == Success && "$response_code" == 0 && "$result" == deployed ]]; then
                     report 'EC2 switched to the new release and passed its HTTPS checks.'
                     echo 'result=deployed' >> "$GITHUB_OUTPUT"
                     exit 0
                   fi
                   case "$result" in
-                    before-switch) report 'Deployment failed before switching. The previous release is still in place.' ;;
+                    before-switch)
+                      report 'A failed before switching. The previous A release is still in place.'
+                      echo 'result=before-switch' >> "$GITHUB_OUTPUT"
+                      ;;
                     rolled-back)
                       report 'Rollback verified on EC2. The previous release is in place.'
                       echo 'result=rolled-back' >> "$GITHUB_OUTPUT"
@@ -378,6 +440,13 @@ jobs:
           report_status
           report 'Failed stage: ssm-wait. Timed out waiting for the Run Command result. Server state unconfirmed. Check Systems Manager before retrying.'
           exit 1
+
+      - name: Restore B when A kept or restored its previous release
+        if: ${{ failure() && (steps.release.outputs.result == 'before-switch' || steps.release.outputs.result == 'rolled-back') }}
+        env:
+          B_INSTANCE_ID: ${{ secrets.DEMO_EC2_B_INSTANCE_ID }}
+          BACKEND_DIGEST: ${{ needs.publish.outputs.backend-digest }}
+        run: bash deploy/demo/run-b-command.sh restore
 
       - name: Verify public HTTPS from the runner
         if: ${{ !cancelled() && (steps.release.outputs.result == 'deployed' || steps.release.outputs.result == 'rolled-back') }}

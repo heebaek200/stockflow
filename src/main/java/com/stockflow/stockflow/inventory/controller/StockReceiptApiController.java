@@ -11,6 +11,7 @@ import com.stockflow.stockflow.inventory.dto.StockReceiptResponse;
 import com.stockflow.stockflow.inventory.service.StockReceiptService;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,6 +34,8 @@ public class StockReceiptApiController {
     private static final int MAX_PAGE = 21_474_836;
     private static final int MAX_SIZE = 100;
     private static final Pattern BUSINESS_DATE_FORMAT = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+    private static final Pattern REQUEST_KEY_FORMAT =
+            Pattern.compile("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
 
     private final StockReceiptService receipts;
 
@@ -40,14 +44,28 @@ public class StockReceiptApiController {
     public ResponseEntity<ApiResponse<StockReceiptResponse.Created>> create(
             @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable long storeId,
+            @RequestHeader(name = "Idempotency-Key", required = false) String requestKey,
             @RequestBody StockReceiptRequest.Body request) {
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
 
         // 시각과 모든 품목의 JSON 형식·범위 검사를 마친 뒤 등록 트랜잭션을 호출한다.
-        var created = receipts.create(principal, storeId, request.validated());
+        StockReceiptResponse.Created created = receipts.create(principal, storeId, parseRequestKey(requestKey),
+                request.validated());
 
         // 실제 HTTP 상태와 공통 응답 본문의 status를 같은 값으로 반환한다.
         return ResponseEntity.status(201).body(ApiResponse.success(201, created));
+    }
+
+    /** 기존 호출자의 헤더 생략은 허용하고 전달된 UUID를 한 가지 형식으로 정규화한다. */
+    private static String parseRequestKey(String value) {
+        if (value == null) {
+            return null;
+        }
+        if (!REQUEST_KEY_FORMAT.matcher(value).matches()) {
+            throw new InvalidFieldException("Idempotency-Key", FieldErrorCode.INVALID_FORMAT,
+                    "실입고 요청 키는 UUID 형식이어야 합니다.");
+        }
+        return UUID.fromString(value).toString();
     }
 
     /** 한국 업무일과 품목 조건으로 입고 목록을 조회하고 전체 건수를 반환한다. */

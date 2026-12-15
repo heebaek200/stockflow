@@ -313,7 +313,7 @@ aws iam get-role-policy --profile stockflow-project --role-name stockflow-demo-g
 
 ## 08. 배포 IAM 역할에 시연 EC2용 SSM 권한 추가
 
-`ssm:SendCommand`는 시드니의 `AWS-RunShellScript`와 시연 EC2 한 대로 제한한다. 이 문서는 해당 EC2에서 셸 명령을 실행할 수 있으므로 배포 역할의 `main` 신뢰 조건을 유지한다. `ssm:GetCommandInvocation`은 개별 리소스 제한을 지원하지 않아 조회 리전을 시드니로 제한한다. [AWS Run Command 권한 구성](https://docs.aws.amazon.com/systems-manager/latest/userguide/run-command-setting-up.html) · [SSM 작업별 리소스 지원 범위](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awssystemsmanager.html)
+`ssm:SendCommand`는 시드니의 `AWS-RunShellScript`와 시연 EC2 A·B로 제한한다. 이 문서는 해당 EC2에서 셸 명령을 실행할 수 있으므로 배포 역할의 `main` 신뢰 조건을 유지한다. `ssm:GetCommandInvocation`은 개별 리소스 제한을 지원하지 않아 조회 리전을 시드니로 제한한다. [AWS Run Command 권한 구성](https://docs.aws.amazon.com/systems-manager/latest/userguide/run-command-setting-up.html) · [SSM 작업별 리소스 지원 범위](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awssystemsmanager.html)
 
 로컬 PowerShell에서 실행한다. 계정 ID와 EC2 인스턴스 ID는 현재 계정에서 조회한다. 대상 이름에 일치하는 EC2가 한 대일 때만 정책을 적용한다.
 
@@ -324,13 +324,12 @@ if ($LASTEXITCODE -ne 0 -or $accountId -notmatch '^\d{12}$') {
   throw 'AWS account lookup failed.'
 }
 
-$instancesJson = aws ec2 describe-instances --profile stockflow-project --region $region `
-  --filters 'Name=tag:Name,Values=stockflow-server-1' 'Name=instance-state-name,Values=pending,running,stopping,stopped' `
-  --query 'Reservations[].Instances[].InstanceId' --output json
-if ($LASTEXITCODE -ne 0) { throw 'Demo EC2 lookup failed.' }
-$instanceIds = @($instancesJson | Out-String | ConvertFrom-Json)
-if ($instanceIds.Count -ne 1 -or $instanceIds[0] -notmatch '^i-[0-9a-f]+$') {
-  throw 'Expected exactly one EC2 instance named stockflow-server-1.'
+$instanceArns = foreach ($name in 'stockflow-server-1', 'stockflow-server-2') {
+  $ids = aws ec2 describe-instances --profile stockflow-project --region $region `
+    --filters "Name=tag:Name,Values=$name" 'Name=instance-state-name,Values=running' `
+    --query 'Reservations[].Instances[].InstanceId' --output text
+  if ($LASTEXITCODE -ne 0 -or "$ids" -notmatch '^i-[0-9a-f]+$') { throw "Expected one running instance for $name." }
+  "arn:aws:ec2:${region}:${accountId}:instance/$ids"
 }
 
 $ssmPolicy = @{
@@ -342,7 +341,7 @@ $ssmPolicy = @{
       Action = 'ssm:SendCommand'
       Resource = @(
         "arn:aws:ssm:${region}::document/AWS-RunShellScript"
-        "arn:aws:ec2:${region}:${accountId}:instance/$($instanceIds[0])"
+        $instanceArns
       )
     }
     @{
@@ -374,12 +373,13 @@ aws iam get-role-policy --profile stockflow-project --role-name stockflow-demo-g
 
 ## 09. GitHub Actions 저장소 시크릿 등록
 
-GitHub의 `heebaek200/stockflow`에서 **Settings → Secrets and variables → Actions → Secrets → New repository secret**을 열고 아래 세 값을 등록한다. [GitHub 저장소 시크릿 등록](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets#creating-secrets-for-a-repository)
+GitHub의 `heebaek200/stockflow`에서 **Settings → Secrets and variables → Actions → Secrets → New repository secret**을 열고 아래 값을 등록한다. [GitHub 저장소 시크릿 등록](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets#creating-secrets-for-a-repository)
 
 | 이름 | 입력값 |
 |---|---|
 | `DEMO_AWS_ROLE_ARN` | 06단계에서 만든 `stockflow-demo-github-deploy`의 전체 IAM 역할 ARN |
 | `DEMO_EC2_INSTANCE_ID` | 시드니의 EC2 콘솔에 표시되는 `stockflow-server-1`의 인스턴스 ID |
+| `DEMO_EC2_B_INSTANCE_ID` | `stockflow-server-2`의 인스턴스 ID |
 | `DEMO_HTTPS_ORIGIN` | 기존 시연 주소의 `https://`와 호스트. `/login` 같은 경로와 끝 슬래시는 제외 |
 
 IAM 역할 ARN은 로컬에서 다음 명령으로 조회한다.
@@ -389,7 +389,7 @@ aws iam get-role --profile stockflow-project --role-name stockflow-demo-github-d
   --query 'Role.Arn' --output text
 ```
 
-**Repository secrets** 목록에서 세 이름을 확인했다. 목록 화면에서는 등록값과 워크플로의 실제 동작을 확인할 수 없으므로 실행 단계에서 검증한다. [GitHub Actions 시크릿 목록](../qa/infrastructure/issue-84/step-09-github-actions-secrets.png)
+최초 배포 당시 **Repository secrets** 목록에서 A 배포에 필요한 세 이름을 확인했다. B는 [#85의 인스턴스 등록 절차](issue-85-aws-two-app-servers.md#17-1-b-인스턴스-등록)를 따른다. [최초 배포 시크릿 목록](../qa/infrastructure/issue-84/step-09-github-actions-secrets.png)
 
 ## 10. 배포 대상 경로 확인
 
@@ -484,8 +484,9 @@ curl.exe -sS -o NUL -w '/api/auth/me %{http_code}\n' "$origin/api/auth/me"
 
 | 배포 결과 | 운영자 조치 |
 |---|---|
-| 전환 전 실패 | 기존 버전을 유지하고 실패 단계의 로그를 확인한다. |
-| EC2에서 이전 버전 복구 확인 | 추가 전환 없이 복구된 버전의 공개 HTTPS를 확인한다. |
+| B 전환 전 실패 | 두 서버 모두 기존 버전을 유지한다. |
+| B 교체 실패 | B 자체 복구 결과인 `B apply: restored`를 확인한다. |
+| B 전환 후 A 명령 거절·미전달 확인, A 전환 전 실패 또는 A 롤백 완료 | Summary의 `B restore: restored`를 확인한다. B 복구가 실패하면 아래 수동 복구를 따른다. |
 | EC2 전환 완료 후 공개 검사 최종 실패 | 신규 버전이 적용된 상태로 기록한다. 원인을 확인하고 복구가 필요하면 기존 수동 복구 절차를 실행한다. |
 | 복구 실패 또는 SSM 결과 미확인 | 서버 상태를 미확인으로 기록한다. Run Command와 EC2에서 실제 버전을 확인한 뒤 복구 여부를 결정한다. |
 
@@ -494,12 +495,17 @@ curl.exe -sS -o NUL -w '/api/auth/me %{http_code}\n' "$origin/api/auth/me"
 ### 실패 확인 및 복구
 
 - 새 백엔드는 기존 앱과 다른 루프백 포트에서 `demo` 프로파일로 먼저 기동한다. 스키마 검사 또는 기동이 실패하면 서비스 전환 전에 중단한다. 스키마 변경은 배포 워크플로 밖에서 승인된 절차로 적용한다.
-- 시연 환경을 사용하는 팀원이 없을 때 호환되는 다른 백엔드 이미지를 만드는 CI 통과 커밋으로 `test-rollback` 모드를 실행한다. 이 모드는 백엔드와 프런트엔드 전환 직후 의도한 실패를 발생시킨다. Actions 실행은 실패로 남고, Summary에 `Rollback verified on EC2`와 공개 HTTPS 검증 성공이 표시되면 복구가 확인된다.
-- 실패한 실행의 **Deploy and check the demo environment → Apply images through Run Command**에서 실패 단계를 확인한다. Summary에 표시된 복구 디렉터리의 `deploy.log`는 EC2 SSH로 조회한다. 현재 백엔드 로그는 `cd ~/stockflow-demo && sudo docker compose logs --tail 120 backend`로 확인한다. RDS 주소와 연결 설정은 외부 증빙에서 제외한다.
-- `Rollback could not be verified`가 나오거나 전환 후 공개 HTTPS 검사가 실패하면 Actions와 Run Command 실행이 끝난 뒤 EC2에서 확인한다. 실패한 실행의 Summary에 표시된 `/var/www/.stockflow-release.…` 경로를 아래 프롬프트에 입력한다. 기존 백엔드는 `previous-backend.yaml`로 재기동한다. `previous-frontend`가 남아 있으면 현재 파일을 별도 경로에 보관하고 이전 파일을 복원한다.
+- 시연 환경을 사용하는 팀원이 없을 때 호환되는 다른 백엔드 이미지를 만드는 CI 통과 커밋으로 `test-rollback` 모드를 실행한다. 이 모드는 A의 백엔드와 프런트엔드 전환 직후 의도한 실패를 발생시킨다. Actions 실행은 실패로 남고, Summary에서 A의 `Rollback verified on EC2`, B의 `B restore: restored`와 공개 HTTPS 검증 성공을 확인한다.
+- 실패한 실행의 **Deploy and check the demo environment**에서 대상 서버와 실패 단계를 확인한다. A는 Summary에 표시된 복구 디렉터리의 `deploy.log`와 `sudo docker compose --project-directory /home/ubuntu/stockflow-demo logs --tail 120 backend`로 확인한다. B는 [두 서버 배포 결과와 로그](issue-85-aws-two-app-servers.md#17-3-배포-실행)를 따른다. RDS 주소와 연결 설정은 외부 증빙에서 제외한다.
+
+#### 수동 복구
+
+Actions와 해당 Run Command가 모두 종료된 뒤 진행한다. SSM 응답이 끊겼다면 명령 ID로 실행 결과를 먼저 확인한다. **복구 기준은 실패한 배포 직전 A·B의 공통 다이제스트**다. 해당 실행의 Summary에서 `A running backend`와 `B running backend`가 일치했던 값을 사용한다. 불일치로 중단된 재시도에는 복구 파일이 없다.
+
+**A 복구.** A가 전환되지 않았거나 이미 복구됐다면 아래 복원 명령은 건너뛴다. A도 되돌릴 때는 해당 실행의 Summary에 표시된 `/var/www/.stockflow-release.…` 경로를 입력한다. `previous-frontend`가 남아 있으면 기존 프런트엔드도 복원한다.
 
 ```bash
-read -r -p 'Recovery directory from the failed run: ' recovery_dir
+read -r -p 'Recovery directory from the failed run: ' recovery_dir &&
 sudo flock -n /var/lock/stockflow-demo-deploy.lock bash -s -- "$recovery_dir" <<'BASH'
 set -euo pipefail
 recovery_dir=$1
@@ -523,7 +529,55 @@ fi
 BASH
 ```
 
-12단계를 다시 실행해 `/login 200`, `/api/auth/me 401`을 확인한다.
+**A 실행 이미지 확인.** A에서 출력한 다이제스트가 복구 기준과 일치해야 한다.
+
+```bash
+sudo bash -eu <<'BASH'
+cd /home/ubuntu/stockflow-demo
+image=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q backend)")
+[[ "$image" =~ @(sha256:[0-9a-f]{64})$ ]]
+printf 'A %s\n' "${BASH_REMATCH[1]}"
+BASH
+```
+
+**B 복구.** B의 SSM 셸에서 같은 실행의 `B apply log` 경로 중 `.release-` 뒤의 `실행ID-시도번호`와 A에서 확인한 `sha256:…`를 입력한다. B의 이전 이미지가 A와 다르거나 현재 컨테이너가 해당 실행과 무관하면 변경을 중단한다.
+
+```bash
+read -r -p 'B release (run ID-attempt): ' release &&
+read -r -p 'Restored A digest (sha256:...): ' digest &&
+sudo flock -n /var/lock/stockflow-demo-deploy.lock bash -s -- "$release" "$digest" <<'BASH'
+set -euo pipefail
+umask 077
+[[ "$1" =~ ^[0-9]+-[0-9]+$ && "$2" =~ ^sha256:[0-9a-f]{64}$ ]]
+cd /etc/stockflow/backend-b
+state=".release-$1"
+previous=$(cat "$state/previous")
+target=$(cat "$state/target")
+[[ "$previous" =~ ^[0-9]{12}\.dkr\.ecr\.ap-southeast-2\.amazonaws\.com/stockflow-demo@sha256:[0-9a-f]{64}$ ]]
+[[ "${previous##*@}" == "$2" ]] || { echo 'A와 B의 복구 대상이 다릅니다.'; exit 1; }
+id=$(docker compose ps -aq backend)
+if [[ -n "$id" ]]; then
+  current=$(docker inspect --format '{{.Config.Image}}' "$id")
+  [[ "$current" == "$target" || "$current" == "$previous" ]] || { echo '다른 배포의 이미지입니다.'; exit 1; }
+fi
+printf 'services:\n  backend:\n    image: "%s"\n' "$previous" > "$state/override.tmp"
+mv -f "$state/override.tmp" compose.override.yaml
+docker compose up -d --no-deps --pull never backend
+for attempt in {1..45}; do
+  if [[ $(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:8080/api/auth/me) == 401 ]]; then
+    image=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q backend)")
+    [[ "$image" == "$previous" ]]
+    printf 'B %s\n' "${image##*@}"
+    exit 0
+  fi
+  sleep 2
+done
+echo 'B 기동 확인 실패'
+exit 1
+BASH
+```
+
+A와 B의 출력 다이제스트가 같고 12단계 공개 HTTPS 검사에서 `/login 200`, `/api/auth/me 401`을 확인하면 복구 완료다.
 
 <a id="recreate-backend"></a>
 

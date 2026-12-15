@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>점주 게시판 | StockFlow</title>
+  <link rel="stylesheet" href="wireframe.css">
+</head>
+<body>
+  <header class="top">
+    <a href="stores.html">StockFlow</a>
+    <a href="owner-board.html" aria-current="page">점주 게시판</a>
+    <a href="stores.html">점포 관리</a>
+  </header>
+  <main class="board">
+    <h1>점주 게시판</h1>
+    <p class="meta"><code>/owner-posts</code> · BRD-001 · 전체 점주</p>
+    <section class="card" aria-label="게시글 목록">
+      <div class="search">
+        <label>검색 기준<select><option>제목 포함</option><option>작성자 이름 일치</option></select></label>
+        <label>검색어<input type="search" maxlength="100"></label>
+        <button type="button" class="secondary">검색</button>
+        <a class="button" href="owner-board-form.html">글쓰기</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th scope="col">말머리</th><th scope="col">제목</th><th scope="col">작성자</th><th scope="col">작성 시각</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>질문</td><td><a href="owner-board-detail.html">주말 우유 발주량은 어떻게 정하시나요?</a></td><td>김하늘 · 내 글</td><td>12.14 09:10</td></tr>
+            <tr><td>정보 공유</td><td><a href="owner-board-detail.html?post=2">원두 입고일 표시하는 방법</a></td><td>이서준</td><td>12.13 15:20</td></tr>
+            <tr><td>자유</td><td><a href="owner-board-detail.html?post=1">오늘 첫 매장을 열었습니다</a></td><td>김하늘</td><td>12.13 11:30</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <nav class="actions" aria-label="게시글 페이지">
+        <button class="secondary" type="button" disabled>이전</button>
+        <button type="button" aria-current="page">1</button>
+        <button class="secondary" type="button" disabled>다음</button>
+      </nav>
+    </section>
+    <details><summary>검색 결과 없음</summary><p>조건에 맞는 글이 없습니다.</p><a href="owner-board.html">전체 글 보기</a></details>
+    <details><summary>접근 거절</summary><p>점주 계정으로만 이용할 수 있습니다.</p><a href="login.html">로그인</a></details>
+  </main>
+</body>
+</html>

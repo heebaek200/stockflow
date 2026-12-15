@@ -41,7 +41,7 @@ export function staffHomePath(account) {
 export function ownerAccessPath(pathname, account) {
   const storeRoute = resolveStoreRoute(pathname)
   if (storeRoute?.screen === 'work' && account?.role === 'OWNER') return routes.account
-  const protectedPath = pathname === routes.staff || pathname === routes.stores || pathname === routes.newStore || Boolean(storeRoute)
+  const protectedPath = pathname === routes.suppliers || pathname === routes.staff || pathname === routes.stores || pathname === routes.newStore || Boolean(storeRoute)
   return protectedPath && account?.role !== 'OWNER' ? routes.account : pathname
 }
 
@@ -54,6 +54,7 @@ export const routes = {
   billingTest: '/billing-test',
   stores: '/stores',
   staff: '/staff',
+  suppliers: '/suppliers',
   newStore: '/stores/new',
   resolveStoreRoute,
   storeSelectionPath,
