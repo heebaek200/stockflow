@@ -1,0 +1,262 @@
+{
+  "settings": {
+    "db": {
+      "character_set_server": "utf8mb4",
+      "collation_server": "utf8mb4_0900_ai_ci",
+      "general_log": "OFF",
+      "innodb_buffer_pool_size": "536870912",
+      "innodb_flush_log_at_trx_commit": "1",
+      "innodb_flush_method": "O_DIRECT",
+      "innodb_io_capacity": "10000",
+      "innodb_log_buffer_size": "67108864",
+      "innodb_redo_log_capacity": "104857600",
+      "innodb_stats_persistent": "ON",
+      "innodb_stats_persistent_sample_pages": "20",
+      "join_buffer_size": "262144",
+      "log_output": "TABLE",
+      "max_allowed_packet": "67108864",
+      "max_connections": "50",
+      "max_heap_table_size": "16777216",
+      "optimizer_switch": "index_merge=on,index_merge_union=on,index_merge_sort_union=on,index_merge_intersection=on,engine_condition_pushdown=on,index_condition_pushdown=on,mrr=on,mrr_cost_based=on,block_nested_loop=on,batched_key_access=off,materialization=on,semijoin=on,loosescan=on,firstmatch=on,duplicateweedout=on,subquery_materialization_cost_based=on,use_index_extensions=on,condition_fanout_filter=on,derived_merge=on,use_invisible_indexes=off,skip_scan=on,hash_join=on,subquery_to_derived=off,prefer_ordering_index=on,hypergraph_optimizer=off,derived_condition_pushdown=on,hash_set_operations=on",
+      "performance_schema": "ON",
+      "sort_buffer_size": "262144",
+      "system_time_zone": "UTC",
+      "time_zone": "+00:00",
+      "tmp_table_size": "16777216",
+      "transaction_isolation": "REPEATABLE-READ",
+      "version": "8.4.13",
+      "version_compile_machine": "x86_64",
+      "version_compile_os": "Linux"
+    },
+    "mysql_image_id": "sha256:cd05748e60471137face0ba0a256c9c48669198aee1f12132f413fc91fd8948f",
+    "mysql_resources": {
+      "NanoCpus": 2000000000,
+      "Memory": 2147483648,
+      "MemorySwap": 4294967296,
+      "CpuQuota": 0,
+      "CpuPeriod": 0,
+      "CpusetCpus": ""
+    },
+    "docker_resources": {
+      "cpus": 20,
+      "memory": 8164061184,
+      "os": "Docker Desktop"
+    },
+    "method": {
+      "warmup": 5,
+      "measure": 30,
+      "order": "단일 클라이언트 순차",
+      "p95": "nearest rank: 정렬 후 ceil(0.95*n)번째",
+      "sql_timer": "perf_counter_ns: execute 직전부터 fetchall 완료까지",
+      "api_timer": "perf_counter_ns: HTTP GET 직전부터 본문 수신 완료까지",
+      "plans_excluded": true,
+      "general_log_during_measurement": false,
+      "rows": "performance_schema ROWS_EXAMINED, 계획 각 노드 rows·loops 별도 보존",
+      "session": "연결 재사용, PyMySQL autocommit, requests.Session HTTP keep-alive"
+    }
+  },
+  "data": {
+    "posts": 300000,
+    "posts_sha256": "fc818502d23cc7f06298ad31082a6e3b2c442ca3d2cad0c1644fa4bf7404db03",
+    "owners": 901,
+    "owners_sha256": "49ae6f92cd473f74f5d02b864ad8861cf9a89d912f29123f23684187326eca18"
+  },
+  "runs": {
+    "original": {
+      "jar_sha256": "da7d5c1b9d5fcc658e1f824435185a702019ee76fff593806baae7d5fd116930",
+      "indexes": {
+        "PRIMARY": [
+          "id"
+        ],
+        "fk_owner_post_owner_id": [
+          "owner_id"
+        ]
+      },
+      "response_sha256": "5d10285623b7106651fc749782a96da5ed88dc0e2b9a95f5db56cf442a182a71"
+    },
+    "before-1": {
+      "jar_sha256": "da7d5c1b9d5fcc658e1f824435185a702019ee76fff593806baae7d5fd116930",
+      "indexes": {
+        "PRIMARY": [
+          "id"
+        ],
+        "fk_owner_post_owner_id": [
+          "owner_id"
+        ],
+        "brd1": [
+          "deleted_at",
+          "created_at",
+          "id"
+        ]
+      },
+      "response_sha256": "5d10285623b7106651fc749782a96da5ed88dc0e2b9a95f5db56cf442a182a71"
+    },
+    "before-2": {
+      "jar_sha256": "da7d5c1b9d5fcc658e1f824435185a702019ee76fff593806baae7d5fd116930",
+      "indexes": {
+        "PRIMARY": [
+          "id"
+        ],
+        "brd1": [
+          "deleted_at",
+          "created_at",
+          "id"
+        ],
+        "brd2": [
+          "owner_id",
+          "deleted_at",
+          "created_at",
+          "id"
+        ]
+      },
+      "response_sha256": "5d10285623b7106651fc749782a96da5ed88dc0e2b9a95f5db56cf442a182a71"
+    },
+    "before-3": {
+      "jar_sha256": "da7d5c1b9d5fcc658e1f824435185a702019ee76fff593806baae7d5fd116930",
+      "indexes": {
+        "PRIMARY": [
+          "id"
+        ],
+        "brd1": [
+          "deleted_at",
+          "created_at",
+          "id"
+        ],
+        "brd2": [
+          "owner_id",
+          "deleted_at",
+          "created_at",
+          "id"
+        ],
+        "brd3": [
+          "deleted_at",
+          "title"
+        ]
+      },
+      "response_sha256": "5d10285623b7106651fc749782a96da5ed88dc0e2b9a95f5db56cf442a182a71"
+    },
+    "before-final1": {
+      "jar_sha256": "da7d5c1b9d5fcc658e1f824435185a702019ee76fff593806baae7d5fd116930",
+      "indexes": {
+        "PRIMARY": [
+          "id"
+        ],
+        "brd1": [
+          "deleted_at",
+          "created_at",
+          "id"
+        ],
+        "fk_owner_post_owner_id": [
+          "owner_id"
+        ]
+      },
+      "response_sha256": "5d10285623b7106651fc749782a96da5ed88dc0e2b9a95f5db56cf442a182a71"
+    },
+    "after-baseline": {
+      "jar_sha256": "e4332d50acc03e410c0add968bf63a74678b99ed260754bcff00053d0ee85ee5",
+      "indexes": {
+        "PRIMARY": [
+          "id"
+        ],
+        "fk_owner_post_owner_id": [
+          "owner_id"
+        ]
+      },
+      "response_sha256": "5d10285623b7106651fc749782a96da5ed88dc0e2b9a95f5db56cf442a182a71"
+    },
+    "after-1": {
+      "jar_sha256": "e4332d50acc03e410c0add968bf63a74678b99ed260754bcff00053d0ee85ee5",
+      "indexes": {
+        "PRIMARY": [
+          "id"
+        ],
+        "fk_owner_post_owner_id": [
+          "owner_id"
+        ],
+        "brd1": [
+          "deleted_at",
+          "created_at",
+          "id"
+        ]
+      },
+      "response_sha256": "5d10285623b7106651fc749782a96da5ed88dc0e2b9a95f5db56cf442a182a71"
+    },
+    "after-2": {
+      "jar_sha256": "e4332d50acc03e410c0add968bf63a74678b99ed260754bcff00053d0ee85ee5",
+      "indexes": {
+        "PRIMARY": [
+          "id"
+        ],
+        "fk_owner_post_owner_id": [
+          "owner_id"
+        ],
+        "brd1": [
+          "deleted_at",
+          "created_at",
+          "id"
+        ],
+        "brd2": [
+          "owner_id",
+          "deleted_at",
+          "created_at",
+          "id"
+        ]
+      },
+      "response_sha256": "5d10285623b7106651fc749782a96da5ed88dc0e2b9a95f5db56cf442a182a71"
+    },
+    "after-3": {
+      "jar_sha256": "e4332d50acc03e410c0add968bf63a74678b99ed260754bcff00053d0ee85ee5",
+      "indexes": {
+        "PRIMARY": [
+          "id"
+        ],
+        "fk_owner_post_owner_id": [
+          "owner_id"
+        ],
+        "brd1": [
+          "deleted_at",
+          "created_at",
+          "id"
+        ],
+        "brd2": [
+          "owner_id",
+          "deleted_at",
+          "created_at",
+          "id"
+        ],
+        "brd3": [
+          "deleted_at",
+          "title"
+        ]
+      },
+      "response_sha256": "5d10285623b7106651fc749782a96da5ed88dc0e2b9a95f5db56cf442a182a71"
+    },
+    "after-final123": {
+      "jar_sha256": "e4332d50acc03e410c0add968bf63a74678b99ed260754bcff00053d0ee85ee5",
+      "indexes": {
+        "PRIMARY": [
+          "id"
+        ],
+        "fk_owner_post_owner_id": [
+          "owner_id"
+        ],
+        "brd1": [
+          "deleted_at",
+          "created_at",
+          "id"
+        ],
+        "brd2": [
+          "owner_id",
+          "deleted_at",
+          "created_at",
+          "id"
+        ],
+        "brd3": [
+          "deleted_at",
+          "title"
+        ]
+      },
+      "response_sha256": "5d10285623b7106651fc749782a96da5ed88dc0e2b9a95f5db56cf442a182a71"
+    }
+  }
+}
