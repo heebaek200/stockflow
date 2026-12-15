@@ -38,4 +38,11 @@ public interface StockReceiptLineRepository extends JpaRepository<StockReceiptLi
      */
     Optional<StockReceiptLine> findByIdAndStockReceipt_Id(long lineId, long receiptId);
 
+    /** 지정한 점포와 품목의 실입고 원본 헤더 수를 센다. */
+    @Query("""
+        SELECT COUNT(DISTINCT receipt.id)
+        FROM StockReceiptLine line JOIN line.stockReceipt receipt
+        WHERE receipt.store.id = :storeId AND line.item.id = :itemId
+        """)
+    long countOriginalReceipts(long storeId, long itemId);
 }

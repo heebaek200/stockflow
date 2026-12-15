@@ -141,4 +141,33 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
     List<StockMovement> findLockedByRevisesMovement_IdAndMovementTypeInOrderByBalanceVersionAsc(
             long originalId, List<MovementType> types);
 
+    /** 하루의 최종 유효 소비량을 기준 단위로 반환한다. */
+    interface DailyConsumption {
+        LocalDate getBusinessDate();
+        BigDecimal getQuantity();
+    }
+
+    /** 원본 소모일에 정정을 합산하고, 취소된 기록은 표본에서 제외한다. */
+    @Query("""
+        SELECT COALESCE(original.businessDate, m.businessDate) AS businessDate,
+               -SUM(CAST(m.quantityDelta AS BigDecimal)) AS quantity
+        FROM StockMovement m LEFT JOIN m.revisesMovement original
+        WHERE m.stockBalance.id = :balanceId AND m.balanceVersion <= :version
+          AND (m.movementType = :consumptionType
+               OR (m.movementType = com.stockflow.stockflow.inventory.enums.MovementType.CORRECTION
+                   AND original.movementType = :consumptionType))
+          AND COALESCE(original.businessDate, m.businessDate) >= :from
+          AND COALESCE(original.businessDate, m.businessDate) < :until
+          AND NOT EXISTS (
+              SELECT cancellation.id FROM StockMovement cancellation
+              WHERE cancellation.revisesMovement.id = COALESCE(original.id, m.id)
+                AND cancellation.stockBalance.id = :balanceId
+                AND cancellation.balanceVersion <= :version
+                AND cancellation.movementType = com.stockflow.stockflow.inventory.enums.MovementType.CANCELLATION
+          )
+        GROUP BY COALESCE(original.businessDate, m.businessDate)
+        """)
+    List<DailyConsumption> findRecommendationConsumption(
+            long balanceId, long version, MovementType consumptionType, LocalDate from, LocalDate until);
+
 }
