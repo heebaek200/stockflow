@@ -204,8 +204,8 @@ test('두 품목을 한 번 저장하면 빈 이력에서 새 목록·상세·�
   assert.equal(reads.filter(url => url.endsWith('/receipts?page=0&size=20')).length, 2)
   assert.ok(reads.includes('/api/stores/21/receipts/31'))
   assert.match(mountPoint.textContent, /실입고 상세/)
-  assert.match(mountPoint.textContent, /원두 · 현재고 5 G/)
-  assert.match(mountPoint.textContent, /우유 · 현재고 24 ML/)
+  assert.match(mountPoint.textContent, /원두5 G/)
+  assert.match(mountPoint.textContent, /우유24 ML/)
   assert.doesNotMatch(mountPoint.textContent, /조건에 맞는 입고 기록이 없습니다/)
 })
 
@@ -287,7 +287,7 @@ test('서버 저장 후 응답이 끊기면 같은 키만 다시 보내고 재�
   await click('같은 요청 다시 확인')
   assert.deepEqual(keys, [keys[0], keys[0], keys[0]])
   assert.equal(saved.size, 1)
-  assert.match(mountPoint.textContent, /원두 · 현재고 2 G/)
+  assert.match(mountPoint.textContent, /원두2 G/)
   assert.equal(field('items[0].quantity').value, '')
 })
 
@@ -374,7 +374,7 @@ test('같은 요청이 품목 오류로 거절되면 다른 행을 유지하고 
   assert.equal(requests.length, 4)
   assert.notEqual(requests[3].key, requests[0].key)
   assert.deepEqual(requests[3].body, { ...requests[0].body, items: [{ itemId: 8, quantity: 4 }] })
-  assert.match(mountPoint.textContent, /우유 · 현재고 24 ML/)
+  assert.match(mountPoint.textContent, /우유24 ML/)
 })
 
 test('만료된 점주는 등록 없이 조회할 수 있고, 페이지 이동은 조회 조건을 보존한다', async context => {
@@ -429,7 +429,7 @@ test('삭제된 품목은 신규 입고에서 제외하고 이력의 후보 또�
   assert.equal(suggestions.querySelector('option[value="8"]')?.label, '품목 #8')
   await fill('itemId', '8')
   await click('조회')
-  assert.match(mountPoint.textContent, /최초 4 · 유효 4/)
+  assert.match(mountPoint.textContent, /최초 수량4유효 수량4/)
 
   // 아직 후보에 없는 과거 품목도 정확한 ID를 직접 입력해 조회할 수 있다.
   assert.equal(suggestions.querySelector('option[value="9007199254740993"]'), null)

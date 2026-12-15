@@ -35,6 +35,20 @@ export function createReceipt(storeId, {receivedAt, items}, requestKey) {
     })
 }
 
+/** 입고 상세 한 줄의 유효 수량을 사유와 함께 정정한다. */
+export function correctReceiptLine(storeId, receiptId, lineId, {quantity, reason}) {
+    return requestReceipt(`${receiptsPath(storeId, receiptId)}/lines/${encodeURIComponent(lineId)}/corrections`, {
+        method: 'POST', body: {quantity: inventoryJsonInteger(quantity), reason},
+    })
+}
+
+/** 입고 전체를 사유와 함께 취소한다. */
+export function cancelReceipt(storeId, receiptId, {reason}) {
+    return requestReceipt(`${receiptsPath(storeId, receiptId)}/cancellations`, {
+        method: 'POST', body: {reason},
+    })
+}
+
 /** 기존 인증과 공통 오류 처리를 사용하고 응답의 큰 정수를 보존한다. */
 function requestReceipt(path, options = {}) {
     return requestWithSession(accessToken =>

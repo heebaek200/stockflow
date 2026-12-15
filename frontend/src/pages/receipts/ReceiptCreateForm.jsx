@@ -10,6 +10,7 @@ import {validateReceiptForm} from './receiptForm.js'
 /** 다품목 입고를 한 요청으로 제출하고, 저장 실패 시 입력과 행별 오류를 유지한다. */
 export function ReceiptCreateForm({
     storeId, items, onSave, onReadError, retryError, onClearRetryError, outcomeUnknown = false, initialBody,
+    stockRefreshToken = 0,
 }) {
     const [receivedAt, setReceivedAt] = useState(() => initialBody?.receivedAt.slice(0, 16) ?? '')
     const [lines, setLines] = useState(() => initialBody?.items.map((line, key) => ({...line, key})) ?? [emptyLine(0)])
@@ -85,7 +86,8 @@ export function ReceiptCreateForm({
                                        onChange={event => changeLine(key, 'quantity', event.target.value)}/>
 
                             {itemId && <ReceiptStockHint key={itemId} storeId={storeId}
-                                                         itemId={itemId} onReadError={onReadError}/>}
+                                                         itemId={itemId} onReadError={onReadError}
+                                                         refreshToken={stockRefreshToken}/>}
 
                             {lines.length > 1 && (
                                 <Button secondary onClick={() => removeLine(key)}>품목 {index + 1} 제거</Button>
@@ -131,7 +133,7 @@ export function ReceiptItemSelect({label, name, items, value, onChange, error, r
 }
 
 /** 선택한 품목의 현재고를 조회하고, 다른 품목으로 바뀌었을 때 이전 응답을 버린다. */
-function ReceiptStockHint({storeId, itemId, onReadError}) {
+function ReceiptStockHint({storeId, itemId, onReadError, refreshToken}) {
     const [state, setState] = useState({})
 
     useEffect(() => {
@@ -148,7 +150,7 @@ function ReceiptStockHint({storeId, itemId, onReadError}) {
         return () => {
             active = false
         }
-    }, [storeId, itemId, onReadError])
+    }, [storeId, itemId, onReadError, refreshToken])
 
     if (state.error) return <FormError error={state.error}/>
     if (!state.stock) return <StatusMessage>현재고를 불러오는 중입니다.</StatusMessage>
