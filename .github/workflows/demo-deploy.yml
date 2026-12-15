@@ -294,7 +294,12 @@ jobs:
     name: Deploy and check the demo environment
     needs: publish
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # 3,985 seconds of bounded waits plus SSM submission, polling and HTTPS checks.
+    timeout-minutes: 90
+    env:
+      DEMO_INSTANCE_ID: ${{ secrets.DEMO_EC2_INSTANCE_ID }}
+      B_INSTANCE_ID: ${{ secrets.DEMO_EC2_B_INSTANCE_ID }}
+      BACKEND_DIGEST: ${{ needs.publish.outputs.backend-digest }}
     permissions:
       contents: read
       id-token: write
@@ -327,22 +332,33 @@ jobs:
           set -euo pipefail
           [[ "$BACKEND_DIGEST" =~ ^sha256:[0-9a-f]{64}$ && "$FRONTEND_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           [[ "$DEPLOY_MODE" == deploy || "$DEPLOY_MODE" == test-rollback ]]
-          jq -n --rawfile script deploy/demo/deploy-release.sh --rawfile probe deploy/demo/verify-demo-https.sh \
+          jq -n --rawfile ready deploy/demo/verify-backend.sh --rawfile script deploy/demo/deploy-release.sh --rawfile probe deploy/demo/verify-demo-https.sh \
             --arg backend "$BACKEND_DIGEST" --arg frontend "$FRONTEND_DIGEST" \
             --arg origin "$DEMO_ORIGIN" --arg mode "$DEPLOY_MODE" \
-            '{commands: ["#!/usr/bin/env bash", ("set -- " + ([$backend, $frontend, $origin, $mode] | @sh)), $probe, $script], executionTimeout: ["900"]}' \
+            '{commands: ["#!/usr/bin/env bash", ("set -- " + ([$backend, $frontend, $origin, $mode] | @sh)), $probe, $ready, $script], executionTimeout: ["900"]}' \
             > "$RUNNER_TEMP/stockflow-ssm-params.json"
 
-      - name: Deploy the published backend to B
-        env:
-          B_INSTANCE_ID: ${{ secrets.DEMO_EC2_B_INSTANCE_ID }}
-          BACKEND_DIGEST: ${{ needs.publish.outputs.backend-digest }}
-        run: bash deploy/demo/run-b-command.sh apply
+      - name: Drain and deploy B and verify its return
+        run: python3 deploy/demo/rollout.py prepare
+
+      # Renew while both targets are still registered. No longer IAM role duration is needed.
+      - name: Renew AWS session before A and possible B recovery
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-region: ap-southeast-2
+          role-to-assume: ${{ secrets.DEMO_AWS_ROLE_ARN }}
+          role-session-name: stockflow-recovery-${{ github.run_id }}-${{ github.run_attempt }}
+          role-duration-seconds: 3600
+          unset-current-credentials: true
+          mask-aws-account-id: true
+
+      - name: Check B again and drain A
+        id: prepare
+        run: python3 deploy/demo/rollout.py drain-a
 
       - name: Apply images through Run Command on A
         id: release
         env:
-          DEMO_INSTANCE_ID: ${{ secrets.DEMO_EC2_INSTANCE_ID }}
           DEPLOY_COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
@@ -441,15 +457,14 @@ jobs:
           report 'Failed stage: ssm-wait. Timed out waiting for the Run Command result. Server state unconfirmed. Check Systems Manager before retrying.'
           exit 1
 
-      - name: Restore B when A kept or restored its previous release
-        if: ${{ failure() && (steps.release.outputs.result == 'before-switch' || steps.release.outputs.result == 'rolled-back') }}
+      - name: Return A to service before any rollback of B
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         env:
-          B_INSTANCE_ID: ${{ secrets.DEMO_EC2_B_INSTANCE_ID }}
-          BACKEND_DIGEST: ${{ needs.publish.outputs.backend-digest }}
-        run: bash deploy/demo/run-b-command.sh restore
+          RELEASE_RESULT: ${{ steps.release.outputs.result }}
+        run: python3 deploy/demo/rollout.py finish
 
       - name: Verify public HTTPS from the runner
-        if: ${{ !cancelled() && (steps.release.outputs.result == 'deployed' || steps.release.outputs.result == 'rolled-back') }}
+        if: ${{ !cancelled() && (steps.release.outputs.result == 'deployed' || steps.release.outputs.result == 'rolled-back' || steps.release.outputs.result == 'before-switch') }}
         env:
           DEMO_ORIGIN: ${{ secrets.DEMO_HTTPS_ORIGIN }}
           RELEASE_RESULT: ${{ steps.release.outputs.result }}

@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Apply the backend digest on B or restore this run's previous digest.
 set -euo pipefail
+if ! declare -F wait_backend >/dev/null; then
+  source "$(dirname -- "$0")/verify-backend.sh"
+fi
 umask 077
 action=$1
 digest=$2
@@ -28,18 +31,6 @@ current_image() {
   docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q backend)"
 }
 
-# Check both the temporary candidate and the service through their own loopback ports.
-wait_backend() {
-  local address=$1 deadline=$((SECONDS + 90))
-  while (( SECONDS < deadline )); do
-    if [[ $(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://$address/api/auth/me") == 401 ]]; then
-      return 0
-    fi
-    sleep 2
-  done
-  return 1
-}
-
 # Prepare the next image without changing the running Compose project.
 write_override() {
   printf 'services:\n  backend:\n    image: "%s"\n' "$1" > "$state/override.tmp"
@@ -49,7 +40,7 @@ write_override() {
 switch_backend() {
   mv -f "$state/override.tmp" compose.override.yaml || return 1
   docker compose up -d --no-deps --pull never backend >&2 || return 1
-  wait_backend 127.0.0.1:8080 && [[ "$(current_image)" == "$1" ]]
+  [[ "$(current_image)" == "$1" ]] && wait_backend 127.0.0.1:8080 "${2:-new}"
 }
 
 # Keep a failed promotion failed even when the old version is healthy again.
@@ -62,7 +53,7 @@ finish() {
   if (( status != 0 )); then
     printf 'B_DEPLOY_FAILED_STAGE=%s\n' "$stage"
     if [[ "$stage" == switch-backend ]]; then
-      if write_override "$previous" && switch_backend "$previous"; then
+      if write_override "$previous" && switch_backend "$previous" previous; then
         echo 'B_DEPLOY_RESULT=restored'
       else
         echo 'B_DEPLOY_RESULT=restore-failed'
@@ -113,6 +104,6 @@ else
   [[ "$(current_image)" == "${previous%@*}@$digest" ]]
   stage=restore-backend
   write_override "$previous"
-  switch_backend "$previous"
+  switch_backend "$previous" previous
   echo 'B_DEPLOY_RESULT=restored'
 fi

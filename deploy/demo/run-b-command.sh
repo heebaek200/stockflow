@@ -11,9 +11,9 @@ params="$RUNNER_TEMP/stockflow-b-params.json"
 aws_error="$RUNNER_TEMP/stockflow-b-error"
 release="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 echo "B $action log: /etc/stockflow/backend-b/.release-$release/deploy.log" | tee -a "$GITHUB_STEP_SUMMARY"
-jq -n --rawfile script deploy/demo/deploy-b-backend.sh --arg action "$action" \
+jq -n --rawfile ready deploy/demo/verify-backend.sh --rawfile script deploy/demo/deploy-b-backend.sh --arg action "$action" \
   --arg digest "$BACKEND_DIGEST" --arg release "$release" \
-  '{commands:["#!/usr/bin/env bash", ("set -- " + ([$action,$digest,$release] | @sh)), $script], executionTimeout:["480"]}' > "$params"
+  '{commands:["#!/usr/bin/env bash", ("set -- " + ([$action,$digest,$release] | @sh)), $ready, $script], executionTimeout:["480"]}' > "$params"
 if ! command_id=$(AWS_MAX_ATTEMPTS=1 aws ssm send-command --document-name AWS-RunShellScript \
   --instance-ids "$B_INSTANCE_ID" --timeout-seconds 60 --parameters "file://$params" \
   --query 'Command.CommandId' --output text 2>"$aws_error") || [[ ! "$command_id" =~ ^[0-9a-f-]{36}$ ]]; then
@@ -34,6 +34,10 @@ while (( SECONDS < deadline )); do
         failed_stage=$(sed -nE 's/^B_DEPLOY_FAILED_STAGE=([a-z-]+)$/\1/p' <<< "$output" | tail -n 1)
         jq -c '{Status, StatusDetails, ResponseCode}' <<< "$reply" | tee -a "$GITHUB_STEP_SUMMARY"
         echo "B $action: ${result:-unconfirmed}" | tee -a "$GITHUB_STEP_SUMMARY"
+        # Only a terminal, explicit no-switch or rollback result permits re-registration.
+        if [[ "$status" == Failed && ( "$result" == before-switch || "$result" == restored ) ]]; then
+          printf '%s\n' "$result" > "$RUNNER_TEMP/stockflow-b-result"
+        fi
         if [[ -n "$failed_stage" ]]; then
           echo "B failed stage: $failed_stage" | tee -a "$GITHUB_STEP_SUMMARY"
         fi
