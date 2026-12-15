@@ -9,6 +9,7 @@
 | DuckDNS HTTPS 설정 | [#89 도메인용 Nginx 예제 설치](issue-89-demo-email-social-login.md#18-duckdns-https-서버-연결-및-두-주소-확인) |
 | AWS 리전 | 시드니 `ap-southeast-2` |
 | EC2 | A `stockflow-server-1` (Nginx·백엔드·공유 Redis), B `stockflow-server-2` (백엔드) |
+| DuckDNS `/api/` 경로 | A의 Nginx → 내부 ALB `stockflow-demo-internal-alb` → `stockflow-demo-api-tg` → A·B의 HTTP 8080 |
 | RDS | `database-stockflow` |
 | Compose 작업 디렉터리 | A `/home/ubuntu/stockflow-demo`, B `/etc/stockflow/backend-b` |
 | 공개 시연 주소 | [DuckDNS HTTPS 주소](https://stockflow-demo.duckdns.org) |
@@ -36,7 +37,7 @@ DB 변경 시 [배포 DB 스키마 운영](db-schema-operations.md)을 따릅니
 
 4. 두 서버의 중지 명령이 성공하면 **RDS → 데이터베이스 → `database-stockflow` → 작업 → 일시 중지**를 실행한다. **EC2 → 인스턴스**에서 `stockflow-server-1`과 `stockflow-server-2`를 선택하고 **인스턴스 상태 → 인스턴스 중지(Stop)**를 실행한다. RDS 한 대와 EC2 두 대가 모두 `중지됨(Stopped)`이면 완료다.
 
-기존 컨테이너와 Redis 볼륨, A의 탄력적 IP와 DuckDNS A 레코드는 유지한다. 중지 중에는 시연 URL과 인증서 자동 갱신을 사용할 수 없다.
+내부 ALB와 대상 그룹은 그대로 두고 A·B의 등록을 해제하지 않는다. 기존 컨테이너와 Redis 볼륨, A의 탄력적 IP와 DuckDNS A 레코드도 유지한다. 중지 중에는 시연 URL과 인증서 자동 갱신을 사용할 수 없다.
 
 ## 출근 직후 · 서비스 복구
 
@@ -58,14 +59,14 @@ DB 변경 시 [배포 DB 스키마 운영](db-schema-operations.md)을 따릅니
      systemctl is-active snap.certbot.renew.timer
    ```
 
-4. **B**에서 기존 백엔드 컨테이너를 시작한다. 기동 후 아래 두 번째 명령이 `401`을 반환하면 B가 준비된 것이다.
+4. **B**에서 기존 백엔드 컨테이너를 시작한다.
 
    ```bash
    sudo docker compose --project-directory /etc/stockflow/backend-b start backend
-   curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api/auth/me
    ```
 
-5. 로컬 PC에서 A의 DuckDNS HTTPS 주소로 `/login`이 `200`, 미인증 `/api/auth/me`가 `401 application/json`을 반환하는지 확인한다. API가 `502`이거나 HTML을 반환하면 [백엔드 직접 호출과 Nginx 응답 비교](issue-89-demo-email-social-login.md#18-a-백엔드와-두-https-api-응답-비교)를 따른다. TLS 오류가 나면 Certbot 만료일과 HTTP `80`의 ACME 경로를 확인한다. 탄력적 IPv4로 HTTPS를 점검할 때는 `stockflow-demo-ip` 인증서 만료일도 확인한다.
+5. **EC2 → 대상 그룹 → stockflow-demo-api-tg → 대상**에서 A·B 두 대 모두 포트 `8080`으로 `Healthy`가 될 때까지 기다린다. 상태 검사의 성공 코드는 미인증 `/api/auth/me`의 `401`이다. 대상이 누락됐거나 계속 비정상이면 배포를 보류하고 마지막 배포의 Actions 요약과 대상 상태 사유를 확인한다.
+6. 로컬 PC에서 DuckDNS HTTPS 주소로 `/login`이 `200`, 미인증 `/api/auth/me`가 `401 application/json`을 반환하면 복구 완료다. 두 대상이 정상인데 API가 `502`·`503`이거나 HTML을 반환하면 A의 Nginx `/api/` 전달 주소와 내부 ALB의 HTTP 80 리스너가 연결된 대상 그룹을 확인한다. TLS 오류가 나면 Certbot 만료일과 HTTP `80`의 ACME 경로를 확인한다. 탄력적 IPv4로 HTTPS를 점검할 때는 `stockflow-demo-ip` 인증서 만료일도 확인한다.
 
 `docker compose start`는 중지 직전 버전의 컨테이너를 재사용한다. A의 백엔드 컨테이너가 삭제됐다면 [#84 백엔드 재생성 절차](issue-84-aws-demo-cicd.md#recreate-backend)를 따른다. 새 배포 전에는 **Systems Manager → Fleet Manager**에서 대상 EC2의 Ping 상태가 `Online`인지 확인한다. [SSM 연결 진단](issue-84-aws-demo-cicd.md#ssm-setup)
 
@@ -73,6 +74,7 @@ Actions가 배포 실패 또는 서버 상태 미확인을 보고하면 Summary�
 
 ## 중지 중 비용과 제한
 
+- EC2 두 대를 중지해도 내부 ALB의 [시간당 기본 요금](https://aws.amazon.com/elasticloadbalancing/pricing/)은 계속 발생한다.
 - EC2·RDS 인스턴스 실행 시간 요금은 중지된다. EBS, RDS 스토리지·백업, ECR 이미지 보관, 탄력적 IPv4의 요금은 남을 수 있다. [EC2](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html) · [RDS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_StopInstance.html) · [ECR](https://aws.amazon.com/ecr/pricing/) · [퍼블릭 IPv4](https://aws.amazon.com/vpc/pricing/)
 - RDS는 연속 7일 중지 후 자동으로 다시 시작한다. [RDS 중지 제한](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_StopInstance.html)
 
@@ -125,3 +127,4 @@ Actions가 배포 실패 또는 서버 상태 미확인을 보고하면 Summary�
 | [#84](issue-84-aws-demo-cicd.md) | 2026-12-08 | V004 적용, 수동 트리거 배포와 이전 버전 복구, 공개 HTTPS 확인. EC2·RDS 중지 후 재개 검증 대기 | [의도적 복구 시험](https://github.com/heebaek200/stockflow/actions/runs/47968412661) · [정상 배포](https://github.com/heebaek200/stockflow/actions/runs/47969359205) |
 | [#89](issue-89-demo-email-social-login.md) | 2026-12-09 | DuckDNS 시연 주소와 Certbot 갱신을 적용하고 CI/CD의 공개 HTTPS 검사 통과 확인 | [DuckDNS 적용 후 정상 배포](https://github.com/heebaek200/stockflow/actions/runs/48266774740) |
 | [#85](issue-85-aws-two-app-servers.md) | 2026-12-14 | 출근 직후 서비스 복구 절차에 따라 RDS와 A·B 두 서버의 시연 환경을 복구했다. | 운영자 복구 완료 확인 |
+| [#86](https://github.com/heebaek200/stockflow/issues/86) | 2026-12-15 | 내부 ALB 전환 후 A·B 모두 Healthy 확인. 중지 후 재기동 검증은 대기 중이다. | 대상 그룹 콘솔에서 정상 대상 2대 확인 |
