@@ -23,7 +23,7 @@ const recordedTime = new Intl.DateTimeFormat('ko-KR', {
 })
 
 /** 선택 품목의 현재고와 변동을 조회하고, 초기 재고를 한 번 저장한다. */
-export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged, onReadError, isStaff = false }) {
+export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged, onReadError }) {
     const [stock, setStock] = useState()
     const [stockError, setStockError] = useState()
     const [refresh, setRefresh] = useState(0)
@@ -67,7 +67,7 @@ export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged,
 
     const initialized = alreadyRecorded || (stock != null && String(stock.version) !== '0')
     const pending = save.pending || historyRequest.pending
-    const visibleMovements = (history?.items ?? []).filter(movement => !isStaff || movement.type !== 'STOCKTAKE_ADJUSTMENT')
+    const visibleMovements = history?.items ?? []
 
     function submit(event) {
         event.preventDefault()

@@ -5,6 +5,7 @@ import { TextField } from '../../components/forms/TextField.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { validateReceiptFilters } from '../receipts/receiptForm.js'
+import { validateStocktakeQuantity } from './stocktakeForm.js'
 
 const pageSize = 20
 const catalogPageSize = 100
@@ -29,6 +30,8 @@ export function StocktakesPage({ account, storeId, onApiError }) {
     const [itemId, setItemId] = useState('')
     const [stock, setStock] = useState()
     const [stockError, setStockError] = useState()
+    const [unavailableItemId, setUnavailableItemId] = useState()
+    const [itemIssue, setItemIssue] = useState()
     const [countedQuantity, setCountedQuantity] = useState('')
     const [saving, setSaving] = useState(false)
     const [saveError, setSaveError] = useState()
@@ -111,6 +114,7 @@ export function StocktakesPage({ account, storeId, onApiError }) {
         const next = event.target.value
         itemIdRef.current = next
         setItemId(next)
+        setItemIssue(undefined)
         setCountedQuantity('')
         setConflict(undefined)
         setSaved(undefined)
@@ -136,20 +140,26 @@ export function StocktakesPage({ account, storeId, onApiError }) {
 
     async function submit(event) {
         event?.preventDefault()
-        if (!canRecord || saving || !itemId || !stock) return
+        if (!canRecord || saving || !itemId || !stock || unavailableItemId === itemId) return
         const expectedVersion = conflict?.latestStock?.version ?? stock.version
         await saveStocktake(expectedVersion, conflict?.afterVersion ?? stock.version)
     }
 
     async function saveStocktake(expectedVersion, startingVersion) {
         if (saving) return
-        const submittedQuantity = countedQuantity
+        let submittedQuantity
+        try {
+            submittedQuantity = validateStocktakeQuantity(countedQuantity)
+        } catch (error) {
+            setSaveError(error)
+            return
+        }
         const previousStock = stock
         setSaving(true)
         setSaveError(undefined)
         setSaved(undefined)
         try {
-            const result = await createStocktake(storeId, { itemId, countedQuantity, expectedVersion })
+            const result = await createStocktake(storeId, { itemId, countedQuantity: submittedQuantity, expectedVersion })
             if (itemIdRef.current !== itemId) return
             setStock(result.stock)
             setConflict(undefined)
@@ -164,9 +174,41 @@ export function StocktakesPage({ account, storeId, onApiError }) {
             if (itemIdRef.current !== itemId) return
             setSaveError(error)
             if (error?.code === 'STOCKTAKE_STALE') await loadConflict(itemId, startingVersion)
-            else void onApiError?.(error)
+            else if (account?.role === 'STAFF' && error?.code === 'RESOURCE_NOT_FOUND') {
+                await handleUnavailableItem(itemId, error)
+            } else void onApiError?.(error)
         } finally {
             setSaving(false)
+        }
+    }
+
+    async function handleUnavailableItem(targetItemId, error) {
+        try {
+            const items = await loadAllItems(storeId)
+            if (itemIdRef.current !== targetItemId) return
+            if (items.some(item => String(item.id) === targetItemId)) {
+                setCatalog({ pending: false, items })
+                setSaveError(error)
+                return
+            }
+
+            const removedItem = catalog.items.find(item => String(item.id) === targetItemId)
+            setCatalog({
+                pending: false,
+                items: removedItem
+                    ? [...items, removedItem]
+                    : items,
+            })
+            setUnavailableItemId(targetItemId)
+            setItemIssue('선택한 품목이 삭제되어 실사를 저장할 수 없습니다. 입력한 수량은 유지했으니 다른 활성 품목을 선택해 주세요.')
+            setSaveError(undefined)
+        } catch (probeError) {
+            if (itemIdRef.current !== targetItemId) return
+            if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(probeError?.code)) {
+                void onApiError?.(probeError)
+            } else {
+                setSaveError(error)
+            }
         }
     }
 
@@ -213,11 +255,12 @@ export function StocktakesPage({ account, storeId, onApiError }) {
                         품목
                         <select name="itemId" required value={itemId} onChange={changeItem} disabled={saving || catalog.pending}
                             className="w-full rounded-lg border border-[#c9d6cb] bg-white px-3 py-2.5 outline-offset-2 focus-visible:outline-2 focus-visible:outline-[#326047]">
-                            {catalog.items.map(item => <option key={item.id} value={String(item.id)}>
-                                {item.name} · {unitLabels[item.baseUnit] ?? item.baseUnit}
+                            {catalog.items.map(item => <option key={item.id} value={String(item.id)} disabled={unavailableItemId === String(item.id)}>
+                                {item.name} · {unitLabels[item.baseUnit] ?? item.baseUnit}{unavailableItemId === String(item.id) ? ' (삭제됨)' : ''}
                             </option>)}
                         </select>
                     </label>
+                    {itemIssue && unavailableItemId === itemId && <StatusMessage error>{itemIssue}</StatusMessage>}
                     <div className="rounded-lg bg-[#f5f7f3] p-3 text-sm" aria-live="polite">
                         현재고 <strong>{stock ? `${formatInteger(stock.quantity)} ${unitLabels[stock.unit] ?? stock.unit}` : stockError ? '조회 실패' : '조회 중'}</strong>
                         {stock && <span className="ml-2 text-[#5d6f62]">재고 버전 {formatInteger(stock.version)}</span>}
@@ -225,11 +268,11 @@ export function StocktakesPage({ account, storeId, onApiError }) {
                     </div>
                     <TextField label={`확인한 수량 (${unitLabels[stock?.unit] ?? stock?.unit ?? ''})`} name="countedQuantity"
                         type="text" inputMode="numeric" pattern="[0-9]+" required value={countedQuantity}
-                        disabled={!stock || saving} error={saveError?.fields?.countedQuantity}
+                        disabled={!stock || saving || unavailableItemId === itemId} error={saveError?.fields?.countedQuantity}
                         onChange={event => { setCountedQuantity(event.target.value); setSaveError(undefined); setSaved(undefined) }} />
                     <FormError error={saveError} />
                     <Button type="submit" disabled={!canRecord || !stock || saving || countedQuantity.trim() === ''
-                        || Boolean(conflict)}>
+                        || unavailableItemId === itemId || Boolean(conflict)}>
                         {saving ? '저장 중…' : '실사 저장'}
                     </Button>
                 </form>}
@@ -280,7 +323,7 @@ export function StocktakesPage({ account, storeId, onApiError }) {
                         </tr>)}</tbody>
                     </table>
                 </div>}
-                {(historyPage > 0 || hasNext) && <nav aria-label="실사 이력 페이지" className="flex flex-wrap items-center gap-3">
+                {historyResult && (historyPage > 0 || hasNext) && <nav aria-label="실사 이력 페이지" className="flex flex-wrap items-center gap-3">
                     <Button secondary disabled={historyPage === 0 || history.pending} onClick={() => setHistoryPage(value => value - 1)}>이전</Button>
                     <span>{historyPage + 1} 페이지 · 총 {formatInteger(historyResult.totalElements)}건</span>
                     <Button secondary disabled={!hasNext || history.pending} onClick={() => setHistoryPage(value => value + 1)}>다음</Button>

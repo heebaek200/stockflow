@@ -152,7 +152,7 @@ test('열린 빈 이력이 초기 재고 0 저장 직후 사라지고 재조회�
   assert.deepEqual(requests, ['0', '0'])
 })
 
-test('점원 품목 현재고 변경 이력에서는 실사 조정만 숨기고 다른 재고 변동은 표시한다', async context => {
+test('점원 품목 현재고 변경 이력에 실사 조정과 다른 재고 변동을 표시한다', async context => {
   await mount(context, { account: staff, inventory(path) {
     if (path === itemsPath) return list()
     if (path === itemsPath + '/7') return ok(item)
@@ -166,7 +166,7 @@ test('점원 품목 현재고 변경 이력에서는 실사 조정만 숨기고 
   await click('원두')
   await click('변동 이력 보기')
   assert.match(mountPoint.textContent, /판매/)
-  assert.doesNotMatch(mountPoint.textContent, /실사 조정/)
+  assert.match(mountPoint.textContent, /실사 조정/)
 })
 
 test('점주는 품목 현재고 변경 이력에서 실사 조정도 확인할 수 있다', async context => {

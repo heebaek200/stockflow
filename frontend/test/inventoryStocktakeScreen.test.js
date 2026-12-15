@@ -39,7 +39,7 @@ async function fill(input, value) {
   })
 }
 
-async function mount(context, account, fetchHandler) {
+async function mount(context, account, fetchHandler, onApiError) {
   sessionStorage.clear()
   localStorage.clear()
   const token = Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')
@@ -60,7 +60,7 @@ async function mount(context, account, fetchHandler) {
     await act(async () => root.unmount())
     assert.deepEqual(unexpected, [])
   })
-  await act(async () => root.render(React.createElement(StocktakesPage, { account, storeId: '21' })))
+  await act(async () => root.render(React.createElement(StocktakesPage, { account, storeId: '21', onApiError })))
   await act(async () => new Promise(resolve => setTimeout(resolve, 0)))
 }
 
@@ -133,6 +133,155 @@ test('실사 충돌에서는 기존 입력을 보존하고 변동을 확인한 �
   assert.match(mountPoint.textContent, /현재고 7 g/)
   assert.match(mountPoint.textContent, /-2 조정/)
   assert.equal(historyQueries, 2)
+})
+
+test('충돌 후 빈 입력은 저장하지 않고 명시적 0은 최신 버전으로 저장한다', async context => {
+  const submitted = []
+  let historyQueries = 0
+  const account = { accountId: 1, role: 'OWNER', ownerContext: { entitlementState: 'ACTIVE' } }
+  await mount(context, account, async (url, options = {}) => {
+    const method = options.method ?? 'GET'
+    const parsed = new URL(url, window.location.origin)
+    if (method === 'GET' && parsed.pathname === '/api/stores/21/items') {
+      return ok({ items: [{ id: 7, name: '원두', itemKind: 'INGREDIENT', baseUnit: 'G' }], totalElements: 1 })
+    }
+    if (method === 'GET' && parsed.pathname === '/api/stores/21/items/7/stock') {
+      return ok({ itemId: 7, quantity: 10, unit: 'G', version: 1 })
+    }
+    if (method === 'GET' && parsed.pathname === '/api/stores/21/items/7/stock/movements') {
+      assert.equal(parsed.searchParams.get('afterVersion'), '1')
+      return ok({ stock: { itemId: 7, quantity: 8, unit: 'G', version: 2 }, items: [
+        { id: 70, version: 2, type: 'SALE', occurredAt: '2026-12-15T01:00:00Z', quantityDelta: -2 },
+      ] })
+    }
+    if (method === 'POST' && parsed.pathname === '/api/stores/21/stocktakes') {
+      submitted.push(JSON.parse(options.body))
+      if (submitted.length === 1) {
+        return Response.json({ status: 409, code: 'STOCKTAKE_STALE', message: '실사 중 재고가 변경되었습니다.', errors: [], traceId: 'test' }, { status: 409 })
+      }
+      return Response.json({ status: 201, code: 'SUCCESS', message: 'ok', data: {
+        id: 82, stock: { itemId: 7, quantity: 0, unit: 'G', version: 3 },
+      }, errors: [], traceId: 'test' }, { status: 201 })
+    }
+    if (method === 'GET' && parsed.pathname === '/api/stores/21/stocktakes') {
+      historyQueries += 1
+      return ok({ page: 0, size: 20, totalElements: 0, items: [] })
+    }
+    return undefined
+  })
+
+  const input = mountPoint.querySelector('input[name="countedQuantity"]')
+  await fill(input, '7')
+  await click([...mountPoint.querySelectorAll('button')].find(button => button.textContent === '실사 저장'))
+  await act(async () => new Promise(resolve => setTimeout(resolve, 0)))
+  assert.equal(submitted.length, 1)
+  assert.equal(input.value, '7')
+
+  await fill(input, '')
+  await click([...mountPoint.querySelectorAll('button')].find(button => button.textContent.includes('최신 재고 확인 후 다시 저장')))
+  assert.equal(submitted.length, 1)
+  assert.equal(input.value, '')
+  assert.match(mountPoint.textContent, /실물 수량을 입력해 주세요/)
+
+  await fill(input, '0')
+  await click([...mountPoint.querySelectorAll('button')].find(button => button.textContent.includes('최신 재고 확인 후 다시 저장')))
+  await act(async () => new Promise(resolve => setTimeout(resolve, 0)))
+  assert.equal(submitted.length, 2)
+  assert.deepEqual(submitted[1], { itemId: 7, countedQuantity: 0, expectedVersion: 2 })
+  assert.match(mountPoint.textContent, /실사를 저장했습니다/)
+  assert.match(mountPoint.textContent, /현재고 0 g/)
+  assert.equal(historyQueries, 2)
+})
+
+test('삭제된 품목 실사 저장은 점포 접근 오류로 전환하지 않고 입력을 보존한다', async context => {
+  const reported = []
+  let itemListQueries = 0
+  const account = { accountId: 2, role: 'STAFF', entitlementActive: true, staffContext: { storeId: 21 } }
+  await mount(context, account, async (url, options = {}) => {
+    const method = options.method ?? 'GET'
+    const parsed = new URL(url, window.location.origin)
+    if (method === 'GET' && parsed.pathname === '/api/stores/21/items') {
+      itemListQueries += 1
+      const items = itemListQueries === 1
+        ? [{ id: 7, name: '포도', itemKind: 'INGREDIENT', baseUnit: 'G' }, { id: 8, name: '사과', itemKind: 'INGREDIENT', baseUnit: 'EA' }]
+        : [{ id: 8, name: '사과', itemKind: 'INGREDIENT', baseUnit: 'EA' }, { id: 9, name: '배', itemKind: 'INGREDIENT', baseUnit: 'EA' }]
+      return ok({ items, totalElements: items.length })
+    }
+    if (method === 'GET' && parsed.pathname === '/api/stores/21/items/7/stock') {
+      return ok({ itemId: 7, quantity: 10, unit: 'G', version: 1 })
+    }
+    if (method === 'POST' && parsed.pathname === '/api/stores/21/stocktakes') {
+      return Response.json({ status: 404, code: 'RESOURCE_NOT_FOUND', message: '품목을 찾을 수 없습니다.', errors: [], traceId: 'test' }, { status: 404 })
+    }
+    if (method === 'GET' && parsed.pathname === '/api/stores/21/items/9/stock') {
+      return ok({ itemId: 9, quantity: 3, unit: 'EA', version: 1 })
+    }
+    return undefined
+  }, error => reported.push(error))
+
+  const input = mountPoint.querySelector('input[name="countedQuantity"]')
+  await fill(input, '12')
+  await click([...mountPoint.querySelectorAll('button')].find(button => button.textContent === '실사 저장'))
+  await act(async () => new Promise(resolve => setTimeout(resolve, 0)))
+
+  assert.equal(mountPoint.querySelector('input[name="countedQuantity"]').value, '12')
+  assert.match(mountPoint.textContent, /선택한 품목이 삭제되어 실사를 저장할 수 없습니다/)
+  assert.ok([...mountPoint.querySelectorAll('option')].some(option => option.textContent.includes('포도') && option.disabled))
+  assert.ok([...mountPoint.querySelectorAll('option')].some(option => option.textContent.includes('배')))
+  assert.deepEqual(reported, [])
+
+  const select = mountPoint.querySelector('select[name="itemId"]')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set.call(select, '9')
+    select.dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  await act(async () => new Promise(resolve => setTimeout(resolve, 0)))
+  assert.equal(mountPoint.querySelector('input[name="countedQuantity"]').value, '')
+  assert.match(mountPoint.textContent, /현재고 3 개/)
+})
+
+test('실사 이력 페이지 조회 중에도 입력 화면을 유지하고 이전·다음 페이지를 이동한다', async context => {
+  const secondPage = Promise.withResolvers()
+  const requestedPages = []
+  const account = { accountId: 1, role: 'OWNER', ownerContext: { entitlementState: 'ACTIVE' } }
+  await mount(context, account, async (url, options = {}) => {
+    const method = options.method ?? 'GET'
+    const parsed = new URL(url, window.location.origin)
+    if (method === 'GET' && parsed.pathname === '/api/stores/21/items') {
+      return ok({ items: [{ id: 7, name: '원두', itemKind: 'INGREDIENT', baseUnit: 'G' }], totalElements: 1 })
+    }
+    if (method === 'GET' && parsed.pathname === '/api/stores/21/items/7/stock') {
+      return ok({ itemId: 7, quantity: 10, unit: 'G', version: 1 })
+    }
+    if (method === 'GET' && parsed.pathname === '/api/stores/21/stocktakes') {
+      const page = Number(parsed.searchParams.get('page'))
+      requestedPages.push(page)
+      if (page === 1) return secondPage.promise
+      return ok({ page: 0, size: 20, totalElements: 21, items: Array.from({ length: 20 }, (_, index) => ({
+        id: 100 + index, itemId: 7, countedAt: '2026-12-15T01:00:00Z', countedQuantity: 10, expectedVersion: 1,
+      })) })
+    }
+    return undefined
+  })
+
+  const input = mountPoint.querySelector('input[name="countedQuantity"]')
+  await fill(input, '13')
+  assert.ok([...mountPoint.querySelectorAll('button')].some(button => button.textContent === '다음'))
+  await click([...mountPoint.querySelectorAll('button')].find(button => button.textContent === '다음'))
+  await act(async () => new Promise(resolve => setTimeout(resolve, 0)))
+  assert.match(mountPoint.textContent, /실사 이력을 불러오는 중입니다/)
+  assert.equal(mountPoint.querySelector('input[name="countedQuantity"]').value, '13')
+
+  await act(async () => secondPage.resolve(ok({ page: 1, size: 20, totalElements: 21, items: [
+    { id: 120, itemId: 7, countedAt: '2026-12-15T02:00:00Z', countedQuantity: 9, expectedVersion: 2 },
+  ] })))
+  assert.match(mountPoint.textContent, /2 페이지 · 총 21건/)
+  assert.equal(mountPoint.querySelector('input[name="countedQuantity"]').value, '13')
+  await click([...mountPoint.querySelectorAll('button')].find(button => button.textContent === '이전'))
+  await act(async () => new Promise(resolve => setTimeout(resolve, 0)))
+  assert.match(mountPoint.textContent, /1 페이지 · 총 21건/)
+  assert.deepEqual(requestedPages, [0, 1, 0])
+  assert.equal(mountPoint.querySelector('input[name="countedQuantity"]').value, '13')
 })
 
 test('점원은 실사 입력을 사용할 수 있지만 점주 전용 실사 이력 요청과 화면은 없다', async context => {
