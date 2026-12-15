@@ -14,20 +14,17 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 현재 점주의 알림을 조회하고 읽음 상태를 관리한다. */
+@RequiredArgsConstructor
 @Service
 public class NotificationService {
 
     private final NotificationRepository notifications;
     private final Clock clock;
-
-    public NotificationService(NotificationRepository notifications, Clock clock) {
-        this.notifications = notifications;
-        this.clock = clock;
-    }
 
     /** 전체 건수와 미열람 건수를 포함한 헤더 알림 페이지를 조회한다. */
     @Transactional(readOnly = true)

@@ -153,7 +153,7 @@ public class InventoryService {
     }
 
     /** 수량이 0이어도 초기 변동을 기록하고 체크리스트를 같은 트랜잭션에서 갱신한다. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public InventoryResponse.InitialStock initialStock(
             AccountPrincipal principal, long storeId, long itemId, long quantity) {
         Store store = ownedStoreForSetup(principal, storeId);

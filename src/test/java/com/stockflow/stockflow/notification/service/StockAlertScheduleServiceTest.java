@@ -1,0 +1,37 @@
+package com.stockflow.stockflow.notification.service;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.stockflow.stockflow.inventory.repository.StockBalanceRepository;
+import com.stockflow.stockflow.notification.dto.StockAlertCandidate;
+import com.stockflow.stockflow.notification.enums.NotificationType;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class StockAlertScheduleServiceTest {
+    private static final Instant NOW = Instant.parse("2026-12-14T01:01:00Z");
+
+    /** 예약 시각에 맞은 지속 경고에 대해 한국 날짜 키로 알림 생성을 요청한다. */
+    @Test
+    void delegatesEachDueCandidateToProcessor() {
+        StockBalanceRepository balances = mock(StockBalanceRepository.class);
+        StockAlertProcessor processor = mock(StockAlertProcessor.class);
+        StockAlertCandidate candidate = new StockAlertCandidate(
+                1L, 2L, 3L, NotificationType.STOCK_SHORTAGE, false, true);
+        when(balances.findStockAlertsDueBefore(601)).thenReturn(List.of(candidate));
+        StockAlertScheduleService service = new StockAlertScheduleService(
+                balances, processor, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        service.createDueStockAlerts();
+
+        verify(balances).findStockAlertsDueBefore(601);
+        verify(processor).processStockAlert(1L, 2L, 3L);
+    }
+}

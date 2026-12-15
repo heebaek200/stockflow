@@ -17,6 +17,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -65,4 +66,18 @@ public class Notification {
 
     @Column(name = "read_at", columnDefinition = "DATETIME(6)")
     private LocalDateTime readAt;
+
+    /** 점주·점포·품목 참조와 이벤트 정보를 받아 새 알림을 만든다. */
+    public static Notification create(Owner owner, Store store, Item item, NotificationType type,
+                                      String eventKey, LocalDateTime notifiedAt, boolean headerVisible) {
+        Notification notification = new Notification();
+        notification.owner = Objects.requireNonNull(owner, "owner");
+        notification.store = store;
+        notification.item = item;
+        notification.typeCode = Objects.requireNonNull(type, "type");
+        notification.eventKey = Objects.requireNonNull(eventKey, "eventKey");
+        notification.notifiedAt = Objects.requireNonNull(notifiedAt, "notifiedAt");
+        notification.headerVisible = headerVisible;
+        return notification;
+    }
 }

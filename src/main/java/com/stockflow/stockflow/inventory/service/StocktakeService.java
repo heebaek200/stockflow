@@ -21,6 +21,7 @@ import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 실사를 등록하고 소유 점주에게 점포별 실사 이력을 제공한다. */
@@ -41,7 +42,7 @@ public class StocktakeService {
      * 공통 서비스는 현재고 잠금 안에서 시작 버전을 비교한다.
      * 버전이 일치할 때만 실사, 현재고와 변동 이력을 같은 트랜잭션에 반영한다.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public StocktakeResponse.Created create(AccountPrincipal principal, long storeId,
                                             StocktakeRequest.Create request) {
         authorization.require(principal, storeId, StoreAuthorization.Permission.STORE_WRITE);
