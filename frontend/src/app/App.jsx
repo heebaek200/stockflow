@@ -31,6 +31,7 @@ import { ItemsPage } from '../pages/items/ItemsPage.jsx'
 import { OrdersPage, SuppliersPage } from '../pages/purchase/PurchasePages.jsx'
 import { SalesPage } from '../pages/inventory/SalesPage.jsx'
 import { IssuesPage } from '../pages/inventory/IssuesPage.jsx'
+import { StocktakesPage } from '../pages/inventory/StocktakesPage.jsx'
 
 const pages = {
   '/': LoginPage,
@@ -53,6 +54,7 @@ const storePages = {
   items: ItemsPage,
   sales: SalesPage,
   issues: IssuesPage,
+  stocktakes: StocktakesPage,
 }
 
 const staffBusinessPath = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations|settings)$/

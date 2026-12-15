@@ -39,6 +39,26 @@ export function listItemMovements(storeId, itemId, afterVersion = 0) {
     return requestInventory(`${itemsPath(storeId, itemId)}/stock/movements?${query}`)
 }
 
+/** 점포의 실사를 기록하고 저장 직후 현재고를 반환한다. */
+export function createStocktake(storeId, { itemId, countedQuantity, expectedVersion }) {
+    return requestInventory(`/api/stores/${encodeURIComponent(storeId)}/stocktakes`, {
+        method: 'POST', body: {
+            itemId: inventoryJsonInteger(itemId),
+            countedQuantity: inventoryJsonInteger(countedQuantity),
+            expectedVersion: inventoryJsonInteger(expectedVersion),
+        },
+    })
+}
+
+/** 점주의 실사 이력을 기간과 품목 조건으로 조회한다. */
+export function listStocktakes(storeId, { page = 0, size = 20, fromDate, toDate, itemId } = {}) {
+    const query = new URLSearchParams({ page: String(page), size: String(size) })
+    if (fromDate) query.set('fromDate', fromDate)
+    if (toDate) query.set('toDate', toDate)
+    if (itemId) query.set('itemId', String(itemId))
+    return requestInventory(`/api/stores/${encodeURIComponent(storeId)}/stocktakes?${query}`)
+}
+
 /** 최초 재고를 저장한다. 수량 0도 요청에 포함한다. */
 export function createInitialStock(storeId, itemId, quantity) {
     return requestInventory(`${itemsPath(storeId, itemId)}/initial-stock`, {
