@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>해운대점 인수인계 | 해운대점 | StockFlow</title>
+  <link rel="stylesheet" href="wireframe.css">
+  <script defer src="handover-board.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a id="home" href="work.html">점원 업무</a>
+    <a href="handover-board.html" aria-current="page" data-list>인수인계</a>
+    <span id="account"></span>
+  </header>
+  <main class="board" data-page="list">
+    <h1>해운대점 인수인계</h1>
+    <p class="meta"><code>/stores/:storeId/handover-posts</code> · BRD-002</p>
+    <section class="card" aria-label="인수인계 목록">
+      <form class="search" action="handover-board.html">
+        <input type="hidden" name="from">
+        <label>검색 기준<select><option value="title">제목 포함</option><option value="authorName">작성자 이름 일치</option></select></label>
+        <label>검색어<input type="search" name="title" maxlength="100"></label>
+        <button class="secondary">검색</button>
+        <a class="button" id="write" href="handover-board-form.html">글쓰기</a>
+      </form>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">말머리</th><th scope="col">제목</th><th scope="col">작성자</th><th scope="col">작성 시각</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="empty" hidden>조건에 맞는 글이 없습니다. <a href="handover-board.html" id="reset">전체 글 보기</a></p>
+      <nav class="actions" aria-label="게시글 페이지">
+        <button class="secondary" type="button" disabled>이전</button>
+        <button type="button" aria-current="page">1</button>
+        <button class="secondary" type="button" disabled>다음</button>
+      </nav>
+    </section>
+    <details>
+      <summary>다른 계정으로 보기</summary>
+      <div class="actions">
+        <a href="handover-board.html?from=owner">점주 · 이용권 만료</a>
+        <a href="handover-board.html?from=dashboard">점원 · 대시보드 권한 있음</a>
+        <a href="handover-board.html">점원 · 대시보드 권한 없음</a>
+      </div>
+    </details>
+    <details><summary>점원 접근 제한</summary><p>배정 회수 시 권한 거절, 이용권 만료 시 이용권 안내를 표시합니다. 계정이 삭제되면 로그인 화면으로 이동합니다.</p><a href="errors.html">접근 안내 보기</a></details>
+  </main>
+</body>
+</html>

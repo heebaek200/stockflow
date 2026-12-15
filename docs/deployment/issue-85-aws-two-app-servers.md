@@ -589,7 +589,7 @@ PY
 
 ### 17-3. 배포 실행
 
-두 서버용 워크플로가 `main`에 반영되면 **Actions → Demo deployment → Run workflow**에서 `main`을 선택하고 Foundation CI를 통과한 커밋의 전체 SHA와 `deploy`를 지정한다. 스키마 변경이 있으면 [배포 DB 스키마 운영](db-schema-operations.md)을 먼저 따른다.
+**Actions → Demo deployment → Run workflow**에서 `main`을 선택하고 Foundation CI를 통과한 커밋의 전체 SHA와 `deploy`를 지정한다. 스키마 변경이 있으면 [배포 DB 스키마 운영](db-schema-operations.md)을 먼저 따른다.
 
 워크플로는 SSM으로 A와 B의 실행 이미지 다이제스트를 비교한다. 한쪽이라도 조회할 수 없거나 값이 다르면 전환 전에 중단한다. 실패한 배포 작업만 재실행해도 다시 비교한다.
 
@@ -599,9 +599,192 @@ Actions 요약에서 `B apply: applied`, A 전환 성공과 공개 HTTPS 검사 
 
 SSM 제출·실행 결과가 불명확하면 B를 자동으로 되돌리지 않는다. 전환 후 외부 HTTPS 점검만 실패하면 양쪽 모두 새 릴리스를 유지한다. B의 `/etc/stockflow/backend-b/.release-<실행 ID>-<시도 번호>/`에는 `deploy.log`와 이전·배포 대상 이미지 참조(`previous`, `target`)가 있다. [장애 확인 및 A·B 수동 복구](issue-84-aws-demo-cicd.md#manual-recovery)
 
-## 이후 단계
+## 18. 두 서버 배포·복구 검증
 
-1. **점원 권한 회수 확인(대기).** 테스트 점원 계정이 준비되면 A에서 점원으로 로그인한다. 점주가 해당 점원의 기능 권한을 회수한 직후 기존 점원 JWT로 A와 B에 각각 같은 기능을 요청해 두 서버 모두 접근을 거절하는지 확인한다.
-2. **알림 검증에 전달.** 두 서버의 스케줄 실행 조건은 [#64](https://github.com/heebaek200/stockflow/issues/64) 구현에 맞춰 기록한다. 각 서버에서 `sudo docker compose --project-directory <Compose 작업 디렉터리> logs backend`로 로그를 확인한다. [서버별 디렉터리](aws-demo-operations.md#적용-환경) · [#80 알림 중복 결과](https://github.com/heebaek200/stockflow/issues/80)
+### 18-1. 첫 배포 전 복구 기준 확인
+
+2026-12-14 [#164](https://github.com/heebaek200/stockflow/pull/164)를 `main`에 병합했다. 배포 후보 `56b71f3dd44c7c1ea403dd4542a9b458c819583c`의 [Foundation CI](https://github.com/heebaek200/stockflow/actions/runs/49217248611)에서 백엔드와 프런트엔드가 모두 통과했다.
+
+**2026-12-14 실행 이미지 조회 결과.** A는 단독 배포 #6, B는 최초 기동 때 사용한 배포 #5와 일치했다. 두 서버의 복구 기준이 달라 첫 공동 배포를 보류했다.
+
+| 실행 서버와 배포 기록 | 커밋 | 백엔드 다이제스트 |
+|---|---|---|
+| B 최초 기동 · [15절](#15-b-백엔드-기동) 및 [배포 #5](https://github.com/heebaek200/stockflow/actions/runs/48516672830) | `a15f317` | `sha256:8a60eb243227c12dccf7a120112cb33daa69d00699a99c9fc0e8b80971e38808` |
+| A 단독 배포 · [배포 #6](https://github.com/heebaek200/stockflow/actions/runs/48755570005) | `00efb87` | `sha256:6505e56b66ecc24ea53aa3419b7b6d53271d7db22f455884717f73ca93ea290c` |
+
+A와 B의 SSM 셸에서 각각 실행한다. 두 다이제스트가 다르거나 한쪽이 조회되지 않으면 배포를 보류한다.
+
+```bash
+sudo docker ps -q --filter label=com.docker.compose.service=backend |
+  xargs -r sudo docker inspect --format '{{.Name}} {{.Config.Image}}' |
+  awk -F'[ @]' '{print $1, ($NF ~ /^sha256:/ ? $NF : "digest unavailable")}'
+```
+
+### 18-2. B를 A의 배포 #6 이미지로 맞추기
+
+다른 배포가 진행 중이지 않을 때 **B의 SSM 셸**에서 한 번 실행한다. [#164의 B 전용 배포 스크립트](https://github.com/heebaek200/stockflow/blob/56b71f3dd44c7c1ea403dd4542a9b458c819583c/deploy/demo/deploy-b-backend.sh)를 사용한다. 수동 실행 기록은 `.release-0-<실행 시각>/`에 남긴다. A와 공유 Redis, RDS 설정은 변경하지 않는다.
+
+```bash
+sudo bash <<'SH'
+set -euo pipefail
+cd /etc/stockflow/backend-b
+target=sha256:6505e56b66ecc24ea53aa3419b7b6d53271d7db22f455884717f73ca93ea290c
+image=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q backend)")
+case "${image##*@}" in
+  "$target") echo 'B는 이미 배포 #6입니다.'; exit 0 ;;
+  sha256:8a60eb243227c12dccf7a120112cb33daa69d00699a99c9fc0e8b80971e38808) ;;
+  *) echo 'B의 실행 이미지가 예상과 달라 중단합니다.'; exit 1 ;;
+esac
+script=$(mktemp)
+trap 'rm -f -- "$script"' EXIT
+curl -fsS --max-time 30 -o "$script" \
+  https://raw.githubusercontent.com/heebaek200/stockflow/56b71f3dd44c7c1ea403dd4542a9b458c819583c/deploy/demo/deploy-b-backend.sh
+echo "ef7c89b300e430c78d144b5add47228fcf22c153e8c827b089a9ba944809c961  $script" | sha256sum -c -
+release="0-$(date +%s)"
+echo "B log: .release-$release/deploy.log"
+bash "$script" apply "$target" "$release"
+SH
+```
+
+**2026-12-14 적용 결과.** B에서 스크립트 SHA-256 검사가 통과했고 `B_DEPLOY_RESULT=applied`를 확인했다. 교체된 백엔드의 실행 이미지가 배포 #6과 일치했고 미인증 `GET /api/auth/me`가 HTTP 401을 반환했다. A·B의 공통 복구 기준은 18-1절의 배포 #6이다. B의 실행 로그는 `/etc/stockflow/backend-b/.release-0-1797225740/deploy.log`에 있다.
+
+### 18-3. 두 서버의 자동 롤백 시험
+
+시연 이용자가 없는 시간에 [Demo deployment](https://github.com/heebaek200/stockflow/actions/workflows/demo-deploy.yml)에서 **Run workflow**를 실행한다. 시험에는 배포 #6과 백엔드 코드가 다르고 DB 스키마가 같은 [배포 #5의 CI 통과 커밋](https://github.com/heebaek200/stockflow/actions/runs/48496825620)을 사용한다.
+
+| 입력 | 값 |
+|---|---|
+| 브랜치 | `main` |
+| `commit` | `a15f317405eb056791392a94210f4d828fc36823` |
+| `mode` | `test-rollback` |
+
+**2026-12-14 [Demo deployment #8](https://github.com/heebaek200/stockflow/actions/runs/49222492532) 결과.** A 전환 후 `controlled-rollback-test`에서 의도한 실패가 발생했다. Actions 실행은 `failure`로 종료됐고 [자동 복구 판정 기준](issue-84-aws-demo-cicd.md#manual-recovery)을 충족했다.
+
+| 단계 | 확인 결과 |
+|---|---|
+| [복구 기준 확인](https://github.com/heebaek200/stockflow/actions/runs/49222492532/job/151427151253) | A·B 모두 18-1절의 배포 #6 다이제스트와 일치 |
+| [시험 이미지 발행](https://github.com/heebaek200/stockflow/actions/runs/49222492532/job/151427415720) | 배포 #5 커밋을 다시 빌드한 백엔드 이미지 `sha256:1938dc45dbec8768a26ab59e6908f731082b088b9ad78643db158337c5a28a8f` |
+| [전환 및 복구](https://github.com/heebaek200/stockflow/actions/runs/49222492532/job/151427730874) | `B apply: applied` → A의 의도적 실패 → `Rollback verified on EC2` → `B restore: restored`. 두 서버 모두 배포 #6으로 복구 |
+| 복구 후 공개 HTTPS | 첫 시도에 `/login 200`, 미인증 `/api/auth/me 401`, JS·CSS `200` 통과 |
+
+### 18-4. 두 서버 정상 배포
+
+[Demo deployment](https://github.com/heebaek200/stockflow/actions/workflows/demo-deploy.yml)에서 **Run workflow**로 새 실행을 시작한다. [#164 병합 커밋](https://github.com/heebaek200/stockflow/commit/56b71f3dd44c7c1ea403dd4542a9b458c819583c)은 배포 #6과 DB 스키마가 같다.
+
+| 입력 | 값 |
+|---|---|
+| 브랜치 | `main` |
+| `commit` | `56b71f3dd44c7c1ea403dd4542a9b458c819583c` |
+| `mode` | `deploy` |
+
+**2026-12-14 [Demo deployment #9](https://github.com/heebaek200/stockflow/actions/runs/49223283935) 결과.** 다섯 작업이 모두 성공했다. 한 번의 실행으로 B와 A에 같은 백엔드 이미지를 순서대로 적용하고 A의 프런트엔드를 교체했다.
+
+| 단계 | 확인 결과 |
+|---|---|
+| [배포 전 버전 확인](https://github.com/heebaek200/stockflow/actions/runs/49223283935/job/151429664531) | A·B 모두 배포 #6의 다이제스트와 일치해 18-3절의 복구 결과를 재확인 |
+| [ECR 이미지 발행](https://github.com/heebaek200/stockflow/actions/runs/49223283935/job/151429894160) | 백엔드 `sha256:e91405d6da35dace35cd8a149937adda65d825cb9ab09292708cea81432e6f60` · 프런트엔드 `sha256:72615d3292c775040d3b7a1e35d40c99104202f8b1d579a6c7c5c2f39323aea6` |
+| [서버 전환](https://github.com/heebaek200/stockflow/actions/runs/49223283935/job/151430167146) | `B apply: applied` → A의 SSM 명령 성공(응답 코드 `0`) 및 내부 HTTPS 통과. 두 서버의 백엔드 이미지가 발행한 다이제스트와 일치 |
+| 공개 HTTPS | 첫 시도에 `/login 200`, 미인증 `/api/auth/me 401`, JS·CSS `200` 통과 |
+
+## 19. 점원 대시보드 조회 권한 회수 검증
+
+### 19-1. 테스트 점원 계정 생성
+
+1. 유효한 이용권이 있는 점주로 시연 서버에 로그인한 뒤 **점원 관리**(`/staff`) → **점원 계정 만들기**로 이동한다.
+2. **소속 점포**에서 시연용 점포를 선택하고 테스트 점원의 로그인 ID, 이름, 비밀번호를 입력한다.
+3. **초기 권한**에서 **대시보드 조회**만 선택하고 **계정 만들기**를 누른다.
+4. **점원 목록**에서 새 점원이 **활성 배정**으로 표시되면 점주 화면을 열어 둔다.
+
+**2026-12-14 준비 결과.** 시연 점포에 테스트 점원 계정을 생성했다.
+
+### 19-2. 같은 점원 JWT로 A·B 조회 비교
+
+B의 SSM 셸에서 아래 명령을 실행한다. 표시된 호스트가 A의 시연 주소인지 확인하고 19-1절의 점원 로그인 ID와 비밀번호를 입력한다. A에서 한 번 발급받은 JWT로 두 서버의 [같은 점포 대시보드](../api-design.md#get-api-stores-storeid-dashboard)를 조회한다.
+
+A·B 모두 HTTP 200을 반환해 명령이 대기하면 점주 화면에서 해당 점원의 **개별 권한 → 대시보드 조회**만 해제하고 **권한 저장**을 누른다. **배정 회수**는 누르지 않는다. 저장 성공 메시지가 뜨면 즉시 B 셸에서 Enter를 누른다.
+
+```bash
+sudo python3 -c 'import getpass, http.client as http, json, warnings
+from contextlib import closing
+from pathlib import Path
+from urllib.parse import urlsplit
+
+warnings.simplefilter("error", getpass.GetPassWarning)
+with Path("/etc/stockflow/backend-b/backend.env").open() as env:
+    origin = next(x.split("=", 1)[1].strip() for x in env if x.startswith("APP_ORIGIN="))
+u = urlsplit(origin)
+if u.scheme != "https" or not u.hostname:
+    raise SystemExit("A의 시연 주소를 확인하세요.")
+
+def call(server, path, body=None):
+    """A의 HTTPS 또는 B의 로컬 포트에 한 번만 요청한다."""
+    c = (http.HTTPSConnection(u.hostname, u.port, timeout=10) if server == "A"
+         else http.HTTPConnection("127.0.0.1", 8080, timeout=10))
+    with closing(c):
+        if body is None:
+            c.request("GET", path, headers=auth)
+        else:
+            c.request("POST", path, json.dumps(body), {"Content-Type": "application/json", "Origin": origin})
+        r = c.getresponse()
+        try:
+            doc = json.load(r)
+        except ValueError:
+            doc = {}
+        return r.status, doc.get("code", "NON_JSON"), doc.get("data")
+
+def data(path, body=None):
+    """로그인이나 계정 조회가 실패하면 응답 본문을 노출하지 않고 중단한다."""
+    status, code, value = call("A", path, body)
+    if (status, code) != (200, "SUCCESS"):
+        raise SystemExit(f"A {path} HTTP {status} {code}")
+    return value
+
+login = input(f"A ({u.hostname}) 점원 로그인 ID: ").strip()
+token = data("/api/auth/staff/login", {
+    "loginId": login, "password": getpass.getpass("점원 비밀번호: ")
+})["accessToken"]
+auth = {"Authorization": "Bearer " + token}
+store = data("/api/auth/me")["staffContext"]["storeId"]
+path = f"/api/stores/{store}/dashboard"
+
+for phase, expected in [("회수 전", (200, "SUCCESS")), ("회수 후", (403, "ACCESS_DENIED"))]:
+    if phase == "회수 후":
+        input("점주 화면에서 대시보드 조회 해제 → 권한 저장 성공 후 Enter ")
+    results = []
+    for server in ("A", "B"):
+        status, code, _ = call(server, path)
+        print(phase, server, "HTTP", status, code)
+        results.append((status, code))
+    if results != [expected, expected]:
+        raise SystemExit("예상 응답과 달라 검증을 중단합니다.")
+
+me = data("/api/auth/me")
+ctx = me["staffContext"]
+if not me["entitlementActive"] or ctx["storeId"] != store or ctx["canViewDashboard"] is not False:
+    raise SystemExit("이용권과 점원 배정, 조회 권한을 확인하세요.")
+print("점원 권한 회수 검증 통과")'
+```
+
+**2026-12-14 검증 결과.** 18-4절의 배포 #9에서 A가 발급한 점원 JWT로 두 서버에 같은 점포의 대시보드를 요청했다. 재로그인이나 토큰 갱신 없이 두 서버 모두 권한 회수 후 첫 요청부터 조회를 차단했다.
+
+| 대시보드 조회 | 서버 A | 서버 B |
+|---|---|---|
+| 권한 회수 전 | HTTP 200 `SUCCESS` | HTTP 200 `SUCCESS` |
+| 권한 저장 직후 첫 요청 | HTTP 403 `ACCESS_DENIED` | HTTP 403 `ACCESS_DENIED` |
+
+회수 후 같은 JWT로 A의 `GET /api/auth/me`를 조회해 이용권과 기존 점포 배정이 유효하고 `canViewDashboard`가 `false`임을 확인했다.
+
+## 20. 알림 중복 검증을 위한 실행 조건과 서버별 로그
+
+배포 #9에는 알림 스케줄러가 없다. [#64](https://github.com/heebaek200/stockflow/issues/64)를 포함한 동일 버전을 A·B에 배포한 뒤 두 백엔드에서 `demo` 프로파일과 공유 RDS를 사용하고 양쪽 스케줄러를 모두 활성화한다. [알림 업무 규칙](../business-rules.md#알림)에 따라 같은 한국 날짜에 같은 점포·품목의 재알림 또는 같은 점주의 이용권 만료 알림을 두 서버가 같은 시각에 처리하도록 준비한다.
+
+예정 시각 전에 각 서버의 SSM 셸에서 해당 명령을 실행한다.
+
+| 서버 | 백엔드 로그 확인 명령 |
+|---|---|
+| A | `sudo docker compose --project-directory /home/ubuntu/stockflow-demo logs --timestamps --tail 0 --follow backend` |
+| B | `sudo docker compose --project-directory /etc/stockflow/backend-b logs --timestamps --tail 0 --follow backend` |
+
+서버별 실행 시각과 알림·발송 기록의 중복 여부는 [#80](https://github.com/heebaek200/stockflow/issues/80)의 [알림 검증 문서](../qa/notification.md#검증-항목)에 기록한다.
 
 참고 · [AWS SSM 세션](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html) · [AWS 보안 그룹 참조](https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html) · [Redis 보안](https://redis.io/docs/latest/manual/security/)

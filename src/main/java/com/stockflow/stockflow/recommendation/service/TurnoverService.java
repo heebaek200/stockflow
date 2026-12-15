@@ -77,6 +77,8 @@ public class TurnoverService {
         BigDecimal numerator = setting.templateCode() == TurnoverTemplate.CUSTOM ? null
                 : BigDecimal.valueOf(setting.templateCode() == TurnoverTemplate.NET_SALES ? netSales : consumption);
         BigDecimal turnover = null;
+        String unavailableReason = average == null ? "NO_CLOSING_STOCK_DATA"
+                : average.isZero() ? "ZERO_AVERAGE_CLOSING_STOCK" : null;
         if (average != null && !average.isZero()) {
             try {
                 Value result = setting.templateCode() == TurnoverTemplate.CUSTOM
@@ -86,10 +88,10 @@ public class TurnoverService {
                 turnover = result.display();
             } catch (ArithmeticException error) {
                 // 문법 검증을 통과한 수식도 이 기간의 지표에서 분모가 정확히 0이면 산출 불가다.
-                turnover = null;
+                unavailableReason = "DIVISION_BY_ZERO";
             }
         }
-        return new Metrics(itemId, item.getBaseUnit(), turnover, numerator,
+        return new Metrics(itemId, item.getBaseUnit(), turnover, unavailableReason, numerator,
                 average == null ? null : average.display(), netSales, consumption);
     }
 

@@ -5,7 +5,7 @@
 | 영역 | 공통 계약 |
 |---|---|
 | 프런트엔드 | 아래 접근 규칙에 맞춰 화면과 요청을 연결한다. `data`를 읽고 실패는 HTTP 상태와 `code`로 분기한다. `errors[].field`는 같은 입력 경로에 연결한다. |
-| 백엔드 | 요청 타입·권한·업무 제약을 검사하고 아래 필드와 상태만 공개한다. 요청 범위의 권한과 이용권을 매번 확인한다. |
+| 백엔드 | 요청 타입·권한·업무 제약을 검사하고 아래 필드와 상태만 공개한다. 요청 범위의 권한과 적용되는 이용권 조건을 매번 확인한다. |
 | 전송 | 화면과 API는 동일 출처다. JSON 본문 요청과 응답은 `application/json`을 사용한다. 일반 보호 API에는 `Authorization: Bearer <token>`을 사용한다. |
 | 인증 | 액세스 JWT는 메모리에 보관하며 유효 시간은 15분(`900`초)이다. `local`만 활성화하면 기본 12시간(`43200`초)이며 `JWT_ACCESS_TOKEN_TTL`로 변경할 수 있다. `expiresIn`과 JWT의 `exp - iat`는 같은 발급 설정을 초 단위로 나타낸다. 갱신 토큰은 `stockflow_refresh` 쿠키(`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/auth`, `Domain` 생략)에 두고 갱신 시 교체한다. 로그인 및 토큰 갱신 성공 시 갱신 쿠키의 `Max-Age`는 7일로 설정한다. 로그아웃은 같은 속성으로 쿠키를 삭제한다. 갱신·로그아웃 요청의 `Origin`은 서비스 출처와 정확히 일치해야 한다. |
 | 로그인 유효성 | 두 AWS 서버는 동일 검증 키 집합과 Redis 로그인 상태를 사용한다. 직전 키는 기존 토큰 만료까지 검증에 사용한다. 로그인 유효성은 Redis 상태로 판단하며, 3시간 미활동 시 만료한다. 갱신과 자동 알림 조회는 활동 시간을 갱신하지 않는다. 같은 브라우저의 여러 탭은 갱신 요청을 한 번으로 합친다. 로그아웃은 해당 로그인을 무효화한다. Redis 확인에 실패하면 `500 INTERNAL_ERROR`를 반환한다. |
@@ -18,10 +18,14 @@
 |---|---|
 | 공개 / 인증 | 공개 요청은 로그인 없이 호출한다. 인증 요청은 유효한 JWT를 사용한다. |
 | 점주 / 점포 / 대시보드 | 점주는 소유 데이터를 사용한다. 점포는 소유 점주와 유효한 이용권의 소속 점원이다. 대시보드는 점주 또는 해당 점포의 대시보드 권한이 있는 소속 점원이다. |
+| 점주 게시판 | [BRD-001](business-rules.md#owner-board)의 점주 간 공개 범위와 작성자 권한을 적용한다. |
+| 인수인계 게시판 | [점포별 인수인계 접근 규칙](#handover-board)을 적용한다. |
 | 설정 점주 | 현재 유효한 이용권을 가졌거나 첫 이용권 획득 전인 점주다. 허용되는 설정은 점포 등록·수정, 품목, 초기 재고, 추천·알림, 체크리스트 확인이다. |
 | 운영 점주 / 운영 점포 | 해당 역할과 범위에 유효한 이용권이 필요하다. 정정 권한 점원도 이 조건에 더해 실입고 정정 권한을 확인한다. |
 | 점원 본인 / 현재 로그인 | 점원 본인은 자기 로그인 정보로 처리한다. 로그아웃 대상은 유효한 JWT 또는 갱신 쿠키로 식별한다. |
 | 갱신 쿠키 / 소셜 가입 쿠키 | 갱신은 갱신 쿠키, 소셜 가입 완료는 브라우저의 일회성 가입 상태 쿠키를 사용한다. |
+
+<a id="공통-인가-검사"></a>
 
 ### 공통 인가 검사
 
@@ -38,6 +42,8 @@
 - 공통 인가 검사는 JWT에 저장된 권한이나 기존 영속성 컨텍스트의 상태에 의존하지 않고, 별도 읽기 트랜잭션에서 현재 커밋된 배정·권한·이용권 상태를 확인한다.
 - 공통 인가 검사는 점주 전용 API의 역할 검사 및 개별 업무 리소스의 소유 범위 검사를 대체하지 않는다.
 - 이용권 검사가 필요한 경우 공통 이용권 검사 계약을 사용하며, 이용권 확인에 실패하면 접근을 허용하지 않는다.
+
+<a id="공통-응답"></a>
 
 ## 공통 응답
 
@@ -59,6 +65,8 @@
 | HTTP 상태 | 공개 오류 코드 | 메시지 | 발생 조건과 헤더 |
 |---:|---|---|---|
 | 405 | `METHOD_NOT_ALLOWED` | 지원하지 않는 HTTP 메서드입니다. | 존재하는 API 경로에 지원하지 않는 메서드로 요청하면 반환한다. `Allow` 헤더에 해당 경로가 지원하는 메서드를 포함한다. 인증이 필요한 경로는 Spring Security 필터 체인의 기존 인증·인가 검사를 먼저 적용한다. |
+
+<a id="공통-페이지-조회"></a>
 
 ## 공통 페이지 조회
 
@@ -352,6 +360,7 @@
 | 응답 본문 | `data.ownerContext.entitlementState` | 문자열 | 필수 · `data.ownerContext`이 있는 경우 | `NOT_PURCHASED`, `ACTIVE`, `INACTIVE` · 점주 이용권 상태 |
 | 응답 본문 | `data.staffContext` | 객체 | 필수 · null 허용 | 점원 문맥. 점주 로그인에서는 null |
 | 응답 본문 | `data.staffContext.storeId` | 정수 | 필수 · `data.staffContext`이 있는 경우 | 64비트 양의 정수 · 대상 점포 식별자 |
+| 응답 본문 | `data.staffContext.storeName` | 문자열 | 필수 · null 허용 · `data.staffContext`이 있는 경우 | `entitlementActive=true`이면 배정 점포명(1~100자), false이면 null. 대시보드 권한과 무관하다. |
 | 응답 본문 | `data.staffContext.canViewDashboard` | 불리언 | 필수 · `data.staffContext`이 있는 경우 | true 또는 false · 대시보드 조회 허용 여부 |
 | 응답 본문 | `data.staffContext.canCorrectReceipt` | 불리언 | 필수 · `data.staffContext`이 있는 경우 | true 또는 false · 실입고 정정 허용 여부 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
@@ -2827,12 +2836,15 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
 | 응답 본문 | `data.unit` | 문자열 | 필수 | `EA`, `G`, `ML` · 품목의 기준 단위 |
 | 응답 본문 | `data.turnover` | 숫자 | 필수 · null 허용 | JSON 숫자 · 회전율. 산출 불가이면 null |
+| 응답 본문 | `data.unavailableReason` | 문자열 | 필수 · null 허용 | 산출 불가 사유 코드. `turnover`가 숫자이면 null |
 | 응답 본문 | `data.numerator` | 숫자 | 필수 · null 허용 | JSON 숫자 · 기본 수식의 분자. 사용자 수식은 null |
 | 응답 본문 | `data.averageClosingStock` | 숫자 | 필수 · null 허용 | JSON 숫자 · 일마감 평균 재고. 계산할 데이터가 없으면 null |
 | 응답 본문 | `data.netSales` | 정수 | 필수 | 64비트 부호 있는 정수 · 조회 기간 순판매량 |
 | 응답 본문 | `data.consumptionIssues` | 정수 | 필수 | 64비트 부호 있는 정수 · 조회 기간 소비 출고량 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
+
+산출 불가 시 HTTP `200`을 반환한다. 사유는 `NO_CLOSING_STOCK_DATA`(유효한 일마감 재고 없음) → `ZERO_AVERAGE_CLOSING_STOCK`(반올림 전 평균 재고가 정확히 0) → `DIVISION_BY_ZERO`(수식의 분모가 정확히 0) 순서로 판정하여 처음 해당하는 코드 하나를 반환한다.
 
 `data.turnover`와 `data.averageClosingStock`의 숫자 값은 응답 시 소수점 이하 최대 4자리로 `HALF_UP` 반올림한다.
 
@@ -4046,6 +4058,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.items[].items[].itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
 | 응답 본문 | `data.items[].items[].itemName` | 문자열 | 필수 | 1~150자 · 발주 품목의 표시 이름 |
 | 응답 본문 | `data.items[].items[].quantity` | 정수 | 필수 | 64비트 양의 정수 · 해당 품목의 기준 단위 수량 |
+| 응답 본문 | `data.items[].items[].baseUnit` | 문자열 | 필수 · null 허용 | EA, G, ML 중 하나인 발주 상세의 수량 단위 |
 | 응답 본문 | `data.page` | 정수 | 필수 | 64비트 정수 · 0 이상 · 0부터 시작하는 페이지 번호 |
 | 응답 본문 | `data.size` | 정수 | 필수 | 64비트 정수 · 0 이상 · 페이지당 항목 수 |
 | 응답 본문 | `data.totalElements` | 정수 | 필수 | 64비트 정수 · 0 이상 · 조건에 해당하는 전체 건수 |
@@ -4098,6 +4111,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.items[].itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
 | 응답 본문 | `data.items[].itemName` | 문자열 | 필수 | 1~150자 · 발주 품목의 표시 이름 |
 | 응답 본문 | `data.items[].quantity` | 정수 | 필수 | 64비트 양의 정수 · 해당 품목의 기준 단위 수량 |
+| 응답 본문 | `data.items[].baseUnit` | 문자열 | 필수 · null 허용 | EA, G, ML 중 하나인 발주 상세의 수량 단위 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -4152,6 +4166,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.items[].itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
 | 응답 본문 | `data.items[].itemName` | 문자열 | 필수 | 1~150자 · 발주 품목의 표시 이름 |
 | 응답 본문 | `data.items[].quantity` | 정수 | 필수 | 64비트 양의 정수 · 해당 품목의 기준 단위 수량 |
+| 응답 본문 | `data.items[].baseUnit` | 문자열 | 필수 · null 허용 | EA, G, ML 중 하나인 발주 상세의 수량 단위 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -4208,6 +4223,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.items[].itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
 | 응답 본문 | `data.items[].itemName` | 문자열 | 필수 | 1~150자 · 발주 품목의 표시 이름 |
 | 응답 본문 | `data.items[].quantity` | 정수 | 필수 | 64비트 양의 정수 · 해당 품목의 기준 단위 수량 |
+| 응답 본문 | `data.items[].baseUnit` | 문자열 | 필수 · null 허용 | EA, G, ML 중 하나인 발주 상세의 수량 단위 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -4216,7 +4232,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | HTTP 상태 | 공개 코드 | 발생 조건 |
 |---|---|---|
 | 400 | `INVALID_REQUEST` | JSON이나 요청 형식을 해석할 수 없거나 입력 타입이 맞지 않음 |
-| 400 | `VALIDATION_FAILED` | 필수 필드·허용 범위·업무 입력 제약을 위반함 |
+| 400 | `VALIDATION_FAILED` | 필수 필드·허용 범위·업무 입력 제약을 위반함. 저장 단위를 확인할 수 없는 상세의 수량 변경 시 `errors[].field`는 `items[n].quantity`, `errors[].code`는 `INVALID_VALUE`다. |
 | 401 | `UNAUTHENTICATED` | 필요한 인증 정보가 없거나 만료·무효임 |
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 403 | `ENTITLEMENT_REQUIRED` | 유효한 이용권이 필요한 기능을 활성 이용권 없이 요청함 |
@@ -4259,6 +4275,81 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 403 | `ENTITLEMENT_REQUIRED` | 유효한 이용권이 필요한 기능을 활성 이용권 없이 요청함 |
 | 404 | `RESOURCE_NOT_FOUND` | 경로 또는 리소스가 없거나 현재 계정의 소유 범위를 벗어남 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
+
+---
+
+## 게시판
+
+모든 요청에 `Authorization: Bearer <accessToken>`이 필요하다. 아래 `{base}`에 게시판별 경로를 대입한다. [공통 응답](#공통-응답)의 `data`를 기준으로 한다.
+
+<a id="owner-board"></a>
+
+### 점주 전체 게시판
+
+[BRD-001](business-rules.md#owner-board) · `/api/owner-posts` · [말머리 코드](database-design.md#owner-post-category). 로그인한 점주만 이용하며 `authorName`은 현재 `displayName`이다.
+
+<a id="handover-board"></a>
+
+### 점포별 인수인계 게시판
+
+[BRD-002](business-rules.md#handover-board) · `/api/stores/{storeId}/handover-posts` · [말머리 코드](database-design.md#handover-post-category).
+
+- 매 요청마다 [공통 인가 검사](#공통-인가-검사)를 수행한다. 소유 점주는 모든 요청에 `STORE_READ`로 소유 범위를 확인한다. 점원은 조회에 `STORE_READ`, 등록·수정·삭제에 `STORE_WRITE`를 적용한다.
+- 목록·건수·상세·변경 모두 `storeId`로 한정하고 댓글은 `postId`까지 대조한다. 같은 점주의 다른 점포도 제외한다. 대상이 범위 안에 있을 때만 수정·삭제의 작성자 권한을 검사한다.
+- `authorName`은 [점포에 공개되는 이름](business-rules.md#handover-board)이다. 삭제된 점원은 대체 이름으로만 검색·집계하며, 원래 이름과 계정 식별자를 반환하지 않는다.
+
+<a id="board-contract"></a>
+
+### 게시판 공통 경로
+
+| 요청 | 쿼리 또는 본문 | 성공 |
+|---|---|---|
+| `GET {base}` | 페이지, 검색 | 200 · 글 요약 페이지 |
+| `POST {base}` | 글 입력 | 201 · 글 상세 |
+| `GET {base}/{postId}` | — | 200 · 글 상세 |
+| `PUT {base}/{postId}` | 글 입력 | 200 · 글 상세 |
+| `DELETE {base}/{postId}` | — | 204 · 본문 없음 |
+| `GET {base}/{postId}/comments` | 페이지 | 200 · 댓글 페이지 |
+| `POST {base}/{postId}/comments` | 댓글 입력 | 201 · 댓글 |
+| `PUT {base}/{postId}/comments/{commentId}` | 댓글 입력 | 200 · 댓글 |
+| `DELETE {base}/{postId}/comments/{commentId}` | — | 204 · 본문 없음 |
+
+### 게시판 요청
+
+| 구분 | 필드와 제약 |
+|---|---|
+| 경로 | `storeId`(인수인계 점포), `postId`(글), `commentId`(댓글)는 각각 64비트 양의 정수다. |
+| 페이지 | [공통 페이지 조회](#공통-페이지-조회)의 `page`, `size`를 사용한다. 글은 `createdAt`, `id` 내림차순, 댓글은 두 필드 오름차순이다. |
+| 검색 | `title`(제목 포함) 또는 `authorName`(공개 이름과 대소문자까지 일치, 동명이인 모두 포함) 중 하나를 쓴다. 앞뒤 공백 제거 후 최대 100자이며 `%`와 `_`도 문자 그대로 검색한다. 빈 값은 생략으로 보고 둘 다 없으면 전체를 조회한다. |
+| 글 입력 | `category`(해당 게시판의 말머리 코드), `title`(한 줄, 1~100자), `content`(1~5,000자) |
+| 댓글 입력 | `content`(1~500자) |
+
+등록·수정은 표에 명시된 필수 문자열만 JSON으로 받는다. 제목과 내용은 일반 텍스트로, 앞뒤 공백 제거 후 길이를 검사한다. 작성자는 인증된 계정으로 결정한다.
+
+### 게시판 응답
+
+각 게시판에 해당하는 필드는 모두 필수이며 null을 허용하지 않는다. 입력과 같은 이름의 필드는 입력 타입과 제약을 따른다. 삭제된 글·댓글은 결과와 건수에서 제외한다.
+
+| 형태 | 필드와 타입 |
+|---|---|
+| 페이지 | `items`(해당 항목 배열), `page`·`size`(적용한 페이지 번호·크기, 정수), `totalElements`(조건에 맞는 전체 건수, 0 이상 64비트 정수) |
+| 글·댓글 공통 | `id`(해당 글 또는 댓글의 64비트 양의 정수), `authorName`(공개 이름, 문자열), `mine`([본인 작성 여부](business-rules.md#board-actions), 불리언), `createdAt`(오프셋 포함 ISO 8601 문자열) |
+| 인수인계 글·댓글 추가 필드 | `authorRole`(문자열, `OWNER` 또는 `STAFF`) |
+| 글 요약 | 공통 필드와 `category`, `title` |
+| 글 상세 | 글 요약과 `content` |
+| 댓글 | 공통 필드와 `content` |
+
+### 게시판 실패 코드
+
+| HTTP 상태 | 공개 코드 | 발생 조건 |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | JSON·타입·경로·쿼리 형식 오류 또는 허용하지 않은 본문 필드 |
+| 400 | `VALIDATION_FAILED` | 필수값 누락·null·공백은 `REQUIRED`, 길이·숫자 범위 위반은 `OUT_OF_RANGE`, 말머리 오류·제목 줄바꿈·검색 조건 중복은 `INVALID_VALUE`(중복 시 두 필드) |
+| 401 | `UNAUTHENTICATED` | 인증 누락·만료·무효(삭제된 점원 계정 포함) |
+| 403 | `ACCESS_DENIED` | 점주 전체 게시판의 점원 접근, 타인 글·댓글 수정·삭제, 인수인계 배정 회수 또는 이용권이 비활성인 점원의 조회 |
+| 403 | `ENTITLEMENT_REQUIRED` | 이용권이 비활성인 점원의 인수인계 등록·수정·삭제 |
+| 404 | `RESOURCE_NOT_FOUND` | 소유·배정 범위 밖의 점포, 점포·글·댓글 경로 불일치, 없거나 삭제된 대상. 삭제된 글의 댓글 목록·등록도 포함한다. |
+| 500 | `INTERNAL_ERROR` | 내부 처리 실패 |
 
 ---
 

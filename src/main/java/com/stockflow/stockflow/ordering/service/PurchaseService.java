@@ -7,6 +7,7 @@ import com.stockflow.stockflow.account.security.*;
 import com.stockflow.stockflow.account.service.StoreAuthorization;
 import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.inventory.entity.Item;
+import com.stockflow.stockflow.inventory.enums.InventoryUnit;
 import com.stockflow.stockflow.inventory.repository.ItemRepository;
 import com.stockflow.stockflow.ordering.entity.*;
 import com.stockflow.stockflow.ordering.repository.*;
@@ -28,7 +29,7 @@ public class PurchaseService {
     public record SupplierView(long id, String name, String contact) {
     }
 
-    public record Line(long itemId, String itemName, long quantity) {
+    public record Line(long itemId, String itemName, long quantity, InventoryUnit baseUnit) {
     }
 
     public record OrderView(long id, long supplierId, String supplierName, LocalDate orderedOn, List<Line> items) {
@@ -102,7 +103,7 @@ public class PurchaseService {
     private OrderView view(PurchaseOrder order, List<PurchaseOrderLine> detail) {
         return new OrderView(order.getId(), order.getSupplier().getId(), order.getSupplier().getName(), order.getOrderedOn(),
                 detail.stream()
-                        .map(line -> new Line(line.getItem().getId(), line.getItem().getName(), line.getQuantity())).toList());
+                        .map(line -> new Line(line.getItem().getId(), line.getItem().getName(), line.getQuantity(), line.getBaseUnit())).toList());
     }
 
     /** 활성 거래처를 ID 내림차순 페이지로 조회한다. */
@@ -191,6 +192,14 @@ public class PurchaseService {
         List<PurchaseOrderLine> oldLines = existing == null ? List.of() : lines.findByPurchaseOrder_IdOrderByIdAsc(id);
         Set<Long> oldItems = new HashSet<>();
         oldLines.forEach(line -> oldItems.add(line.getItem().getId()));
+        Map<Long, PurchaseOrderLine> previousLines = new HashMap<>();
+        oldLines.forEach(line -> previousLines.put(line.getItem().getId(), line));
+        for (int i = 0; i < input.items().size(); i++) {
+            LineInput requested = input.items().get(i);
+            PurchaseOrderLine previous = previousLines.get(requested.itemId());
+            if (previous != null && previous.getBaseUnit() == null && !previous.getQuantity().equals(requested.quantity()))
+                PurchaseValidation.fail("items[" + i + "].quantity", FieldErrorCode.INVALID_VALUE);
+        }
         // 거래처 삭제와 신규 발주 선택이 서로 앞선 삭제 상태를 누락하지 않도록 잠근다.
         Supplier supplier = lockedSupplier(input.supplierId(), principal.accountId());
         if (supplier.getDeletedAt() != null && (existing == null || !existing.getSupplier().getId().equals(supplier.getId())))
@@ -217,8 +226,12 @@ public class PurchaseService {
             // 뒤의 INSERT 실패 시 헤더 변경과 DELETE도 같은 트랜잭션에서 롤백된다.
             lines.flush();
         }
-        for (int i = 0; i < selected.size(); i++)
-            lines.save(PurchaseOrderLine.create(result, selected.get(i), input.items().get(i).quantity()));
+        for (int i = 0; i < selected.size(); i++) {
+            Item item = selected.get(i);
+            PurchaseOrderLine previous = previousLines.get(item.getId());
+            InventoryUnit unit = previous == null ? item.getBaseUnit() : previous.getBaseUnit();
+            lines.save(PurchaseOrderLine.create(result, item, input.items().get(i).quantity(), unit));
+        }
         // 상세의 DB 제약 오류를 응답 생성 전에 확인한다. 커밋하거나 부분 저장하지 않는다.
         lines.flush();
         return view(result);

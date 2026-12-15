@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>인수인계 상세 | 해운대점 | StockFlow</title>
+  <link rel="stylesheet" href="wireframe.css">
+  <script defer src="handover-board.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a id="home" href="work.html">점원 업무</a>
+    <a href="handover-board.html" data-list>인수인계</a>
+    <span id="account"></span>
+  </header>
+  <main class="board" data-page="detail">
+    <h1>인수인계 상세</h1>
+    <p class="meta"><code>/stores/:storeId/handover-posts/:postId</code> · BRD-002</p>
+    <article class="card">
+      <strong></strong>
+      <p></p>
+      <div class="actions">
+        <a class="button secondary" href="handover-board.html" data-list>목록</a>
+        <a class="button" id="edit" href="handover-board-form.html" data-mine>수정</a>
+        <a class="button secondary" href="#delete" data-mine>삭제</a>
+      </div>
+    </article>
+    <section class="card" id="comments">
+      <h2>댓글</h2>
+      <template>
+        <article>
+          <strong></strong>
+          <p></p>
+          <details data-mine>
+            <summary>내 댓글 수정·삭제</summary>
+            <p class="notice"></p>
+            <label>댓글 수정<textarea rows="2" maxlength="500" required></textarea></label>
+            <div class="actions"><button type="button">수정 저장</button><button type="button" class="secondary">댓글 삭제</button></div>
+          </details>
+        </article>
+      </template>
+      <p class="notice"></p>
+      <label>댓글 작성 (최대 500자)<textarea rows="3" maxlength="500" required></textarea></label>
+      <button type="button">댓글 등록</button>
+    </section>
+    <section class="card" id="delete" data-mine>
+      <h2>글을 삭제할까요?</h2>
+      <p>해운대점 게시판에서 이 글과 모든 댓글이 사라집니다.</p>
+      <div class="actions"><a class="button secondary" href="#comments">취소</a><button type="button">글 삭제</button></div>
+    </section>
+    <details><summary>삭제된 글 또는 다른 점포의 글</summary><p>글을 찾을 수 없습니다.</p><a href="handover-board.html" data-list>목록으로</a></details>
+  </main>
+</body>
+</html>
