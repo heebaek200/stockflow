@@ -124,6 +124,32 @@ final class RecommendationOrderPlan {
             // 입고 전 예상 소비량은 원래 값을 유지한다.
             // 실제 현재고와 비교해 품절 위험을 별도로 판단하기 위해서다.
         }
+
+        /**
+         * 별도의 당일 잔여 소비량 조정이 없는 경우 기존 계산 방식을 사용한다.
+         * 지정한 시작일부터 입고 전날까지의 전체 예상 소비량을 합산한다.
+         */
+        static Consumption from(
+                RecommendationForecast forecast,
+                Settings settings,
+                long currentStock,
+                LocalDate expectedReceiptOn,
+                LocalDate beforeReceiptStart,
+                LocalDate leadTimeStart,
+                Value coverageConsumption) {
+
+            // 별도로 더할 잔여 소비량이 없으므로 0을 전달한다.
+            return from(
+                    forecast,
+                    settings,
+                    currentStock,
+                    expectedReceiptOn,
+                    beforeReceiptStart,
+                    leadTimeStart,
+                    coverageConsumption,
+                    Value.of(0));
+        }
+
         /**
          * 기간별 예상 소비량과 실제 현재고를 이용해 발주 계산 입력을 생성한다.
          * 입고 전 소비량은 품절 경고에도 사용하므로 원래 값을 유지한다.
@@ -135,7 +161,8 @@ final class RecommendationOrderPlan {
                 LocalDate expectedReceiptOn,
                 LocalDate beforeReceiptStart,
                 LocalDate leadTimeStart,
-                Value coverageConsumption) {
+                Value coverageConsumption,
+                Value remainingToday) {
 
             // 입고 전 소비 기간의 시작일부터 예정 입고일 전날까지 일수를 계산한다.
             // 예정 입고일은 커버 기간에 포함되므로 여기서는 제외한다.
@@ -148,11 +175,12 @@ final class RecommendationOrderPlan {
                         "입고 전 소비 시작일은 예정 입고일보다 늦을 수 없습니다.");
             }
 
-            // 입고 전 예상 소비량을 날짜별로 합산한다.
-            // 시작일과 입고일이 같으면 소비 기간은 0일이다.
-            Value beforeReceiptConsumption = forecast.periodDemand(
-                    beforeReceiptStart,
-                    Math.toIntExact(beforeReceiptDays));
+            // 오늘의 잔여 예상 소비량과 이후 날짜의 예상 소비량을 합산한다.
+            // 오늘 이미 판매하거나 소비한 수량은 중복 차감하지 않는다.
+            Value beforeReceiptConsumption = remainingToday.add(
+                    forecast.periodDemand(
+                            beforeReceiptStart,
+                            Math.toIntExact(beforeReceiptDays)));
 
             // 실제 현재고에서 입고 전 예상 소비량만 차감한다.
             // 이미 발주했지만 입고되지 않은 수량은 포함하지 않는다.

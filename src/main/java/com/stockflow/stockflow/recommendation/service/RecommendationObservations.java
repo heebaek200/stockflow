@@ -41,11 +41,8 @@ class RecommendationObservations {
             return Collections.emptyNavigableMap();
         }
 
-        // 판매 품목은 판매량, 원재료는 직접 소비 출고량만 반영한다.
-        MovementType consumptionType = switch (item.getItemKind()) {
-            case RETAIL -> MovementType.SALE;
-            case INGREDIENT -> MovementType.CONSUMPTION_ISSUE;
-        };
+        // 과거 관측과 오늘 소비량에 동일한 품목별 소비 기준을 적용한다.
+        MovementType consumptionType = consumptionType(item);
 
         NavigableMap<LocalDate, BigDecimal> observations = new TreeMap<>();
         for (DailyConsumption day : movements.findRecommendationConsumption(
@@ -58,5 +55,45 @@ class RecommendationObservations {
             observations.putIfAbsent(closedOn, BigDecimal.ZERO);
         }
         return Collections.unmodifiableNavigableMap(observations);
+    }
+
+    /**
+     * 오늘의 소비 입력 마감 여부를 확인한다.
+     * 마감 기록이 없거나 마감을 해제했다면 미마감으로 처리한다.
+     */
+    boolean isClosedToday(long storeId, LocalDate today) {
+        return usageDays.findByStore_IdAndBusinessDate(storeId, today)
+                .map(day -> day.getClosedAt() != null)
+                .orElse(false);
+    }
+
+    /**
+     * 현재고에 이미 반영된 오늘의 유효 소비량을 조회한다.
+     * 판매 정정·취소는 기존 소비량 집계 쿼리에서 반영한다.
+     */
+    BigDecimal consumedToday(StockBalance balance, LocalDate today) {
+
+        // 현재고를 조회한 시점과 동일한 재고 버전까지만 집계한다.
+        // 오늘 이후의 기록이 포함되지 않도록 내일을 종료 경계로 사용한다.
+        return movements.findRecommendationConsumption(
+                        balance.getId(),
+                        balance.getVersion(),
+                        consumptionType(balance.getItem()),
+                        today,
+                        today.plusDays(1))
+                .stream()
+                .map(DailyConsumption::getQuantity)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
+     * 품목 유형에 따라 추천 계산에 사용할 소비 이력을 결정한다.
+     * 과거 관측량과 오늘의 유효 소비량에 동일한 기준을 적용한다.
+     */
+    private static MovementType consumptionType(Item item) {
+        return switch (item.getItemKind()) {
+            case RETAIL -> MovementType.SALE;
+            case INGREDIENT -> MovementType.CONSUMPTION_ISSUE;
+        };
     }
 }

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -172,6 +173,120 @@ class RecommendationInputsIntegrationTest {
         prepareStoreHistory(itemId);
         assertCalendarUnavailable(itemId, LocalDate.of(2027, 12, 26));
         assertZeroRecommendation(itemId, LocalDate.of(2027, 12, 25));
+    }
+
+    /** 오늘 판매분은 현재고에 이미 반영됐다. 미마감일에는 남은 예상량만 차감한다. */
+    @Test
+    void deductsOnlyRemainingDemandUntilClosedAndRestoresItWhenReopened() throws Exception {
+        long itemId = prepareFivePerDay(3);
+        LocalDate tomorrow = TODAY.plusDays(1);
+        // 오늘 예상 5개 중 3개 판매. 내일 입고 시 남은 2개, 당일 입고 시 0개를 차감한다.
+        assertArrivalStock(itemId, tomorrow, 15, 12);
+        assertArrivalStock(itemId, TODAY, 17, 0);
+        setTodayClosed(true);
+        assertArrivalStock(itemId, tomorrow, 17, 0);
+        assertArrivalStock(itemId, TODAY, 17, 0);
+        setTodayClosed(false);
+        assertArrivalStock(itemId, tomorrow, 15, 12);
+    }
+
+    /** 오늘 예상량을 모두 판매한 뒤 마감하면 현재고 17개로 내일의 필요량을 충족한다. */
+    @Test
+    void closedDayDoesNotDoubleCountTodaysSales() throws Exception {
+        long itemId = prepareFivePerDay(5);
+        setTodayClosed(true);
+        assertArrivalStock(itemId, TODAY.plusDays(1), 17, 0);
+    }
+
+    /** 점주가 마감 상태를 변경한 후 다음 추천 요청에서 저장된 상태를 다시 읽게 한다. */
+    private void setTodayClosed(boolean closed) throws Exception {
+        AccountPrincipal principal = sessions.start(ownerId, AccountRole.OWNER).principal();
+        try {
+            mvc.perform(put("/api/stores/{storeId}/usage-days/{businessDate}/closure", storeId, TODAY)
+                            .header("Authorization", "Bearer " + tokens.issue(principal).accessToken())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"closed\":%s}".formatted(closed)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.closed").value(closed));
+            // MockMvc 요청들이 한 테스트 트랜잭션을 공유하므로 이전 영속 객체를 재사용하지 않는다.
+            entityManager.flush();
+            entityManager.clear();
+        } finally {
+            sessions.revoke(principal);
+        }
+    }
+
+    /** 오늘 초과 판매한 3개로 내일 예상 소모량 5개를 줄이지 않는다. */
+    @Test
+    void excessSalesTodayDoNotOffsetTomorrow() throws Exception {
+        long itemId = prepareFivePerDay(8);
+        assertArrivalStock(itemId, TODAY.plusDays(2), 12, 12);
+    }
+
+    /** 어제까지 7일 동안 총 35개를 판매하고 오늘 판매 후 현재고를 17개로 맞춘다. */
+    private long prepareFivePerDay(int soldToday) {
+        // 실제 DB 실행 날짜와 관계없이 고정된 한국 업무일에 마감 가능한 점포를 준비한다.
+        jdbc.update("UPDATE store SET created_at=? WHERE id=?", TODAY.minusDays(30).atStartOfDay(), storeId);
+        long itemId = createItem(storeId);
+        prepareStoreHistory(itemId);
+        jdbc.update("UPDATE stock_balance SET quantity=17, version=2 WHERE item_id=?", itemId);
+        jdbc.update("""
+                INSERT INTO stock_movement(stock_balance_id,balance_version,movement_type,quantity_before,
+                    quantity_delta,quantity_after,business_date,occurred_at,actor_type,actor_owner_id)
+                SELECT id,1,'SALE',?,-35,?, ?,?,'OWNER',? FROM stock_balance WHERE item_id=?
+                UNION ALL
+                SELECT id,2,'SALE',?,?,17,?,?,'OWNER',? FROM stock_balance WHERE item_id=?
+                """, 52 + soldToday, 17 + soldToday, TODAY.minusDays(1), TODAY.minusDays(1).atTime(3, 0),
+                ownerId, itemId, 17 + soldToday, -soldToday, TODAY, TODAY.minusDays(1).atTime(15, 0),
+                ownerId, itemId);
+        jdbc.update("""
+                INSERT INTO item_reorder_setting(item_id,lookback_days,coverage_days,forecast_basis,
+                    safety_stock_basis,safety_stock_rate,minimum_order_quantity,order_multiple,created_at,updated_at)
+                VALUES (?,28,3,'DAILY_AVERAGE','DAILY_CONSUMPTION_PERCENT',0.4,1,12,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                """, itemId);
+        return itemId;
+    }
+
+    /** 오늘의 입력 상태가 어제까지의 관측 일수와 커버 기간 안전재고를 바꾸지 않아야 한다. */
+    private void assertArrivalStock(long itemId, LocalDate arrival, int available, int quantity) throws Exception {
+        postRecommendation(storeId, requestBody(itemId, arrival))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.calculation.observedDays").value(7))
+                .andExpect(jsonPath("$.data.calculation.expectedAvailableStock").value(available))
+                .andExpect(jsonPath("$.data.recommendedQuantity").value(quantity));
+    }
+
+    /** 고정 일평균을 쓰는 월평균 방식은 유통기한이 2028년까지 이어져도 계산한다. */
+    @Test
+    void monthlyHistoryAllowsLongShelfLife() throws Exception {
+        long itemId = prepareFivePerDay(3);
+        jdbc.update("UPDATE item_reorder_setting SET forecast_basis='MONTHLY_AVERAGE',shelf_life_days=730 WHERE item_id=?",
+                itemId);
+        assertArrivalStock(itemId, TODAY, 17, 0);
+    }
+
+    /** 상권 일평균 3,304.8g을 사용할 때 유통기한을 늘려도 권장량은 24,451g이다. */
+    @Test
+    void areaReferenceAllowsLongShelfLife() {
+        long itemId = createItemWithTwoReferences();
+        long referenceId = jdbc.queryForObject("""
+                SELECT id FROM area_usage_reference WHERE area_code=? AND item_key='BEAN_ESPRESSO'
+                    AND sales_band='TIER_MID' AND size_band='MEDIUM_STANDARD' AND average_daily_usage=3304.8
+                """, Long.class, "TEST_REC52_" + storeId);
+        RecommendationSettings settings = new RecommendationSettings(configuration.publicHolidays(),
+                List.of(new ItemMapping(storeId, itemId, "BEAN_ESPRESSO", referenceId)));
+        jdbc.update("""
+                INSERT INTO item_reorder_setting(item_id,lookback_days,coverage_days,shelf_life_days,
+                    forecast_basis,safety_stock_basis,safety_stock_rate,minimum_order_quantity,order_multiple,
+                    created_at,updated_at)
+                VALUES (?,28,7,730,'DAILY_AVERAGE','DAILY_CONSUMPTION_PERCENT',0.4,1,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                """, itemId);
+        RecommendationResponse result = execution.recommend(owner(), storeId,
+                new RecommendationRequest(itemId, TODAY), new RecommendationRules(settings, storeId, itemId));
+        assertThat(result.sourceType()).isEqualTo(RecommendationDataSource.AREA_REFERENCE);
+        assertThat(result.recommendedQuantity()).isEqualTo(24451L);
+        entityManager.flush();
+        assertThat(snapshotCount(result.id())).isOne();
     }
 
     /** 커버 기간은 7일이지만 유통기한의 마지막 날은 다음 연도다. */

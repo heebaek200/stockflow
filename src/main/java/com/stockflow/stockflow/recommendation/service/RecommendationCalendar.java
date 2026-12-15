@@ -77,10 +77,17 @@ final class RecommendationCalendar {
             return false;
         }
 
-        // 일별 예측에 실제로 사용하는 가장 오래된 관측일을 확인한다.
-        if (data.hasStoreHistory()
-                && settings.forecastBasis() == ForecastBasis.DAILY_AVERAGE
-                && data.consumption().firstKey().isBefore(FIRST_DATE)) {
+        // 상권 참고량과 월평균 방식은 날짜별로 동일한 일평균을 사용한다.
+        // 다음 달 날짜 유형별 수요에 필요한 공휴일 범위는 위에서 이미 검사했다.
+        // 커버 기간, 납품 기간, 유통기한에는 추가 공휴일 정보가 필요하지 않다.
+        if (!data.hasStoreHistory()
+                || settings.forecastBasis() == ForecastBasis.MONTHLY_AVERAGE) {
+            return true;
+        }
+
+        // 매장 이력의 날짜별 예측은 공휴일·시즌·요일을 비교한다.
+        // 실제 관측일이 공휴일 자료 시작일보다 앞서면 산출할 수 없다.
+        if (data.consumption().firstKey().isBefore(FIRST_DATE)) {
             return false;
         }
 
