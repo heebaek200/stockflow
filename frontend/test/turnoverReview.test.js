@@ -14,10 +14,11 @@ globalThis.BroadcastChannel = class { addEventListener() {} postMessage() {} clo
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const { createRoot } = await import('react-dom/client')
 const vite = await createServer({ server: { middlewareMode: true, ws: false, hmr: false }, appType: 'custom' })
-const [{ TurnoverPanel }, { App }, { signIn }] = await Promise.all([
+const [{ TurnoverPanel }, { App }, { signIn }, { StoreDashboardPage }] = await Promise.all([
   vite.ssrLoadModule('/src/pages/stores/TurnoverPanel.jsx'),
   vite.ssrLoadModule('/src/app/App.jsx'),
   vite.ssrLoadModule('/src/auth/session.js'),
+  vite.ssrLoadModule('/src/pages/stores/StoreDashboardPage.jsx'),
 ])
 const target = document.getElementById('root')
 const owner = { accountId: 1, role: 'OWNER', ownerContext: { entitlementState: 'ACTIVE' } }
@@ -39,7 +40,7 @@ async function fill(label, value) {
 async function submit() {
   await act(async () => target.querySelector('form[aria-label="회전율 수식 편집"]').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
 }
-async function mount(t, { settings = false, staff = false, save, list, turnover } = {}) {
+async function mount(t, { settings = false, staff = false, dashboard = false, save, list, turnover } = {}) {
   let account = staff ? { accountId: 2, role: 'STAFF', entitlementActive: true, staffContext: { storeId: 21, canViewDashboard: true } } : owner
   const calls = [], unexpected = []
   history.replaceState(null, '', '/stores/21/dashboard')
@@ -48,17 +49,20 @@ async function mount(t, { settings = false, staff = false, save, list, turnover 
     calls.push([url, options.method])
     if (url.endsWith('/login')) return ok({ accessToken: `test.${payload}.test`, expiresIn: 900 })
     if (url === '/api/auth/me') return ok(account)
-    if (url.startsWith('/api/stores/21/items?')) return list ? list() : ok({ items: catalog, totalElements: 2 })
+    if (/\/api\/stores\/\d+\/items\?/.test(url)) return list ? list(url) : ok({ items: catalog, totalElements: 2 })
     if (url.endsWith('/turnover-settings')) return options.method === 'PUT' ? save(JSON.parse(options.body)) : ok(original)
-    if (url.includes('/turnover?')) return turnover ? turnover() : ok({ turnover: 0, unit: 'EA', averageClosingStock: 10, netSales: 0, consumptionIssues: 0, numerator: 0, unavailableReason: null })
-    if (url.startsWith('/api/stores/21/dashboard')) return ok({ months: [{ month: '2026-12', revenue: 123456, itemSales: [] }] })
+    if (url.includes('/turnover?')) return turnover ? turnover(url) : ok({ turnover: 0, unit: 'EA', averageClosingStock: 10, netSales: 0, consumptionIssues: 0, numerator: 0, unavailableReason: null })
+    if (/\/api\/stores\/\d+\/dashboard/.test(url)) return ok({ months: [{ month: '2026-12', revenue: 123456, itemSales: [] }] })
     unexpected.push(url); return fail('INTERNAL_ERROR', 500)
   })
   await signIn(staff ? 'staff' : 'owner', {})
   const root = createRoot(target)
   t.after(async () => { await act(async () => root.unmount()); assert.deepEqual(unexpected, []) })
-  await act(async () => root.render(React.createElement(staff ? App : TurnoverPanel, staff ? {} : { settings, storeId: '21', account })))
-  return { calls, account: value => { account = value }, current: () => account }
+  const render = storeId => root.render(React.createElement(staff ? App : dashboard ? StoreDashboardPage : TurnoverPanel,
+    staff ? {} : { settings, storeId, account }))
+  await act(async () => render('21'))
+  return { calls, account: value => { account = value }, current: () => account,
+    store: async id => { await act(async () => render(id)) } }
 }
 test.after(async () => { await vite.close(); window.close() })
 
@@ -144,5 +148,92 @@ for (const [raw, displayed] of [['0.3333', '0.3333'], ['3333333333333.3333', '3,
     assert.match(target.textContent, new RegExp(`회전율: ${displayed.replaceAll('.', '\\.')}`))
     assert.match(target.textContent, /9,223,372,036,854,775,807/)
     assert.ok(target.textContent.includes(raw === 'null' ? '데이터 없음' : `${displayed} EA`))
+  })
+}
+
+const normalMetrics = () => ok({ turnover: 7, unit: 'EA', averageClosingStock: 10, netSales: 70, consumptionIssues: 0, numerator: 70 })
+for (const staff of [false, true]) {
+  const role = staff ? '점원' : '점주'
+  test(`품목404 ${role}: 최초 목록 404는 공통 접근 오류로 처리한다`, async t => {
+    await mount(t, { staff, dashboard: true, list: () => fail('RESOURCE_NOT_FOUND', 404) })
+    assert.match(target.textContent, /화면을 찾을 수 없음/)
+    assert.doesNotMatch(target.textContent, /123,456/)
+  })
+  test(`품목404 ${role}: 일반 회전율 서버 오류와 재시도에서도 월별 통계를 유지한다`, async t => {
+    let broken = true
+    await mount(t, { staff, dashboard: true, turnover: () => broken ? fail('INTERNAL_ERROR', 500) : normalMetrics() })
+    assert.match(target.textContent, /123,456/)
+    assert.ok(button('회전율 다시 시도'))
+    broken = false
+    await act(async () => button('회전율 다시 시도').click())
+    assert.match(target.textContent, /123,456/)
+    assert.match(target.textContent, /회전율: 7/)
+  })
+  for (const empty of [false, true]) test(`품목404 ${role}: ${empty ? '전체 삭제 후 빈 상태' : '삭제된 품목 제거와 정상 품목 재조회'}에도 월별 통계를 유지한다`, async t => {
+    let lists = 0
+    await mount(t, { staff, dashboard: true,
+      list: () => ok({ items: ++lists === 1 ? catalog : empty ? [] : [catalog[0]], totalElements: lists === 1 ? 2 : empty ? 0 : 1 }),
+      turnover: url => url.includes('/items/2/') ? fail('RESOURCE_NOT_FOUND', 404) : normalMetrics(),
+    })
+    await fill('회전율 품목', '2')
+    assert.match(target.textContent, /123,456/)
+    assert.match(target.textContent, /품목 B 품목의 회전율을 조회할 수 없습니다/)
+    assert.doesNotMatch(target.textContent, /화면을 찾을 수 없음/)
+    if (empty) {
+      assert.match(target.textContent, /등록된 품목이 없습니다/)
+      assert.equal(field('회전율 품목'), undefined)
+    } else {
+      assert.equal(field('회전율 품목').options.length, 1)
+      assert.equal(field('회전율 품목').value, '1')
+      assert.match(target.textContent, /회전율: 7/)
+    }
+  })
+  for (const code of ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND']) {
+    test(`품목404 ${role}: 목록 재조회 ${code}는 공통 접근 오류로 처리한다`, async t => {
+      let lists = 0
+      await mount(t, { staff, dashboard: true,
+        list: () => ++lists === 1 ? ok({ items: catalog, totalElements: 2 }) : fail(code, code === 'RESOURCE_NOT_FOUND' ? 404 : 403),
+        turnover: url => url.includes('/items/2/') ? fail('RESOURCE_NOT_FOUND', 404) : normalMetrics(),
+      })
+      await fill('회전율 품목', '2')
+      assert.doesNotMatch(target.textContent, /123,456/)
+      assert.equal(field('회전율 품목'), undefined)
+      assert.match(target.textContent, code === 'ACCESS_DENIED' ? /권한 없음/
+        : code === 'RESOURCE_NOT_FOUND' ? /화면을 찾을 수 없음/ : staff ? /이용권 만료/ : /이용권 확인 필요/)
+    })
+  }
+  test(`품목404 ${role}: 재조회 서버 오류는 지표와 선택을 유지하고 재시도로 복구한다`, async t => {
+    let lists = 0, broken = true
+    await mount(t, { staff, dashboard: true,
+      list: () => ++lists > 1 && broken ? fail('INTERNAL_ERROR', 500) : ok({ items: lists === 1 ? catalog : [catalog[0]], totalElements: lists === 1 ? 2 : 1 }),
+      turnover: url => url.includes('/items/2/') ? fail('RESOURCE_NOT_FOUND', 404) : normalMetrics(),
+    })
+    await fill('회전율 품목', '2')
+    assert.match(target.textContent, /123,456/)
+    assert.match(target.textContent, /활성 품목 목록을 다시 확인하지 못했습니다/)
+    assert.ok(button('회전율 다시 시도'))
+    broken = false
+    await act(async () => button('회전율 다시 시도').click())
+    assert.equal(field('회전율 품목').value, '1')
+    assert.match(target.textContent, /회전율: 7/)
+  })
+}
+for (const staff of [false, true]) for (const change of staff ? ['품목', '기간'] : ['품목', '기간', '점포']) for (const late of ['성공', '접근 오류']) {
+  test(`품목404 ${staff ? '점원' : '점주'} 재조회 중 ${change} 변경 후 늦은 ${late}를 폐기한다`, async t => {
+    let lists = 0, release
+    const state = await mount(t, { staff, dashboard: true,
+      list: () => ++lists === 2 ? new Promise(resolve => { release = () => resolve(late === '성공' ? ok({ items: [], totalElements: 0 }) : fail('RESOURCE_NOT_FOUND', 404)) }) : ok({ items: catalog, totalElements: 2 }),
+      turnover: url => url.includes('/items/2/') && !url.includes('fromDate=2000') ? fail('RESOURCE_NOT_FOUND', 404) : normalMetrics(),
+    })
+    await fill('회전율 품목', '2')
+    assert.ok(release)
+    if (change === '품목') await fill('회전율 품목', '1')
+    if (change === '기간') await fill('회전율 시작일', '2000-01-01')
+    if (change === '점포') await state.store('22')
+    await act(async () => release())
+    assert.match(target.textContent, /123,456/)
+    assert.match(target.textContent, /회전율: 7/)
+    assert.equal(field('회전율 품목').options.length, 2)
+    assert.doesNotMatch(target.textContent, /화면을 찾을 수 없음|활성 품목 목록을 갱신했습니다|등록된 품목이 없습니다/)
   })
 }
