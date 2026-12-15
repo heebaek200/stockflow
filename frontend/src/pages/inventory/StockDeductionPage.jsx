@@ -71,8 +71,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
             return undefined
         }
         let active = true
-        // Keep the last version while refreshing so a delayed older mutation response
-        // cannot become the new comparison baseline during the pending request.
+        // 재조회와 동시에 이전 변경 응답이 도착할 수 있으므로 최신 버전을 비교 기준으로 보존한다.
         setStockState(current => ({ ...current, pending: true, error: undefined }))
         getItemStock(storeId, itemId).then(stock => {
             if (active) setStockState(current => withLatestStock(current, stock))
@@ -141,9 +140,11 @@ export function StockDeductionPage({ account, storeId, mode }) {
         if (result.stock && String(result.stock.itemId) === itemIdRef.current) {
             setStockState(current => withLatestStock(current, result.stock))
         }
-        if (isSale && result.stock && saleDetail.result
-            && String(result.stock.itemId) === String(saleDetail.result.itemId)) {
-            setSaleMutationStocks(current => mergeLatestStocks(current, [result.stock]))
+        if (isSale && result.stock) {
+            // 저장 응답은 이전 상세 선택에 속할 수 있으므로 현재 상세의 재고 항목만 갱신한다.
+            setSaleMutationStocks(current => current.map(stock =>
+                String(stock.itemId) === String(result.stock.itemId)
+                    && isStockAtLeastAsNew(result.stock, stock) ? result.stock : stock))
         }
         setSavedMessage(isSale ? '판매를 저장하고 현재고를 갱신했습니다.' : '출고를 저장하고 현재고를 갱신했습니다.')
         setQuantity('1')

@@ -194,3 +194,67 @@ test('취소로 갱신된 현재고는 늦게 도착한 오래된 신규 판매 
   assert.match(mountPoint.textContent, /현재고.*9 개/s)
   assert.doesNotMatch(mountPoint.textContent, /현재고.*7 개/s)
 })
+
+test('늦은 신규 판매 응답은 다른 품목의 판매 상세 현재고 목록에 추가되지 않는다', async context => {
+  const delayedAppleSale = Promise.withResolvers()
+  const unexpected = []
+  sessionStorage.clear()
+  const token = Buffer.from(JSON.stringify({sid: crypto.randomUUID()})).toString('base64url')
+  context.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+    const method = options.method ?? 'GET'
+    if (url === '/api/auth/owners/login') return ok({accessToken: `test.${token}.test`, expiresIn: 900})
+    if (url === '/api/auth/me') return ok(account)
+    const path = new URL(url, window.location.origin).pathname
+    if (method === 'GET' && path === '/api/stores/21/items') {
+      return ok({items: [
+        {id: 7, name: '사과', itemKind: 'RETAIL', baseUnit: 'EA', defaultSaleUnitPrice: 1000},
+        {id: 8, name: '배', itemKind: 'RETAIL', baseUnit: 'EA', defaultSaleUnitPrice: 1500},
+      ], totalElements: 2})
+    }
+    if (method === 'GET' && path.endsWith('/items/7/stock')) return ok({itemId: 7, quantity: 8, unit: 'EA', version: 1})
+    if (method === 'GET' && path.endsWith('/items/8/stock')) return ok({itemId: 8, quantity: 20, unit: 'EA', version: 2})
+    if (method === 'GET' && path === '/api/stores/21/sales') {
+      return ok({page: 0, size: 20, totalElements: 2, items: [
+        {id: 31, soldAt: '2026-12-15T01:00:00Z', itemId: 7, effectiveQuantity: 2, effectiveAmount: 2000},
+        {id: 32, soldAt: '2026-12-15T01:01:00Z', itemId: 8, effectiveQuantity: 2, effectiveAmount: 3000},
+      ]})
+    }
+    if (method === 'GET' && (path.endsWith('/sales/31') || path.endsWith('/sales/32'))) {
+      const apple = path.endsWith('/sales/31')
+      return ok({id: apple ? 31 : 32, soldAt: '2026-12-15T01:00:00Z', itemId: apple ? 7 : 8,
+        quantity: 2, amount: apple ? 2000 : 3000, effectiveQuantity: 2,
+        effectiveAmount: apple ? 2000 : 3000, cancelled: false})
+    }
+    if (method === 'POST' && path === '/api/stores/21/sales') return delayedAppleSale.promise
+    if (method === 'POST' && path.endsWith('/sales/32/cancellations')) {
+      return ok({movementIds: [503], stocks: [{itemId: 8, quantity: 22, unit: 'EA', version: 3}]})
+    }
+    unexpected.push(`${method} ${url}`)
+    return Response.json({status: 500, code: 'INTERNAL_ERROR', message: 'unexpected', errors: [], traceId: 'test'}, {status: 500})
+  })
+
+  await signIn('owner', {})
+  const root = createRoot(mountPoint)
+  context.after(async () => {
+    await act(async () => root.unmount())
+    assert.deepEqual(unexpected, [])
+  })
+  await act(async () => root.render(React.createElement(StockDeductionPage, {account, storeId: '21', mode: 'sale'})))
+  await new Promise(resolve => setTimeout(resolve, 0))
+
+  await fill(mountPoint.querySelector('input[name="quantity"]'), '1')
+  await clickButton([...mountPoint.querySelectorAll('button')].find(button => button.textContent === '판매 저장'))
+  await clickButton([...mountPoint.querySelectorAll('tbody button')][0])
+  await new Promise(resolve => setTimeout(resolve, 0))
+  await clickButton([...mountPoint.querySelectorAll('tbody button')][1])
+  await new Promise(resolve => setTimeout(resolve, 0))
+  const cancelForm = [...mountPoint.querySelectorAll('form')].find(form => form.textContent.includes('판매 취소'))
+  await fill(cancelForm.querySelector('textarea[name="reason"]'), '배 판매 취소')
+  await clickButton([...cancelForm.querySelectorAll('button')].find(button => button.type === 'submit'))
+  assert.match(mountPoint.textContent, /배 · 22 개/)
+
+  await act(async () => delayedAppleSale.resolve(ok({id: 99, stock: {itemId: 7, quantity: 7, unit: 'EA', version: 2}})))
+  assert.match(mountPoint.textContent, /판매 상세 #32/)
+  assert.match(mountPoint.textContent, /배 · 22 개/)
+  assert.doesNotMatch(mountPoint.textContent, /사과 · 7 개/)
+})
