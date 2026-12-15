@@ -23,7 +23,7 @@ const recordedTime = new Intl.DateTimeFormat('ko-KR', {
 })
 
 /** 선택 품목의 현재고와 변동을 조회하고, 초기 재고를 한 번 저장한다. */
-export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged, onReadError }) {
+export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged, onReadError, isStaff = false }) {
     const [stock, setStock] = useState()
     const [stockError, setStockError] = useState()
     const [refresh, setRefresh] = useState(0)
@@ -67,6 +67,7 @@ export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged,
 
     const initialized = alreadyRecorded || (stock != null && String(stock.version) !== '0')
     const pending = save.pending || historyRequest.pending
+    const visibleMovements = (history?.items ?? []).filter(movement => !isStaff || movement.type !== 'STOCKTAKE_ADJUSTMENT')
 
     function submit(event) {
         event.preventDefault()
@@ -141,10 +142,10 @@ export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged,
                 {historyRequest.pending ? '조회 중…' : history ? '새 변동 확인' : '변동 이력 보기'}
             </Button>
             <FormError error={historyRequest.error} />
-            {history && history.items.length === 0 && <StatusMessage>재고 변동 이력이 없습니다.</StatusMessage>}
-            {history && history.items.length > 0 && (
+            {history && visibleMovements.length === 0 && <StatusMessage>재고 변동 이력이 없습니다.</StatusMessage>}
+            {history && visibleMovements.length > 0 && (
                 <ul className="divide-y divide-[#dce4dc]">
-                    {history.items.map(movement => (
+                    {visibleMovements.map(movement => (
                         <li key={movement.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                             <span>{movementLabels[movement.type] ?? movement.type}</span>
                             <time dateTime={movement.occurredAt}>{recordedTime.format(new Date(movement.occurredAt))}</time>

@@ -230,7 +230,7 @@ export function ItemsPage({ account, storeId, onApiError }) {
                     <FormError error={remove.error} />
                     <ItemStockPanel key={selection} storeId={storeId} itemId={selection}
                                     canInitialize={canEdit} onStockChanged={updateListedStock}
-                                    onReadError={reportItemReadError} />
+                                    onReadError={reportItemReadError} isStaff={account?.role === 'STAFF'} />
                 </section>
             )}
 

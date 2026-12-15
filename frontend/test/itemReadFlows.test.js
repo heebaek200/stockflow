@@ -152,6 +152,38 @@ test('열린 빈 이력이 초기 재고 0 저장 직후 사라지고 재조회�
   assert.deepEqual(requests, ['0', '0'])
 })
 
+test('점원 품목 현재고 변경 이력에서는 실사 조정만 숨기고 다른 재고 변동은 표시한다', async context => {
+  await mount(context, { account: staff, inventory(path) {
+    if (path === itemsPath) return list()
+    if (path === itemsPath + '/7') return ok(item)
+    if (path.endsWith('/stock')) return ok(stock(3, 8))
+    if (path.endsWith('/movements')) return ok({ stock: stock(3, 8), items: [
+      { id: 61, type: 'STOCKTAKE_ADJUSTMENT', occurredAt: '2026-12-11T00:00:00Z', quantityDelta: 2 },
+      { id: 62, type: 'SALE', occurredAt: '2026-12-11T00:01:00Z', quantityDelta: -1 },
+    ] })
+  } })
+
+  await click('원두')
+  await click('변동 이력 보기')
+  assert.match(mountPoint.textContent, /판매/)
+  assert.doesNotMatch(mountPoint.textContent, /실사 조정/)
+})
+
+test('점주는 품목 현재고 변경 이력에서 실사 조정도 확인할 수 있다', async context => {
+  await mount(context, { inventory(path) {
+    if (path === itemsPath) return list()
+    if (path === itemsPath + '/7') return ok(item)
+    if (path.endsWith('/stock')) return ok(stock(2, 7))
+    if (path.endsWith('/movements')) return ok({ stock: stock(2, 7), items: [
+      { id: 61, type: 'STOCKTAKE_ADJUSTMENT', occurredAt: '2026-12-11T00:00:00Z', quantityDelta: 2 },
+    ] })
+  } })
+
+  await click('원두')
+  await click('변동 이력 보기')
+  assert.match(mountPoint.textContent, /실사 조정/)
+})
+
 test('화면 진입 후 이용권이 만료되면 이력 조회 거절이 공통 만료 안내로 전환된다', async context => {
   let expired = false
   await mount(context, {
