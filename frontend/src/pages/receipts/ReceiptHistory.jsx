@@ -120,7 +120,7 @@ export function ReceiptHistory({
                                 <td className="px-3 py-2">
                                     <ReceiptLines lines={receipt.items} itemById={itemById}/>
                                 </td>
-                                <td className="px-3 py-2">
+                                <td className="whitespace-nowrap px-3 py-2">
                                     <Button secondary aria-pressed={String(receipt.id) === String(selectedId)}
                                             onClick={() => onSelect(receipt.id)}>상세 보기</Button>
                                 </td>
