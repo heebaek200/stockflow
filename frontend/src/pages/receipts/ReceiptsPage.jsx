@@ -186,6 +186,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         if (selectedReceiptIdRef.current !== targetId || receiptDetailRequestRef.current !== requestId) return
         setDetail({result: current})
         setMutationStocks(stocks)
+        setStockRefreshToken(value => value + 1)
         setQuery(value => ({...value}))
     }
 

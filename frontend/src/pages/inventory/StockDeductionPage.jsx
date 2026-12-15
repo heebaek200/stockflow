@@ -137,6 +137,11 @@ export function StockDeductionPage({ account, storeId, mode }) {
         if (!result) return
 
         setStockState({ stock: result.stock, pending: false })
+        if (isSale && result.stock && saleDetail.result
+            && String(result.stock.itemId) === String(saleDetail.result.itemId)) {
+            setSaleMutationStocks(current => current.map(stock =>
+                String(stock.itemId) === String(result.stock.itemId) ? result.stock : stock))
+        }
         setSavedMessage(isSale ? '판매를 저장하고 현재고를 갱신했습니다.' : '출고를 저장하고 현재고를 갱신했습니다.')
         setQuantity('1')
         if (isSale) {
@@ -159,13 +164,15 @@ export function StockDeductionPage({ account, storeId, mode }) {
     }
 
     async function refreshSaleAfterMutation(saleId, result) {
-        saleDetailRequestRef.current += 1
         const stocks = result.stocks ?? []
-        if (selectedSaleIdRef.current === String(saleId)) setSaleMutationStocks(stocks)
+        if (selectedSaleIdRef.current === String(saleId)) {
+            saleDetailRequestRef.current += 1
+            setSaleMutationStocks(stocks)
+            setSaleDetailReload(value => value + 1)
+        }
         const selectedStock = stocks.find(stock => String(stock.itemId) === itemIdRef.current)
         if (selectedStock) setStockState({stock: selectedStock, pending: false})
         setStockRefreshToken(value => value + 1)
-        setSaleDetailReload(value => value + 1)
         setHistoryReload(value => value + 1)
     }
 
