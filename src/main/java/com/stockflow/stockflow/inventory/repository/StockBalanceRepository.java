@@ -4,7 +4,6 @@ import com.stockflow.stockflow.inventory.entity.StockBalance;
 import com.stockflow.stockflow.notification.dto.StockAlertCandidate;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -30,12 +29,12 @@ public interface StockBalanceRepository extends JpaRepository<StockBalance, Long
             JOIN b.item i
             JOIN b.store s
             WHERE i.deletedAt IS NULL
-              AND s.stockAlertTime <= :sendTime
+              AND (HOUR(s.stockAlertTime) * 60 + MINUTE(s.stockAlertTime)) <= :currentMinute
               AND (s.stockHeaderEnabled = true OR s.stockEmailEnabled = true)
               AND ((i.shortageThreshold IS NOT NULL AND b.quantity < i.shortageThreshold)
                 OR (i.overstockThreshold IS NOT NULL AND b.quantity > i.overstockThreshold))
             """)
-    List<StockAlertCandidate> findStockAlertsDueBefore(@Param("sendTime") LocalTime sendTime);
+    List<StockAlertCandidate> findStockAlertsDueBefore(@Param("currentMinute") int currentMinute);
 
     Optional<StockBalance> findByStore_IdAndItem_Id(long storeId, long itemId);
 

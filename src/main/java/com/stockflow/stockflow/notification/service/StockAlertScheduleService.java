@@ -23,9 +23,10 @@ public class StockAlertScheduleService {
     @Scheduled(cron = "0 * * * * *", zone = "Asia/Seoul")
     public void createDueStockAlerts() {
         ZonedDateTime localNow = clock.instant().atZone(BUSINESS_ZONE);
+        int currentMinute = localNow.getHour() * 60 + localNow.getMinute();
 
         for (StockAlertCandidate candidate :
-                balances.findStockAlertsDueBefore(localNow.toLocalTime())) {
+                balances.findStockAlertsDueBefore(currentMinute)) {
             stockAlertProcessor.processStockAlert(
                     candidate.ownerId(), candidate.storeId(), candidate.itemId());
         }

@@ -44,6 +44,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
@@ -72,7 +73,7 @@ public class StockReceiptService {
      * 처리 도중 한 품목이라도 실패하면 헤더, 상세, 앞서 반영한 현재고와
      * 변동 이력이 모두 롤백된다. 성공 응답의 품목 순서는 원래 요청 순서를 따른다.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public StockReceiptResponse.Created create(AccountPrincipal principal, long storeId, String requestKey,
                                                StockReceiptRequest.Create request) {
         // 입고 데이터를 저장하기 전에 현재 점포 범위와 유효 이용권을 공통 인가로 확인한다.

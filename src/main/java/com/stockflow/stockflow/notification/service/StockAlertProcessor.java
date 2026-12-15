@@ -16,6 +16,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 예약 재고 알림 후보 한 건을 잠금 조회하고 최신 상태로 재판정한다. */
@@ -32,9 +33,9 @@ public class StockAlertProcessor {
     private final Clock clock;
 
     /** 점포·품목·현재고를 순서대로 잠근 뒤 아직 유효한 재고 경고만 생성한다. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void processStockAlert(long ownerId, long storeId, long itemId) {
-        Store store = storeRepository.findLockedByIdAndOwnerId(storeId, ownerId).orElse(null);
+        Store store = storeRepository.findForStockAlertByIdAndOwnerId(storeId, ownerId).orElse(null);
         if (store == null) {
             return;
         }

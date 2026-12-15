@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 판매·출고로 현재고를 차감하고, 소유 점주에게 판매 이력을 제공한다. */
@@ -44,7 +45,7 @@ public class StockDeductionService {
      * 품목을 잠근 상태에서 제안 단가를 읽고, 공통 재고 변경 서비스가
      * 같은 트랜잭션에서 현재고·버전·변동 이력을 저장한다.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public StockDeductionResponse.Created createSale(AccountPrincipal principal, long storeId,
                                                      StockDeductionRequest.Sale request) {
         authorization.require(principal, storeId, StoreAuthorization.Permission.STORE_WRITE);
@@ -61,7 +62,7 @@ public class StockDeductionService {
     }
 
     /** 소비 출고 또는 폐기·분실 출고를 기록하고 반영 직후 현재고를 반환한다. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public StockDeductionResponse.Created createIssue(AccountPrincipal principal, long storeId,
                                                       StockDeductionRequest.Issue request) {
         authorization.require(principal, storeId, StoreAuthorization.Permission.STORE_WRITE);

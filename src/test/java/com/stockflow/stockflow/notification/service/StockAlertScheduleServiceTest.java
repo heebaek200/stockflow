@@ -11,7 +11,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -26,13 +25,13 @@ class StockAlertScheduleServiceTest {
         StockAlertProcessor processor = mock(StockAlertProcessor.class);
         StockAlertCandidate candidate = new StockAlertCandidate(
                 1L, 2L, 3L, NotificationType.STOCK_SHORTAGE, false, true);
-        when(balances.findStockAlertsDueBefore(LocalTime.of(10, 1))).thenReturn(List.of(candidate));
+        when(balances.findStockAlertsDueBefore(601)).thenReturn(List.of(candidate));
         StockAlertScheduleService service = new StockAlertScheduleService(
                 balances, processor, Clock.fixed(NOW, ZoneOffset.UTC));
 
         service.createDueStockAlerts();
 
-        verify(balances).findStockAlertsDueBefore(LocalTime.of(10, 1));
+        verify(balances).findStockAlertsDueBefore(601);
         verify(processor).processStockAlert(1L, 2L, 3L);
     }
 }

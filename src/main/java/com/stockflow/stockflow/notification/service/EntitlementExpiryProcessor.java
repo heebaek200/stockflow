@@ -13,6 +13,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 점주의 현재 최종 이용권 만료일을 다시 확인한 뒤 예정 알림을 생성한다. */
@@ -29,7 +30,7 @@ public class EntitlementExpiryProcessor {
     private final Clock clock;
 
     /** 점주를 잠근 뒤 최신 최종 만료일을 기준으로 오늘의 7·3·1일 알림을 생성한다. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void processEntitlementExpiry(long ownerId) {
         Owner owner = entityManager.find(Owner.class, ownerId, LockModeType.PESSIMISTIC_WRITE);
         if (owner == null) {

@@ -24,6 +24,7 @@ import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 입고·판매 원본을 보존하면서 정정과 취소의 증감량을 재고에 반영한다. */
@@ -53,7 +54,7 @@ public class StockRevisionService {
      * @throws BusinessException 권한·이용권이 없거나, 원본이 범위 밖이거나,
      *         이미 취소됐거나, 재고가 부족한 경우
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public StockRevisionResponse.Applied correctReceiptLine(
             AccountPrincipal principal, long storeId, long receiptId, long lineId,
             StockRevisionRequest.ReceiptCorrection request) {
@@ -85,7 +86,7 @@ public class StockRevisionService {
      * @throws BusinessException 권한·이용권이 없거나, 원본이 범위 밖이거나,
      *         이미 취소됐거나, 한 품목이라도 재고가 부족한 경우
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public StockRevisionResponse.Applied cancelReceipt(
             AccountPrincipal principal, long storeId, long receiptId,
             StockRevisionRequest.Cancellation request) {
@@ -130,7 +131,7 @@ public class StockRevisionService {
      * @throws BusinessException 권한·이용권이 없거나, 원본이 범위 밖이거나,
      *         이미 취소됐거나, 재고가 부족한 경우
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public StockRevisionResponse.Applied correctSale(
             AccountPrincipal principal, long storeId, long saleId,
             StockRevisionRequest.SaleCorrection request) {
@@ -151,7 +152,7 @@ public class StockRevisionService {
      * @return 새 재고 변동 ID와 복원 직후 현재고
      * @throws BusinessException 권한·이용권이 없거나, 원본이 범위 밖이거나, 이미 취소된 경우
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public StockRevisionResponse.Applied cancelSale(
             AccountPrincipal principal, long storeId, long saleId,
             StockRevisionRequest.Cancellation request) {

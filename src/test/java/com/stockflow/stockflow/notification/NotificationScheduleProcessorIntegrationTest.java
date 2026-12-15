@@ -1,29 +1,43 @@
 package com.stockflow.stockflow.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
+import com.stockflow.stockflow.account.security.AccountPrincipal;
+import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.billing.dto.EntitlementExpiryCandidate;
 import com.stockflow.stockflow.billing.repository.EntitlementRepository;
+import com.stockflow.stockflow.inventory.dto.StockDeductionRequest;
+import com.stockflow.stockflow.inventory.entity.Item;
+import com.stockflow.stockflow.inventory.repository.ItemRepository;
 import com.stockflow.stockflow.inventory.repository.StockBalanceRepository;
+import com.stockflow.stockflow.inventory.service.StockDeductionService;
 import com.stockflow.stockflow.notification.dto.StockAlertCandidate;
+import com.stockflow.stockflow.notification.entity.Notification;
+import com.stockflow.stockflow.notification.enums.NotificationType;
 import com.stockflow.stockflow.notification.event.NotificationEmailRequested;
+import com.stockflow.stockflow.notification.repository.NotificationRepository;
 import com.stockflow.stockflow.notification.service.EntitlementExpiryProcessor;
-import com.stockflow.stockflow.notification.service.NotificationEmailListener;
 import com.stockflow.stockflow.notification.service.NotificationCreationService;
+import com.stockflow.stockflow.notification.service.NotificationEmailListener;
 import com.stockflow.stockflow.notification.service.PendingEmailDeliveryScheduler;
 import com.stockflow.stockflow.notification.service.StockAlertProcessor;
 import com.stockflow.stockflow.notification.service.StockAlertScheduleService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -54,8 +68,10 @@ class NotificationScheduleProcessorIntegrationTest {
     private static final LocalDateTime NOW_UTC = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC);
 
     @Autowired JdbcTemplate jdbc;
-    @Autowired StockBalanceRepository balances;
+    @MockitoSpyBean StockBalanceRepository balances;
+    @MockitoSpyBean ItemRepository items;
     @Autowired EntitlementRepository entitlements;
+    @Autowired StockDeductionService deductions;
     @Autowired StockAlertProcessor stockProcessor;
     @Autowired StockAlertScheduleService stockSchedule;
     @Autowired EntitlementExpiryProcessor entitlementProcessor;
@@ -63,8 +79,10 @@ class NotificationScheduleProcessorIntegrationTest {
     @Autowired PendingEmailDeliveryScheduler pendingEmailScheduler;
     @Autowired NotificationEmailListener notificationEmailListener;
     @Autowired PlatformTransactionManager transactionManager;
+    @Autowired EntityManager entityManager;
     @MockitoBean JavaMailSender mailSender;
     @MockitoSpyBean Clock clock;
+    @MockitoSpyBean NotificationRepository notifications;
 
     private final List<Long> owners = new ArrayList<>();
     private TransactionTemplate transaction;
@@ -114,13 +132,21 @@ class NotificationScheduleProcessorIntegrationTest {
     @Test
     void scheduledRunsDeduplicateSameDayAndNotifyAgainTheNextDay() {
         StockFixture fixture = createStockFixture(2, 5L, null, true, false);
+        jdbc.update("UPDATE store SET stock_alert_time = '09:00:00' WHERE id = ?", fixture.storeId());
+
+        doReturn(NOW.minusSeconds(60)).when(clock).instant();
+        stockSchedule.createDueStockAlerts();
+        assertThat(notificationCount(fixture.ownerId(), "STOCK_SHORTAGE")).isZero();
 
         doReturn(NOW).when(clock).instant();
         assertThat(clock.instant()).isEqualTo(NOW);
         assertThat(findStockCandidate(fixture).storeId()).isEqualTo(fixture.storeId());
         stockSchedule.createDueStockAlerts();
+        assertThat(notificationCount(fixture.ownerId(), "STOCK_SHORTAGE")).isEqualTo(1);
+
         doReturn(NOW.plusSeconds(60)).when(clock).instant();
         stockSchedule.createDueStockAlerts();
+        assertThat(notificationCount(fixture.ownerId(), "STOCK_SHORTAGE")).isEqualTo(1);
 
         String todayKey = stockEventKey(fixture.storeId(), fixture.itemId(), NOW);
         assertThat(jdbc.queryForList("SELECT event_key FROM notification WHERE owner_id = ?",
@@ -131,6 +157,7 @@ class NotificationScheduleProcessorIntegrationTest {
                 jdbc.update("UPDATE store SET stock_email_enabled = true WHERE id = ?", fixture.storeId()));
         doReturn(NOW.plusSeconds(86_400)).when(clock).instant();
         stockSchedule.createDueStockAlerts();
+        assertThat(notificationCount(fixture.ownerId(), "STOCK_SHORTAGE")).isEqualTo(2);
 
         String tomorrowKey = stockEventKey(fixture.storeId(), fixture.itemId(), NOW.plusSeconds(86_400));
         assertThat(jdbc.queryForList("SELECT event_key FROM notification WHERE owner_id = ? ORDER BY id",
@@ -141,6 +168,140 @@ class NotificationScheduleProcessorIntegrationTest {
                 JOIN notification n ON n.id = d.notification_id
                 WHERE n.owner_id = ? AND n.event_key = ?
                 """, Long.class, fixture.ownerId(), tomorrowKey)).isEqualTo(1L);
+    }
+
+    /** 서로 다른 점포의 예약 재알림이 동시에 저장돼도 두 부족 알림을 모두 커밋한다. */
+    @Test
+    void allowsConcurrentScheduledStockAlertsAcrossStores() throws Exception {
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Long.class)).isZero();
+        StockFixture first = createStockFixture(2, 5L, null, true, false);
+        StockFixture second = createStockFixture(2, 5L, null, true, false);
+
+        runAtNotificationSaveBarrier(
+                () -> stockProcessor.processStockAlert(first.ownerId(), first.storeId(), first.itemId()),
+                () -> stockProcessor.processStockAlert(second.ownerId(), second.storeId(), second.itemId()));
+
+        assertThat(notificationCount(first.ownerId(), "STOCK_SHORTAGE")).isEqualTo(1);
+        assertThat(notificationCount(second.ownerId(), "STOCK_SHORTAGE")).isEqualTo(1);
+    }
+
+    /** 출고와 같은 점포의 재알림이 겹쳐도 교착 없이 두 점포 알림을 모두 처리한다. */
+    @Test
+    void completesIssueAndScheduledAlertsWithoutDeadlockAcrossStores() throws Exception {
+        Instant yesterdayAt2359 = LocalDateTime.of(2026, 12, 14, 23, 59)
+                .atZone(BUSINESS_ZONE).toInstant();
+        Instant todayAt2359 = LocalDateTime.of(2026, 12, 15, 23, 59)
+                .atZone(BUSINESS_ZONE).toInstant();
+        doReturn(yesterdayAt2359).when(clock).instant();
+
+        StockFixture first = createStockFixture(8, 5L, 7L, true, false);
+        StockFixture second = createStockFixture(8, 5L, 7L, true, false);
+        jdbc.update("UPDATE store SET stock_alert_time = '23:59:00' WHERE id IN (?, ?)",
+                first.storeId(), second.storeId());
+        stockProcessor.processStockAlert(first.ownerId(), first.storeId(), first.itemId());
+        stockProcessor.processStockAlert(second.ownerId(), second.storeId(), second.itemId());
+
+        String yesterdayFirstExcess = stockEventKey(first.storeId(), first.itemId(),
+                NotificationType.STOCK_EXCESS, yesterdayAt2359);
+        String yesterdaySecondExcess = stockEventKey(second.storeId(), second.itemId(),
+                NotificationType.STOCK_EXCESS, yesterdayAt2359);
+        assertThat(notificationEventKeys(first.ownerId())).containsExactly(yesterdayFirstExcess);
+        assertThat(notificationEventKeys(second.ownerId())).containsExactly(yesterdaySecondExcess);
+
+        doReturn(todayAt2359).when(clock).instant();
+        StockAlertCandidate firstCandidate = new StockAlertCandidate(first.ownerId(), first.storeId(),
+                first.itemId(), NotificationType.STOCK_EXCESS, true, false);
+        StockAlertCandidate secondCandidate = new StockAlertCandidate(second.ownerId(), second.storeId(),
+                second.itemId(), NotificationType.STOCK_EXCESS, true, false);
+        // 후보 조회 순서를 A → B로 고정해 출고와 A 재알림의 잠금 경합을 재현한다.
+        doReturn(List.of(firstCandidate, secondCandidate)).when(balances).findStockAlertsDueBefore(1439);
+
+        CountDownLatch issueWaitingToSave = new CountDownLatch(1);
+        CountDownLatch resumeIssue = new CountDownLatch(1);
+        CountDownLatch schedulerWaitingForItem = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            Notification notification = invocation.getArgument(0);
+            if (notification.getStore().getId().equals(first.storeId())
+                    && notification.getTypeCode() == NotificationType.STOCK_SHORTAGE) {
+                issueWaitingToSave.countDown();
+                if (!resumeIssue.await(20, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("출고 저장 재개 신호를 기다리지 못했습니다.");
+                }
+            }
+            entityManager.persist(notification);
+            return notification;
+        }).when(notifications).save(any(Notification.class));
+        doAnswer(invocation -> {
+            if (Thread.currentThread().getName().equals("scheduled-stock-alert")) {
+                schedulerWaitingForItem.countDown();
+            }
+            long storeId = invocation.getArgument(0);
+            long itemId = invocation.getArgument(1);
+            List<Item> lockedItems = entityManager.createQuery("""
+                    SELECT i FROM Item i WHERE i.store.id = :storeId AND i.id = :itemId
+                    """, Item.class)
+                    .setParameter("storeId", storeId)
+                    .setParameter("itemId", itemId)
+                    .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                    .getResultList();
+            return lockedItems.stream().findFirst();
+        }).when(items).findLockedByStore_IdAndId(anyLong(), anyLong());
+
+        AccountPrincipal principal = new AccountPrincipal(first.ownerId(), AccountRole.OWNER, "test-session");
+        createEntitlement(first.ownerId(), expiryAtKoreaDaysFromNow(7));
+        try (ExecutorService issueWorker = Executors.newSingleThreadExecutor();
+             ExecutorService scheduleWorker = Executors.newSingleThreadExecutor(task ->
+                     new Thread(task, "scheduled-stock-alert"))) {
+            Future<?> issueResult = issueWorker.submit(() -> deductions.createIssue(principal, first.storeId(),
+                    new StockDeductionRequest.Issue(first.itemId(), 4, false)));
+            if (!issueWaitingToSave.await(10, TimeUnit.SECONDS)) {
+                issueResult.get(1, TimeUnit.SECONDS);
+                throw new AssertionError("출고가 알림 저장 단계에 도달하지 않았습니다.");
+            }
+
+            Future<?> scheduleResult = scheduleWorker.submit(stockSchedule::createDueStockAlerts);
+            assertThat(schedulerWaitingForItem.await(10, TimeUnit.SECONDS)).isTrue();
+            resumeIssue.countDown();
+            issueResult.get(20, TimeUnit.SECONDS);
+            scheduleResult.get(20, TimeUnit.SECONDS);
+        } finally {
+            resumeIssue.countDown();
+        }
+
+        assertThat(balanceQuantity(first)).isEqualTo(4);
+        assertThat(balanceQuantity(second)).isEqualTo(8);
+        assertThat(notificationEventKeys(first.ownerId()))
+                .containsExactlyInAnyOrder(yesterdayFirstExcess,
+                        stockEventKey(first.storeId(), first.itemId(), NotificationType.STOCK_SHORTAGE, todayAt2359));
+        assertThat(notificationEventKeys(second.ownerId()))
+                .containsExactlyInAnyOrder(yesterdaySecondExcess,
+                        stockEventKey(second.storeId(), second.itemId(), NotificationType.STOCK_EXCESS, todayAt2359));
+
+        doReturn(todayAt2359.plusSeconds(60)).when(clock).instant();
+        stockSchedule.createDueStockAlerts();
+        assertThat(balanceQuantity(first)).isEqualTo(4);
+        assertThat(balanceQuantity(second)).isEqualTo(8);
+        assertThat(notificationEventKeys(first.ownerId())).hasSize(2);
+        assertThat(notificationEventKeys(second.ownerId())).hasSize(2);
+    }
+
+    /** 서로 다른 점주의 이용권 만료 알림이 동시에 저장돼도 두 알림과 이메일 대기를 커밋한다. */
+    @Test
+    void allowsConcurrentEntitlementExpiryAlertsAcrossOwners() throws Exception {
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Long.class)).isZero();
+        long firstOwner = createOwner();
+        long secondOwner = createOwner();
+        createEntitlement(firstOwner, expiryAtKoreaDaysFromNow(7));
+        createEntitlement(secondOwner, expiryAtKoreaDaysFromNow(7));
+
+        runAtNotificationSaveBarrier(
+                () -> entitlementProcessor.processEntitlementExpiry(firstOwner),
+                () -> entitlementProcessor.processEntitlementExpiry(secondOwner));
+
+        assertThat(notificationCount(firstOwner, "ENTITLEMENT_EXPIRY")).isEqualTo(1);
+        assertThat(notificationCount(secondOwner, "ENTITLEMENT_EXPIRY")).isEqualTo(1);
+        assertThat(emailDeliveryCount(firstOwner)).isEqualTo(1);
+        assertThat(emailDeliveryCount(secondOwner)).isEqualTo(1);
     }
 
     /** 후보 조회 후 최종 만료일이 30일 연장되면 과거 만료일의 알림을 만들지 않는다. */
@@ -258,6 +419,9 @@ class NotificationScheduleProcessorIntegrationTest {
             jdbc.update("DELETE FROM email_delivery WHERE notification_id IN "
                     + "(SELECT id FROM notification WHERE owner_id = ?)", ownerId);
             jdbc.update("DELETE FROM notification WHERE owner_id = ?", ownerId);
+            jdbc.update("DELETE FROM stock_movement WHERE stock_balance_id IN "
+                    + "(SELECT id FROM stock_balance WHERE store_id IN "
+                    + "(SELECT id FROM store WHERE owner_id = ?))", ownerId);
             jdbc.update("DELETE FROM stock_balance WHERE store_id IN (SELECT id FROM store WHERE owner_id = ?)", ownerId);
             jdbc.update("DELETE FROM item WHERE store_id IN (SELECT id FROM store WHERE owner_id = ?)", ownerId);
             jdbc.update("DELETE FROM store WHERE owner_id = ?", ownerId);
@@ -295,8 +459,9 @@ class NotificationScheduleProcessorIntegrationTest {
     }
 
     private StockAlertCandidate findStockCandidate(StockFixture fixture) {
-        LocalTime nowKorea = NOW.atZone(BUSINESS_ZONE).toLocalTime();
-        List<StockAlertCandidate> candidates = balances.findStockAlertsDueBefore(nowKorea);
+        var nowKorea = NOW.atZone(BUSINESS_ZONE).toLocalTime();
+        int currentMinute = nowKorea.toSecondOfDay() / 60;
+        List<StockAlertCandidate> candidates = balances.findStockAlertsDueBefore(currentMinute);
         return candidates.stream()
                 .filter(candidate -> candidate.ownerId() == fixture.ownerId()
                         && candidate.storeId() == fixture.storeId()
@@ -362,6 +527,23 @@ class NotificationScheduleProcessorIntegrationTest {
         task.run();
     }
 
+    private void runAtNotificationSaveBarrier(Runnable first, Runnable second) throws Exception {
+        CyclicBarrier bothSavingAlerts = new CyclicBarrier(2);
+        doAnswer(invocation -> {
+            bothSavingAlerts.await(20, TimeUnit.SECONDS);
+            Notification notification = invocation.getArgument(0);
+            entityManager.persist(notification);
+            return notification;
+        }).when(notifications).save(any(Notification.class));
+
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            Future<?> firstResult = workers.submit(first);
+            Future<?> secondResult = workers.submit(second);
+            firstResult.get(40, TimeUnit.SECONDS);
+            secondResult.get(40, TimeUnit.SECONDS);
+        }
+    }
+
     private long createEntitlement(long ownerId, LocalDateTime expiresAt) {
         String key = UUID.randomUUID().toString();
         jdbc.update("""
@@ -397,6 +579,16 @@ class NotificationScheduleProcessorIntegrationTest {
                 Long.class, ownerId, type);
     }
 
+    private List<String> notificationEventKeys(long ownerId) {
+        return jdbc.queryForList("SELECT event_key FROM notification WHERE owner_id = ? ORDER BY event_key",
+                String.class, ownerId);
+    }
+
+    private long balanceQuantity(StockFixture fixture) {
+        return jdbc.queryForObject("SELECT quantity FROM stock_balance WHERE id = ?", Long.class,
+                fixture.balanceId());
+    }
+
     private long emailDeliveryCount(long ownerId) {
         return jdbc.queryForObject("""
                 SELECT COUNT(*) FROM email_delivery d
@@ -411,7 +603,11 @@ class NotificationScheduleProcessorIntegrationTest {
     }
 
     private static String stockEventKey(long storeId, long itemId, Instant at) {
-        return "stock:" + storeId + ":item:" + itemId + ":STOCK_SHORTAGE:"
+        return stockEventKey(storeId, itemId, NotificationType.STOCK_SHORTAGE, at);
+    }
+
+    private static String stockEventKey(long storeId, long itemId, NotificationType type, Instant at) {
+        return "stock:" + storeId + ":item:" + itemId + ":" + type.name() + ":"
                 + at.atZone(BUSINESS_ZONE).toLocalDate();
     }
 
