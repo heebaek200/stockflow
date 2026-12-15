@@ -37,6 +37,24 @@ classDiagram
 
 [게시판 API 계약](api-design.md#owner-board)
 
+## 점포별 인수인계 게시판
+
+```mermaid
+classDiagram
+    HandoverBoardApiController --> HandoverBoardService
+    HandoverBoardService --> StoreAuthorization
+    HandoverBoardService --> HandoverPostRepository
+    HandoverBoardService --> HandoverPostCommentRepository
+    Store "1" -- "0..*" HandoverPost
+    HandoverPost "1" -- "0..*" HandoverPostComment
+    Owner "0..1" -- "0..*" HandoverPost
+    Staff "0..1" -- "0..*" HandoverPost
+    Owner "0..1" -- "0..*" HandoverPostComment
+    Staff "0..1" -- "0..*" HandoverPostComment
+```
+
+[인수인계 API 계약](api-design.md#handover-board)
+
 ## 재고와 추천
 
 ```mermaid

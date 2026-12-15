@@ -19,10 +19,13 @@
 | 공개 / 인증 | 공개 요청은 로그인 없이 호출한다. 인증 요청은 유효한 JWT를 사용한다. |
 | 점주 / 점포 / 대시보드 | 점주는 소유 데이터를 사용한다. 점포는 소유 점주와 유효한 이용권의 소속 점원이다. 대시보드는 점주 또는 해당 점포의 대시보드 권한이 있는 소속 점원이다. |
 | 점주 게시판 | [BRD-001](business-rules.md#owner-board)의 점주 간 공개 범위와 작성자 권한을 적용한다. |
+| 인수인계 게시판 | [점포별 인수인계 접근 규칙](#handover-board)을 적용한다. |
 | 설정 점주 | 현재 유효한 이용권을 가졌거나 첫 이용권 획득 전인 점주다. 허용되는 설정은 점포 등록·수정, 품목, 초기 재고, 추천·알림, 체크리스트 확인이다. |
 | 운영 점주 / 운영 점포 | 해당 역할과 범위에 유효한 이용권이 필요하다. 정정 권한 점원도 이 조건에 더해 실입고 정정 권한을 확인한다. |
 | 점원 본인 / 현재 로그인 | 점원 본인은 자기 로그인 정보로 처리한다. 로그아웃 대상은 유효한 JWT 또는 갱신 쿠키로 식별한다. |
 | 갱신 쿠키 / 소셜 가입 쿠키 | 갱신은 갱신 쿠키, 소셜 가입 완료는 브라우저의 일회성 가입 상태 쿠키를 사용한다. |
+
+<a id="공통-인가-검사"></a>
 
 ### 공통 인가 검사
 
@@ -357,6 +360,7 @@
 | 응답 본문 | `data.ownerContext.entitlementState` | 문자열 | 필수 · `data.ownerContext`이 있는 경우 | `NOT_PURCHASED`, `ACTIVE`, `INACTIVE` · 점주 이용권 상태 |
 | 응답 본문 | `data.staffContext` | 객체 | 필수 · null 허용 | 점원 문맥. 점주 로그인에서는 null |
 | 응답 본문 | `data.staffContext.storeId` | 정수 | 필수 · `data.staffContext`이 있는 경우 | 64비트 양의 정수 · 대상 점포 식별자 |
+| 응답 본문 | `data.staffContext.storeName` | 문자열 | 필수 · null 허용 · `data.staffContext`이 있는 경우 | `entitlementActive=true`이면 배정 점포명(1~100자), false이면 null. 대시보드 권한과 무관하다. |
 | 응답 본문 | `data.staffContext.canViewDashboard` | 불리언 | 필수 · `data.staffContext`이 있는 경우 | true 또는 false · 대시보드 조회 허용 여부 |
 | 응답 본문 | `data.staffContext.canCorrectReceipt` | 불리언 | 필수 · `data.staffContext`이 있는 경우 | true 또는 false · 실입고 정정 허용 여부 |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
@@ -4271,44 +4275,63 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 
 ---
 
+## 게시판
+
+모든 요청에 `Authorization: Bearer <accessToken>`이 필요하다. 아래 `{base}`에 게시판별 경로를 대입한다. [공통 응답](#공통-응답)의 `data`를 기준으로 한다.
+
 <a id="owner-board"></a>
 
-## 점주 전체 게시판
+### 점주 전체 게시판
 
-기능 BRD-001 · 로그인한 점주 전용. 모든 요청에 `Authorization: Bearer <accessToken>`이 필요하다. 아래 성공 결과는 [공통 응답](#공통-응답)의 `data`다.
+[BRD-001](business-rules.md#owner-board) · `/api/owner-posts` · [말머리 코드](database-design.md#owner-post-category). 로그인한 점주만 이용하며 `authorName`은 현재 `displayName`이다.
+
+<a id="handover-board"></a>
+
+### 점포별 인수인계 게시판
+
+[BRD-002](business-rules.md#handover-board) · `/api/stores/{storeId}/handover-posts` · [말머리 코드](database-design.md#handover-post-category).
+
+- 매 요청마다 [공통 인가 검사](#공통-인가-검사)를 수행한다. 소유 점주는 모든 요청에 `STORE_READ`로 소유 범위를 확인한다. 점원은 조회에 `STORE_READ`, 등록·수정·삭제에 `STORE_WRITE`를 적용한다.
+- 목록·건수·상세·변경 모두 `storeId`로 한정하고 댓글은 `postId`까지 대조한다. 같은 점주의 다른 점포도 제외한다. 대상이 범위 안에 있을 때만 수정·삭제의 작성자 권한을 검사한다.
+- `authorName`은 [점포에 공개되는 이름](business-rules.md#handover-board)이다. 삭제된 점원은 대체 이름으로만 검색·집계하며, 원래 이름과 계정 식별자를 반환하지 않는다.
+
+<a id="board-contract"></a>
+
+### 게시판 공통 경로
 
 | 요청 | 쿼리 또는 본문 | 성공 |
 |---|---|---|
-| `GET /api/owner-posts` | 페이지, 검색 | 200 · 글 요약 페이지 |
-| `POST /api/owner-posts` | 글 입력 | 201 · 글 상세 |
-| `GET /api/owner-posts/{postId}` | — | 200 · 글 상세 |
-| `PUT /api/owner-posts/{postId}` | 글 입력 | 200 · 글 상세 |
-| `DELETE /api/owner-posts/{postId}` | — | 204 · 본문 없음 |
-| `GET /api/owner-posts/{postId}/comments` | 페이지 | 200 · 댓글 페이지 |
-| `POST /api/owner-posts/{postId}/comments` | 댓글 입력 | 201 · 댓글 |
-| `PUT /api/owner-posts/{postId}/comments/{commentId}` | 댓글 입력 | 200 · 댓글 |
-| `DELETE /api/owner-posts/{postId}/comments/{commentId}` | — | 204 · 본문 없음 |
+| `GET {base}` | 페이지, 검색 | 200 · 글 요약 페이지 |
+| `POST {base}` | 글 입력 | 201 · 글 상세 |
+| `GET {base}/{postId}` | — | 200 · 글 상세 |
+| `PUT {base}/{postId}` | 글 입력 | 200 · 글 상세 |
+| `DELETE {base}/{postId}` | — | 204 · 본문 없음 |
+| `GET {base}/{postId}/comments` | 페이지 | 200 · 댓글 페이지 |
+| `POST {base}/{postId}/comments` | 댓글 입력 | 201 · 댓글 |
+| `PUT {base}/{postId}/comments/{commentId}` | 댓글 입력 | 200 · 댓글 |
+| `DELETE {base}/{postId}/comments/{commentId}` | — | 204 · 본문 없음 |
 
 ### 게시판 요청
 
 | 구분 | 필드와 제약 |
 |---|---|
-| 경로 | `postId`(글), `commentId`(댓글)는 각각 64비트 양의 정수다. |
+| 경로 | `storeId`(인수인계 점포), `postId`(글), `commentId`(댓글)는 각각 64비트 양의 정수다. |
 | 페이지 | [공통 페이지 조회](#공통-페이지-조회)의 `page`, `size`를 사용한다. 글은 `createdAt`, `id` 내림차순, 댓글은 두 필드 오름차순이다. |
-| 검색 | `title`(제목 포함) 또는 `authorName`(표시 이름과 대소문자까지 일치, 동명이인 모두 포함) 중 하나를 쓴다. 앞뒤 공백 제거 후 최대 100자이며 `%`와 `_`도 문자 그대로 검색한다. 빈 값은 생략으로 보고 둘 다 없으면 전체를 조회한다. |
-| 글 입력 | `category`([말머리 코드](database-design.md#owner-post-category)), `title`(한 줄, 1~100자), `content`(1~5,000자) |
+| 검색 | `title`(제목 포함) 또는 `authorName`(공개 이름과 대소문자까지 일치, 동명이인 모두 포함) 중 하나를 쓴다. 앞뒤 공백 제거 후 최대 100자이며 `%`와 `_`도 문자 그대로 검색한다. 빈 값은 생략으로 보고 둘 다 없으면 전체를 조회한다. |
+| 글 입력 | `category`(해당 게시판의 말머리 코드), `title`(한 줄, 1~100자), `content`(1~5,000자) |
 | 댓글 입력 | `content`(1~500자) |
 
 등록·수정은 표에 명시된 필수 문자열만 JSON으로 받는다. 제목과 내용은 일반 텍스트로, 앞뒤 공백 제거 후 길이를 검사한다. 작성자는 인증된 계정으로 결정한다.
 
 ### 게시판 응답
 
-`data`의 모든 필드는 필수이며 null을 허용하지 않는다. 입력과 같은 이름의 필드는 입력 타입과 제약을 따른다. 삭제된 글·댓글은 결과와 건수에서 제외한다.
+각 게시판에 해당하는 필드는 모두 필수이며 null을 허용하지 않는다. 입력과 같은 이름의 필드는 입력 타입과 제약을 따른다. 삭제된 글·댓글은 결과와 건수에서 제외한다.
 
 | 형태 | 필드와 타입 |
 |---|---|
 | 페이지 | `items`(해당 항목 배열), `page`·`size`(적용한 페이지 번호·크기, 정수), `totalElements`(조건에 맞는 전체 건수, 0 이상 64비트 정수) |
-| 글·댓글 공통 | `id`(해당 글 또는 댓글의 64비트 양의 정수), `authorName`(작성자의 현재 `displayName`, 문자열), `mine`(작성자와 로그인 계정의 일치 여부, 불리언), `createdAt`(오프셋 포함 ISO 8601 문자열) |
+| 글·댓글 공통 | `id`(해당 글 또는 댓글의 64비트 양의 정수), `authorName`(공개 이름, 문자열), `mine`([본인 작성 여부](business-rules.md#board-actions), 불리언), `createdAt`(오프셋 포함 ISO 8601 문자열) |
+| 인수인계 글·댓글 추가 필드 | `authorRole`(문자열, `OWNER` 또는 `STAFF`) |
 | 글 요약 | 공통 필드와 `category`, `title` |
 | 글 상세 | 글 요약과 `content` |
 | 댓글 | 공통 필드와 `content` |
@@ -4319,9 +4342,10 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 |---|---|---|
 | 400 | `INVALID_REQUEST` | JSON·타입·경로·쿼리 형식 오류 또는 허용하지 않은 본문 필드 |
 | 400 | `VALIDATION_FAILED` | 필수값 누락·null·공백은 `REQUIRED`, 길이·숫자 범위 위반은 `OUT_OF_RANGE`, 말머리 오류·제목 줄바꿈·검색 조건 중복은 `INVALID_VALUE`(중복 시 두 필드) |
-| 401 | `UNAUTHENTICATED` | 인증 누락·만료·무효 |
-| 403 | `ACCESS_DENIED` | 점원 접근 또는 타인의 글·댓글 수정·삭제 |
-| 404 | `RESOURCE_NOT_FOUND` | 글·댓글이 없거나 삭제됨, 댓글이 지정한 글에 속하지 않음. 삭제된 글의 댓글 목록·등록도 포함한다. |
+| 401 | `UNAUTHENTICATED` | 인증 누락·만료·무효(삭제된 점원 계정 포함) |
+| 403 | `ACCESS_DENIED` | 점주 전체 게시판의 점원 접근, 타인 글·댓글 수정·삭제, 인수인계 배정 회수 또는 이용권이 비활성인 점원의 조회 |
+| 403 | `ENTITLEMENT_REQUIRED` | 이용권이 비활성인 점원의 인수인계 등록·수정·삭제 |
+| 404 | `RESOURCE_NOT_FOUND` | 소유·배정 범위 밖의 점포, 점포·글·댓글 경로 불일치, 없거나 삭제된 대상. 삭제된 글의 댓글 목록·등록도 포함한다. |
 | 500 | `INTERNAL_ERROR` | 내부 처리 실패 |
 
 ---

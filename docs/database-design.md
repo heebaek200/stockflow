@@ -9,7 +9,8 @@
 | 추천·분석 | 5 |
 | 결제·이용권·알림 | 6 |
 | 점주 게시판 | 2 |
-| **합계** | **31** |
+| 점포별 인수인계 게시판 | 2 |
+| **합계** | **33** |
 
 ## DB 환경과 스키마 관리
 
@@ -66,6 +67,12 @@ erDiagram
     owner ||--o{ owner_post : writes
     owner ||--o{ owner_post_comment : writes
     owner_post ||--o{ owner_post_comment : receives
+    store ||--o{ handover_post : has
+    owner o|--o{ handover_post : writes
+    staff o|--o{ handover_post : writes
+    handover_post ||--o{ handover_post_comment : receives
+    owner o|--o{ handover_post_comment : writes
+    staff o|--o{ handover_post_comment : writes
     staff ||--|| staff_assignment : belongs_via
     store ||--o{ staff_assignment : has
     staff_assignment ||--o{ staff_assignment_event : logs
@@ -594,6 +601,40 @@ erDiagram
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
 | `deleted_at` | 삭제 시각 | `DATETIME(6)` | 허용 | — | — |
 
+<a id="handover-post"></a>
+
+### `handover_post` · 점포 인수인계 글
+
+| 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
+|---|---|---|---|---|---|
+| `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
+| `store_id` | 소속 점포 | `BIGINT` | 불가 | — | FK `store.id` |
+| `author_owner_id` | 작성 점주 | `BIGINT` | 허용 | — | FK `owner.id` |
+| `author_staff_id` | 작성 점원 | `BIGINT` | 허용 | — | FK `staff.id` |
+| `category` | 말머리 | `VARCHAR(32)` | 불가 | — | CHECK · [인수인계 코드](#handover-post-category) |
+| `title` | 제목 | `VARCHAR(100)` | 불가 | — | — |
+| `content` | 본문 | `VARCHAR(5000)` | 불가 | — | — |
+| `created_at` | 작성 시각 | `DATETIME(6)` | 불가 | — | — |
+| `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
+| `deleted_at` | 삭제 시각 | `DATETIME(6)` | 허용 | — | — |
+
+### `handover_post_comment` · 점포 인수인계 댓글
+
+| 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
+|---|---|---|---|---|---|
+| `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
+| `handover_post_id` | 인수인계 글 | `BIGINT` | 불가 | — | FK `handover_post.id` |
+| `author_owner_id` | 작성 점주 | `BIGINT` | 허용 | — | FK `owner.id` |
+| `author_staff_id` | 작성 점원 | `BIGINT` | 허용 | — | FK `staff.id` |
+| `content` | 댓글 내용 | `VARCHAR(500)` | 불가 | — | — |
+| `created_at` | 작성 시각 | `DATETIME(6)` | 불가 | — | — |
+| `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
+| `deleted_at` | 삭제 시각 | `DATETIME(6)` | 허용 | — | — |
+
+인수인계 두 테이블에 `CHECK ((author_owner_id IS NULL) <> (author_staff_id IS NULL))`를 적용한다. 등록 시 글의 소속 점포와 작성자의 소유·배정을 대조한다. 댓글의 점포는 부모 글로 판별하며 점원 계정 삭제 후에도 작성자 FK를 유지한다.
+
+### 두 게시판의 논리 삭제
+
 글·댓글은 원문을 보존하고 `deleted_at`으로 논리 삭제한다. 글 수정·삭제와 댓글 등록·수정·삭제 시 먼저 글을 잠그고 `deleted_at IS NULL`을 확인한다. 글 삭제 시 같은 트랜잭션에서 미삭제 댓글에도 같은 삭제 시각을 기록한다.
 
 <a id="상태-코드"></a>
@@ -623,6 +664,7 @@ erDiagram
 | `notification.type_code` | `STOCK_SHORTAGE`, `STOCK_EXCESS`, `ENTITLEMENT_EXPIRY` |
 | `store_onboarding_step.step_code` | `STORE_REGISTRATION`, `ITEM_SETUP`, `INITIAL_STOCK`, `REORDER_SETTINGS`, `ALERT_SETTINGS` |
 | <a id="owner-post-category"></a>`owner_post.category` | `QUESTION` 질문, `INFO` 정보 공유, `FREE` 자유 |
+| <a id="handover-post-category"></a>`handover_post.category` | `GENERAL` 일반, `INVENTORY` 재고, `FACILITY` 시설, `CUSTOMER_SERVICE` 고객 응대 |
 
 공통 enum은 [코드 컨벤션](convention.md)을 따른다. 저장 코드와 공개 API 값에는 순번을 사용하지 않는다.
 
@@ -636,3 +678,5 @@ erDiagram
 | 추천 이력 | `recommendation_snapshot(item_id, calculated_at, id)` |
 | 품목별 실입고 횟수 | `stock_receipt_line(item_id, stock_receipt_id)` |
 | 점주 이용권 기간 조회 | `entitlement(owner_id, starts_at, expires_at)` |
+
+점주 게시판 인덱스 후보와 채택 기준은 [게시판 조회 성능 검증](qa/board-performance.md)을 따른다.

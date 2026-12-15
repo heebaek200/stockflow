@@ -479,3 +479,9 @@
 ## 2026-12-14 점주 전체 게시판
 
 점포 등록 전에도 운영 경험을 나눌 수 있도록 [BRD-001](business-rules.md#owner-board)을 매장별 업무와 분리하고 [게시판 전용 접근 규칙](api-design.md#owner-board)을 둔다. [#166](https://github.com/heebaek200/stockflow/issues/166)
+
+## 2026-12-14 점포별 인수인계 게시판
+
+점포 간 업무 내용이 섞이지 않도록 [BRD-002](business-rules.md#handover-board)를 점포에 귀속한다. 점주가 만료 후에도 인수인계를 이어갈 수 있도록 [인수인계 접근 규칙](api-design.md#handover-board)을 적용하고 기존 재고·판매 권한은 유지한다. [#167](https://github.com/heebaek200/stockflow/issues/167)
+
+점원에게 상권 정보까지 공개하지 않도록 점포 상세 조회는 점주 전용으로 유지하고, 배정 점포명은 [현재 계정](api-design.md#get-api-auth-me)에서 제공한다.

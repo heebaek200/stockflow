@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>인수인계 작성 | 해운대점 | StockFlow</title>
+  <link rel="stylesheet" href="wireframe.css">
+  <script defer src="handover-board.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a id="home" href="work.html">점원 업무</a>
+    <a href="handover-board.html" data-list>인수인계</a>
+    <span id="account"></span>
+  </header>
+  <main class="board" data-page="form">
+    <h1>인수인계 작성</h1>
+    <p class="meta"><code>/stores/:storeId/handover-posts/new</code> · <code>/stores/:storeId/handover-posts/:postId/edit</code> · BRD-002</p>
+    <section class="card" aria-label="인수인계 입력">
+      <p class="notice"></p>
+      <label>말머리
+        <select required>
+          <option value="">말머리 선택</option>
+          <option value="GENERAL">일반</option>
+          <option value="INVENTORY">재고</option>
+          <option value="FACILITY">시설</option>
+          <option value="CUSTOMER_SERVICE">고객 응대</option>
+        </select>
+      </label>
+      <label>제목 (최대 100자)<input type="text" maxlength="100" required></label>
+      <label>본문 (최대 5,000자)<textarea rows="9" maxlength="5000" required></textarea></label>
+      <div class="actions"><a class="button secondary" href="handover-board.html" data-list>취소</a><button type="button">글 저장</button></div>
+    </section>
+    <details><summary>입력 오류</summary><p>입력한 내용을 유지하고 잘못된 항목 아래에 오류를 표시합니다.</p></details>
+  </main>
+</body>
+</html>
