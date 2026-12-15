@@ -33,10 +33,18 @@ public class ItemReorderSettingService {
     @Transactional(readOnly = true)
     public Settings get(AccountPrincipal principal, long storeId, long itemId) {
         stores.get(principal, storeId);
-        items.findByStore_IdAndIdAndDeletedAtIsNull(storeId, itemId)
+        Item item = items.findByStore_IdAndIdAndDeletedAtIsNull(storeId, itemId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        return settings.findByItem_Id(itemId)
+
+        return getForItem(item);
+    }
+
+    /** 소유 점포와 활성 여부를 확인한 품목의 추천 설정을 반환한다. */
+    Settings getForItem(Item item) {
+        // 점주가 직접 저장한 품목별 설정을 우선 사용한다.
+        return settings.findByItem_Id(item.getId())
                 .map(Settings::from)
+                // 별도 설정이 없으면 설정 조회와 추천 산정에 동일한 중기 보관 기본값을 적용한다.
                 .orElseGet(ItemReorderSettingService::initialSettings);
     }
 

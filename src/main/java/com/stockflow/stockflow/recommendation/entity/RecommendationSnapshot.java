@@ -65,4 +65,21 @@ public class RecommendationSnapshot {
 
     @Column(name = "ai_explanation", columnDefinition = "TEXT")
     private String aiExplanation;
+
+    /** 산정 당시의 입력과 결과를 저장할 추천 스냅샷을 만든다. */
+    public static RecommendationSnapshot record(
+            Item item, LocalDateTime calculatedAtUtc, LocalDate expectedReceiptOn,
+            LocalDate targetMonthStart, long recommendedQuantity, RecommendationSource sourceType,
+            JsonNode calculationInput, JsonNode resultDetails) {
+        RecommendationSnapshot snapshot = new RecommendationSnapshot();
+        snapshot.item = item;
+        snapshot.calculatedAt = calculatedAtUtc;
+        snapshot.expectedReceiptOn = expectedReceiptOn;
+        snapshot.targetMonth = targetMonthStart;
+        snapshot.recommendedQuantity = recommendedQuantity;
+        snapshot.sourceType = sourceType;
+        snapshot.calculationInput = calculationInput;
+        snapshot.resultDetails = resultDetails;
+        return snapshot;
+    }
 }
