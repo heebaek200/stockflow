@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import React, {act} from 'react'
+import {JSDOM} from 'jsdom'
+import {createServer} from 'vite'
+
+const dom = new JSDOM('<div id="root"></div>', {url: 'https://localhost/sales'})
+const {window} = dom
+for (const name of ['window', 'document', 'location', 'history', 'localStorage', 'sessionStorage']) {
+  Object.defineProperty(globalThis, name, {configurable: true, value: name === 'window' ? window : window[name]})
+}
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true,
+  value: {userAgent: window.navigator.userAgent, locks: {request: (_name, callback) => callback()}},
+})
+globalThis.BroadcastChannel = class { addEventListener() {} postMessage() {} }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const {createRoot} = await import('react-dom/client')
+const vite = await createServer({server: {middlewareMode: true, ws: false, hmr: false}, appType: 'custom'})
+test.after(async () => { await vite.close(); window.close() })
+
+const [{StockDeductionPage}, {signIn}] = await Promise.all([
+  vite.ssrLoadModule('/src/pages/inventory/StockDeductionPage.jsx'),
+  vite.ssrLoadModule('/src/auth/session.js'),
+])
+const mountPoint = document.getElementById('root')
+const account = {accountId: 1, role: 'OWNER', ownerContext: {entitlementState: 'ACTIVE'}}
+const ok = data => Response.json({status: 200, code: 'SUCCESS', message: 'ok', data, errors: [], traceId: 'test'})
+
+async function clickButton(button) {
+  assert.ok(button)
+  await act(async () => button.click())
+}
+
+async function fill(input, value) {
+  assert.ok(input)
+  const prototype = input instanceof window.HTMLTextAreaElement ? window.HTMLTextAreaElement : window.HTMLInputElement
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(prototype.prototype, 'value').set.call(input, value)
+    input.dispatchEvent(new window.Event('input', {bubbles: true}))
+  })
+}
+
+test('늦은 이전 판매 정정 성공은 현재 판매 폼의 입력과 오류를 초기화하지 않는다', async context => {
+  const firstCorrection = Promise.withResolvers()
+  const correctionBodies = []
+  const unexpected = []
+  sessionStorage.clear()
+  const token = Buffer.from(JSON.stringify({sid: crypto.randomUUID()})).toString('base64url')
+  context.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+    const method = options.method ?? 'GET'
+    if (url === '/api/auth/owners/login') return ok({accessToken: `test.${token}.test`, expiresIn: 900})
+    if (url === '/api/auth/me') return ok(account)
+    const path = new URL(url, window.location.origin).pathname
+    if (method === 'GET' && path === '/api/stores/21/items') {
+      return ok({items: [{id: 7, name: '테스트 품목', itemKind: 'RETAIL', baseUnit: 'EA', defaultSaleUnitPrice: 1500}], totalElements: 1})
+    }
+    if (method === 'GET' && path === '/api/stores/21/items/7/stock') {
+      return ok({itemId: 7, quantity: 20, unit: 'EA', version: 1})
+    }
+    if (method === 'GET' && path === '/api/stores/21/sales') {
+      return ok({page: 0, size: 20, totalElements: 2, items: [
+        {id: 31, soldAt: '2026-12-15T01:00:00Z', itemId: 7, effectiveQuantity: 2, effectiveAmount: 2000},
+        {id: 32, soldAt: '2026-12-15T01:01:00Z', itemId: 7, effectiveQuantity: 5, effectiveAmount: 7500},
+      ]})
+    }
+    if (method === 'GET' && (path === '/api/stores/21/sales/31' || path === '/api/stores/21/sales/32')) {
+      const id = Number(path.split('/').at(-1))
+      return ok({id, soldAt: '2026-12-15T01:00:00Z', itemId: 7,
+        quantity: id === 31 ? 2 : 5, amount: id === 31 ? 2000 : 7500,
+        effectiveQuantity: id === 31 ? 2 : 5, effectiveAmount: id === 31 ? 2000 : 7500, cancelled: false})
+    }
+    if (method === 'POST' && path.endsWith('/sales/31/corrections')) {
+      correctionBodies.push({saleId: 31, ...JSON.parse(options.body)})
+      return firstCorrection.promise
+    }
+    if (method === 'POST' && path.endsWith('/sales/32/corrections')) {
+      correctionBodies.push({saleId: 32, ...JSON.parse(options.body)})
+      return Response.json({status: 409, code: 'INSUFFICIENT_STOCK', message: '재고가 부족합니다.', errors: [], traceId: 'test'}, {status: 409})
+    }
+    unexpected.push(`${method} ${url}`)
+    return Response.json({status: 500, code: 'INTERNAL_ERROR', message: 'unexpected', errors: [], traceId: 'test'}, {status: 500})
+  })
+
+  await signIn('owner', {})
+  const root = createRoot(mountPoint)
+  context.after(async () => {
+    await act(async () => root.unmount())
+    assert.deepEqual(unexpected, [])
+  })
+  await act(async () => root.render(React.createElement(StockDeductionPage, {account, storeId: '21', mode: 'sale'})))
+  await new Promise(resolve => setTimeout(resolve, 0))
+
+  const detailButtons = () => [...mountPoint.querySelectorAll('tbody button')]
+  await clickButton(detailButtons()[0])
+  await new Promise(resolve => setTimeout(resolve, 0))
+  const sale31Form = [...mountPoint.querySelectorAll('form')].find(form => form.textContent.includes('판매 정정'))
+  await fill(sale31Form.querySelector('input[name="quantity"]'), '3')
+  await fill(sale31Form.querySelector('input[name="amount"]'), '3000')
+  await fill(sale31Form.querySelector('textarea[name="reason"]'), '31번 지연 성공')
+  await clickButton([...sale31Form.querySelectorAll('button')].find(button => button.type === 'submit'))
+
+  await clickButton(detailButtons()[1])
+  await new Promise(resolve => setTimeout(resolve, 0))
+  const sale32Form = [...mountPoint.querySelectorAll('form')].find(form => form.textContent.includes('판매 정정'))
+  await fill(sale32Form.querySelector('input[name="quantity"]'), '30')
+  await fill(sale32Form.querySelector('input[name="amount"]'), '45000')
+  await fill(sale32Form.querySelector('textarea[name="reason"]'), '32번 재고 부족 테스트')
+  await clickButton([...sale32Form.querySelectorAll('button')].find(button => button.type === 'submit'))
+
+  assert.match(mountPoint.textContent, /재고가 부족합니다/)
+  assert.equal(sale32Form.querySelector('input[name="quantity"]').value, '30')
+  assert.equal(sale32Form.querySelector('input[name="amount"]').value, '45000')
+  assert.equal(sale32Form.querySelector('textarea[name="reason"]').value, '32번 재고 부족 테스트')
+
+  await act(async () => firstCorrection.resolve(ok({movementIds: [501], stocks: [{itemId: 7, quantity: 21, unit: 'EA', version: 3}]})))
+
+  assert.match(mountPoint.textContent, /판매 상세 #32/)
+  assert.match(mountPoint.textContent, /재고가 부족합니다/)
+  assert.equal(sale32Form.querySelector('input[name="quantity"]').value, '30')
+  assert.equal(sale32Form.querySelector('input[name="amount"]').value, '45000')
+  assert.equal(sale32Form.querySelector('textarea[name="reason"]').value, '32번 재고 부족 테스트')
+  assert.deepEqual(correctionBodies.map(({saleId, quantity, amount, reason}) => ({saleId, quantity, amount, reason})), [
+    {saleId: 31, quantity: 3, amount: 3000, reason: '31번 지연 성공'},
+    {saleId: 32, quantity: 30, amount: 45000, reason: '32번 재고 부족 테스트'},
+  ])
+})
