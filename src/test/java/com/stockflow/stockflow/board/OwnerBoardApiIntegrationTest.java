@@ -19,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.*;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -29,6 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(properties = "spring.jpa.properties.hibernate.session_factory.statement_inspector="
         + "com.stockflow.stockflow.board.OwnerBoardApiIntegrationTest$PageInspector")
 @AutoConfigureMockMvc
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("ci")
 @EnabledIfEnvironmentVariable(named = "RUN_FOUNDATION_INTEGRATION", matches = "true")
 class OwnerBoardApiIntegrationTest {
@@ -334,7 +336,7 @@ class OwnerBoardApiIntegrationTest {
                             default -> throw new AssertionError();
                         }
                     }));
-                    awaitLockWait();
+                    awaitLockWait(p);
                     board.delete(principal, p);
                 });
                 assertThatThrownBy(() -> future.get().get(5, TimeUnit.SECONDS))
@@ -355,7 +357,7 @@ class OwnerBoardApiIntegrationTest {
             new TransactionTemplate(transactions).executeWithoutResult(tx -> {
                 board.addComment(principal, p, new BoardRequest.Comment("등록 원문"));
                 future.set(pool.submit(() -> board.delete(principal, p)));
-                awaitLockWait();
+                awaitLockWait(p);
             });
             future.get().get(5, TimeUnit.SECONDS);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM owner_post_comment WHERE owner_post_id = ? AND deleted_at IS NULL", Long.class, p)).isZero();
@@ -363,11 +365,14 @@ class OwnerBoardApiIntegrationTest {
         }
     }
 
-    private void awaitLockWait() {
+    private void awaitLockWait(long postId) {
         long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (System.nanoTime() < until) {
-            Long waiting = jdbc.queryForObject("SELECT COUNT(*) FROM performance_schema.data_lock_waits", Long.class);
-            if (waiting != null && waiting > 0) return;
+            // 부모 행을 잡은 동안 같은 DB 계정의 다른 연결에서 실행 중인 잠금 쿼리를 확인한다.
+            boolean waiting = jdbc.queryForList("SHOW FULL PROCESSLIST").stream()
+                    .map(row -> Objects.toString(row.get("Info"), "").toLowerCase(Locale.ROOT))
+                    .anyMatch(sql -> sql.contains(" from owner_post ") && sql.contains(".id=" + postId + " for update"));
+            if (waiting) return;
             try { Thread.sleep(20); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new AssertionError(e); }
         }
         throw new AssertionError("부모 글 잠금 대기를 확인하지 못했습니다.");

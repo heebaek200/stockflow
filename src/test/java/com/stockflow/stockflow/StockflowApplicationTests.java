@@ -333,7 +333,7 @@ class StockflowApplicationTests {
         assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).startsWith("8.4.");
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
-                """, Integer.class)).isEqualTo(29);
+                """, Integer.class)).isEqualTo(31);
         // 같은 점포·작업자의 동일 요청 키를 DB에서 한 건으로 제한한다.
         assertThat(jdbc.queryForList("""
                 SELECT COLUMN_NAME FROM information_schema.STATISTICS
