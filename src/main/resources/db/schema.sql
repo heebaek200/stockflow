@@ -481,7 +481,7 @@ ALTER TABLE email_delivery
 CREATE TABLE owner_post (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     owner_id BIGINT NOT NULL,
-    category VARCHAR(32) NOT NULL,
+    category VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
     title VARCHAR(100) NOT NULL,
     content VARCHAR(5000) NOT NULL,
     created_at DATETIME(6) NOT NULL,

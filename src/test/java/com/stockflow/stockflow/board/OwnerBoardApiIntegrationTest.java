@@ -264,13 +264,41 @@ class OwnerBoardApiIntegrationTest {
         mvc.perform(get(PATH).header("Authorization", auth).param("title", "교대")).andExpect(jsonPath("$.data.totalElements").value(2));
         mvc.perform(get(PATH).header("Authorization", auth).param("title", "abc"))
                 .andExpect(jsonPath("$.data.totalElements").value(1)).andExpect(jsonPath("$.data.items[0].id").value(second));
-        mvc.perform(get(PATH).header("Authorization", auth).param("page", Long.toString(Long.MAX_VALUE)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty()).andExpect(jsonPath("$.data.totalElements").value(3));
         long c1 = addComment(auth, first, "첫 댓글"), c2 = addComment(auth, first, "다음 댓글");
         jdbc.update("UPDATE owner_post_comment SET created_at = '2026-12-01 00:00:00'");
         for (int page = 0; page < 2; page++)
             mvc.perform(get(PATH + "/" + first + "/comments").header("Authorization", auth).param("size", "1").param("page", "" + page))
                     .andExpect(jsonPath("$.data.items[0].id").value(page == 0 ? c1 : c2));
+    }
+
+    @Test
+    void validatesPageBoundsForPostsAndCommentsRegardlessOfSize() throws Exception {
+        String auth = login(owner("페이지 검증"), AccountRole.OWNER);
+        long post = create(auth, "페이지 경계");
+        addComment(auth, post, "댓글");
+        for (String path : List.of(PATH, PATH + "/" + post + "/comments")) {
+            for (String size : List.of("1", "100")) {
+                mvc.perform(get(path).header("Authorization", auth).param("page", "21474836").param("size", size))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.data.page").value(21_474_836))
+                        .andExpect(jsonPath("$.data.items").isEmpty()).andExpect(jsonPath("$.data.totalElements").value(1));
+                for (long page : new long[]{-1, 21_474_837, Long.MAX_VALUE}) {
+                    mvc.perform(get(path).header("Authorization", auth).param("page", Long.toString(page)).param("size", size))
+                            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                            .andExpect(jsonPath("$.errors[0].field").value("page"))
+                            .andExpect(jsonPath("$.errors[0].code").value("OUT_OF_RANGE"));
+                }
+            }
+        }
+    }
+
+    @Test
+    void hibernateCategoryColumnRejectsNonCanonicalCodes() {
+        long id = owner("말머리 검증");
+        assertThat(jdbc.queryForObject("""
+                SELECT collation_name FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND table_name = 'owner_post' AND column_name = 'category'
+                """, String.class)).isEqualTo("utf8mb4_0900_bin");
+        OwnerBoardSchemaIntegrationTest.checkCategories(jdbc, id);
     }
 
     @Test

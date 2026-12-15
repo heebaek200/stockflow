@@ -20,7 +20,7 @@ public class OwnerPost {
     private Long id;
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "owner_id", nullable = false)
     private Owner owner;
-    @Column(nullable = false, length = 32)
+    @Column(nullable = false, length = 32, columnDefinition = "VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin")
     private String category;
     @Column(nullable = false, length = 100)
     private String title;

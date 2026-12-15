@@ -4,7 +4,6 @@ import com.stockflow.stockflow._core.error.*;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.board.dto.*;
 import com.stockflow.stockflow.board.service.OwnerBoardService;
-import com.stockflow.stockflow.notification.dto.NotificationPageRequest;
 import java.util.*;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -29,7 +28,7 @@ public class OwnerBoardApiController {
         if (search.duplicated()) return ResponseEntity.badRequest().body(ApiResponse.failure(ErrorCode.VALIDATION_FAILED,
                 List.of(new ApiResponse.FieldError("title", FieldErrorCode.INVALID_VALUE, "검색 조건은 하나만 입력해 주세요."),
                         new ApiResponse.FieldError("authorName", FieldErrorCode.INVALID_VALUE, "검색 조건은 하나만 입력해 주세요."))));
-        return ResponseEntity.ok(ApiResponse.success(200, board.list(principal, new NotificationPageRequest(page, size), search)));
+        return ResponseEntity.ok(ApiResponse.success(200, board.list(principal, BoardRequest.page(page, size), search)));
     }
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> create(@AuthenticationPrincipal AccountPrincipal p, @RequestBody JsonNode body) {
@@ -54,7 +53,7 @@ public class OwnerBoardApiController {
             @RequestParam(name = "page", defaultValue = "0") long page,
             @RequestParam(name = "size", defaultValue = "20") long size) {
         OwnerBoardService.requireOwner(p);
-        return ApiResponse.success(200, board.comments(p, id, new NotificationPageRequest(page, size)));
+        return ApiResponse.success(200, board.comments(p, id, BoardRequest.page(page, size)));
     }
     @PostMapping(path = "/{postId}/comments", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> addComment(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("postId") long id, @RequestBody JsonNode body) {

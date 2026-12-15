@@ -6,6 +6,8 @@ import java.util.Set;
 
 /** 입력을 일반 텍스트로 정규화하고 게시판 계약을 검증한다. */
 public final class BoardRequest {
+    private static final long MAX_PAGE = 21_474_836L;
+
     private BoardRequest() {}
     public record Post(String category, String title, String content) {
         public Post {
@@ -35,9 +37,12 @@ public final class BoardRequest {
         if (value <= 0) fail(field, FieldErrorCode.OUT_OF_RANGE);
         return value;
     }
+    public static NotificationPageRequest page(long page, long size) {
+        if (page > MAX_PAGE) fail("page", FieldErrorCode.OUT_OF_RANGE);
+        return new NotificationPageRequest(page, size);
+    }
     public static long offset(NotificationPageRequest page) {
-        // 전체 건수를 먼저 확인한 서비스에서 범위 밖 페이지는 빈 결과로 처리한다.
-        return page.page() > Long.MAX_VALUE / page.size() ? Long.MAX_VALUE : page.page() * page.size();
+        return page.page() * page.size();
     }
     private static String optional(String value, String field) {
         if (value == null || value.strip().isEmpty()) return null;

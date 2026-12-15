@@ -17,9 +17,27 @@ import org.springframework.mock.env.MockEnvironment;
 /** 신규 초기 스키마와 기존 DB 마이그레이션의 동일 제약 및 인덱스 기준을 확인한다. */
 @EnabledIfEnvironmentVariable(named = "SCHEMA_TEST_DB_URL", matches = ".+")
 class OwnerBoardSchemaIntegrationTest {
+    private static final Resource CATEGORY_MIGRATION =
+            new ClassPathResource("db/migration/V009__owner_post_category_collation.sql");
+
+    static void checkCategories(JdbcTemplate jdbc, long ownerId) {
+        String post = """
+                INSERT INTO owner_post(owner_id,category,title,content,created_at,updated_at)
+                VALUES (?,?,'제목','원문',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                """;
+        for (String category : new String[]{"QUESTION", "INFO", "FREE"}) {
+            assertThat(jdbc.update(post, ownerId, category)).isOne();
+        }
+        for (String category : new String[]{"free", "Free", "Frée", "UNKNOWN"}) {
+            assertThatThrownBy(() -> jdbc.update(post, ownerId, category))
+                    .hasRootCauseMessage("Check constraint 'ck_owner_post_category' is violated.");
+        }
+    }
+
     @Test
     void appliesNewAndExistingSchemasAndChecksForeignKeysCategoryAndFinalIndexes() throws Exception {
-        for (boolean legacy : new boolean[]{false, true}) {
+        for (String scenario : new String[]{"fresh", "legacy", "invalid"}) {
+            boolean legacy = !scenario.equals("fresh");
             String database = "stockflow_board_test_" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
             try (Connection connection = DriverManager.getConnection(System.getenv("SCHEMA_TEST_DB_URL"),
                     System.getenv("SCHEMA_TEST_DB_USERNAME"), System.getenv("SCHEMA_TEST_DB_PASSWORD"))) {
@@ -39,6 +57,15 @@ class OwnerBoardSchemaIntegrationTest {
                                 VALUES (1,1,'FREE','기존 글','기존 원문',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
                                 """);
                         ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V008__owner_post_indexes.sql"));
+                        if (scenario.equals("invalid")) {
+                            jdbc.update("UPDATE owner_post SET category = 'free' WHERE id = 1");
+                            assertThatThrownBy(() -> ScriptUtils.executeSqlScript(connection, CATEGORY_MIGRATION))
+                                    .hasRootCauseMessage("Check constraint 'ck_owner_post_category' is violated.");
+                            assertThat(jdbc.queryForObject("SELECT category FROM owner_post WHERE id = 1", String.class))
+                                    .isEqualTo("free");
+                            continue;
+                        }
+                        ScriptUtils.executeSqlScript(connection, CATEGORY_MIGRATION);
                         assertThat(jdbc.queryForObject("SELECT content FROM owner_post WHERE id=1", String.class))
                                 .isEqualTo("기존 원문");
                     }
@@ -48,9 +75,11 @@ class OwnerBoardSchemaIntegrationTest {
                     // 재기동 시 이미 적용된 CHECK도 같은 정의로 인식한다.
                     new CommonSchema(jdbc, env).afterPropertiesSet();
                     assertThat(jdbc.queryForObject("SELECT display_name FROM owner WHERE id = 1", String.class)).isEqualTo("스키마 점주");
-                    String post = "INSERT INTO owner_post(owner_id,category,title,content,created_at,updated_at) VALUES (1,?,'제목','원문',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))";
-                    for (String category : new String[]{"QUESTION","INFO","FREE"}) jdbc.update(post, category);
-                    assertThatThrownBy(() -> jdbc.update(post, "INVALID")).hasRootCauseMessage("Check constraint 'ck_owner_post_category' is violated.");
+                    assertThat(jdbc.queryForObject("""
+                            SELECT collation_name FROM information_schema.columns
+                            WHERE table_schema = DATABASE() AND table_name = 'owner_post' AND column_name = 'category'
+                            """, String.class)).isEqualTo("utf8mb4_0900_bin");
+                    checkCategories(jdbc, 1);
                     assertThatThrownBy(() -> jdbc.update("INSERT INTO owner_post(owner_id,category,title,content,created_at,updated_at) VALUES (999,'FREE','제목','원문',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))"))
                             .isInstanceOf(DataIntegrityViolationException.class);
                     String comment = "INSERT INTO owner_post_comment(owner_post_id,owner_id,content,created_at,updated_at) VALUES (?,?,'원문',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))";
