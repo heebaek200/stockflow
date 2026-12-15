@@ -6,10 +6,14 @@ import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
-import { formatMetric } from './dashboardState.js'
+import { formatTurnoverMetric as metric } from '../../api/turnoverJson.js'
 import { createTurnoverRequest, initialTurnoverRange, templates, unavailableMessages } from './turnoverState.js'
 
 const selectClass = 'w-full min-w-0 rounded-lg border border-[#c9d6cb] bg-white px-3 py-2.5'
+const isAccessError = error => ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(error?.code)
+function useAccessError(error, onApiError) {
+  useEffect(() => { if (isAccessError(error)) onApiError?.(error) }, [error, onApiError])
+}
 function useTurnoverRequest(fetchData, args, dependencies) {
   const request = useMemo(() => createTurnoverRequest(fetchData), dependencies)
   const state = useSyncExternalStore(request.subscribe, request.getSnapshot, request.getSnapshot)
@@ -22,36 +26,51 @@ export function TurnoverPanel(props) {
   if (props.settings && props.account?.role !== 'OWNER') return null
   return <TurnoverItems key={props.storeId} {...props} />
 }
-function TurnoverItems({ storeId, account, settings = false }) {
+function TurnoverItems({ storeId, account, settings = false, onApiError }) {
   const [retry, setRetry] = useState(0)
   const state = useTurnoverRequest(() => loadChoices(query => listItems(storeId, query)), [], [storeId, retry])
   const [selection, setSelection] = useState('')
+  const [pending, setPending] = useState(false)
+  const [writeDenied, setWriteDenied] = useState(false)
+  const saving = useRef(false)
+  const canEdit = account?.ownerContext?.entitlementState === 'ACTIVE' && !writeDenied
+  useAccessError(state.error, onApiError)
+  const saveControl = {
+    pending, canEdit,
+    begin() {
+      if (saving.current || !canEdit) return false
+      saving.current = true; setPending(true); return true
+    },
+    finish() { saving.current = false; setPending(false) },
+    deny() { setWriteDenied(true) },
+  }
   const items = state.data ?? []
   const selected = items.find(item => String(item.id) === selection) ?? items[0]
   const itemId = selected ? String(selected.id) : ''
   return <section className="panel min-w-0 space-y-4" aria-label={settings ? '회전율 설정' : '재고 회전율'}>
     <h2 className="text-lg font-bold">{settings ? '회전율 설정' : '재고 회전율'}</h2>
     {state.pending && <StatusMessage>품목을 불러오는 중입니다.</StatusMessage>}
-    {state.error && <><FormError error={state.error} /><Button secondary onClick={() => setRetry(value => value + 1)}>품목 다시 시도</Button></>}
+    {state.error && <><FormError error={state.error} />{!isAccessError(state.error) && <Button secondary onClick={() => setRetry(value => value + 1)}>품목 다시 시도</Button>}</>}
     {!state.pending && !state.error && !items.length && <StatusMessage>등록된 품목이 없습니다. 품목을 등록한 뒤 회전율을 확인해 주세요.</StatusMessage>}
     {selected && <>
       <label className="grid min-w-0 gap-1 text-sm font-semibold">회전율 품목
-        <select className={selectClass} value={itemId} onChange={event => setSelection(event.target.value)}>
+        <select className={selectClass} value={itemId} disabled={pending} onChange={event => { if (!saving.current) setSelection(event.target.value) }}>
           {items.map(item => <option key={item.id} value={String(item.id)}>{item.name} · {item.baseUnit}</option>)}
         </select>
       </label>
-      {settings ? <TurnoverEditor key={itemId} storeId={storeId} itemId={itemId} account={account} />
-        : <TurnoverMetrics storeId={storeId} itemId={itemId} item={selected} />}
+      {settings ? <TurnoverEditor key={itemId} storeId={storeId} itemId={itemId} saveControl={saveControl} />
+        : <TurnoverMetrics storeId={storeId} itemId={itemId} item={selected} onApiError={onApiError} />}
     </>}
   </section>
 }
 
-function TurnoverMetrics({ storeId, itemId, item }) {
+function TurnoverMetrics({ storeId, itemId, item, onApiError }) {
   const [range, setRange] = useState(initialTurnoverRange)
   const [retry, setRetry] = useState(0)
   const valid = range.fromDate && range.toDate && range.fromDate <= range.toDate && range.toDate <= initialTurnoverRange().toDate
   const state = useTurnoverRequest(() => valid ? getTurnover(storeId, itemId, range) : Promise.resolve(null), [], [storeId, itemId, range, retry])
   const metrics = state.data
+  useAccessError(state.error, onApiError)
   return <>
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
       {['fromDate', 'toDate'].map((name, index) => <TextField key={name} label={index ? '회전율 종료일' : '회전율 시작일'}
@@ -60,7 +79,7 @@ function TurnoverMetrics({ storeId, itemId, item }) {
     </div>
     {!valid && <StatusMessage error>시작일과 종료일을 입력하고 시작일 ≤ 종료일 ≤ 오늘로 지정해 주세요.</StatusMessage>}
     {valid && state.pending && <StatusMessage>회전율을 불러오는 중입니다.</StatusMessage>}
-    {state.error && <><FormError error={state.error} /><Button secondary onClick={() => setRetry(value => value + 1)}>회전율 다시 시도</Button></>}
+    {state.error && <><FormError error={state.error} />{!isAccessError(state.error) && <Button secondary onClick={() => setRetry(value => value + 1)}>회전율 다시 시도</Button>}</>}
     {valid && metrics && <div className="space-y-4" aria-label="회전율 조회 결과">
       <p className="text-sm">{item.name} · 기준 단위 {metrics.unit} · {range.fromDate} ~ {range.toDate}</p>
       <p className="text-2xl font-bold">회전율: {metrics.turnover === null ? '산출 불가' : metric(metrics.turnover)}</p>
@@ -72,35 +91,34 @@ function TurnoverMetrics({ storeId, itemId, item }) {
     </div>}
   </>
 }
-function metric(value) {
-  return typeof value === 'number' ? value.toLocaleString('ko-KR', { maximumFractionDigits: 4 }) : formatMetric(value)
-}
-
-function TurnoverEditor({ storeId, itemId, account }) {
+function TurnoverEditor({ storeId, itemId, saveControl }) {
   const [retry, setRetry] = useState(0)
   const state = useTurnoverRequest(() => getTurnoverSettings(storeId, itemId), [], [storeId, itemId, retry])
   if (state.pending) return <StatusMessage>저장된 회전율 설정을 불러오는 중입니다.</StatusMessage>
   if (state.error) return <><FormError error={state.error} /><Button secondary onClick={() => setRetry(value => value + 1)}>설정 다시 시도</Button></>
-  return <TurnoverForm key={retry} storeId={storeId} itemId={itemId} initial={state.data} canEdit={account?.ownerContext?.entitlementState === 'ACTIVE'} />
+  return <TurnoverForm key={retry} storeId={storeId} itemId={itemId} initial={state.data} saveControl={saveControl} />
 }
-function TurnoverForm({ storeId, itemId, initial, canEdit }) {
+function TurnoverForm({ storeId, itemId, initial, saveControl }) {
   const [saved, setSaved] = useState(initial)
   const [draft, setDraft] = useState(() => ({ ...initial, customFormula: initial.customFormula ?? '' }))
-  const [pending, setPending] = useState(false)
+  const { pending, canEdit } = saveControl
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(false)
-  const busy = useRef(false)
   const active = useRef(true)
   useEffect(() => { active.current = true; return () => { active.current = false } }, [])
   async function submit(event) {
     event.preventDefault()
-    if (busy.current || !canEdit) return
-    busy.current = true; setPending(true); setError(null); setSuccess(false)
+    if (!saveControl.begin()) return
+    setError(null); setSuccess(false)
     try {
       const result = await saveTurnoverSettings(storeId, itemId, { templateCode: draft.templateCode, customFormula: draft.templateCode === 'CUSTOM' ? draft.customFormula : null })
-      if (active.current) { setSaved(result); setSuccess(true) }
-    } catch (failure) { if (active.current) setError(failure) }
-    finally { busy.current = false; if (active.current) setPending(false) }
+      if (active.current) { setSaved(result); setDraft({ ...result, customFormula: result.customFormula ?? '' }); setSuccess(true) }
+    } catch (failure) {
+      if (active.current) {
+        setError(failure)
+        if (failure.code === 'ENTITLEMENT_REQUIRED') saveControl.deny()
+      }
+    } finally { saveControl.finish() }
   }
   function change(name, value) { setDraft(current => ({ ...current, [name]: value })); setSuccess(false) }
   return <div className="min-w-0 space-y-4">
