@@ -37,22 +37,9 @@ write_override() {
   printf 'services:\n  backend:\n    image: "%s"\n' "$1" > "$2"
 }
 
-# Check the actual HTTP status while preserving HTTPS hostname and certificate validation.
-expect_status() {
-  local expected=$1 url=$2
-  shift 2
-  [[ $(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "$@" "$url") == "$expected" ]]
-}
-
-# Wait for Spring startup. An authenticated-only endpoint must return 401 for this request.
-wait_backend() {
-  local endpoint=$1 attempt
-  for ((attempt = 0; attempt < 30; attempt++)); do
-    if expect_status 401 "$endpoint/api/auth/me"; then return 0; fi
-    sleep 2
-  done
-  return 1
-}
+if ! declare -F wait_backend >/dev/null; then
+  source "$(dirname -- "$0")/verify-backend.sh"
+fi
 
 # Restore the two old components if promotion has started. Leave a failed run failed after recovery.
 finish() {
@@ -64,16 +51,17 @@ finish() {
   if [[ -n "$archive_container" ]]; then docker rm -f "$archive_container" > /dev/null 2>&1; fi
   if (( status != 0 )); then
     printf 'DEPLOY_FAILED_STAGE=%s\n' "$stage"
-    if [[ -d "$work/previous-frontend" ]]; then
-      if [[ -e "$web_root" ]]; then mv -T "$web_root" "$work/failed-frontend" || restored=false; fi
-      mv -T "$work/previous-frontend" "$web_root" || restored=false
+    if [[ -s "$work/previous-frontend/index.html" ]]; then
+      # Keep both generations of hashed assets reachable even during rollback.
+      cp -p "$work/previous-frontend/index.html" "$work/restore-index" &&
+        mv -Tf "$work/restore-index" "$web_root/index.html" || restored=false
     fi
     if [[ "$backend_switched" == true ]]; then
       docker compose -f compose.yaml -f "$work/previous-backend.yaml" up -d --no-deps --pull never backend \
-        >> "$work/deploy.log" 2>&1 && wait_backend http://127.0.0.1:8080 || restored=false
+        >> "$work/deploy.log" 2>&1 && wait_backend 127.0.0.1:8080 previous || restored=false
       if [[ "$restored" == true ]] &&
         [[ $(docker inspect --format '{{.Image}}' "$(docker compose ps -q backend)") == "$previous_id" ]] &&
-        verify_demo_https "$origin" --connect-to '::127.0.0.1:' >> "$work/deploy.log" 2>&1; then
+        verify_demo_https "$origin" --frontend-only --connect-to '::127.0.0.1:' >> "$work/deploy.log" 2>&1; then
         echo 'DEPLOY_RESULT=rolled-back'
       else
         echo 'DEPLOY_RESULT=rollback-unverified'
@@ -122,7 +110,7 @@ candidate=$(docker compose -f compose.yaml -f "$override" run -d --no-deps --pul
   --publish 127.0.0.1::8080 backend 2>> "$work/deploy.log")
 candidate_address=$(docker port "$candidate" 8080/tcp)
 [[ "$candidate_address" =~ ^127\.0\.0\.1:[0-9]+$ ]]
-if ! wait_backend "http://$candidate_address"; then
+if ! wait_backend "$candidate_address"; then
   docker logs --tail 120 "$candidate" >> "$work/deploy.log" 2>&1
   exit 1
 fi
@@ -140,17 +128,44 @@ tar -xzf "$work/frontend.tar.gz" --no-same-owner -C "$work/next-frontend"
 [[ -s "$work/next-frontend/index.html" ]]
 chmod -R a+rX "$work/next-frontend"
 
+# Vite emits an entry page and content-hashed assets. Stage them before switching
+# the entry page, without overwriting any file still used by an open browser.
+python3 - "$work/next-frontend" "$web_root" <<'PY'
+import filecmp
+import os
+from pathlib import Path
+import sys
+
+source, live = map(Path, sys.argv[1:])
+os.umask(0o022)  # Nginx needs to traverse newly added asset directories.
+if {p.name for p in source.iterdir()} != {"index.html", "assets"}:
+    sys.exit("Unexpected frontend layout")
+for item in (source / "assets").rglob("*"):
+    if not item.is_file():
+        continue
+    dest = live / item.relative_to(source)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.is_symlink() or item.is_symlink():
+        sys.exit("Unexpected asset symlink")
+    if dest.exists():
+        if not filecmp.cmp(item, dest, shallow=False):
+            sys.exit("Existing asset has different contents")
+    else:
+        os.link(item, dest)
+PY
+
 stage=switch-backend
 backend_switched=true
 docker compose -f compose.yaml -f "$override" up -d --no-deps --pull never backend >> "$work/deploy.log" 2>&1
-if ! wait_backend http://127.0.0.1:8080; then
+if ! wait_backend 127.0.0.1:8080; then
   docker compose logs --no-color --tail 120 backend >> "$work/deploy.log" 2>&1
   exit 1
 fi
 
 stage=switch-frontend
-mv -T "$web_root" "$work/previous-frontend"
-mv -T "$work/next-frontend" "$web_root"
+cp -al "$web_root" "$work/frontend-snapshot"
+mv -T "$work/frontend-snapshot" "$work/previous-frontend"
+mv -Tf "$work/next-frontend/index.html" "$web_root/index.html"
 
 stage=verify-https
 [[ $(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q backend)") == "$backend_image" ]]

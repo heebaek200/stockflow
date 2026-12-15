@@ -2,8 +2,9 @@
 
 # Check the demo SPA and API without printing URLs, response bodies, or headers.
 verify_demo_https() (
-  local origin=$1 work response kind path mime
+  local origin=$1 work response kind path mime frontend_only=false
   shift
+  if [[ ${1:-} == --frontend-only ]]; then frontend_only=true; shift; fi
   work=$(mktemp -d) || return 1
   trap 'rm -f "$work/index.html" "$work/assets" "$work/body"; rmdir "$work"' EXIT
 
@@ -14,9 +15,13 @@ verify_demo_https() (
     return 1
   fi
 
-  response=$(curl --silent --max-time 8 --output /dev/null --write-out '%{http_code}' \
-    "$@" "$origin/api/auth/me") || { echo 'HTTPS /api/auth/me request failed.'; return 1; }
-  [[ "$response" == 401 ]] || { echo 'HTTPS /api/auth/me must return 401.'; return 1; }
+  # During rollback the proxied API belongs to B, not the detached A.
+  if [[ $frontend_only == false ]]; then
+    response=$(curl --silent --max-time 8 --output /dev/null --write-out '%{http_code}' \
+      "$@" "$origin/api/auth/me") || { echo 'HTTPS /api/auth/me request failed.'; return 1; }
+    [[ "$response" == 401 ]] || { echo 'HTTPS /api/auth/me must return 401.'; return 1; }
+    echo 'HTTPS /api/auth/me 401.'
+  fi
 
   if ! python3 - "$work/index.html" "$origin" > "$work/assets" 2>/dev/null <<'PY'
 import re
@@ -89,5 +94,5 @@ PY
       return 1
     fi
   done < "$work/assets"
-  echo 'HTTPS verified: /login 200, /api/auth/me 401, JavaScript and CSS 200.'
+  echo 'HTTPS verified: /login 200, JavaScript and CSS 200.'
 )
