@@ -18,4 +18,8 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Store> findLockedByIdAndOwnerId(long storeId, long ownerId);
+
+    /** 재알림 처리 중 점포 설정 변경을 막고 출고 알림의 외래키 확인은 허용한다. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    Optional<Store> findForStockAlertByIdAndOwnerId(long storeId, long ownerId);
 }

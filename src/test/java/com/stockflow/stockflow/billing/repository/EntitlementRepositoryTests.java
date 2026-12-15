@@ -2,6 +2,7 @@ package com.stockflow.stockflow.billing.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.stockflow.stockflow.billing.dto.EntitlementExpiryCandidate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,26 @@ class EntitlementRepositoryTests {
         assertThat(entitlements.existsActiveUnrefundedByOwnerId(noEntitlementOwnerId, now)).isFalse();
     }
 
+    /** 계정별 만료 예정은 성공 환불 건을 제외한 미래 만료 시각의 최댓값이다. */
+    @Test
+    void findsLatestFutureUnrefundedExpiryPerOwner() {
+        LocalDateTime now = LocalDateTime.parse("2026-12-14T00:00:00");
+        long ownerId = insertOwner("expiry-schedule-owner");
+        long expiredOwnerId = insertOwner("expiry-schedule-expired-owner");
+        LocalDateTime earlierExpiry = now.plusDays(10);
+        LocalDateTime latestActiveExpiry = now.plusDays(20);
+        insertEntitlement(ownerId, "expiry-early-" + UUID.randomUUID(), now.minusDays(1), earlierExpiry, null);
+        insertEntitlement(ownerId, "expiry-latest-" + UUID.randomUUID(), now.minusDays(1), latestActiveExpiry, null);
+        insertEntitlement(ownerId, "expiry-refunded-" + UUID.randomUUID(), now.minusDays(1), now.plusDays(30),
+                "SUCCEEDED");
+        insertEntitlement(expiredOwnerId, "expiry-expired-" + UUID.randomUUID(), now.minusDays(2),
+                now.minusDays(1), null);
+
+        assertThat(entitlements.findLatestFutureExpiresAtByOwner(now))
+                .filteredOn(candidate -> candidate.ownerId() == ownerId)
+                .containsExactly(new EntitlementExpiryCandidate(ownerId, latestActiveExpiry));
+    }
+
     private long insertOwner(String prefix) {
         String email = prefix + "-" + UUID.randomUUID() + "@example.test";
         jdbc.update("""
@@ -77,9 +98,10 @@ class EntitlementRepositoryTests {
                 """, ownerId, paymentId, acquiredAt, startsAt, expiresAt);
         if (refundStatus != null) {
             jdbc.update("""
-                    INSERT INTO refund (payment_id, request_key, amount, status, requested_at)
-                    VALUES (?, ?, 9900, ?, ?)
-                    """, paymentId, "refund-" + UUID.randomUUID(), refundStatus, acquiredAt);
+                    INSERT INTO refund (payment_id, request_key, portone_idempotency_key, amount, status, requested_at)
+                    VALUES (?, ?, ?, 9900, ?, ?)
+                    """, paymentId, "refund-" + UUID.randomUUID(),
+                    "portone-refund-" + UUID.randomUUID(), refundStatus, acquiredAt);
         }
     }
 }

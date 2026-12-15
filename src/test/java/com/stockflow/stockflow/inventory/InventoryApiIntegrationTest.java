@@ -2,6 +2,8 @@ package com.stockflow.stockflow.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -20,8 +22,19 @@ import com.stockflow.stockflow.billing.service.EntitlementService;
 import com.stockflow.stockflow.inventory.entity.Item;
 import com.stockflow.stockflow.inventory.entity.StockBalance;
 import com.stockflow.stockflow.inventory.entity.StockMovement;
+import com.stockflow.stockflow.inventory.dto.StockDeductionRequest;
+import com.stockflow.stockflow.inventory.dto.StockReceiptRequest;
+import com.stockflow.stockflow.inventory.dto.StockRevisionRequest;
+import com.stockflow.stockflow.inventory.dto.StocktakeRequest;
 import com.stockflow.stockflow.inventory.enums.MovementType;
 import com.stockflow.stockflow.inventory.service.StockChangeService;
+import com.stockflow.stockflow.inventory.service.StockDeductionService;
+import com.stockflow.stockflow.inventory.service.InventoryService;
+import com.stockflow.stockflow.inventory.service.StockReceiptService;
+import com.stockflow.stockflow.inventory.service.StockRevisionService;
+import com.stockflow.stockflow.inventory.service.StocktakeService;
+import com.stockflow.stockflow.notification.entity.Notification;
+import com.stockflow.stockflow.notification.repository.NotificationRepository;
 import com.stockflow.stockflow.recommendation.enums.ForecastBasis;
 import com.stockflow.stockflow.recommendation.enums.SafetyStockBasis;
 import com.stockflow.stockflow.recommendation.service.ItemReorderSettingService;
@@ -38,6 +51,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -79,6 +93,12 @@ class InventoryApiIntegrationTest {
     @Autowired LoginSessions sessions;
     @Autowired AccessTokens tokens;
     @Autowired StockChangeService changes;
+    @Autowired StockDeductionService deductions;
+    @Autowired InventoryService inventory;
+    @Autowired StockReceiptService receipts;
+    @Autowired StocktakeService stocktakes;
+    @Autowired StockRevisionService revisions;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean NotificationRepository notifications;
     @Autowired ItemReorderSettingService reorderSettings;
     @Autowired EntitlementService entitlements;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean Clock clock;
@@ -88,6 +108,49 @@ class InventoryApiIntegrationTest {
 
     private final List<Long> owners = new ArrayList<>();
     private final List<LoginSessions.Login> logins = new ArrayList<>();
+
+    /** 공통 재고 변경으로 부족 상태에 처음 진입하면 같은 트랜잭션에 알림을 저장한다. */
+    @Test
+    void createsStockShortageNotificationWhenBalanceEntersShortageState() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        initialStock(fixture, item, 11).andExpect(status().isCreated());
+
+        transaction.executeWithoutResult(status -> applyDelta(fixture, item, -2));
+        transaction.executeWithoutResult(status -> applyDelta(fixture, item, -1));
+
+        assertThat(jdbc.queryForList("""
+                SELECT type_code, event_key, header_visible
+                FROM notification WHERE owner_id = ? AND store_id = ? AND item_id = ?
+                """, fixture.login().principal().accountId(), fixture.storeId(), item))
+                .singleElement()
+                .satisfies(notification -> {
+                    assertThat(notification.get("type_code")).isEqualTo("STOCK_SHORTAGE");
+                    assertThat(notification.get("event_key").toString())
+                            .startsWith("stock:" + fixture.storeId() + ":item:" + item + ":STOCK_SHORTAGE:");
+                    assertThat(notification.get("header_visible")).isEqualTo(true);
+                });
+    }
+
+    /** 알림 생성 뒤 업무 트랜잭션이 실패하면 재고 변동과 알림을 함께 롤백한다. */
+    @Test
+    void rollsBackStockAlertWhenInventoryTransactionFailsAfterAlertCreation() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        initialStock(fixture, item, 29).andExpect(status().isCreated());
+
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+            changes.apply(fixture.login().principal(), fixture.storeId(), item, MovementType.RECEIPT,
+                    2L, Instant.parse("2026-12-14T01:00:00Z"), StockMovement.Source.none());
+            throw new IllegalStateException("업무 후속 처리 실패 재현");
+        })).isInstanceOf(IllegalStateException.class)
+                .hasMessage("업무 후속 처리 실패 재현");
+
+        assertThat(balanceValue(item, "quantity")).isEqualTo(29);
+        assertThat(movementCount(item)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE item_id = ?", Long.class, item))
+                .isZero();
+    }
 
     /** 품목 등록과 현재고 행을 함께 검증하고 DB의 활성 이름 고유 제약을 확인한다. */
     @Test
@@ -539,6 +602,7 @@ class InventoryApiIntegrationTest {
         StoreFixture fixture = createStore();
         long item = createItem(fixture);
         initialStock(fixture, item, 1).andExpect(status().isCreated());
+        grantEntitlement(fixture.login().principal().accountId());
         long initialVersion = balanceValue(item, "version");
         long initialMovementCount = movementCount(item);
 
@@ -560,9 +624,140 @@ class InventoryApiIntegrationTest {
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*)
                 FROM stock_movement m JOIN stock_balance b ON b.id = m.stock_balance_id
-                WHERE b.item_id = ? AND m.balance_version = ? AND m.movement_type = 'OTHER_ISSUE'
+                WHERE b.item_id = ? AND m.balance_version = ? AND m.movement_type = 'CONSUMPTION_ISSUE'
                   AND m.quantity_before = 1 AND m.quantity_delta = -1 AND m.quantity_after = 0
                 """, Long.class, item, initialVersion + 1)).isEqualTo(1);
+    }
+
+    /** 서로 다른 점포의 동시 출고가 알림 중복 조회의 갭 락으로 교착되지 않는다. */
+    @Test
+    void allowsConcurrentIssuesAcrossStoresToCreateShortageAlerts() throws Exception {
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Long.class)).isZero();
+        StoreFixture firstStore = createStore();
+        StoreFixture secondStore = createStore();
+        long firstItem = createItemWithThreshold(firstStore, "원두 A", 5);
+        long secondItem = createItemWithThreshold(secondStore, "원두 B", 5);
+        initialStock(firstStore, firstItem, 6).andExpect(status().isCreated());
+        initialStock(secondStore, secondItem, 6).andExpect(status().isCreated());
+        grantEntitlement(firstStore.login().principal().accountId());
+        grantEntitlement(secondStore.login().principal().accountId());
+        jdbc.update("UPDATE store SET stock_header_enabled = TRUE, stock_email_enabled = FALSE WHERE id IN (?, ?)",
+                firstStore.storeId(), secondStore.storeId());
+
+        runAtNotificationSaveBarrier(
+                () -> deductions.createIssue(firstStore.login().principal(), firstStore.storeId(),
+                        new StockDeductionRequest.Issue(firstItem, 2, false)),
+                () -> deductions.createIssue(secondStore.login().principal(), secondStore.storeId(),
+                        new StockDeductionRequest.Issue(secondItem, 2, false)));
+
+        assertThat(balanceValue(firstItem, "quantity")).isEqualTo(4);
+        assertThat(balanceValue(secondItem, "quantity")).isEqualTo(4);
+        assertThat(movementCount(firstItem)).isEqualTo(2);
+        assertThat(movementCount(secondItem)).isEqualTo(2);
+        assertThat(issueMovementCount(firstItem)).isEqualTo(1);
+        assertThat(issueMovementCount(secondItem)).isEqualTo(1);
+        assertThat(stockAlertCount(firstStore.storeId(), firstItem)).isEqualTo(1);
+        assertThat(stockAlertCount(secondStore.storeId(), secondItem)).isEqualTo(1);
+    }
+
+    /** 서로 다른 점포의 초기 재고 입력이 동시에 과잉 알림을 저장해도 모두 커밋한다. */
+    @Test
+    void allowsConcurrentInitialStockToCreateOverstockAlertsAcrossStores() throws Exception {
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Long.class)).isZero();
+        StoreFixture firstStore = createStore();
+        StoreFixture secondStore = createStore();
+        long firstItem = createItemWithThresholds(firstStore, "초기 과잉 A", null, 5);
+        long secondItem = createItemWithThresholds(secondStore, "초기 과잉 B", null, 5);
+        enableHeaderOnly(firstStore, secondStore);
+
+        runAtNotificationSaveBarrier(
+                () -> inventory.initialStock(firstStore.login().principal(), firstStore.storeId(), firstItem, 6),
+                () -> inventory.initialStock(secondStore.login().principal(), secondStore.storeId(), secondItem, 6));
+
+        assertConcurrentAlertResult(firstStore, firstItem, 6, 1, "STOCK_EXCESS");
+        assertConcurrentAlertResult(secondStore, secondItem, 6, 1, "STOCK_EXCESS");
+    }
+
+    /** 서로 다른 점포의 입고가 동시에 과잉 알림을 저장해도 모두 커밋한다. */
+    @Test
+    void allowsConcurrentReceiptsToCreateOverstockAlertsAcrossStores() throws Exception {
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Long.class)).isZero();
+        StoreFixture firstStore = createStore();
+        StoreFixture secondStore = createStore();
+        long firstItem = createItemWithThresholds(firstStore, "입고 과잉 A", null, 5);
+        long secondItem = createItemWithThresholds(secondStore, "입고 과잉 B", null, 5);
+        initialStock(firstStore, firstItem, 4).andExpect(status().isCreated());
+        initialStock(secondStore, secondItem, 4).andExpect(status().isCreated());
+        grantEntitlement(firstStore.login().principal().accountId());
+        grantEntitlement(secondStore.login().principal().accountId());
+        enableHeaderOnly(firstStore, secondStore);
+        var firstRequest = new StockReceiptRequest.Create(Instant.parse("2026-12-14T01:00:00Z"),
+                List.of(new StockReceiptRequest.Line(0, firstItem, 2)));
+        var secondRequest = new StockReceiptRequest.Create(Instant.parse("2026-12-14T01:00:00Z"),
+                List.of(new StockReceiptRequest.Line(0, secondItem, 2)));
+
+        runAtNotificationSaveBarrier(
+                () -> receipts.create(firstStore.login().principal(), firstStore.storeId(), null, firstRequest),
+                () -> receipts.create(secondStore.login().principal(), secondStore.storeId(), null, secondRequest));
+
+        assertConcurrentAlertResult(firstStore, firstItem, 6, 2, "STOCK_EXCESS");
+        assertConcurrentAlertResult(secondStore, secondItem, 6, 2, "STOCK_EXCESS");
+    }
+
+    /** 서로 다른 점포의 실사가 동시에 부족 알림을 저장해도 모두 커밋한다. */
+    @Test
+    void allowsConcurrentStocktakesToCreateShortageAlertsAcrossStores() throws Exception {
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Long.class)).isZero();
+        StoreFixture firstStore = createStore();
+        StoreFixture secondStore = createStore();
+        long firstItem = createItemWithThresholds(firstStore, "실사 부족 A", 5, null);
+        long secondItem = createItemWithThresholds(secondStore, "실사 부족 B", 5, null);
+        initialStock(firstStore, firstItem, 6).andExpect(status().isCreated());
+        initialStock(secondStore, secondItem, 6).andExpect(status().isCreated());
+        grantEntitlement(firstStore.login().principal().accountId());
+        grantEntitlement(secondStore.login().principal().accountId());
+        enableHeaderOnly(firstStore, secondStore);
+
+        runAtNotificationSaveBarrier(
+                () -> stocktakes.create(firstStore.login().principal(), firstStore.storeId(),
+                        new StocktakeRequest.Create(firstItem, 4, 1)),
+                () -> stocktakes.create(secondStore.login().principal(), secondStore.storeId(),
+                        new StocktakeRequest.Create(secondItem, 4, 1)));
+
+        assertConcurrentAlertResult(firstStore, firstItem, 4, 2, "STOCK_SHORTAGE");
+        assertConcurrentAlertResult(secondStore, secondItem, 4, 2, "STOCK_SHORTAGE");
+    }
+
+    /** 서로 다른 점포의 입고 정정이 동시에 과잉 알림을 저장해도 모두 커밋한다. */
+    @Test
+    void allowsConcurrentReceiptCorrectionsToCreateOverstockAlertsAcrossStores() throws Exception {
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Long.class)).isZero();
+        StoreFixture firstStore = createStore();
+        StoreFixture secondStore = createStore();
+        long firstItem = createItemWithThresholds(firstStore, "정정 과잉 A", null, 5);
+        long secondItem = createItemWithThresholds(secondStore, "정정 과잉 B", null, 5);
+        initialStock(firstStore, firstItem, 4).andExpect(status().isCreated());
+        initialStock(secondStore, secondItem, 4).andExpect(status().isCreated());
+        grantEntitlement(firstStore.login().principal().accountId());
+        grantEntitlement(secondStore.login().principal().accountId());
+        var firstReceipt = receipts.create(firstStore.login().principal(), firstStore.storeId(), null,
+                new StockReceiptRequest.Create(Instant.parse("2026-12-14T01:00:00Z"),
+                        List.of(new StockReceiptRequest.Line(0, firstItem, 1))));
+        var secondReceipt = receipts.create(secondStore.login().principal(), secondStore.storeId(), null,
+                new StockReceiptRequest.Create(Instant.parse("2026-12-14T01:00:00Z"),
+                        List.of(new StockReceiptRequest.Line(0, secondItem, 1))));
+        long firstLine = receiptLineId(firstReceipt.id(), firstItem);
+        long secondLine = receiptLineId(secondReceipt.id(), secondItem);
+        enableHeaderOnly(firstStore, secondStore);
+
+        runAtNotificationSaveBarrier(
+                () -> revisions.correctReceiptLine(firstStore.login().principal(), firstStore.storeId(),
+                        firstReceipt.id(), firstLine, new StockRevisionRequest.ReceiptCorrection(2, "수량 정정")),
+                () -> revisions.correctReceiptLine(secondStore.login().principal(), secondStore.storeId(),
+                        secondReceipt.id(), secondLine, new StockRevisionRequest.ReceiptCorrection(2, "수량 정정")));
+
+        assertConcurrentAlertResult(firstStore, firstItem, 6, 3, "STOCK_EXCESS");
+        assertConcurrentAlertResult(secondStore, secondItem, 6, 3, "STOCK_EXCESS");
     }
 
     /** 이력이 생긴 품목은 단위를 잠그고 논리 삭제 뒤에도 과거 변동을 보존한다. */
@@ -2566,6 +2761,9 @@ class InventoryApiIntegrationTest {
                     DELETE a FROM stock_receipt_request a JOIN store s ON s.id = a.store_id
                     WHERE s.owner_id = ?
                     """, owner);
+            jdbc.update("DELETE FROM email_delivery WHERE notification_id IN "
+                    + "(SELECT id FROM notification WHERE owner_id = ?)", owner);
+            jdbc.update("DELETE FROM notification WHERE owner_id = ?", owner);
             // 정정·취소 행이 원본 변동을 참조하므로 원본보다 먼저 삭제한다.
             jdbc.update("""
                     DELETE m FROM stock_movement m JOIN stock_balance b ON b.id = m.stock_balance_id
@@ -2615,25 +2813,22 @@ class InventoryApiIntegrationTest {
         return initialStock(fixture, item, 0).andReturn().getResponse().getStatus();
     }
 
-    /** 초기 재고 API의 점포 잠금을 거치지 않고 각 작업자의 트랜잭션에서 1개를 차감한다. */
+    /** 별도 작업자 스레드에서 실제 출고 서비스를 호출해 마지막 1개를 경쟁한다. */
     private boolean deductLastUnit(StoreFixture fixture, long item, CountDownLatch ready, CountDownLatch start) {
+        ready.countDown();
         try {
-            transaction.executeWithoutResult(status -> {
-                ready.countDown();
-                try {
-                    if (!start.await(10, TimeUnit.SECONDS)) {
-                        throw new IllegalStateException("동시 차감 시작 신호가 도착하지 않았습니다.");
-                    }
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException("동시 차감 준비가 중단됐습니다.", interrupted);
-                }
-                applyDelta(fixture, item, -1);
-            });
+            if (!start.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("동시 차감 시작 신호가 도착하지 않았습니다.");
+            }
+            deductions.createIssue(fixture.login().principal(), fixture.storeId(),
+                    new StockDeductionRequest.Issue(item, 1, false));
             return true;
         } catch (BusinessException denied) {
             assertThat(denied.code()).isEqualTo(ErrorCode.INSUFFICIENT_STOCK);
             return false;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("동시 차감 준비가 중단됐습니다.", interrupted);
         }
     }
 
@@ -2728,6 +2923,69 @@ class InventoryApiIntegrationTest {
         byte[] body = postItem(fixture, ITEM_JSON).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsByteArray();
         return json.readTree(body).get("data").get("id").asLong();
+    }
+
+    private long createItemWithThreshold(StoreFixture fixture, String name, int shortageThreshold) throws Exception {
+        return createItemWithThresholds(fixture, name, shortageThreshold, 30);
+    }
+
+    private long createItemWithThresholds(StoreFixture fixture, String name,
+                                          Integer shortageThreshold, Integer overstockThreshold) throws Exception {
+        String body = ITEM_JSON.replace("\"name\":\"원두\"", "\"name\":\"" + name + "\"")
+                .replace("\"shortageThreshold\":10", "\"shortageThreshold\":" + shortageThreshold)
+                .replace("\"overstockThreshold\":30", "\"overstockThreshold\":" + overstockThreshold);
+        byte[] response = postItem(fixture, body).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsByteArray();
+        return json.readTree(response).get("data").get("id").asLong();
+    }
+
+    private void enableHeaderOnly(StoreFixture... stores) {
+        for (StoreFixture store : stores) {
+            jdbc.update("UPDATE store SET stock_header_enabled = TRUE, stock_email_enabled = FALSE WHERE id = ?",
+                    store.storeId());
+        }
+    }
+
+    private void runAtNotificationSaveBarrier(Runnable first, Runnable second) throws Exception {
+        CyclicBarrier bothSavingAlerts = new CyclicBarrier(2);
+        doAnswer(invocation -> {
+            bothSavingAlerts.await(20, TimeUnit.SECONDS);
+            Notification notification = invocation.getArgument(0);
+            entityManager.persist(notification);
+            return notification;
+        }).when(notifications).save(any(Notification.class));
+
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            Future<?> firstResult = workers.submit(first);
+            Future<?> secondResult = workers.submit(second);
+            firstResult.get(40, TimeUnit.SECONDS);
+            secondResult.get(40, TimeUnit.SECONDS);
+        }
+    }
+
+    private void assertConcurrentAlertResult(StoreFixture store, long item, long quantity,
+                                             long expectedMovementCount, String type) {
+        assertThat(balanceValue(item, "quantity")).isEqualTo(quantity);
+        assertThat(movementCount(item)).isEqualTo(expectedMovementCount);
+        assertThat(stockAlertCount(store.storeId(), item, type)).isEqualTo(1);
+    }
+
+    private long stockAlertCount(long storeId, long itemId) {
+        return stockAlertCount(storeId, itemId, "STOCK_SHORTAGE");
+    }
+
+    private long stockAlertCount(long storeId, long itemId, String type) {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM notification
+                WHERE store_id = ? AND item_id = ? AND type_code = ? AND header_visible = TRUE
+                """, Long.class, storeId, itemId, type);
+    }
+
+    private long issueMovementCount(long itemId) {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM stock_movement m JOIN stock_balance b ON b.id = m.stock_balance_id
+                WHERE b.item_id = ? AND m.movement_type IN ('CONSUMPTION_ISSUE', 'OTHER_ISSUE')
+                """, Long.class, itemId);
     }
 
     private StoreFixture createStore() {
