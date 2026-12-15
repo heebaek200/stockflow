@@ -21,19 +21,18 @@ class StockAlertScheduleServiceTest {
 
     /** 예약 시각에 맞은 지속 경고에 대해 한국 날짜 키로 알림 생성을 요청한다. */
     @Test
-    void createsDailyAlertForCurrentStockStateAtConfiguredTime() {
+    void delegatesEachDueCandidateToProcessor() {
         StockBalanceRepository balances = mock(StockBalanceRepository.class);
-        NotificationCreationService notifications = mock(NotificationCreationService.class);
+        StockAlertProcessor processor = mock(StockAlertProcessor.class);
         StockAlertCandidate candidate = new StockAlertCandidate(
                 1L, 2L, 3L, NotificationType.STOCK_SHORTAGE, false, true);
         when(balances.findStockAlertsDueBefore(LocalTime.of(10, 1))).thenReturn(List.of(candidate));
         StockAlertScheduleService service = new StockAlertScheduleService(
-                balances, notifications, Clock.fixed(NOW, ZoneOffset.UTC));
+                balances, processor, Clock.fixed(NOW, ZoneOffset.UTC));
 
         service.createDueStockAlerts();
 
         verify(balances).findStockAlertsDueBefore(LocalTime.of(10, 1));
-        verify(notifications).createStockAlert(1L, 2L, 3L, NotificationType.STOCK_SHORTAGE,
-                LocalDate.of(2026, 12, 14), LocalDateTime.ofInstant(NOW, ZoneOffset.UTC), false, true);
+        verify(processor).processStockAlert(1L, 2L, 3L);
     }
 }

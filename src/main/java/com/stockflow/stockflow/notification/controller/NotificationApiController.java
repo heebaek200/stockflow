@@ -7,6 +7,7 @@ import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.notification.dto.NotificationPageRequest;
 import com.stockflow.stockflow.notification.dto.NotificationResponse;
 import com.stockflow.stockflow.notification.service.NotificationService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,15 +18,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 점주의 헤더 알림 조회와 읽음 처리 API를 제공한다. */
+@RequiredArgsConstructor
 @RestController
 @RequestMapping(path = "/api/notifications", produces = MediaType.APPLICATION_JSON_VALUE)
 public class NotificationApiController {
 
     private final NotificationService notifications;
-
-    public NotificationApiController(NotificationService notifications) {
-        this.notifications = notifications;
-    }
 
     /** 헤더 알림 목록과 전체 미열람 건수를 반환한다. */
     @GetMapping

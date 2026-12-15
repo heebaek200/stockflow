@@ -13,6 +13,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -50,4 +51,13 @@ public class EmailDelivery {
 
     @Column(name = "sent_at", columnDefinition = "DATETIME(6)")
     private LocalDateTime sentAt;
+
+    /** 알림의 최초 발송을 대기하는 행을 만든다. */
+    public static EmailDelivery pending(Notification notification) {
+        EmailDelivery delivery = new EmailDelivery();
+        delivery.notification = Objects.requireNonNull(notification, "notification");
+        delivery.status = EmailDeliveryStatus.PENDING;
+        delivery.attemptCount = 0;
+        return delivery;
+    }
 }

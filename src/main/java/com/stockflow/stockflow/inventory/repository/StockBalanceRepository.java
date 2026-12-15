@@ -16,7 +16,7 @@ import org.springframework.data.repository.query.Param;
 /** 품목별 현재고를 조회하고 재고 변경을 직렬화한다. */
 public interface StockBalanceRepository extends JpaRepository<StockBalance, Long> {
 
-    /** 예약 시각이 지난 점포 중 현재 부족·과잉 상태인 활성 품목을 조회한다. */
+    /** 예약 시각이 지난 현재 부족·과잉 상태의 활성 품목을 조회한다. 채널은 처리 시 최신 값으로 확인한다. */
     @Query("""
             SELECT new com.stockflow.stockflow.notification.dto.StockAlertCandidate(
                 s.owner.id, s.id, i.id,

@@ -13,7 +13,6 @@ import com.stockflow.stockflow._core.config.AuthSettings;
 import com.stockflow.stockflow.notification.entity.EmailDelivery;
 import com.stockflow.stockflow.notification.entity.Notification;
 import com.stockflow.stockflow.notification.enums.NotificationType;
-import com.stockflow.stockflow.notification.repository.EmailDeliveryRepository;
 import com.stockflow.stockflow.store.entity.Store;
 import java.net.URI;
 import java.time.Clock;
@@ -39,11 +38,11 @@ class EmailDeliveryServiceTest {
     /** SMTP 발송 성공 시 메일 내용과 SENT 상태, 시도 시각을 기록한다. */
     @Test
     void sendsStockNotificationAndRecordsSuccess() {
-        EmailDeliveryRepository deliveries = mock(EmailDeliveryRepository.class);
+        EmailDeliveryStateService deliveries = mock(EmailDeliveryStateService.class);
         JavaMailSender mailSender = mock(JavaMailSender.class);
         EmailDelivery delivery = stockDelivery();
-        when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenReturn(1);
-        when(deliveries.findForSendingByNotificationId(10L)).thenReturn(Optional.of(delivery));
+        when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenReturn(true);
+        when(deliveries.findForSending(10L)).thenReturn(Optional.of(delivery));
         when(deliveries.markSent(10L, NOW_UTC)).thenReturn(1);
         EmailDeliveryService service = service(deliveries, mailSender);
 
@@ -63,11 +62,11 @@ class EmailDeliveryServiceTest {
     /** 이용권 메일은 7일 문구와 점주 계정의 모든 점포 적용 안내를 포함한다. */
     @Test
     void includesAccountWideExpiryInformationInEntitlementEmail() {
-        EmailDeliveryRepository deliveries = mock(EmailDeliveryRepository.class);
+        EmailDeliveryStateService deliveries = mock(EmailDeliveryStateService.class);
         JavaMailSender mailSender = mock(JavaMailSender.class);
         EmailDelivery delivery = expiryDelivery();
-        when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenReturn(1);
-        when(deliveries.findForSendingByNotificationId(10L)).thenReturn(Optional.of(delivery));
+        when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenReturn(true);
+        when(deliveries.findForSending(10L)).thenReturn(Optional.of(delivery));
         when(deliveries.markSent(10L, NOW_UTC)).thenReturn(1);
         EmailDeliveryService service = service(deliveries, mailSender);
 
@@ -84,11 +83,11 @@ class EmailDeliveryServiceTest {
     /** SMTP 실패는 같은 발송 행에 FAILED로 기록하고 예외를 재시도하지 않는다. */
     @Test
     void recordsFailureWhenSmtpRejectsMessage() {
-        EmailDeliveryRepository deliveries = mock(EmailDeliveryRepository.class);
+        EmailDeliveryStateService deliveries = mock(EmailDeliveryStateService.class);
         JavaMailSender mailSender = mock(JavaMailSender.class);
         EmailDelivery delivery = stockDelivery();
-        when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenReturn(1);
-        when(deliveries.findForSendingByNotificationId(10L)).thenReturn(Optional.of(delivery));
+        when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenReturn(true);
+        when(deliveries.findForSending(10L)).thenReturn(Optional.of(delivery));
         org.mockito.Mockito.doThrow(new MailSendException("SMTP unavailable"))
                 .when(mailSender).send(any(SimpleMailMessage.class));
         EmailDeliveryService service = service(deliveries, mailSender);
@@ -102,26 +101,26 @@ class EmailDeliveryServiceTest {
     /** 이미 시도했거나 발송된 행은 중복 이메일을 보내지 않는다. */
     @Test
     void skipsDeliveryWhenAttemptWasAlreadyClaimed() {
-        EmailDeliveryRepository deliveries = mock(EmailDeliveryRepository.class);
+        EmailDeliveryStateService deliveries = mock(EmailDeliveryStateService.class);
         JavaMailSender mailSender = mock(JavaMailSender.class);
-        when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenReturn(0);
+        when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenReturn(false);
         EmailDeliveryService service = service(deliveries, mailSender);
 
         service.sendIfPending(10L);
 
         verify(mailSender, never()).send(any(SimpleMailMessage.class));
-        verify(deliveries, never()).findForSendingByNotificationId(10L);
+        verify(deliveries, never()).findForSending(10L);
     }
 
     /** 두 서비스 인스턴스가 동시에 실행돼도 저장소의 원자 선점 결과에 따라 한 번만 SMTP를 호출한다. */
     @Test
     void concurrentServiceInstancesSendOnlyForTheSuccessfulClaim() throws Exception {
-        EmailDeliveryRepository deliveries = mock(EmailDeliveryRepository.class);
+        EmailDeliveryStateService deliveries = mock(EmailDeliveryStateService.class);
         JavaMailSender mailSender = mock(JavaMailSender.class);
         EmailDelivery delivery = stockDelivery();
         when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenAnswer(invocation ->
-                claimed.compareAndSet(false, true) ? 1 : 0);
-        when(deliveries.findForSendingByNotificationId(10L)).thenReturn(Optional.of(delivery));
+                claimed.compareAndSet(false, true));
+        when(deliveries.findForSending(10L)).thenReturn(Optional.of(delivery));
         when(deliveries.markSent(10L, NOW_UTC)).thenReturn(1);
         EmailDeliveryService firstInstance = service(deliveries, mailSender);
         EmailDeliveryService secondInstance = service(deliveries, mailSender);
@@ -157,7 +156,7 @@ class EmailDeliveryServiceTest {
         }
     }
 
-    private static EmailDeliveryService service(EmailDeliveryRepository deliveries, JavaMailSender sender) {
+    private static EmailDeliveryService service(EmailDeliveryStateService deliveries, JavaMailSender sender) {
         AuthSettings settings = new AuthSettings(URI.create("https://localhost"), null, null, null,
                 "stockflow@example.test", null);
         return new EmailDeliveryService(deliveries, sender, Clock.fixed(NOW, ZoneOffset.UTC), settings);

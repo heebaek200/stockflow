@@ -1,13 +1,21 @@
 package com.stockflow.stockflow.notification.service;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.stockflow.stockflow.account.entity.Owner;
+import com.stockflow.stockflow.inventory.entity.Item;
+import com.stockflow.stockflow.notification.entity.EmailDelivery;
+import com.stockflow.stockflow.notification.entity.Notification;
+import com.stockflow.stockflow.notification.enums.NotificationType;
 import com.stockflow.stockflow.notification.event.NotificationEmailRequested;
 import com.stockflow.stockflow.notification.repository.EmailDeliveryRepository;
 import com.stockflow.stockflow.notification.repository.NotificationRepository;
+import com.stockflow.stockflow.store.entity.Store;
+import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -17,21 +25,28 @@ import org.springframework.context.ApplicationEventPublisher;
 class NotificationCreationServiceTest {
 
     @Test
-    void createsEmailDeliveryAndPublishesAfterCommitRequestWhenEmailIsEnabled() {
+    void savesNotificationAndEmailDeliveryBeforePublishingWhenEmailIsEnabled() {
         NotificationRepository notifications = mock(NotificationRepository.class);
         EmailDeliveryRepository deliveries = mock(EmailDeliveryRepository.class);
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-        when(notifications.findIdByOwnerIdAndEventKey(1L, "stock:2:item:3:STOCK_SHORTAGE:2026-12-14"))
-                .thenReturn(Optional.of(10L));
-        NotificationCreationService service = new NotificationCreationService(notifications, deliveries, events);
+        EntityManager entityManager = mock(EntityManager.class);
+        Notification notification = mock(Notification.class);
+        when(notification.getId()).thenReturn(10L);
+        when(notifications.findLockedByOwnerIdAndEventKey(1L, "stock:2:item:3:STOCK_SHORTAGE:2026-12-14"))
+                .thenReturn(Optional.empty());
+        when(notifications.save(any(Notification.class))).thenReturn(notification);
+        when(deliveries.findLockedByNotificationId(10L)).thenReturn(Optional.empty());
+        when(entityManager.getReference(Owner.class, 1L)).thenReturn(mock(Owner.class));
+        when(entityManager.getReference(Store.class, 2L)).thenReturn(mock(Store.class));
+        when(entityManager.getReference(Item.class, 3L)).thenReturn(mock(Item.class));
+        NotificationCreationService service = new NotificationCreationService(
+                notifications, deliveries, events, entityManager);
 
-        service.createStockAlert(1L, 2L, 3L,
-                com.stockflow.stockflow.notification.enums.NotificationType.STOCK_SHORTAGE,
+        service.createStockAlert(1L, 2L, 3L, NotificationType.STOCK_SHORTAGE,
                 LocalDate.of(2026, 12, 14), LocalDateTime.of(2026, 12, 14, 1, 0), true, true);
 
-        verify(notifications).insertIfAbsent(1L, 2L, 3L, "STOCK_SHORTAGE",
-                "stock:2:item:3:STOCK_SHORTAGE:2026-12-14", LocalDateTime.of(2026, 12, 14, 1, 0), true);
-        verify(deliveries).insertIfAbsent(10L);
+        verify(notifications).save(any(Notification.class));
+        verify(deliveries).save(any(EmailDelivery.class));
         verify(events).publishEvent(new NotificationEmailRequested(10L));
     }
 
@@ -40,13 +55,21 @@ class NotificationCreationServiceTest {
         NotificationRepository notifications = mock(NotificationRepository.class);
         EmailDeliveryRepository deliveries = mock(EmailDeliveryRepository.class);
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-        NotificationCreationService service = new NotificationCreationService(notifications, deliveries, events);
+        EntityManager entityManager = mock(EntityManager.class);
+        when(notifications.findLockedByOwnerIdAndEventKey(1L, "stock:2:item:3:STOCK_SHORTAGE:2026-12-14"))
+                .thenReturn(Optional.empty());
+        when(notifications.save(any(Notification.class))).thenReturn(mock(Notification.class));
+        when(entityManager.getReference(Owner.class, 1L)).thenReturn(mock(Owner.class));
+        when(entityManager.getReference(Store.class, 2L)).thenReturn(mock(Store.class));
+        when(entityManager.getReference(Item.class, 3L)).thenReturn(mock(Item.class));
+        NotificationCreationService service = new NotificationCreationService(
+                notifications, deliveries, events, entityManager);
 
-        service.createStockAlert(1L, 2L, 3L,
-                com.stockflow.stockflow.notification.enums.NotificationType.STOCK_SHORTAGE,
+        service.createStockAlert(1L, 2L, 3L, NotificationType.STOCK_SHORTAGE,
                 LocalDate.of(2026, 12, 14), LocalDateTime.of(2026, 12, 14, 1, 0), true, false);
 
-        verify(deliveries, never()).insertIfAbsent(10L);
-        verify(events, never()).publishEvent(org.mockito.ArgumentMatchers.any());
+        verify(notifications).save(any(Notification.class));
+        verify(deliveries, never()).save(any(EmailDelivery.class));
+        verify(events, never()).publishEvent(any());
     }
 }

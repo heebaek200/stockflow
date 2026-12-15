@@ -5,7 +5,6 @@ import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.notification.entity.EmailDelivery;
 import com.stockflow.stockflow.notification.entity.Notification;
 import com.stockflow.stockflow.notification.enums.NotificationType;
-import com.stockflow.stockflow.notification.repository.EmailDeliveryRepository;
 import com.stockflow.stockflow.store.entity.Store;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -16,39 +15,36 @@ import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 /** 알림 이메일을 한 번 발송하고 SMTP 접수 결과를 기록한다. */
 @Slf4j
 @Service
 public class EmailDeliveryService {
 
-    private final EmailDeliveryRepository deliveries;
+    private final EmailDeliveryStateService deliveryState;
     private final JavaMailSender mailSender;
     private final Clock clock;
     private final String mailFrom;
 
-    public EmailDeliveryService(EmailDeliveryRepository deliveries, JavaMailSender mailSender,
+    public EmailDeliveryService(EmailDeliveryStateService deliveryState, JavaMailSender mailSender,
                                 Clock clock, AuthSettings settings) {
-        this.deliveries = deliveries;
+        this.deliveryState = deliveryState;
         this.mailSender = mailSender;
         this.clock = clock;
         this.mailFrom = settings.mailFrom();
     }
 
     /** 이미 처리된 발송 행은 건너뛰고 최초 SMTP 시도 결과만 저장한다. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void sendIfPending(long notificationId) {
         LocalDateTime attemptedAt = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        if (deliveries.claimInitialAttempt(notificationId, attemptedAt) != 1) {
+        if (!deliveryState.claimInitialAttempt(notificationId, attemptedAt)) {
             return;
         }
 
-        EmailDelivery delivery = deliveries.findForSendingByNotificationId(notificationId)
+        EmailDelivery delivery = deliveryState.findForSending(notificationId)
                 .orElseThrow(() -> new IllegalStateException("이메일 발송 행이 없습니다."));
         if (mailFrom == null || mailFrom.isBlank()) {
-            deliveries.markFailed(notificationId);
+            deliveryState.markFailed(notificationId);
             return;
         }
 
@@ -56,11 +52,11 @@ public class EmailDeliveryService {
         message.setFrom(mailFrom);
         try {
             mailSender.send(message);
-            if (deliveries.markSent(notificationId, attemptedAt) != 1) {
+            if (deliveryState.markSent(notificationId, attemptedAt) != 1) {
                 throw new IllegalStateException("이메일 발송 성공 상태를 저장하지 못했습니다.");
             }
         } catch (MailException failure) {
-            deliveries.markFailed(notificationId);
+            deliveryState.markFailed(notificationId);
             // SMTP 예외에 자격 증명이나 수신 주소가 포함될 수 있어 상세 내용을 기록하지 않는다.
             log.warn("알림 이메일 SMTP 발송 실패: notificationId={}", notificationId);
         }

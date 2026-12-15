@@ -1,9 +1,14 @@
 package com.stockflow.stockflow.notification.repository;
 
 import com.stockflow.stockflow.notification.entity.EmailDelivery;
+
+import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -11,24 +16,21 @@ import org.springframework.data.repository.query.Param;
 /** 이메일 발송의 기본 저장 및 조회를 제공한다. */
 public interface EmailDeliveryRepository extends JpaRepository<EmailDelivery, Long> {
 
-    /** 알림마다 PENDING 발송 행을 멱등하게 추가한다. */
-    @Modifying(flushAutomatically = true)
-    @Query(value = """
-            INSERT INTO email_delivery (notification_id, status, attempt_count)
-            VALUES (:notificationId, 'PENDING', 0)
-            ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)
-            """, nativeQuery = true)
-    void insertIfAbsent(@Param("notificationId") long notificationId);
+    /** 잠근 알림에 연결된 이메일 발송 기록이 있는지 조회한다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT d FROM EmailDelivery d WHERE d.notification.id = :notificationId")
+    Optional<EmailDelivery> findLockedByNotificationId(@Param("notificationId") long notificationId);
 
-    /** 여러 서버 중 한 곳만 최초 발송 시도를 소유하도록 PENDING 행을 원자적으로 선점한다. */
+    /** 발송 대기 중이고 아직 시도하지 않은 한 건만 원자적으로 선점한다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(value = """
-            UPDATE email_delivery
-            SET attempt_count = attempt_count + 1, last_attempt_at = :attemptedAt
-            WHERE notification_id = :notificationId
-              AND status = 'PENDING'
-              AND attempt_count = 0
-            """, nativeQuery = true)
+    @Query("""
+            UPDATE EmailDelivery d
+               SET d.attemptCount = d.attemptCount + 1,
+                   d.lastAttemptAt = :attemptedAt
+             WHERE d.notification.id = :notificationId
+               AND d.status = com.stockflow.stockflow.notification.enums.EmailDeliveryStatus.PENDING
+               AND d.attemptCount = 0
+            """)
     int claimInitialAttempt(@Param("notificationId") long notificationId,
                             @Param("attemptedAt") LocalDateTime attemptedAt);
 
@@ -62,4 +64,12 @@ public interface EmailDeliveryRepository extends JpaRepository<EmailDelivery, Lo
               AND d.status = com.stockflow.stockflow.notification.enums.EmailDeliveryStatus.PENDING
             """)
     int markFailed(@Param("notificationId") long notificationId);
+
+    @Query("""
+       SELECT d.notification.id FROM EmailDelivery d
+       WHERE d.status = com.stockflow.stockflow.notification.enums.EmailDeliveryStatus.PENDING
+         AND d.attemptCount = 0
+       ORDER BY d.notification.id
+       """)
+    List<Long> findUnattemptedNotificationIds(Pageable pageable);
 }

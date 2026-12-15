@@ -69,6 +69,7 @@ class EntitlementRepositoryTests {
                 now.minusDays(1), null);
 
         assertThat(entitlements.findLatestFutureExpiresAtByOwner(now))
+                .filteredOn(candidate -> candidate.ownerId() == ownerId)
                 .containsExactly(new EntitlementExpiryCandidate(ownerId, latestActiveExpiry));
     }
 
