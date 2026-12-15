@@ -169,14 +169,14 @@ function ReceiptDetail({receipt, itemById, canCorrect, canCancel, stocks, onCorr
                 <p className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-white/80 px-3 py-2 text-sm text-[#26392d]">{recentRevisionReason.reason}</p>
             </aside>}
             {!receipt.cancelled && canCorrect && <div className="space-y-3">
-                {receipt.items.map(line => <details key={`${line.lineId}:${line.effectiveQuantity}`}
+                {receipt.items.map(line => <details key={line.lineId}
                     className="group rounded-xl border border-[#dce4dc] bg-white">
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 font-semibold text-[#214a34] hover:bg-[#f5f8f4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#326047]">
                         <span>수량 정정 · {itemById.get(String(line.itemId))?.name ?? `품목 #${line.itemId}`}</span>
                         <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#e8f0e8] text-lg leading-none group-open:rotate-45">+</span>
                     </summary>
                     <div className="border-t border-[#e5ece5] p-3 sm:p-4">
-                        <AdjustmentForm key={`${line.lineId}:${line.effectiveQuantity}:form`}
+                        <AdjustmentForm key={`${line.lineId}:form`}
                             title="정정 내용 입력" submitLabel="수량 정정 저장"
                             initialQuantity={line.effectiveQuantity}
                             onSubmit={body => onCorrectLine(receipt.id, line.lineId, body)}

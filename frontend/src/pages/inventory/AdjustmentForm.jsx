@@ -17,7 +17,11 @@ export function AdjustmentForm({title, submitLabel = title, initialQuantity, ini
         setPending(true)
         setError(undefined)
         try {
-            await onSubmit({quantity, amount, reason: reason.trim()})
+            const saved = await onSubmit({quantity, amount, reason: reason.trim()})
+            // 성공한 정정은 서버에 저장한 값으로 폼을 맞추고 사유를 비운다. 재조회 동작은 폼 값을 건드리지 않는다.
+            setQuantity(String(saved?.effectiveQuantity ?? saved?.quantity ?? quantity))
+            setAmount(String(saved?.effectiveAmount ?? saved?.amount ?? amount))
+            setReason('')
         } catch (failure) {
             setError(failure)
         } finally {
@@ -38,7 +42,7 @@ export function AdjustmentForm({title, submitLabel = title, initialQuantity, ini
         }
     }
 
-    return <form className="grid gap-3 rounded-lg border border-[#dce4dc] p-3" onSubmit={submit}>
+    return <form className="grid content-start gap-3 rounded-lg border border-[#dce4dc] p-3" onSubmit={submit}>
         <h4 className="font-semibold">{title}</h4>
         {initialQuantity !== undefined && <TextField label="정정 후 수량" name="quantity" type="number" min="1" step="1"
             required value={quantity} onChange={event => setQuantity(event.target.value)} error={error?.fields?.quantity} disabled={pending} />}
@@ -53,6 +57,8 @@ export function AdjustmentForm({title, submitLabel = title, initialQuantity, ini
         </label>
         <FormError error={error} />
         {error && onRefresh && <Button type="button" secondary disabled={pending} onClick={refresh}>최신 상태 다시 조회</Button>}
-        <Button type="submit" disabled={pending}>{pending ? '처리 중…' : submitLabel}</Button>
+        <div className={initialQuantity === undefined ? 'justify-self-start' : ''}>
+            <Button type="submit" disabled={pending}>{pending ? '처리 중…' : submitLabel}</Button>
+        </div>
     </form>
 }

@@ -25,11 +25,14 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     const [stockMessage, setStockMessage] = useState('')
     const [mutationStocks, setMutationStocks] = useState([])
     const [recentRevisionReason, setRecentRevisionReason] = useState()
+    const [stockRefreshToken, setStockRefreshToken] = useState(0)
     const [unknownSave, setUnknownSave] = useState(() => readPendingAttempt(attemptStorageKey))
     const [retryError, setRetryError] = useState()
     const [createFormKey, setCreateFormKey] = useState(0)
     const accessCheck = useRef(null)
     const saving = useRef(false)
+    const selectedReceiptIdRef = useRef('')
+    const receiptDetailRequestRef = useRef(0)
 
     const canCreate = account?.role === 'OWNER'
         ? account.ownerContext?.entitlementState === 'ACTIVE'
@@ -136,17 +139,21 @@ export function ReceiptsPage({account, storeId, onApiError}) {
 
     useEffect(() => {
         if (!selected) {
+            receiptDetailRequestRef.current += 1
             setDetail({})
             return undefined
         }
 
+        const requestId = ++receiptDetailRequestRef.current
         let active = true
         setDetail({loading: true})
 
         getReceipt(storeId, selected.id).then(result => {
-            if (active) setDetail({result})
+            if (active && requestId === receiptDetailRequestRef.current
+                && selectedReceiptIdRef.current === String(selected.id)) setDetail({result})
         }).catch(error => {
-            if (!active) return
+            if (!active || requestId !== receiptDetailRequestRef.current
+                || selectedReceiptIdRef.current !== String(selected.id)) return
             setDetail({error})
             void reportReadError(error)
         })
@@ -159,15 +166,24 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     async function refreshAfterMutation(receiptId, result, message) {
         setCreatedStocks(result.stocks ?? [])
         setStockMessage(message)
-        setMutationStocks(result.stocks ?? [])
+        setStockRefreshToken(value => value + 1)
+        if (selectedReceiptIdRef.current === String(receiptId)) {
+            receiptDetailRequestRef.current += 1
+            setMutationStocks(result.stocks ?? [])
+        }
         setQuery(current => ({...current}))
-        setSelected(current => String(current?.id ?? '') === String(receiptId)
-            ? {...current, reload: (current.reload ?? 0) + 1} : current)
+        if (selectedReceiptIdRef.current === String(receiptId)) {
+            setSelected(current => String(current?.id ?? '') === String(receiptId)
+                ? {...current, reload: (current.reload ?? 0) + 1} : current)
+        }
     }
 
     async function refreshReceiptDetail(receiptId) {
-        const current = await getReceipt(storeId, receiptId)
+        const targetId = String(receiptId)
+        const requestId = ++receiptDetailRequestRef.current
+        const current = await getReceipt(storeId, targetId)
         const stocks = await Promise.all(current.items.map(line => getItemStock(storeId, line.itemId)))
+        if (selectedReceiptIdRef.current !== targetId || receiptDetailRequestRef.current !== requestId) return
         setDetail({result: current})
         setMutationStocks(stocks)
         setQuery(value => ({...value}))
@@ -176,6 +192,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     async function correctLine(receiptId, lineId, body) {
         const result = await correctReceiptLine(storeId, receiptId, lineId, body)
         await refreshAfterMutation(receiptId, result, '입고 수량 정정 후 현재고를 갱신했습니다.')
+        return {quantity: body.quantity}
     }
 
     async function cancelWholeReceipt(receiptId, body) {
@@ -185,11 +202,13 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     }
 
     function search(filters) {
+        selectedReceiptIdRef.current = ''
         setSelected(undefined)
         setQuery({page: 0, filters})
     }
 
     function changePage(page) {
+        selectedReceiptIdRef.current = ''
         setSelected(undefined)
         setQuery(current => ({...current, page}))
     }
@@ -261,7 +280,10 @@ export function ReceiptsPage({account, storeId, onApiError}) {
 
         sessionStorage.removeItem(attemptStorageKey)
         setCreatedStocks(created.stocks)
+        setStockRefreshToken(value => value + 1)
         setStockMessage('실입고를 저장했습니다.')
+        selectedReceiptIdRef.current = String(created.id)
+        setMutationStocks([])
         setSelected({id: created.id})
         setQuery(current => ({...current, page: 0}))
     }
@@ -299,7 +321,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
 
             {showCreateForm && (
                 <ReceiptCreateForm key={createFormKey} storeId={storeId} items={items}
-                                   onSave={saveReceipt} onReadError={reportReadError}
+                                   onSave={saveReceipt} onReadError={reportReadError} stockRefreshToken={stockRefreshToken}
                                    retryError={retryError} onClearRetryError={() => setRetryError(undefined)}
                                    outcomeUnknown={Boolean(unknownSave)} initialBody={unknownSave?.body}/>
             )}
@@ -325,7 +347,11 @@ export function ReceiptsPage({account, storeId, onApiError}) {
 
             <ReceiptHistory items={items} page={query.page} listing={listing} detail={detail}
                             selectedId={selected?.id} onSearch={search} onPageChange={changePage}
-                            onSelect={id => { setMutationStocks([]); setSelected({id, reload: 0}) }}
+                            onSelect={id => {
+                                selectedReceiptIdRef.current = String(id)
+                                setMutationStocks([])
+                                setSelected({id, reload: 0})
+                            }}
                             onRetry={() => setQuery(current => ({...current}))} canCorrect={canCorrect}
                             canCancel={canCancel} stocks={mutationStocks} onCorrectLine={correctLine}
                              onCancelReceipt={cancelWholeReceipt} onRefreshDetail={refreshReceiptDetail}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { cancelSale, correctSale, createIssue, createSale, getItemStock, getSale, listItems, listSales } from '../../api/inventoryApi.js'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
@@ -22,6 +22,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
     const [itemsState, setItemsState] = useState({ pending: true, items: [] })
     const [itemId, setItemId] = useState('')
     const [stockState, setStockState] = useState({ pending: false })
+    const [stockRefreshToken, setStockRefreshToken] = useState(0)
     const [quantity, setQuantity] = useState('1')
     const [amount, setAmount] = useState('')
     const [amountEdited, setAmountEdited] = useState(false)
@@ -37,6 +38,9 @@ export function StockDeductionPage({ account, storeId, mode }) {
     const [saleDetail, setSaleDetail] = useState({})
     const [saleMutationStocks, setSaleMutationStocks] = useState([])
     const [recentSaleCancellationReason, setRecentSaleCancellationReason] = useState()
+    const selectedSaleIdRef = useRef('')
+    const saleDetailRequestRef = useRef(0)
+    const itemIdRef = useRef('')
     const save = useRequestState()
 
     const eligibleItems = useMemo(() => isSale
@@ -50,7 +54,11 @@ export function StockDeductionPage({ account, storeId, mode }) {
         loadAllItems(storeId).then(items => {
             if (!active) return
             setItemsState({ items, pending: false })
-            setItemId(current => eligibleId(current, items, isSale))
+            setItemId(current => {
+                const next = eligibleId(current, items, isSale)
+                itemIdRef.current = next
+                return next
+            })
         }).catch(error => {
             if (active) setItemsState({ error, items: [], pending: false })
         })
@@ -70,7 +78,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
             if (active) setStockState({ error, pending: false })
         })
         return () => { active = false }
-    }, [storeId, itemId, selectedItem])
+    }, [storeId, itemId, selectedItem, stockRefreshToken])
 
     useEffect(() => {
         if (!isSale || amountEdited) return
@@ -91,17 +99,24 @@ export function StockDeductionPage({ account, storeId, mode }) {
 
     useEffect(() => {
         if (!selectedSaleId || !isOwner) return undefined
+        const requestId = ++saleDetailRequestRef.current
         let active = true
         setSaleDetail({ pending: true })
         getSale(storeId, selectedSaleId).then(result => {
-            if (active) setSaleDetail({ result })
+            if (active && requestId === saleDetailRequestRef.current
+                && selectedSaleIdRef.current === selectedSaleId) setSaleDetail({ result })
         }).catch(error => {
-            if (active) setSaleDetail({ error })
+            if (active && requestId === saleDetailRequestRef.current
+                && selectedSaleIdRef.current === selectedSaleId) setSaleDetail({ error })
         })
-        return () => { active = false }
+        return () => {
+            active = false
+            saleDetailRequestRef.current += 1
+        }
     }, [isOwner, saleDetailReload, selectedSaleId, storeId])
 
     function changeItem(event) {
+        itemIdRef.current = event.target.value
         setItemId(event.target.value)
         setAmountEdited(false)
         setSavedMessage('')
@@ -136,37 +151,52 @@ export function StockDeductionPage({ account, storeId, mode }) {
 
     function applyFilters(event) {
         event.preventDefault()
+        selectedSaleIdRef.current = ''
         setSelectedSaleId('')
         setSaleDetail({})
         setHistoryPage(0)
         setFilters({ ...draftFilters })
     }
 
-    async function refreshSaleAfterMutation(result) {
-        setSaleMutationStocks(result.stocks ?? [])
+    async function refreshSaleAfterMutation(saleId, result) {
+        saleDetailRequestRef.current += 1
+        const stocks = result.stocks ?? []
+        if (selectedSaleIdRef.current === String(saleId)) setSaleMutationStocks(stocks)
+        const selectedStock = stocks.find(stock => String(stock.itemId) === itemIdRef.current)
+        if (selectedStock) setStockState({stock: selectedStock, pending: false})
+        setStockRefreshToken(value => value + 1)
         setSaleDetailReload(value => value + 1)
         setHistoryReload(value => value + 1)
     }
 
     async function refreshSelectedSale() {
+        const saleId = selectedSaleIdRef.current
+        if (!saleId) return
+        const requestId = ++saleDetailRequestRef.current
+        const itemId = saleDetail.result?.itemId
         const [result, stock] = await Promise.all([
-            getSale(storeId, selectedSaleId),
-            getItemStock(storeId, saleDetail.result.itemId),
+            getSale(storeId, saleId),
+            getItemStock(storeId, itemId),
         ])
+        if (selectedSaleIdRef.current !== saleId || saleDetailRequestRef.current !== requestId) return
         setSaleDetail({result})
         setSaleMutationStocks([stock])
+        if (String(itemId) === itemIdRef.current) setStockState({stock, pending: false})
         setHistoryReload(value => value + 1)
     }
 
     async function correctSelectedSale(body) {
-        const result = await correctSale(storeId, selectedSaleId, body)
-        await refreshSaleAfterMutation(result)
+        const saleId = selectedSaleIdRef.current
+        const result = await correctSale(storeId, saleId, body)
+        await refreshSaleAfterMutation(saleId, result)
+        return {quantity: body.quantity, amount: body.amount}
     }
 
     async function cancelSelectedSale(body) {
-        const result = await cancelSale(storeId, selectedSaleId, body)
-        setRecentSaleCancellationReason({saleId: String(selectedSaleId), reason: body.reason})
-        await refreshSaleAfterMutation(result)
+        const saleId = selectedSaleIdRef.current
+        const result = await cancelSale(storeId, saleId, body)
+        setRecentSaleCancellationReason({saleId: String(saleId), reason: body.reason})
+        await refreshSaleAfterMutation(saleId, result)
     }
 
     const formError = save.error
@@ -280,6 +310,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
                                     <td className="whitespace-nowrap px-3 py-2">{formatWon(sale.effectiveAmount)}</td>
                                     <td className="px-3 py-2"><Button secondary onClick={() => {
                                         setSaleMutationStocks([])
+                                        selectedSaleIdRef.current = String(sale.id)
                                         setSelectedSaleId(String(sale.id))
                                         setSaleDetailReload(value => value + 1)
                                     }}>상세</Button></td>
@@ -322,7 +353,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
                         </li>)}</ul>
                     </section>}
                     {saleDetail.result && canMutateSale && !saleDetail.result.cancelled && <div className="mt-4 grid gap-3 lg:grid-cols-2">
-                        <AdjustmentForm key={`${saleDetail.result.id}:correction:${saleDetail.result.effectiveQuantity}:${saleDetail.result.effectiveAmount}`}
+                        <AdjustmentForm key={`${saleDetail.result.id}:correction`}
                             title="판매 정정" initialQuantity={saleDetail.result.effectiveQuantity}
                             initialAmount={saleDetail.result.effectiveAmount} includeAmount onSubmit={correctSelectedSale}
                             onRefresh={refreshSelectedSale}/>
