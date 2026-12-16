@@ -281,32 +281,37 @@ export async function signIn(role, credentials) {
 }
 
 /** Bind a request and its single retry to one login, and discard late results. */
-export async function requestWithSession(call) {
+export async function requestWithSession(call, { signal } = {}) {
+  if (signal?.aborted) throw requestAborted()
   synchronize()
   requireNoSocial()
   if (snapshot.status !== 'authenticated') throw changed()
   const generation = snapshot.generation
   const active = validSession() || await refresh(generation)
+  if (signal?.aborted) throw requestAborted()
   requireGeneration(generation)
   await verifyAccount(active)
   requireGeneration(generation)
   try {
-    const result = await call(active.accessToken)
+    const result = await call(active.accessToken, signal)
     requireGeneration(generation)
     return result
   } catch (error) {
     requireGeneration(generation)
+    if (signal?.aborted || error?.code === 'REQUEST_ABORTED') throw error
     if (!unauthenticated(error)) throw error
     const renewed = await refresh(generation, active.accessToken, active.version)
+    if (signal?.aborted) throw requestAborted()
     requireGeneration(generation)
     await verifyAccount(renewed)
     requireGeneration(generation)
     try {
-      const result = await call(renewed.accessToken)
+      const result = await call(renewed.accessToken, signal)
       requireGeneration(generation)
       return result
     } catch (failure) {
       requireGeneration(generation)
+      if (signal?.aborted || failure?.code === 'REQUEST_ABORTED') throw failure
       if (unauthenticated(failure)) {
         // A rejected retry is not evidence of expiry: it may already have been superseded.
         // Resolve it under the same lock as rotation/login without replaying the business call again.
@@ -316,6 +321,10 @@ export async function requestWithSession(call) {
       throw failure
     }
   }
+}
+
+function requestAborted() {
+  return new ApiError(0, { code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.' })
 }
 
 /** Serialize logout with cookie rotation and clear authentication in every tab. */
