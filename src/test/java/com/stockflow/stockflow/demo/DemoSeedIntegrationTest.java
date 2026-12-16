@@ -403,10 +403,14 @@ class DemoSeedIntegrationTest {
             assertThat(context.ownerContext().activeStoreIds())
                     .isEqualTo(hasSecondStore ? List.of(firstId, firstId + 1) : List.of(firstId));
             long staffStore = n <= 5 ? firstId + 1 : firstId;
-            assertThat(accounts.current(accounts.loginStaff(row[2], row[3]).principal()).staffContext())
-                    .isEqualTo(new CurrentAccount.StaffContext(staffStore, true, false));
-            assertThat(accounts.current(accounts.loginStaff(row[4], row[5]).principal()).staffContext())
-                    .isEqualTo(new CurrentAccount.StaffContext(staffStore, false, true));
+            var viewer = accounts.current(accounts.loginStaff(row[2], row[3]).principal()).staffContext();
+            assertThat(viewer.storeId()).isEqualTo(staffStore);
+            assertThat(viewer.canViewDashboard()).isTrue();
+            assertThat(viewer.canCorrectReceipt()).isFalse();
+            var corrector = accounts.current(accounts.loginStaff(row[4], row[5]).principal()).staffContext();
+            assertThat(corrector.storeId()).isEqualTo(staffStore);
+            assertThat(corrector.canViewDashboard()).isFalse();
+            assertThat(corrector.canCorrectReceipt()).isTrue();
             if (n == 7) {
                 verifyHistory(owner, firstStore);
             } else {
