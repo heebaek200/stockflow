@@ -37,6 +37,7 @@ class RecommendationAiExplanationRendererTest {
                 .containsSubsequence("권장 추가 발주량은 24" + label, "매장의 실제 소비 이력",
                         "3일간 예상 소비량은 15.125" + label, "예상 가용재고는 2" + label,
                         "안전재고는 2.01" + label, "최소 주문량 1" + label, "발주 단위 12" + label)
+                .containsOnlyOnce("발주 단위")
                 .doesNotContain("폐기 위험", "부족할 수", "상권");
     }
 
@@ -49,9 +50,11 @@ class RecommendationAiExplanationRendererTest {
                         RecommendationWarning.EXPIRY_RISK));
         String text = renderer.render(request, response(request,
                 List.of(SOURCE, DEMAND, AVAILABLE_STOCK, SAFETY_STOCK, RESULT)));
-        assertThat(text).containsSubsequence("상권의 참고 소비량", "24g", "실제 수요와", "입고일 전에", "폐기 위험")
+        assertThat(text).startsWith("권장 추가 발주량은 24g입니다.")
+                .containsSubsequence("상권의 참고 소비량", "최소 주문량 24g", "발주 단위 12g",
+                        "실제 수요와", "입고일 전에", "폐기 위험")
                 .containsOnlyOnce("실제 수요와").containsOnlyOnce("입고일 전에").containsOnlyOnce("폐기 위험")
-                .doesNotContain("최소 주문량");
+                .containsOnlyOnce("권장 추가 발주량").containsOnlyOnce("발주 단위");
     }
 
     @Test
@@ -62,6 +65,10 @@ class RecommendationAiExplanationRendererTest {
         assertThat(renderer.render(request, response(request, PARTS)))
                 .contains("추가 발주가 필요하지 않습니다", "최소 주문량을 적용하지 않았습니다")
                 .doesNotContain("12개");
+        // 0개에서 모델이 발주 조건을 생략했다면 서버도 그 문장을 추가하지 않는다.
+        assertThat(renderer.render(request, response(request, PARTS.subList(0, 5))))
+                .startsWith("현재 추가 발주가 필요하지 않습니다.")
+                .doesNotContain("최소 주문량", "발주 단위");
         assertThat(renderer.render(request, null)).isNull();
         assertThat(renderer.render(request, new RecommendationAiResponse(
                 36L, request.unit(), request.sourceType(), List.of(), PARTS))).isNull();

@@ -38,9 +38,24 @@ class RecommendationAiExplanationRenderer {
 
         List<String> sentences = new ArrayList<>();
 
-        // AI가 선택한 순서를 유지하면서 서버의 확정값으로 문장을 생성한다.
+        // 점주가 최종 권장 발주량을 먼저 확인할 수 있도록
+        // AI가 반환한 순서와 관계없이 결과를 가장 먼저 표시한다.
+        sentences.add(renderPart(request, RecommendationExplanationPart.RESULT));
+
+        // 결과를 제외한 나머지 설명은 AI가 선택한 순서를 유지한다.
+        // 이미 추가한 RESULT는 중복 생성하지 않는다.
         for (RecommendationExplanationPart part : response.parts()) {
-            sentences.add(renderPart(request, part));
+            if (part != RecommendationExplanationPart.RESULT) {
+                sentences.add(renderPart(request, part));
+            }
+        }
+
+        // 권장 발주량이 양수인데 AI가 발주 조건을 생략한 경우
+        // 서버에서 최소 주문량과 발주 단위 설명을 보충한다.
+        // 기존 응답에 포함되어 있다면 중복으로 생성하지 않는다.
+        if (request.recommendedQuantity() > 0
+                && !response.parts().contains(RecommendationExplanationPart.ORDER_RULE)) {
+            sentences.add(renderPart(request, RecommendationExplanationPart.ORDER_RULE));
         }
 
         // 경고는 AI의 선택과 관계없이 서버에서 확정한 내용을 모두 추가한다.

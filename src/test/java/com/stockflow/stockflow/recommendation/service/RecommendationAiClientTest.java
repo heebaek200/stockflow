@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.stockflow.stockflow.inventory.enums.InventoryUnit;
 import com.stockflow.stockflow.recommendation.dto.RecommendationAiRequest;
 import com.stockflow.stockflow.recommendation.enums.RecommendationDataSource;
+import com.stockflow.stockflow.recommendation.enums.RecommendationWarning;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,8 +44,40 @@ class RecommendationAiClientTest {
     }
 
     @Test
-    void usesSelectedOrderAndServerQuantity() {
-        assertThat(client(reply(VALID)).explain(1L, request)).startsWith("권장 추가 발주량은 24개입니다.");
+    void suppliesMissingOrderRuleForPositiveQuantity() {
+        // 추가 필요량 15개를 12개 단위로 올려 24개가 된 근거를 모델이 생략해도 표시한다.
+        assertThat(client(reply(VALID)).explain(1L, request))
+                .startsWith("권장 추가 발주량은 24개입니다.")
+                .containsOnlyOnce("최소 주문량 1개").containsOnlyOnce("발주 단위 12개");
+    }
+
+    /** 숫자가 실제 Enum 선언 순서와 일치해도 문자열 계약을 위반하면 설명을 폐기한다. */
+    @ParameterizedTest
+    @ValueSource(strings = {"unit", "sourceType", "parts", "combined"})
+    void rejectsEnumOrdinals(String field) {
+        String body = switch (field) {
+            case "unit" -> VALID.replace("\"EA\"", "0");
+            case "sourceType" -> VALID.replace("\"STORE_HISTORY\"", "0");
+            case "parts" -> VALID.replace("\"RESULT\"", "5");
+            case "combined" -> """
+                    {"recommendedQuantity":24,"unit":0,"sourceType":0,"warnings":[],"parts":[5,0,1,2,3]}
+                    """;
+            default -> throw new AssertionError(field);
+        };
+        assertThat(client(reply(body)).explain(1L, request)).isNull();
+    }
+
+    @Test
+    void rejectsNumericWarningEvenWhenItMatchesServerWarning() {
+        RecommendationAiRequest area = new RecommendationAiRequest(
+                24, InventoryUnit.EA, RecommendationDataSource.AREA_REFERENCE, 2,
+                BigDecimal.valueOf(15), BigDecimal.valueOf(2), BigDecimal.valueOf(2),
+                (short) 3, 1, 12, List.of(RecommendationWarning.AREA_ESTIMATE));
+        String body = VALID.replace("STORE_HISTORY", "AREA_REFERENCE")
+                .replace("[]", "[\"AREA_ESTIMATE\"]");
+        // 경고의 내용과 개수를 유지한 채 JSON 타입만 바꿔 비교한다.
+        assertThat(client(reply(body)).explain(1L, area)).isNotBlank();
+        assertThat(client(reply(body.replace("\"AREA_ESTIMATE\"", "0"))).explain(1L, area)).isNull();
     }
 
     @Test

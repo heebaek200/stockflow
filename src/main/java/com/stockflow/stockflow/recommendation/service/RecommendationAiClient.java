@@ -11,6 +11,7 @@ import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.cfg.EnumFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -33,6 +34,10 @@ class RecommendationAiClient {
 
                             // 같은 이름의 JSON 필드가 중복되면 거절한다.
                             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+
+                            // Enum 선언 순서에 해당하는 숫자를
+                            // 정상적인 Enum 값으로 자동 변환하지 못하게 한다.
+                            .enable(EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
 
                             // 계약에 없는 추가 필드를 거절한다.
                             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -78,9 +83,15 @@ class RecommendationAiClient {
             SOURCE, DEMAND, AVAILABLE_STOCK, SAFETY_STOCK, RESULT는
             반드시 한 번씩 포함하세요.
 
-            ORDER_RULE은 설명에 필요한 경우에만 포함하세요.
+            RESULT를 먼저 제시하고 이후 산정 근거를 이해하기 쉬운 순서로 구성하세요.
 
-            점주가 추천 결과를 이해하기 좋은 순서로 parts를 구성하세요.
+            권장 발주량이 0보다 크면 최소 주문량과 발주 단위를 설명할 수 있도록
+            ORDER_RULE을 반드시 한 번 포함하세요.
+
+            권장 발주량이 0이면 ORDER_RULE을 생략할 수 있습니다.
+
+            unit, sourceType, warnings, parts의 Enum 값은
+            반드시 지정된 문자열로 반환하고 숫자로 반환하지 마세요.
             경고는 입력된 항목을 누락하거나 추가하지 마세요.
             """;
 
