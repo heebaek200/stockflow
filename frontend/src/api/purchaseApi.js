@@ -28,10 +28,10 @@ export const createOrder = (storeId, body) => send(ordersPath(storeId), { method
 export const updateOrder = (storeId, id, body) => send(ordersPath(storeId, id), { method: 'PUT', body: orderBody(body) })
 
 /** 선택지를 첫 페이지만으로 제한하지 않고 활성 목록 전체를 읽는다. */
-export async function loadChoices(list) {
+export async function loadChoices(list, { signal } = {}) {
   const items = []
   for (let page = 0; ; page += 1) {
-    const result = await list({ page, size: 100 })
+    const result = await list({ page, size: 100, signal })
     items.push(...result.items)
     if (BigInt((page + 1) * 100) >= BigInt(result.totalElements) || !result.items.length) return items
   }
