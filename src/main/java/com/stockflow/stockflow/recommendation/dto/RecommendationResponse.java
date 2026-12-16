@@ -20,6 +20,39 @@ public record RecommendationResponse(
         List<DayTypeDemand> dayTypeDemands, List<RecommendationWarning> warnings, String explanation,
         String aiExplanation, Calculation calculation) {
 
+    /**
+     * 서버에서 추천 수량과 계산 근거가 확정됐는지 확인한다.
+     * 권장 발주량이 0인 경우도 정상적인 추천 결과로 처리한다.
+     */
+    public boolean eligibleForAiExplanation() {
+        return id != null
+                && recommendedQuantity != null
+                && calculation != null
+                && sourceType != null
+                && sourceType != RecommendationDataSource.NONE;
+    }
+
+    /**
+     * 서버에서 확정한 추천 결과를 유지하고 AI 설명만 추가한다.
+     * 추천 수량, 계산 근거, 출처 및 경고는 변경하지 않는다.
+     */
+    public RecommendationResponse withAiExplanation(String value) {
+        return new RecommendationResponse(
+                id,
+                itemId,
+                calculatedAt,
+                expectedReceiptOn,
+                targetMonth,
+                recommendedQuantity,
+                unit,
+                sourceType,
+                dayTypeDemands,
+                warnings,
+                explanation,
+                value,
+                calculation);
+    }
+
     /** 근거가 부족할 때는 수량 없이 사유를 반환한다. */
     public static RecommendationResponse unavailable(
             long itemId, OffsetDateTime calculatedAt, LocalDate expectedReceiptOn, YearMonth targetMonth,

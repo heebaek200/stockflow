@@ -1,0 +1,140 @@
+package com.stockflow.stockflow.recommendation.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.stockflow.stockflow.inventory.enums.InventoryUnit;
+import com.stockflow.stockflow.recommendation.dto.RecommendationAiRequest;
+import com.stockflow.stockflow.recommendation.enums.RecommendationDataSource;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 외부 통신 없이 Spring AI의 응답 변환부터 서버 문장 생성까지 확인한다. */
+class RecommendationAiClientTest {
+    private static final String VALID = """
+            {"recommendedQuantity":24,"unit":"EA","sourceType":"STORE_HISTORY","warnings":[],
+             "parts":["RESULT","SOURCE","DEMAND","AVAILABLE_STOCK","SAFETY_STOCK"]}
+            """;
+    private final RecommendationAiRequest request = new RecommendationAiRequest(
+            24, InventoryUnit.EA, RecommendationDataSource.STORE_HISTORY, 2,
+            BigDecimal.valueOf(15), BigDecimal.valueOf(2), BigDecimal.valueOf(2),
+            (short) 3, 1, 12, List.of());
+
+    @Test
+    void disabledClientSkipsExplanation() {
+        assertThat(client(null).explain(request)).isNull();
+    }
+
+    @Test
+    void usesSelectedOrderAndServerQuantity() {
+        assertThat(client(reply(VALID)).explain(request)).startsWith("권장 추가 발주량은 24개입니다.");
+    }
+
+    @Test
+    void rejectsChangedQuantity() {
+        assertThat(client(reply(VALID.replace("24", "36"))).explain(request)).isNull();
+    }
+
+    /** 정수 변환 과정에서 잘못된 값이 서버의 확정 수량과 같아지는 경우도 거절한다. */
+    @ParameterizedTest
+    @ValueSource(strings = {"24.9", "\"24\"", "36,\"recommendedQuantity\":24"})
+    void rejectsMalformedQuantityBeforeConversion(String quantity) {
+        String body = VALID.replace("24", quantity);
+        assertThat(client(reply(body)).explain(request)).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "mock-invalid-json", "{}", "{\"parts\":[\"UNKNOWN\"]}"})
+    void discardsInvalidResponse(String body) {
+        assertThat(client(reply(body)).explain(request)).isNull();
+    }
+
+    @Test
+    void timeoutDoesNotEscapeClient() {
+        ChatModel model = prompt -> {
+            throw new IllegalStateException(new TimeoutException("mock-timeout"));
+        };
+        assertThat(client(model).explain(request)).isNull();
+    }
+
+    /** 실패 후에도 네 호출이 동시에 가능하고, 초과 요청은 모델을 호출하지 않아야 한다. */
+    @Test
+    void skipsExcessCallsAndReleasesCapacityAfterFailureAndSuccess() throws Exception {
+        CountDownLatch started = new CountDownLatch(4);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        RecommendationAiClient client = client(prompt -> {
+            int attempt = calls.incrementAndGet();
+            if (attempt == 1) {
+                throw new IllegalStateException(new TimeoutException("mock-timeout"));
+            }
+            // 앞선 호출 네 건을 유지한 상태에서 초과 요청을 보낸다.
+            if (attempt <= 5) {
+                started.countDown();
+                try {
+                    if (!release.await(15, TimeUnit.SECONDS)) {
+                        throw new AssertionError("대기 중인 모델 호출이 해제되지 않았습니다.");
+                    }
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(exception);
+                }
+            }
+            return new ChatResponse(List.of(new Generation(new AssistantMessage(VALID))));
+        });
+
+        assertThat(client.explain(request)).isNull();
+        try (ExecutorService workers = Executors.newFixedThreadPool(5)) {
+            List<Future<String>> running = new ArrayList<>();
+            try {
+                for (int index = 0; index < 4; index++) {
+                    running.add(workers.submit(() -> client.explain(request)));
+                }
+                assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+                Future<String> excess = workers.submit(() -> client.explain(request));
+                assertThat(excess.get(2, TimeUnit.SECONDS)).isNull();
+                assertThat(calls.get()).isEqualTo(5);
+            } finally {
+                release.countDown();
+            }
+            for (Future<String> result : running) {
+                assertThat(result.get(5, TimeUnit.SECONDS)).isNotBlank();
+            }
+        }
+        // 호출이 끝나면 다른 요청에서 다시 설명을 생성할 수 있다.
+        assertThat(client.explain(request)).isNotBlank();
+        assertThat(calls.get()).isEqualTo(6);
+    }
+
+    private ChatModel reply(String body) {
+        return prompt -> new ChatResponse(List.of(new Generation(new AssistantMessage(body))));
+    }
+
+    private RecommendationAiClient client(ChatModel model) {
+        // 모델 응답만 대체하고 실제 검증기와 렌더러를 사용한다.
+        DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+        if (model != null) {
+            beans.registerSingleton("recommendationChatClient", ChatClient.create(model));
+        }
+        return new RecommendationAiClient(beans.getBeanProvider(ChatClient.class),
+                JsonMapper.builder().build(),
+                new RecommendationAiExplanationRenderer(new RecommendationAiValidator()));
+    }
+}
