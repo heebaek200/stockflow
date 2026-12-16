@@ -18,12 +18,14 @@
 
 양쪽 서버의 Session Manager 셸에서 각각 [설정 명령](#prepare-mappings)을 실행한다. [상권 매핑 73건](https://github.com/heebaek200/stockflow/blob/98e9564e973cdc74898c60fab6e81e9147c5b73a/scripts/demo-data/area-mappings.yaml)의 버전과 SHA-256은 이번 배포 기준이다.
 
-- 각 서버의 `compose.yaml`을 `compose.before-sf88.*`로 백업하고 `backend`에 읽기 전용 마운트와 `SPRING_CONFIG_IMPORT`를 추가한다. 같은 설정이면 유지한다. B의 이미지 설정 `compose.override.yaml`은 변경하지 않는다.
+- 각 서버의 `compose.yaml`을 `compose.before-sf88.*`로 백업하고 `backend`에 읽기 전용 마운트와 `SPRING_CONFIG_IMPORT`를 추가한다. 같은 설정이면 유지한다. 배포 시 이미지만 지정하는 override를 사용하므로 `compose.override.yaml`에만 매핑이 있으면 중단한다.
 - A와 B 모두 `READY`가 표시돼야 한다. 이때 기존 컨테이너는 그대로 실행 중이다. `STOP` 또는 출력 누락 시 기존 import·마운트와 파일 차이를 확인한다. 수동으로 컨테이너를 교체하지 않는다.
 
 ## 04. 순차 배포와 적용 확인
 
-[수동 배포](issue-84-aws-demo-cicd.md#deploy-and-recover)에서 `main`의 CI 통과 커밋과 `deploy`를 지정한다. B에 이어 A가 ALB에 정상 복귀하고 공개 HTTPS 검사를 통과해야 한다. 실패·취소 시 적재를 보류하고 [배포 복구 절차](issue-84-aws-demo-cicd.md#manual-recovery)를 따른다.
+[수동 배포](issue-84-aws-demo-cicd.md#deploy-and-recover)에서 `main`의 CI 통과 커밋과 `deploy`를 지정한다. B에 이어 A가 ALB에 정상 복귀하고 공개 HTTPS 검사를 통과해야 한다.
+
+실패·취소 시 적재를 보류하고 [ALB 순차 배포 중단과 복구 기준](issue-86-alb-rolling-deployment.md#alb-recovery)에 따라 SSM 실행 상태와 대상 등록을 확인한다. 이미지 복원이 필요할 때만 [해당 실행의 백업](issue-84-aws-demo-cicd.md#manual-recovery)을 사용한다. A·B 모두 ALB 대상 그룹에 8080 포트로 등록돼 `healthy`이고 백엔드 이미지 다이제스트가 일치하며 공개 HTTPS 검사를 통과해야 복구 완료다.
 
 배포 성공 후 양쪽 셸에서 아래 명령을 실행한다. `A APPLIED`와 `B APPLIED` 중 하나라도 출력되지 않으면 적재를 보류하고 해당 컨테이너의 마운트·설정 경로·파일 해시를 확인한다.
 
@@ -132,7 +134,7 @@ SELECT DATABASE() AS db_name
 | 04 매핑 | 실행 중인 A·B 모두 `APPLIED mappings=73 mount=ro` 확인. 상권 매핑 파일의 SHA-256과 설정 경로 일치 |
 | 05 준비 | 적재 직전 세 조회 결과가 02 직후와 일치. 같은 연결에서 `stockflow demo stockflow 7` 확인 |
 | 05 적재 | 최초 적재 완료. 전체 점주 8 → 15명, 매장 1 → 14곳 |
-| 06-1 | `stockflow 8.4.11 0 2 3 0` · `15 14 7 7 13 14 125 12` · `7 125 0 0`. 세 조회 결과 모두 기대값과 일치 |
+| 06-1 | `stockflow 8.4.11 0 2 3 0` · `15 14 7 7 13 14 125 12` · `7 125 0 0`. [조회 SQL](#seed-check) 3번으로 다시 확인한 결과, 현재고 125건 모두 마지막 재고 변동의 수량·버전과 일치했다. |
 | 06-2 | 5번 점주와 본점 점원 2명 로그인 확인. 두 점포 전환, 이용권 사용 중, 점원별 대시보드·수량 정정 표시 확인 |
 | 06-3 | 배포 #14에서 추천 화면은 미연결. API 3건 모두 통과, 로그아웃 204. 공방점 원두 `201 AREA_REFERENCE`, 본점 원두 `201 STORE_HISTORY`, 공방점 말차 `200 NONE`. 저장 이력 `1 1 0 2` 확인 |
 | 06-4 | `13 13 6 54 47 1` 확인. 재고 부족·과잉 알림 각 13개 점포, 만료 알림 6명, 가상 이용권 결제 54건, 만료 이용권 47건, 별도 전액 환불 1건 |
@@ -235,6 +237,7 @@ SELECT (SELECT COUNT(*) FROM owner) AS total_owners
          WHERE id IN (880011, 880012, 880013, 880014, 880021, 880022, 880023, 880024, 880031, 880032, 880033, 880034)) AS area_ids;
 
 -- 3. 첫 적재 직후 각각 7, 125, 0, 0을 기대한다. 수동 테스트로 바뀐 값은 별도로 대조한다.
+-- 품목별 마지막 재고 변동이 없거나 그 버전 또는 수량이 현재고와 다르면 불일치로 집계한다.
 SELECT (SELECT COUNT(DISTINCT e.owner_id)
           FROM entitlement e
          WHERE e.owner_id BETWEEN 880001 AND 880007
@@ -249,9 +252,15 @@ SELECT (SELECT COUNT(DISTINCT e.owner_id)
      , (SELECT COUNT(*) FROM stock_balance WHERE store_id BETWEEN 880001 AND 880013) AS balance_rows
      , (SELECT COUNT(*)
           FROM stock_balance b
-          LEFT JOIN stock_movement m ON m.stock_balance_id = b.id AND m.balance_version = b.version
+          LEFT JOIN stock_movement m
+            ON m.stock_balance_id = b.id
+           AND m.balance_version = (
+               SELECT MAX(h.balance_version)
+                 FROM stock_movement h
+                WHERE h.stock_balance_id = b.id
+           )
          WHERE b.store_id BETWEEN 880001 AND 880013
-           AND (m.id IS NULL OR m.quantity_after <> b.quantity)) AS ledger_mismatches
+           AND (m.id IS NULL OR m.balance_version <> b.version OR m.quantity_after <> b.quantity)) AS ledger_mismatches
      , (SELECT COUNT(*)
           FROM email_delivery d
           JOIN notification n ON n.id = d.notification_id
@@ -290,12 +299,16 @@ require(not base.is_symlink() and not mapping.is_symlink(), 'unexpected symlink'
 override = Path('compose.override.yaml')
 require(role != 'B' or override.is_file(), 'B image override missing')
 
-def model(path):
-    """Read effective settings locally, without sending values to the terminal."""
+def model(path, *, release_image=None):
+    """Resolve the current override or the image-only override used during deployment."""
     cmd = ['docker', 'compose', '-f', str(path)]
-    if override.is_file():
+    data = None
+    if release_image is not None:
+        cmd += ['-f', '-']
+        data = json.dumps({'services': {'backend': {'image': release_image}}}).encode()
+    elif override.is_file():
         cmd += ['-f', str(override)]
-    proc = subprocess.run(cmd + ['config', '--format', 'json'], capture_output=True)
+    proc = subprocess.run(cmd + ['config', '--format', 'json'], input=data, capture_output=True)
     require(proc.returncode == 0, 'Compose validation failed')
     return json.loads(proc.stdout)
 
@@ -304,7 +317,14 @@ def has_mapping(service):
     mounts = [v for v in service.get('volumes', []) if v['target'] == target]
     return (len(mounts) == 1 and mounts[0].get('read_only') is True
             and mounts[0]['type'] == 'bind' and Path(mounts[0]['source']).resolve() == mapping.resolve()
-            and service['environment'].get('SPRING_CONFIG_IMPORT') == location)
+            and service.get('environment', {}).get('SPRING_CONFIG_IMPORT') == location)
+
+def verify_release(path, service):
+    """Check that the mapping survives the image-only override used by both deploy scripts."""
+    deployed = model(path, release_image=service['image'])['services']['backend']
+    require(deployed.get('environment', {}).get('SPRING_PROFILES_ACTIVE') == 'demo',
+            'deployment would lose demo profile')
+    require(has_mapping(deployed), 'deployment would lose mapping; check compose.yaml')
 
 old = base.read_bytes()
 before = model(base)
@@ -316,6 +336,7 @@ if mapping.exists():
             'existing mapping differs; no overwrite')
     require(mapping.stat().st_mode & 4, 'existing mapping not readable by app')
 if has_mapping(backend) and mapping.exists():
+    verify_release(base, backend)
     print(role, 'READY existing mappings=73 mount=ro restart=no')
     raise SystemExit(0)
 require('SPRING_CONFIG_IMPORT' not in env and 'area-mappings.yaml' not in old.decode(),
@@ -352,6 +373,7 @@ try:
     verified = model(candidate)
     svc = verified['services']['backend']
     require(has_mapping(svc), 'missing import or read-only mount')
+    verify_release(candidate, svc)
     del svc['environment']['SPRING_CONFIG_IMPORT']
     svc['volumes'] = [v for v in svc['volumes'] if v['target'] != target]
     require(verified == before, 'unrelated settings changed')
