@@ -233,36 +233,36 @@ seed: BEGIN
 
     -- 영업일은 한국 날짜, 시각은 UTC다. 품목 등록 전의 마감일은 추천 표본에 포함되지 않는다.
     CREATE TEMPORARY TABLE sf88_item AS
-    WITH catalog (code, name, unit, price, daily) AS (
-        SELECT 1, '에스프레소 원두', 'G', NULL, 3305
-        UNION ALL SELECT 2, '흰 우유',          'ML', NULL, 15120
-        UNION ALL SELECT 3, '바닐라 시럽',      'ML', NULL,   464
-        UNION ALL SELECT 4, '테이크아웃 컵',     'EA', NULL,   119
-        UNION ALL SELECT 5, '말차 파우더',       'G',  NULL,   135
-        UNION ALL SELECT 6, '드립백',            'EA', 2500,    17
-        UNION ALL SELECT 7, '버터 쿠키',         'EA', 3200,    24
-        UNION ALL SELECT 8, '레몬 파운드',       'EA', 4500,    11
-        UNION ALL SELECT 9, '싱글오리진 원두',   'G',  NULL,   220
-        UNION ALL SELECT 10, '저지방 우유',      'ML', NULL,  1000
-        UNION ALL SELECT 11, '바닐라 시럽 소병', 'ML', NULL,   120
+    WITH catalog (code, name, unit, price, daily, new_days) AS (
+        SELECT 1, '에스프레소 원두', 'G', NULL, 3305, 7
+        UNION ALL SELECT 2, '흰 우유',      'ML', NULL, 15120, 6
+        UNION ALL SELECT 3, '바닐라 시럽',  'ML', NULL,   464, 7
+        UNION ALL SELECT 4, '테이크아웃 컵', 'EA', NULL,   119, 0
+        UNION ALL SELECT 5, '말차 파우더',   'G',  NULL,   135, 0
+        UNION ALL SELECT 6, '드립백',        'EA', 2500,    17, 0
+        UNION ALL SELECT 7, '버터 쿠키',     'EA', 3200,    24, 0
+        UNION ALL SELECT 8, '레몬 파운드',   'EA', 4500,    11, 0
     )
-    SELECT 880000 + s.store_no * 100 + c.code AS item_id
+    -- 원두·우유·시럽의 신규 공급분(9~11)은 기존 품목(1~3)과 용도·단위·상권 자료가 같다.
+    SELECT 880000 + s.store_no * 100 + c.code + v.code_offset AS item_id
+         , 880000 + s.store_no * 100 + c.code AS base_item_id
          , 880000 + s.store_no AS store_id
-         , s.owner_id, c.code, c.name, c.unit, c.price
+         , s.owner_id, c.code + v.code_offset AS code
+         , IF(v.code_offset = 0, c.name, CONCAT(c.name, '(신규 공급분)')) AS name
+         , c.unit, c.price, c.new_days
          , ROUND(c.daily * ELT(s.profile_no, 0.50, 1.00, 1.80)) AS daily
-         , CASE WHEN c.code = 10 THEN 6
-                WHEN c.code IN (9, 11) THEN 7
-                ELSE s.history_days END AS age_days
+         , IF(v.code_offset = 0, s.history_days, c.new_days) AS age_days
       FROM sf88_store s
      CROSS JOIN catalog c
-     WHERE s.history_days > 0 OR c.code <= 8;
+      JOIN (SELECT 0 AS code_offset UNION ALL SELECT 8) v
+        ON v.code_offset = 0 OR (s.history_days > 0 AND c.new_days > 0);
 
     INSERT INTO item (
         id, store_id, name, base_unit, item_kind, default_sale_unit_price
       , shortage_threshold, overstock_threshold, created_at, updated_at
     )
     SELECT item_id, store_id, name, unit, IF(price IS NULL, 'INGREDIENT', 'RETAIL'), price
-         , daily * 2, daily * 12
+         , IF(code >= 9, daily, daily * 2), daily * 12
          , v_today - INTERVAL age_days DAY - INTERVAL 9 HOUR
          , v_today - INTERVAL age_days DAY - INTERVAL 9 HOUR
       FROM sf88_item;
@@ -301,15 +301,22 @@ seed: BEGIN
       FROM sf88_store s
       JOIN sf88_day d ON d.age_days <= s.history_days;
 
-    -- 요일, 계절, 매장별 차이를 고정식으로 재현한다. 주간 수요를 두 번에 나누어 입고한다.
+    -- 공급분 전환 기간에는 같은 수요를 기존 5%와 신규 잔량으로 나눠 매장 총소모량을 유지한다.
     CREATE TEMPORARY TABLE sf88_usage AS
-    SELECT i.item_id, i.store_id, i.code, i.price, d.age_days, d.business_date
-         , (d.age_days - 1) DIV 7 * 2 + (MOD(d.age_days - 1, 7) >= 3) AS batch_no
-         , ROUND(i.daily * (85 + MOD(d.age_days * 13 + i.item_id, 21)
-                       + IF(WEEKDAY(d.business_date) >= 5, 20, 0)
-                       + IF(MONTH(d.business_date) IN (6, 7, 8), 10, 0)) / 100) AS units
-      FROM sf88_item i
-      JOIN sf88_day d ON d.age_days <= i.age_days;
+    WITH demand AS (
+        SELECT i.item_id, i.store_id, i.code, i.price, i.new_days, d.age_days, d.business_date
+             , ROUND(i.daily * (85 + MOD(d.age_days * 13 + i.base_item_id, 21)
+                           + IF(WEEKDAY(d.business_date) >= 5, 20, 0)
+                           + IF(MONTH(d.business_date) IN (6, 7, 8), 10, 0)) / 100) AS total_units
+          FROM sf88_item i
+          JOIN sf88_day d ON d.age_days <= i.age_days
+    )
+    SELECT item_id, store_id, code, price, age_days, business_date
+         , (age_days - 1) DIV 7 * 2 + (MOD(age_days - 1, 7) >= 3) AS batch_no
+         , CASE WHEN age_days > new_days THEN total_units
+                WHEN code <= 8 THEN total_units DIV 20
+                ELSE total_units - (total_units DIV 20) END AS units
+      FROM demand;
 
     CREATE TEMPORARY TABLE sf88_supply AS
     SELECT store_id * 1000 + batch_no AS receipt_id
@@ -318,14 +325,21 @@ seed: BEGIN
      WHERE code <= 8
      GROUP BY store_id, item_id, batch_no;
 
-    -- 같은 날에도 서로 다른 입고 두 건을 허용해 9회·7일, 10회·6일, 10회·7일을 분리한다.
+    -- 신규 공급분은 당일 소모량만 입고한다. 최근 2·4·3일은 두 번 나눠 받아 총 9·10·10회로 맞춘다.
     INSERT INTO sf88_supply (receipt_id, store_id, item_id, received_at, units)
-    SELECT i.store_id * 1000 + 400 + d.age_days, i.store_id, i.item_id
-         , v_today - INTERVAL ((d.age_days + 1) DIV 2) DAY
-         , i.daily
-      FROM sf88_item i
-      JOIN sf88_day d ON d.age_days <= IF(i.code = 9, 9, 10)
-     WHERE i.code >= 9;
+    WITH deliveries AS (
+        SELECT store_id, item_id, age_days, business_date, units
+             , age_days <= CASE code WHEN 9 THEN 2 WHEN 10 THEN 4 ELSE 3 END AS twice
+          FROM sf88_usage
+         WHERE code >= 9
+    )
+    SELECT d.store_id * 1000 + 400 + d.age_days * 2 + p.part, d.store_id, d.item_id
+         , d.business_date
+         , CASE WHEN NOT d.twice THEN d.units
+                WHEN p.part = 0 THEN d.units DIV 2
+                ELSE d.units - (d.units DIV 2) END
+      FROM deliveries d
+      JOIN (SELECT 0 AS part UNION ALL SELECT 1) p ON p.part = 0 OR d.twice;
 
     INSERT INTO purchase_order (id, store_id, supplier_id, ordered_on, created_at, updated_at)
     SELECT DISTINCT b.receipt_id, b.store_id, s.owner_id, b.received_at
@@ -361,7 +375,8 @@ seed: BEGIN
     INSERT INTO sf88_event (item_id, business_date, occurred_at, movement_type, delta)
     SELECT item_id, v_today - INTERVAL age_days DAY
          , v_today - INTERVAL age_days DAY - INTERVAL 9 HOUR
-         , 'INITIAL_STOCK', daily * CASE code WHEN 1 THEN 1 WHEN 4 THEN 16 ELSE 5 END
+         , 'INITIAL_STOCK', daily * CASE WHEN code = 1 THEN 1 WHEN code = 4 THEN 16
+                                         WHEN code >= 9 THEN 2 ELSE 5 END
       FROM sf88_item;
 
     INSERT INTO sf88_event (item_id, business_date, occurred_at, movement_type, delta, receipt_line_id)
