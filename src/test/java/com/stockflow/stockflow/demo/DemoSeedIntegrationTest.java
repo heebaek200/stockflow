@@ -6,19 +6,26 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.stockflow.stockflow.account.dto.CurrentAccount;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.service.AccountService;
+import com.stockflow.stockflow.inventory.enums.MovementType;
+import com.stockflow.stockflow.inventory.repository.StockBalanceRepository;
+import com.stockflow.stockflow.inventory.repository.StockMovementRepository;
 import com.stockflow.stockflow.recommendation.dto.RecommendationRequest;
 import com.stockflow.stockflow.recommendation.dto.RecommendationResponse;
 import com.stockflow.stockflow.recommendation.enums.RecommendationDataSource;
 import com.stockflow.stockflow.recommendation.service.RecommendationExecutionService;
 import com.stockflow.stockflow.recommendation.service.RecommendationSettings;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -30,9 +37,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 /** 별도 로컬 컨테이너에만 연결해 실제 적재 트랜잭션과 로그인·추천을 함께 검증한다. */
 @SpringBootTest(properties = {
@@ -45,9 +57,31 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("ci")
 @EnabledIfEnvironmentVariable(named = "SEED_TEST_MYSQL_PORT", matches = "[0-9]+")
 class DemoSeedIntegrationTest {
+    private static final LocalDate SEED_DAY = LocalDate.of(2027, 1, 30);
+    private static final Instant SEED_TIME = SEED_DAY.atStartOfDay(ZoneId.of("Asia/Seoul")).toInstant();
+
+    /** 적재 연결과 검증 연결 모두 같은 한국 업무일의 자정으로 고정한다. */
+    @DynamicPropertySource
+    static void databaseClock(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.hikari.connection-init-sql",
+                () -> "SET SESSION timestamp = " + SEED_TIME.getEpochSecond());
+    }
+
+    /** 이용권 판정과 추천 산정도 MySQL의 적재 시각을 사용한다. */
+    @TestConfiguration
+    static class ClockConfiguration {
+        @Bean
+        @Primary
+        Clock seedClock() {
+            return Clock.fixed(SEED_TIME, ZoneOffset.UTC);
+        }
+    }
+
     @Autowired DataSource dataSource;
     @Autowired JdbcTemplate jdbc;
     @Autowired AccountService accounts;
+    @Autowired StockBalanceRepository balances;
+    @Autowired StockMovementRepository movements;
     @Autowired RecommendationExecutionService recommendations;
     @Autowired RecommendationSettings settings;
 
@@ -151,7 +185,8 @@ class DemoSeedIntegrationTest {
             verifyInventory();
             verifyMappings();
             verifyAccounts(logins);
-            assertThat(number("SELECT COUNT(*) FROM recommendation_snapshot")).isEqualTo(52);
+            // 매장별 당일 추천 52건과 여울 정원점의 다음 날 입고 추천 1건.
+            assertThat(number("SELECT COUNT(*) FROM recommendation_snapshot")).isEqualTo(53);
 
             // 담당자가 초기 데이터를 바꾸고 새 기록도 만든 상태에서 전체 파일을 다시 실행한다.
             sql.execute("UPDATE store SET name = '담당자 수정' WHERE id = 880005");
@@ -324,10 +359,7 @@ class DemoSeedIntegrationTest {
             if (n == 7) {
                 verifyHistory(owner, firstStore);
             } else {
-                for (int code = 1; code <= 4; code++) {
-                    recommend(owner, firstStore, code, RecommendationDataSource.AREA_REFERENCE);
-                }
-                recommend(owner, firstStore, 5, RecommendationDataSource.NONE);
+                verifyNewStore(owner, firstStore);
             }
             if (hasSecondStore) {
                 verifyHistory(owner, firstStore + 1);
@@ -335,8 +367,38 @@ class DemoSeedIntegrationTest {
         }
     }
 
+    /** 여울 정원점은 상권 일평균이 원두 3,304.8g, 컵 119.3개인 중형 매장이다. */
+    private void verifyNewStore(AccountPrincipal owner, int store) {
+        var beans = recommend(owner, store, 1, RecommendationDataSource.AREA_REFERENCE);
+        recommend(owner, store, 2, RecommendationDataSource.AREA_REFERENCE);
+        recommend(owner, store, 3, RecommendationDataSource.AREA_REFERENCE);
+        var cups = recommend(owner, store, 4, RecommendationDataSource.AREA_REFERENCE);
+        recommend(owner, store, 5, RecommendationDataSource.NONE);
+        if (store != 6) {
+            return;
+        }
+
+        // 원두는 7일 수요와 일평균의 40%를 확보하고 마지막에만 100g 단위로 올린다.
+        assertThat(beans.calculation().currentStock()).isEqualTo(3305);
+        assertThat(beans.calculation().settings().orderMultiple()).isEqualTo(100);
+        assertOrder(beans, "23133.6", "3305", "1321.92", "21150.52", 21200);
+
+        var tomorrow = recommendations.recommend(owner, 880000L + store,
+                new RecommendationRequest(beans.itemId(), SEED_DAY.plusDays(1)));
+        assertThat(tomorrow.sourceType()).isEqualTo(RecommendationDataSource.AREA_REFERENCE);
+        assertThat(BigDecimal.valueOf(tomorrow.calculation().currentStock())
+                .subtract(tomorrow.calculation().expectedAvailableStock())).isEqualByComparingTo("3304.8");
+        assertOrder(tomorrow, "23133.6", "0.2", "1321.92", "24455.32", 24500);
+
+        // 컵은 14일 수요와 납품 소요량 2일분의 75%를 합쳐도 현재고보다 적다.
+        assertOrder(cups, "1670.2", "1904", "178.95", "0", 0);
+    }
+
     private void verifyHistory(AccountPrincipal owner, int store) {
-        recommend(owner, store, 1, RecommendationDataSource.STORE_HISTORY);
+        var beans = recommend(owner, store, 1, RecommendationDataSource.STORE_HISTORY);
+        if (store == 7) {
+            verifyHistoryOrder(880000L + store, beans);
+        }
         var nine = recommend(owner, store, 9, RecommendationDataSource.AREA_REFERENCE);
         assertThat(nine.calculation().receiptCount()).isEqualTo(9);
         assertThat(nine.calculation().observedDays()).isEqualTo(7);
@@ -348,10 +410,39 @@ class DemoSeedIntegrationTest {
         assertThat(seven.calculation().observedDays()).isEqualTo(7);
     }
 
+    /** 여울 본점의 1월 2~29일에는 공휴일 없이 각 요일이 네 번씩 있어 7일 수요는 관측 합계의 1/4이다. */
+    private void verifyHistoryOrder(long storeId, RecommendationResponse beans) {
+        var balance = balances.findByStore_IdAndItem_Id(storeId, beans.itemId()).orElseThrow();
+        var days = movements.findRecommendationConsumption(balance.getId(), balance.getVersion(),
+                MovementType.CONSUMPTION_ISSUE, SEED_DAY.minusDays(28), SEED_DAY);
+        assertThat(days).hasSize(28);
+        BigDecimal total = days.stream().map(StockMovementRepository.DailyConsumption::getQuantity)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(total).isEqualByComparingTo("167762");
+        assertThat(total.divide(BigDecimal.valueOf(days.size()))).isEqualByComparingTo("5991.5");
+        assertThat(beans.calculation().observedDays()).isEqualTo(28);
+        assertThat(beans.calculation().currentStock()).isEqualTo(5948);
+        assertOrder(beans, "41940.5", "5948", "2396.6", "38389.1", 38400);
+    }
+
+    /** 응답의 중간값과 발주 단위 적용 전후 수량을 추천 구현과 독립적으로 산정한 값에 대조한다. */
+    private void assertOrder(RecommendationResponse result, String coverage, String available,
+                             String safety, String additional, long quantity) {
+        assertThat(result.calculatedAt().toInstant()).isEqualTo(SEED_TIME);
+        var calculation = result.calculation();
+        assertThat(calculation.expectedCoverageConsumption()).isEqualByComparingTo(coverage);
+        assertThat(calculation.expectedAvailableStock()).isEqualByComparingTo(available);
+        assertThat(calculation.safetyStock()).isEqualByComparingTo(safety);
+        assertThat(calculation.expectedCoverageConsumption().add(calculation.safetyStock())
+                .subtract(calculation.expectedAvailableStock()).max(BigDecimal.ZERO))
+                .isEqualByComparingTo(additional);
+        assertThat(result.recommendedQuantity()).isEqualTo(quantity);
+    }
+
     private RecommendationResponse recommend(AccountPrincipal owner, int store, int code,
                                               RecommendationDataSource expected) {
         long item = 880000L + store * 100L + code;
-        var request = new RecommendationRequest(item, LocalDate.now(ZoneId.of("Asia/Seoul")));
+        var request = new RecommendationRequest(item, SEED_DAY);
         var result = recommendations.recommend(owner, 880000L + store, request);
         assertThat(result.sourceType()).as("item %s", item).isEqualTo(expected);
         if (expected == RecommendationDataSource.NONE) {
