@@ -24,6 +24,8 @@ export async function request(path, { method = 'GET', body, accessToken, headers
 
   if (response.status === 204) return undefined
 
+  if (response.ok && response.headers.get('Content-Length') === '0') return undefined
+
   const contentType = response.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase()
   const isJson = contentType === 'application/json' || contentType?.endsWith('+json')
   if (!isJson) {
@@ -34,8 +36,9 @@ export async function request(path, { method = 'GET', body, accessToken, headers
   let invalidJson = false
   try {
     const text = await response.text()
+    if (!text.trim() && response.ok) return undefined
     if (text.trim()) envelope = parseJson ? parseJson(text) : JSON.parse(text)
-    else invalidJson = response.ok
+    else invalidJson = true
   } catch (error) {
     if (signal?.aborted || error?.name === 'AbortError') {
       throw new ApiError(0, { code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.' })

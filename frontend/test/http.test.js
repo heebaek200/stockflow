@@ -47,6 +47,11 @@ test('accepts an empty logout response', async context => {
   assert.equal(await request('/api/example'), undefined)
 })
 
+test('accepts an empty successful response with a status other than 204', async context => {
+  context.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 202 }))
+  assert.equal(await request('/api/example'), undefined)
+})
+
 test('classifies HTML error responses without exposing their bodies', async context => {
   context.mock.method(globalThis, 'fetch', async () => new Response('<html>private server details</html>', {
     status: 500,
@@ -80,14 +85,6 @@ test('classifies malformed successful JSON without exposing its body', async con
 test('rejects a successful response with an unexpected content type safely', async context => {
   context.mock.method(globalThis, 'fetch', async () => new Response('plain response', {
     headers: { 'Content-Type': 'text/plain' },
-  }))
-  await assert.rejects(request('/api/example'), error => error.code === 'INVALID_RESPONSE')
-})
-
-test('classifies an empty successful response other than 204 as invalid', async context => {
-  context.mock.method(globalThis, 'fetch', async () => new Response('', {
-    status: 200,
-    headers: { 'Content-Type': 'application/json' },
   }))
   await assert.rejects(request('/api/example'), error => error.code === 'INVALID_RESPONSE')
 })
