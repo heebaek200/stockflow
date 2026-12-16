@@ -46,6 +46,11 @@ function accessView(error, account) {
   }
 }
 
+/** 현재 화면 안에서도 공통 접근 오류 문구를 표시한다. */
+export function AccessErrorNotice({ error, account }) {
+  return <StatusMessage error>{accessView(error, account).message}</StatusMessage>
+}
+
 /** 이용권 만료, 일반 권한 거절, 없는 화면을 서로 다른 안내로 표시한다. */
 export function AccessErrorPage({ error, account }) {
   const view = accessView(error, account)

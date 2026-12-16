@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+const values = new Map()
+globalThis.localStorage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: key => values.delete(key),
+}
+globalThis.window = { addEventListener() {} }
+globalThis.BroadcastChannel = class { addEventListener() {} postMessage() {} }
+Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { locks: { request: (_name, callback) => callback() } },
+})
+
+const { signIn } = await import('../src/auth/session.js')
+const { listNotifications, markNotificationRead, markAllNotificationsRead } = await import('../src/api/notificationApi.js')
+
+test('알림 API는 인증을 적용하고 전체 미열람 건수와 큰 알림 ID를 보존한다', async context => {
+    const accessToken = `test.${Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')}.test`
+    const notificationId = '9223372036854775807'
+    const calls = []
+    context.mock.method(globalThis, 'fetch', async (url, options) => {
+        if (url === '/api/auth/owners/login') return Response.json({ data: { accessToken, expiresIn: 900 } })
+        if (url === '/api/auth/me') return Response.json({ data: { accountId: 1, role: 'OWNER' } })
+
+        calls.push([url, options.method, options.headers.Authorization, options.body])
+        const base = '/api/notifications'
+        switch (url) {
+            case `${base}?page=0&size=20`:
+                return Response.json({ data: { items: [], page: 0, size: 20, totalElements: 0, unreadCount: 0 } })
+            case `${base}?page=1&size=1`:
+                return new Response(`{"data":{"items":[{"id":${notificationId},"type":"ENTITLEMENT_EXPIRY","storeId":null,"itemId":null,"notifiedAt":"2026-12-16T09:00:00+09:00","readAt":null}],"page":1,"size":1,"totalElements":5,"unreadCount":4}}`)
+            case `${base}/${notificationId}/read`:
+                return Response.json({ data: { unreadCount: 3 } })
+            case `${base}/read-all`:
+                return Response.json({ data: { unreadCount: 0 } })
+            default:
+                return Response.json({ code: 'ACCESS_DENIED' }, { status: 403 })
+        }
+    })
+
+    await signIn('owner', {})
+    const empty = await listNotifications()
+    assert.deepEqual(empty.items, [])
+    assert.equal(empty.unreadCount, 0)
+
+    const page = await listNotifications({ page: 1, size: 1 })
+    assert.equal(page.items[0].id, notificationId)
+    assert.equal(page.unreadCount, 4)
+    assert.deepEqual(await markNotificationRead(page.items[0].id), { unreadCount: 3 })
+    assert.deepEqual(await markAllNotificationsRead(), { unreadCount: 0 })
+    await assert.rejects(listNotifications({ page: 2 }), { status: 403, code: 'ACCESS_DENIED' })
+    for (const id of [undefined, null, 0, -1, '9223372036854775808', 'read-all']) {
+        await assert.rejects(markNotificationRead(id), { status: 400 })
+    }
+
+    const authorization = `Bearer ${accessToken}`
+    assert.deepEqual(calls, [
+        ['/api/notifications?page=0&size=20', 'GET', authorization, undefined],
+        ['/api/notifications?page=1&size=1', 'GET', authorization, undefined],
+        [`/api/notifications/${notificationId}/read`, 'PATCH', authorization, undefined],
+        ['/api/notifications/read-all', 'PATCH', authorization, undefined],
+        ['/api/notifications?page=2&size=20', 'GET', authorization, undefined],
+    ])
+})

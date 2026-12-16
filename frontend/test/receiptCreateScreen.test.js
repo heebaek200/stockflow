@@ -56,6 +56,9 @@ async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', s
     }
     if (options.method === 'GET') {
       const path = new URL(url, window.location.origin)
+      if (ownerRoute && path.pathname === '/api/notifications') {
+        return ok({ items: [], page: 0, size: 20, totalElements: 0, unreadCount: 0 })
+      }
       if (path.pathname === '/api/stores/21/items') return loadCatalog()
       if (history && path.pathname.startsWith('/api/stores/21/receipts')) return history(path)
     }
