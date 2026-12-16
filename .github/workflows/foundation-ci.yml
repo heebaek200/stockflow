@@ -76,6 +76,8 @@ jobs:
           export SCHEMA_TEST_DB_USERNAME=root
           export SCHEMA_TEST_DB_PASSWORD="$MYSQL_ROOT_PASSWORD"
           ./gradlew clean build --no-daemon
+      - name: Verify demo seed with isolated MySQL and Redis
+        run: pwsh -NoProfile -File ./scripts/demo-data/verify.ps1
   frontend:
     runs-on: ubuntu-latest
     defaults:

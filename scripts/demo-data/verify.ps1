@@ -28,8 +28,18 @@ try {
         Start-Sleep -Seconds 1
     }
     if ($i -eq 90) { throw 'MySQL startup timeout' }
-    .\gradlew.bat test --tests "com.stockflow.stockflow.demo.DemoSeedIntegrationTest" --rerun
+    $wrapper = if ($IsWindows) { './gradlew.bat' } else { './gradlew' }
+    $testClass = 'com.stockflow.stockflow.demo.DemoSeedIntegrationTest'
+    & $wrapper test --tests $testClass --rerun
     if ($LASTEXITCODE -ne 0) { throw 'Demo seed test failed' }
+
+    # 환경 변수 조건으로 테스트가 건너뛰어져도 Gradle은 성공할 수 있다.
+    $report = [xml](Get-Content -Raw -LiteralPath "build/test-results/test/TEST-$testClass.xml")
+    $suite = $report.testsuite
+    if ([int]$suite.tests -lt 1 -or [int]$suite.skipped -ne 0) {
+        throw "DemoSeedIntegrationTest incomplete (tests=$($suite.tests), skipped=$($suite.skipped))"
+    }
+    Write-Output "DemoSeedIntegrationTest passed (tests=$($suite.tests), skipped=$($suite.skipped))"
 } finally {
     Pop-Location
     if ($redisId -match '^[a-f0-9]{64}$') { docker stop $redisId | Out-Null }

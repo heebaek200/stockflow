@@ -4,7 +4,8 @@
 
 ## 개발·시연 초기 데이터 검증
 
-Docker와 PowerShell 7.4 이상에서 `pwsh -NoProfile -File ./scripts/demo-data/verify.ps1`을 실행합니다.
+Foundation CI의 `backend` 작업은 빌드 후 초기 데이터 검증을 별도로 실행합니다. 테스트가 하나라도 건너뛰어지면 검증이 실패합니다.
+Windows와 Linux에서 같은 검증을 실행하려면 Docker와 PowerShell 7.4 이상을 준비하고 `pwsh -NoProfile -File ./scripts/demo-data/verify.ps1`을 실행합니다.
 전용 MySQL 8.4와 Redis를 임시로 띄워 `DemoSeedIntegrationTest`에서 잘못된 환경·DB 거부, 동명 프로시저 보존, 충돌 시 롤백, 재실행 시 기록 보존, 재고 수량·버전, 로그인·권한과 추천 출처를 검증한 뒤 두 컨테이너를 종료합니다.
 
 ## 가입·인증과 DB 제약 검증
