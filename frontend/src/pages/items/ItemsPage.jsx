@@ -80,15 +80,16 @@ export function ItemsPage({ account, storeId, onApiError }) {
 
     useEffect(() => {
         let active = true
+        const controller = new AbortController()
         setListing({})
 
-        listItems(storeId, { page, size: pageSize }).then(async result => {
+        listItems(storeId, { page, size: pageSize, signal:controller.signal }).then(async result => {
             if (!active) return
             setListing(current => ({ ...current, result }))
 
             // 한 행의 조회 실패가 목록 전체나 이미 받은 현재고를 지우지 않게 한다.
             const results = await Promise.allSettled(result.items.map(item =>
-                getItemStock(storeId, item.id).catch(error => {
+                getItemStock(storeId, item.id, { signal: controller.signal }).catch(error => {
                     if (active) void reportItemReadError(error)
                     throw error
                 })
@@ -109,7 +110,10 @@ export function ItemsPage({ account, storeId, onApiError }) {
             void reportItemReadError(error, true)
         })
 
-        return () => { active = false }
+        return () => {
+            active = false
+            controller.abort()
+        }
     }, [storeId, page, reload, reportItemReadError])
 
     useEffect(() => {

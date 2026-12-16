@@ -3,14 +3,14 @@ import { request } from './http.js'
 import { inventoryJsonInteger, parseInventoryJson } from './inventoryJson.js'
 
 /** 점포의 활성 품목 목록을 한 페이지 조회한다. */
-export function listItems(storeId, { page = 0, size = 20 } = {}) {
+export function listItems(storeId, { page = 0, size = 20, signal } = {}) {
     const query = new URLSearchParams({ page: String(page), size: String(size) })
-    return requestInventory(`${itemsPath(storeId)}?${query}`)
+    return requestInventory(`${itemsPath(storeId)}?${query}`, { signal })
 }
 
 /** 선택한 품목의 상세 정보를 조회한다. */
-export function getItem(storeId, itemId) {
-    return requestInventory(itemsPath(storeId, itemId))
+export function getItem(storeId, itemId, { signal } = {}) {
+    return requestInventory(itemsPath(storeId, itemId), { signal })
 }
 
 /** 점포에 새 품목을 등록한다. */
@@ -29,8 +29,8 @@ export function deleteItem(storeId, itemId) {
 }
 
 /** 선택한 품목의 현재고, 기준 단위, 버전을 조회한다. */
-export function getItemStock(storeId, itemId) {
-    return requestInventory(`${itemsPath(storeId, itemId)}/stock`)
+export function getItemStock(storeId, itemId, { signal } = {}) {
+    return requestInventory(`${itemsPath(storeId, itemId)}/stock`, { signal })
 }
 
 /** 지정한 버전 이후의 변동과 조회 당시 현재고를 가져온다. */
