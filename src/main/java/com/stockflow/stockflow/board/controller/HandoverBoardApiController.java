@@ -30,19 +30,13 @@ public class HandoverBoardApiController {
                                   @RequestParam(name = "size", defaultValue = "20") long size,
                                   @RequestParam(name = "title", required = false) String title,
                                   @RequestParam(name = "authorName", required = false) String authorName) {
-        board.authorize(principal, storeId, false);
-        var search = new BoardRequest.Search(title, authorName);
-        if (search.duplicated())
-            return ResponseEntity.badRequest().body(ApiResponse.failure(ErrorCode.VALIDATION_FAILED,
-                    List.of(new ApiResponse.FieldError("title", FieldErrorCode.INVALID_VALUE, "검색 조건은 하나만 입력해 주세요."),
-                            new ApiResponse.FieldError("authorName", FieldErrorCode.INVALID_VALUE, "검색 조건은 하나만 입력해 주세요."))));
-        return ResponseEntity.ok(ApiResponse.success(200, board.list(principal, storeId, BoardRequest.page(page, size), search)));
+        return ResponseEntity.ok(ApiResponse.success(200, board.list(principal, storeId,
+                () -> BoardRequest.page(page, size), () -> search(title, authorName))));
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> create(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("storeId") long storeId, @RequestBody JsonNode body) {
-        board.authorize(p, storeId, true);
-        return ResponseEntity.status(201).body(ApiResponse.success(201, board.create(p, storeId, post(body))));
+        return ResponseEntity.status(201).body(ApiResponse.success(201, board.create(p, storeId, () -> post(body))));
     }
 
     @GetMapping("/{postId}")
@@ -52,8 +46,7 @@ public class HandoverBoardApiController {
 
     @PutMapping(path = "/{postId}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ApiResponse<?> edit(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("storeId") long storeId, @PathVariable("postId") long id, @RequestBody JsonNode body) {
-        board.authorize(p, storeId, true);
-        return ApiResponse.success(200, board.edit(p, storeId, id, post(body)));
+        return ApiResponse.success(200, board.edit(p, storeId, id, () -> post(body)));
     }
 
     @DeleteMapping("/{postId}")
@@ -66,21 +59,18 @@ public class HandoverBoardApiController {
     public ApiResponse<?> comments(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("storeId") long storeId, @PathVariable("postId") long id,
                                    @RequestParam(name = "page", defaultValue = "0") long page,
                                    @RequestParam(name = "size", defaultValue = "20") long size) {
-        board.authorize(p, storeId, false);
-        return ApiResponse.success(200, board.comments(p, storeId, id, BoardRequest.page(page, size)));
+        return ApiResponse.success(200, board.comments(p, storeId, id, () -> BoardRequest.page(page, size)));
     }
 
     @PostMapping(path = "/{postId}/comments", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> addComment(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("storeId") long storeId, @PathVariable("postId") long id, @RequestBody JsonNode body) {
-        board.authorize(p, storeId, true);
-        return ResponseEntity.status(201).body(ApiResponse.success(201, board.addComment(p, storeId, id, comment(body))));
+        return ResponseEntity.status(201).body(ApiResponse.success(201, board.addComment(p, storeId, id, () -> comment(body))));
     }
 
     @PutMapping(path = "/{postId}/comments/{commentId}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ApiResponse<?> editComment(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("storeId") long storeId, @PathVariable("postId") long id,
                                       @PathVariable("commentId") long commentId, @RequestBody JsonNode body) {
-        board.authorize(p, storeId, true);
-        return ApiResponse.success(200, board.editComment(p, storeId, id, commentId, comment(body)));
+        return ApiResponse.success(200, board.editComment(p, storeId, id, commentId, () -> comment(body)));
     }
 
     @DeleteMapping("/{postId}/comments/{commentId}")
@@ -89,6 +79,22 @@ public class HandoverBoardApiController {
         board.deleteComment(p, storeId, id, commentId);
         return ResponseEntity.noContent().build();
     }
+
+    /** 검색 조건 중복 오류는 기존처럼 두 필드를 함께 반환한다. */
+    @ExceptionHandler(DuplicateSearch.class)
+    public ResponseEntity<?> duplicateSearch(DuplicateSearch ignored) {
+        return ResponseEntity.badRequest().body(ApiResponse.failure(ErrorCode.VALIDATION_FAILED,
+                List.of(new ApiResponse.FieldError("title", FieldErrorCode.INVALID_VALUE, "검색 조건은 하나만 입력해 주세요."),
+                        new ApiResponse.FieldError("authorName", FieldErrorCode.INVALID_VALUE, "검색 조건은 하나만 입력해 주세요."))));
+    }
+
+    private static BoardRequest.Search search(String title, String authorName) {
+        var search = new BoardRequest.Search(title, authorName);
+        if (search.duplicated()) throw new DuplicateSearch();
+        return search;
+    }
+
+    private static final class DuplicateSearch extends RuntimeException {}
 
     private static HandoverRequest.Post post(JsonNode body) {
         fields(body, Set.of("category", "title", "content"));
