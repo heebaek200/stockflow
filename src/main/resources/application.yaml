@@ -20,6 +20,8 @@ spring:
       hibernate.jdbc.time_zone: UTC
       # LocalDateTime을 JDBC에 직접 전달해 JVM 시간대에 따른 재변환을 피한다.
       hibernate.type.java_time_use_direct_jdbc: true
+      # Spring AI 의존성으로 Jackson 2와 3이 함께 존재하므로 기존 JSON 엔티티와 동일한 Jackson 3 매퍼를 사용한다.
+      hibernate.type.json_format_mapper: jackson3
   sql:
     init:
       mode: never
@@ -58,3 +60,12 @@ stockflow:
     naver:
       client-id: ${NAVER_CLIENT_ID:}
       client-secret: ${NAVER_CLIENT_SECRET:}
+  ai:
+    # AI 설명 생성 기능의 활성화 여부
+    enabled: ${AI_ENABLED:false}
+    # Gemini OpenAI 호환 API 인증 정보
+    api-key: ${GEMINI_API_KEY:}
+    # 실제 사용할 Gemini 모델명
+    model: ${GEMINI_MODEL:}
+    # 외부 응답 지연으로 추천 API가 장시간 대기하는 것을 방지한다.
+    timeout: ${AI_TIMEOUT:10s}
