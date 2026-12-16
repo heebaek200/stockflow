@@ -19,12 +19,15 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
@@ -48,6 +51,92 @@ class DemoSeedIntegrationTest {
     @Autowired RecommendationExecutionService recommendations;
     @Autowired RecommendationSettings settings;
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SET @sf88_environment = 'ci', @sf88_database = 'wrong_database'",
+            "SET @sf88_environment = 'prod', @sf88_database = DATABASE()",
+            "SET @sf88_environment = NULL, @sf88_database = NULL",
+            "SET @sf88_environment = 'ci', @sf88_database = DATABASE()"
+    })
+    void preservesUnrelatedProcedureEvenWhenItsNameMatches(String target) throws Exception {
+        try (Connection db = dataSource.getConnection(); Statement sql = db.createStatement()) {
+            sql.execute("CREATE PROCEDURE stockflow_seed_demo_88() SET @unrelated_called = 1");
+            try {
+                String original = procedureDefinition();
+                assertThat(original).isNotBlank();
+                sql.execute(target);
+                assertThat(assertThrows(SQLException.class, () -> seed(sql)).getErrorCode()).isEqualTo(3819);
+                assertThat(procedureDefinition()).isEqualTo(original);
+            } finally {
+                sql.execute("DROP PROCEDURE IF EXISTS stockflow_seed_demo_88");
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SET @sf88_environment = 'ci', @sf88_database = 'wrong_database'",
+            "SET @sf88_environment = 'prod', @sf88_database = DATABASE()",
+            "SET @sf88_environment = NULL, @sf88_database = NULL"
+    })
+    void rejectsInvalidTargetBeforeCreatingProcedure(String target) throws Exception {
+        try (Connection db = dataSource.getConnection(); Statement sql = db.createStatement()) {
+            sql.execute(target);
+            try {
+                assertThat(assertThrows(SQLException.class, () -> seed(sql)).getErrorCode()).isEqualTo(3819);
+                assertThat(procedureDefinition()).isNull();
+            } finally {
+                sql.execute("DROP PROCEDURE IF EXISTS stockflow_seed_demo_88");
+            }
+        }
+    }
+
+    @Test
+    void clientContinuingAfterErrorCannotCallOrDropExistingProcedure() throws Exception {
+        try (Connection db = dataSource.getConnection(); Statement sql = db.createStatement()) {
+            sql.execute("SET @sf88_environment = 'ci', @sf88_database = 'wrong_database', @unrelated_called = 0");
+            sql.execute("CREATE PROCEDURE stockflow_seed_demo_88() SET @unrelated_called = 1");
+            try {
+                String original = procedureDefinition();
+                List<String> rejected = new ArrayList<>();
+                for (String statement : seedStatements()) {
+                    try {
+                        sql.execute(statement);
+                    } catch (SQLException error) {
+                        // Connector/J는 서버에 보내기 전에 읽기 전용 DDL을 거절할 수도 있다.
+                        if (error.getErrorCode() == 3819) {
+                            rejected.add("CHECK");
+                        } else if (statement.startsWith("CREATE PROCEDURE") || statement.startsWith("DROP PROCEDURE")) {
+                            rejected.add(statement.split(" ", 2)[0]);
+                        } else {
+                            throw error;
+                        }
+                    }
+                }
+                assertThat(rejected).containsExactly("CHECK", "DROP", "CREATE", "DROP");
+                assertThat(procedureDefinition()).isEqualTo(original);
+                try (var result = sql.executeQuery("SELECT @unrelated_called, @@SESSION.transaction_read_only")) {
+                    assertThat(result.next()).isTrue();
+                    assertThat(result.getInt(1)).isZero();
+                    assertThat(result.getInt(2)).isZero();
+                }
+            } finally {
+                sql.execute("SET SESSION transaction_read_only = FALSE");
+                sql.execute("DROP PROCEDURE IF EXISTS stockflow_seed_demo_88");
+            }
+        }
+    }
+
+    private String procedureDefinition() {
+        return jdbc.queryForObject("""
+                SELECT MAX(routine_definition)
+                  FROM information_schema.routines
+                 WHERE routine_schema = DATABASE()
+                   AND routine_type = 'PROCEDURE'
+                   AND routine_name = 'stockflow_seed_demo_88'
+                """, String.class);
+    }
+
     @Test
     void rollbackThenSeedAndReplayWithoutTouchingManualChanges(@TempDir Path dir) throws Exception {
         DemoSeedInputs.write(dir, IntStream.rangeClosed(1, 7)
@@ -55,13 +144,10 @@ class DemoSeedIntegrationTest {
         List<String> logins = Files.readAllLines(dir.resolve("logins.tsv"));
         try (Connection db = dataSource.getConnection(); Statement sql = db.createStatement()) {
             sql.execute(Files.readString(dir.resolve("accounts.sql")).strip());
-            sql.execute("SET @sf88_environment = 'prod', @sf88_database = DATABASE()");
-            assertThat(assertThrows(SQLException.class, () -> seed(sql)).getSQLState()).isEqualTo("45000");
-            sql.execute("SET @sf88_environment = 'ci', @sf88_database = 'wrong_database'");
-            assertThat(assertThrows(SQLException.class, () -> seed(sql)).getSQLState()).isEqualTo("45000");
-            sql.execute("SET @sf88_database = DATABASE()");
+            sql.execute("SET @sf88_environment = 'ci', @sf88_database = DATABASE()");
             verifyRollback(sql);
             seed(sql);
+            assertThat(procedureDefinition()).isNull();
             verifyInventory();
             verifyMappings();
             verifyAccounts(logins);
@@ -86,22 +172,26 @@ class DemoSeedIntegrationTest {
         }
     }
 
-    /** MySQL 클라이언트의 DELIMITER 지시문만 분리하고 루틴 본문은 그대로 실행한다. */
     private void seed(Statement sql) throws Exception {
+        for (String statement : seedStatements()) {
+            sql.execute(statement);
+        }
+    }
+
+    /** MySQL 클라이언트의 DELIMITER 지시문만 분리하고 루틴 본문은 그대로 실행한다. */
+    private List<String> seedStatements() throws Exception {
         String file = new ClassPathResource("db/data.sql").getContentAsString(StandardCharsets.UTF_8);
         String[] blocks = file.split("(?m)^DELIMITER [^\\r\\n]+");
         assertThat(blocks).hasSize(3);
-        sql.execute(blocks[0].strip());
-        for (String statement : blocks[1].split("\\$\\$")) {
-            if (!statement.isBlank()) {
-                sql.execute(statement.strip());
+        List<String> statements = new ArrayList<>();
+        for (int i = 0; i < blocks.length; i++) {
+            for (String statement : blocks[i].split(i == 1 ? "\\$\\$" : ";")) {
+                if (!statement.isBlank()) {
+                    statements.add(statement.strip());
+                }
             }
         }
-        for (String statement : blocks[2].split(";")) {
-            if (!statement.isBlank()) {
-                sql.execute(statement.strip());
-            }
-        }
+        return statements;
     }
 
     /** 마지막 결제 INSERT에서만 고유 키가 겹치도록 하여 앞서 쓴 재고까지 롤백되는지 확인한다. */

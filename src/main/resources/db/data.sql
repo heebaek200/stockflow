@@ -3,8 +3,34 @@
 SET NAMES utf8mb4;
 
 DELIMITER $$
+-- 프로시저 DDL은 롤백할 수 없다. 대상과 이전 실행에서 남은 적재 루틴의 표식을 먼저 확인한다.
+SET @sf88_target_ok = COALESCE(
+    CAST(@sf88_environment AS BINARY) IN ('local', 'ci', 'dev', 'demo')
+    AND CAST(DATABASE() AS BINARY) = CAST(@sf88_database AS BINARY)
+  , FALSE
+)$$
+SET @sf88_routine_ok = NOT EXISTS (
+    SELECT 1
+      FROM information_schema.routines
+     WHERE routine_schema = DATABASE()
+       AND routine_type = 'PROCEDURE'
+       AND routine_name = 'stockflow_seed_demo_88'
+       AND NOT (CAST(routine_comment AS BINARY) <=> 'StockFlow demo seed #88 v1')
+)$$
+CREATE TEMPORARY TABLE sf88_preflight (
+    CONSTRAINT chk_sf88_environment_database CHECK (target_ok = 1)
+  , CONSTRAINT chk_sf88_procedure_conflict   CHECK (routine_ok = 1)
+)
+AS SELECT @sf88_target_ok AS target_ok, @sf88_routine_ok AS routine_ok$$
+DROP TEMPORARY TABLE IF EXISTS sf88_preflight$$
+
+-- 오류 후에도 다음 문장을 실행하는 클라이언트에서는 DDL과 기존 프로시저 호출을 모두 차단한다.
+SET @sf88_read_only = @@SESSION.transaction_read_only$$
+SET @sf88_allowed = @sf88_target_ok AND @sf88_routine_ok AND NOT @sf88_read_only$$
+SET SESSION transaction_read_only = IF(@sf88_allowed, @sf88_read_only, TRUE)$$
 DROP PROCEDURE IF EXISTS stockflow_seed_demo_88$$
 CREATE PROCEDURE stockflow_seed_demo_88()
+COMMENT 'StockFlow demo seed #88 v1'
 SQL SECURITY INVOKER
 seed: BEGIN
     DECLARE v_today DATE DEFAULT DATE(UTC_TIMESTAMP() + INTERVAL 9 HOUR);
@@ -464,5 +490,9 @@ seed: BEGIN
 END$$
 DELIMITER ;
 
-CALL stockflow_seed_demo_88();
+SET @sf88_call = IF(@sf88_allowed, 'CALL stockflow_seed_demo_88()', 'DO 0');
+PREPARE sf88_call FROM @sf88_call;
+EXECUTE sf88_call;
+DEALLOCATE PREPARE sf88_call;
 DROP PROCEDURE stockflow_seed_demo_88;
+SET SESSION transaction_read_only = @sf88_read_only;

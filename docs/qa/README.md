@@ -47,7 +47,11 @@
         SET @sf88_environment = 'local';
         SET @sf88_database = 'stockflow';
 
-5. 같은 연결에서 `accounts.sql` → `src/main/resources/db/data.sql` 순으로 파일 전체를 실행한다. MySQL Workbench 또는 `mysql`의 `SOURCE`를 사용한다. 다른 트랜잭션이나 동시 적재 없이 실행하며 `SELECT`, `INSERT`, `CREATE TEMPORARY TABLES`, `CREATE ROUTINE`, `ALTER ROUTINE`, `EXECUTE` 권한이 필요하다. `stockflow_seed_demo_88`은 이 작업 전용 프로시저로, 실패 후 남으면 재실행 시 교체된다.
+5. 같은 연결에서 `accounts.sql` → `src/main/resources/db/data.sql` 순으로 파일 전체를 실행한다. MySQL Workbench 또는 `mysql`의 `SOURCE`를 사용한다. 다른 트랜잭션이나 동시 적재 없이 실행하며 `SELECT`, `INSERT`, `CREATE TEMPORARY TABLES`, `CREATE ROUTINE`, `ALTER ROUTINE`, `EXECUTE` 권한이 필요하다.
+
+    - `chk_sf88_environment_database` 오류가 나면 서버와 환경, DB명(대소문자 포함)을 다시 확인한다.
+    - `chk_sf88_procedure_conflict` 오류가 나면 기존 `stockflow_seed_demo_88`을 삭제하지 말고 DB 담당자에게 확인한다. 재실행 시 이 파일의 적재 표식이 있는 프로시저만 교체한다.
+
 6. 아래 배정과 [초기 데이터 검증 기준](../database-design.md#초기-데이터-검증-기준)을 확인한다. 초기화 없이 재실행하면 기존 배정이 유지된다. 신규 매장의 에스프레소 원두는 `AREA_REFERENCE`, 말차 파우더는 `NONE`이다. 기존 매장의 싱글오리진 원두(9회·7일)와 저지방 우유(10회·6일)는 `AREA_REFERENCE`, 바닐라 시럽 소병(10회·7일)과 에스프레소 원두는 `STORE_HISTORY`다.
 
 | `logins.tsv` 행 | 용도 | 신규 매장 | 기존 매장 | 점원 2명 배정 |

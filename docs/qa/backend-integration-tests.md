@@ -5,7 +5,7 @@
 ## 개발·시연 초기 데이터 검증
 
 Docker와 PowerShell 7.4 이상에서 `pwsh -NoProfile -File ./scripts/demo-data/verify.ps1`을 실행합니다.
-전용 MySQL 8.4와 Redis를 임시로 띄워 `DemoSeedIntegrationTest`에서 충돌 시 롤백, 재실행 시 기록 보존, 재고 수량·버전, 로그인·권한과 추천 출처를 검증한 뒤 두 컨테이너를 종료합니다.
+전용 MySQL 8.4와 Redis를 임시로 띄워 `DemoSeedIntegrationTest`에서 잘못된 환경·DB 거부, 동명 프로시저 보존, 충돌 시 롤백, 재실행 시 기록 보존, 재고 수량·버전, 로그인·권한과 추천 출처를 검증한 뒤 두 컨테이너를 종료합니다.
 
 ## 가입·인증과 DB 제약 검증
 
