@@ -35,10 +35,11 @@ const deferred = () => {
 }
 after(async () => { await vite.close(); window.close() })
 
-async function mount(t, { path = '/stores/21/handover-posts', role = 'STAFF', request } = {}) {
+async function mount(t, { path = '/stores/21/handover-posts', role = 'STAFF', request, dashboard = false } = {}) {
   let current = role === 'STAFF' ? structuredClone(account) : {
     accountId: 7, role, displayName: '점주', entitlementActive: false, ownerContext: { activeStoreIds: [21, 22] },
   }
+  if (role === 'STAFF') current.staffContext.canViewDashboard = dashboard
   const calls = []
   history.replaceState(null, '', path)
   localStorage.setItem('stockflow.selected-store.7', '21')
@@ -204,4 +205,52 @@ test('이미 전송한 조회의 늦은 응답도 점포 변경 후에는 반환
   valid = false
   late.resolve(ok(post))
   await assert.rejects(read, /점포 전환/)
+})
+
+for (const dashboard of [false, true]) {
+  for (const suffix of ['', '/new', '/1', '/1/edit']) {
+    test(`타 점포 인수인계 복귀 메뉴 유지 ${dashboard ? '대시보드 허용' : '업무 전용'} ${suffix || '목록'}`, async t => {
+      const env = await mount(t, { path: '/stores/22/handover-posts' + suffix, dashboard })
+      assert.match(target.textContent, /권한 없음/)
+      assert.ok(target.querySelector('a[href="/stores/21/work"]'))
+      assert.ok(target.querySelector('a[href="/stores/21/handover-posts"]'))
+      assert.equal(!!target.querySelector('a[href="/stores/21/dashboard"]'), dashboard)
+      assert.equal(target.querySelector('a[href="/stores/22/handover-posts"]'), null)
+      assert.doesNotMatch(target.textContent, /테스트 가게|이전 글|본문/)
+      assert.equal(env.calls.some(c => c.url.includes('/api/stores/22')), false)
+    })
+  }
+}
+for (const revoked of [false, true]) {
+  for (const suffix of ['', '/new', '/1', '/1/edit']) {
+    test(`인수인계 ${revoked ? '배정 회수' : '이용권 비활성'} 후 복귀 메뉴 제거 ${suffix || '목록'}`, async t => {
+      const env = await mount(t)
+      env.setAccount(revoked ? fail('ACCESS_DENIED')
+        : { ...account, entitlementActive: false, staffContext: { ...account.staffContext, storeName: null } })
+      await env.render('/stores/22/handover-posts' + suffix)
+      assert.match(target.textContent, /권한 없음/)
+      assert.equal(target.querySelector('a[href="/stores/21/work"]'), null)
+      assert.equal(target.querySelector('a[href="/stores/21/handover-posts"]'), null)
+      assert.doesNotMatch(target.textContent, /테스트 가게|이전 글|본문/)
+    })
+  }
+}
+test('이미 로그인된 문서의 새 업무 진입은 현재 계정을 다시 조회한다', async t => {
+  const env = await mount(t)
+  const previous = env.calls.filter(c => c.url === '/api/auth/me').length
+  await env.render('/stores/21/handover-posts/new')
+  assert.equal(env.calls.filter(c => c.url === '/api/auth/me').length - previous, 1)
+})
+test('게시판 ACCESS_DENIED 이후에는 현재 계정을 한 번 새로 조회한다', async t => {
+  let blocked = false
+  const env = await mount(t, { path: '/stores/21/handover-posts/1',
+    request: (url, options) => blocked && options.method === 'DELETE' ? fail('ACCESS_DENIED') : undefined })
+  const previous = env.calls.filter(c => c.url === '/api/auth/me').length
+  env.setAccount(fail('ACCESS_DENIED'))
+  blocked = true
+  t.mock.method(window, 'confirm', () => true)
+  await act(async () => button('삭제').click())
+  assert.equal(env.calls.filter(c => c.url === '/api/auth/me').length - previous, 1)
+  assert.match(target.textContent, /권한 없음/)
+  assert.equal(target.querySelector('a[href="/stores/21/work"]'), null)
 })

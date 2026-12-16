@@ -29,7 +29,7 @@ export function StoreWorkPage({ account, storeId }) {
         <p className="mb-2 text-sm font-semibold tracking-wide text-[#53745d]">STOCKFLOW · STAFF WORK</p>
         <h1 id="staff-work-title" className="page-title">점원 업무</h1>
       </div>
-      <section className="panel space-y-5" aria-labelledby="assigned-store-title">
+      <section className="panel space-y-5 [overflow-wrap:anywhere]" aria-labelledby="assigned-store-title">
         <div>
           <h2 id="assigned-store-title" className="text-lg font-bold">배정 점포</h2>
           <p className="text-sm text-[#5d6f62]">{storeName ?? '배정 점포 확인 필요'}</p>

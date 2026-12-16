@@ -15,6 +15,13 @@ import { routes } from '../../app/routes.js'
 const categories = { GENERAL: '일반', INVENTORY: '재고', FACILITY: '시설', CUSTOMER_SERVICE: '고객 응대' }
 const denied = code => Object.assign(new Error('현재 점포 접근 상태를 다시 확인해 주세요.'), { code })
 
+/** 최신 계정에서 다른 배정 점포의 이용 가능 상태가 확인된 경우 이름 없이 복귀 메뉴만 제공한다. */
+function returnMenuAccount(latest, storeId) {
+  if (latest.role !== 'STAFF' || latest.entitlementActive !== true || !latest.staffContext?.storeId
+      || String(latest.staffContext.storeId) === String(storeId)) return null
+  return { ...latest, staffContext: { ...latest.staffContext, storeName: null } }
+}
+
 /** 점포별 접근 경계에서 메타데이터와 요청을 함께 폐기하고 공통 권한·이용권 안내를 제공한다. */
 export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice }) {
   const generation = getSessionSnapshot().generation
@@ -45,9 +52,11 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
     scope.allowed = false
     setState({ key, status: 'checking' })
     let failure = error
+    let returnAccount = null
     if (account.role === 'STAFF' && error.code === 'ACCESS_DENIED') {
       try {
         const latest = await getCurrentAccount()
+        returnAccount = returnMenuAccount(latest, storeId)
         if (String(latest.staffContext?.storeId ?? '') === String(storeId) && !latest.entitlementActive) {
           failure = denied('ENTITLEMENT_REQUIRED')
         }
@@ -55,7 +64,7 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
         failure = reason
       }
     }
-    if (current()) setState({ key, status: 'failed', error: failure })
+    if (current()) setState({ key, status: 'failed', error: failure, returnAccount })
   }), [scope])
 
   useEffect(() => {
@@ -67,8 +76,11 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
       if (!selected()) throw denied('ACCESS_DENIED')
       if (account.role === 'STAFF') {
         const latest = await getCurrentAccount()
-        if (latest.role !== 'STAFF' || String(latest.staffContext?.storeId ?? '') !== String(storeId)) {
+        if (latest.role !== 'STAFF') {
           throw denied('ACCESS_DENIED')
+        }
+        if (String(latest.staffContext?.storeId ?? '') !== String(storeId)) {
+          return { error: denied('ACCESS_DENIED'), returnAccount: returnMenuAccount(latest, storeId) }
         }
         if (!latest.entitlementActive) throw denied('ENTITLEMENT_REQUIRED')
         if (!latest.staffContext.storeName) throw new Error('배정 점포명을 확인하지 못했습니다.')
@@ -80,8 +92,8 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
     }
     load().then(context => {
       if (active && current() && selected()) {
-        scope.allowed = true
-        setState({ key, status: 'ready', ...context })
+        scope.allowed = !context.error
+        setState({ key, status: context.error ? 'failed' : 'ready', ...context })
       }
     }).catch(error => {
       if (active && current()) setState({ key, status: 'failed', error })
@@ -106,7 +118,8 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
     disclosure: { role: visible.account.role, scope: `${visible.store.name} 점포 구성원` },
   } : null, [api, ready, visible.account, visible.store, storeId])
   const accessError = ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(visible.error?.code)
-  return <AppLayout account={ready ? visible.account : { ...account, staffContext: null }} path={path}
+  return <AppLayout account={ready ? visible.account : visible.returnAccount ?? { ...account, staffContext: null }} path={path}
+    storeId={visible.returnAccount?.staffContext.storeId}
     store={ready ? visible.store : undefined} wide>
     {notice && <StatusMessage error={notice.kind === 'failed'}>{notice.message}</StatusMessage>}
     {!visible.status || visible.status === 'checking' ? <StatusMessage>점포 접근 상태를 확인하는 중입니다.</StatusMessage> : null}
