@@ -1,7 +1,17 @@
 /** 점포 경로에서 화면과 점포 식별자를 읽는다. */
 export function resolveStoreRoute(pathname) {
+  const board = resolveHandoverRoute(pathname)
+  if (board) return { storeId: board.storeId, screen: 'handover', boardRoute: board }
   const match = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations|settings)$/.exec(pathname)
   return match ? { storeId: match[1], screen: match[2] } : undefined
+}
+
+/** 인수인계 하위 경로와 점포를 문자열로 읽어 큰 식별자의 정밀도를 유지한다. */
+export function resolveHandoverRoute(path) {
+  const match = /^\/stores\/([1-9]\d*)\/handover-posts(?:\/(new|[1-9]\d*)(\/edit)?)?$/.exec(path)
+  if (!match || (match[2] === 'new' && match[3])) return
+  return { storeId: match[1], screen: !match[2] ? 'list' : match[2] === 'new' ? 'new' : match[3] ? 'edit' : 'detail',
+    postId: match[2] && match[2] !== 'new' ? match[2] : undefined }
 }
 
 /** 서버 체크리스트의 완료 여부로 점포 첫 화면을 반환한다. */
@@ -40,6 +50,7 @@ export function staffHomePath(account) {
 /** 점포 화면과 관리 경로를 점주 역할에만 허용한다. */
 export function ownerAccessPath(pathname, account) {
   const storeRoute = resolveStoreRoute(pathname)
+  if (storeRoute?.screen === 'handover') return pathname
   if (storeRoute?.screen === 'work' && account?.role === 'OWNER') return routes.account
   const protectedPath = pathname === routes.suppliers || pathname === routes.staff || pathname === routes.stores || pathname === routes.newStore || Boolean(storeRoute)
   return protectedPath && account?.role !== 'OWNER' ? routes.account : pathname
@@ -47,6 +58,8 @@ export function ownerAccessPath(pathname, account) {
 
 /** 메뉴 이동과 현재 화면 선택에서 공통으로 사용하는 경로다. */
 export const routes = {
+  resolveHandoverRoute,
+  storeHandover: storeId => `/stores/${storeId}/handover-posts`,
   ownerPosts: '/owner-posts',
   resolveBoardRoute(path) {
     const match = /^\/owner-posts(?:\/(new|[1-9]\d*)(\/edit)?)?$/.exec(path)

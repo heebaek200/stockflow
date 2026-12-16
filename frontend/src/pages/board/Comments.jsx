@@ -7,7 +7,7 @@ import { lastPage, validateBoardInput } from './board.js'
 import { actions, Author, ContentField, Disclosure, Pager, useChange, useRead } from './BoardControls.jsx'
 
 /** 댓글 작업 종류와 삭제 대상별로 오류를 표시하고 변경 후 페이지를 갱신한다. */
-export function Comments({ postId, name }) {
+export function Comments({ postId, name, api = ownerBoard, disclosure }) {
   const [target, setTarget] = useState({ page: 0 })
   const [editing, setEditing] = useState(null)
   const [draft, setDraft] = useState('')
@@ -15,13 +15,13 @@ export function Comments({ postId, name }) {
   const [operation, setOperation] = useState(null)
   const [localFields, setLocalFields] = useState({})
   const load = useCallback(async () => {
-    const result = await ownerBoard.comments(postId, target.page)
+    const result = await api.comments(postId, target.page)
     const last = lastPage(result)
     if (result.page > last || (target.latest && result.page !== last)) {
-      return ownerBoard.comments(postId, last)
+      return api.comments(postId, last)
     }
     return result
-  }, [postId, target])
+  }, [postId, target, api])
   const { data, status } = useRead(load)
 
   function edit(item) {
@@ -44,7 +44,7 @@ export function Comments({ postId, name }) {
     const fields = validateBoardInput({ content }, true)
     setLocalFields(fields)
     if (Object.keys(fields).length) return
-    change.run(() => ownerBoard.saveComment(postId, editing?.id, content), () => {
+    change.run(() => api.saveComment(postId, editing?.id, content), () => {
       if (!editing) setDraft('')
       refresh(!editing)
     })
@@ -54,13 +54,13 @@ export function Comments({ postId, name }) {
     if (window.confirm('댓글을 삭제할까요?')) {
       setLocalFields({})
       setOperation({ kind: 'delete', id })
-      change.run(() => ownerBoard.removeComment(postId, id), () => refresh())
+      change.run(() => api.removeComment(postId, id), () => refresh())
     }
   }
 
   function form(item) {
     return <form className="grid gap-3" onSubmit={submit}>
-      <Disclosure name={name} />
+      <Disclosure name={name} {...disclosure} />
       <ContentField comment disabled={change.pending} error={localFields.content ?? (operation?.kind === 'form' ? change.error?.fields?.content : undefined)}
         {...(item ? { defaultValue: item.content } : { value: draft, onChange: e => setDraft(e.target.value) })} />
       <FormError error={operation?.kind === 'form' ? change.error : undefined} />

@@ -72,15 +72,16 @@ export function Pager({ data, move, disabled }) {
 export function Author({ item }) {
   return <div className="flex flex-wrap items-center gap-x-3 text-sm text-[#536759]">
     <span className="whitespace-pre-wrap">{item.authorName}</span>
+    {item.authorRole && <span>{item.authorRole === 'OWNER' ? '점주' : '점원'}</span>}
     <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('ko-KR', {
       timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short',
     })}</time>
   </div>
 }
 
-/** 입력 전에 공개 이름과 전체 점주 공개 범위를 안내한다. */
-export function Disclosure({ name }) {
-  return <div className="whitespace-pre-wrap"><StatusMessage><strong>{name}</strong> 이름으로 전체 점주에게 공개됩니다.</StatusMessage></div>
+/** 입력 전에 게시판의 공개 이름·역할·공개 범위를 안내한다. */
+export function Disclosure({ name, role, scope = '전체 점주' }) {
+  return <div className="whitespace-pre-wrap"><StatusMessage><strong>{name}</strong>{role && ` (${role === 'OWNER' ? '점주' : '점원'})`} 이름으로 {scope}에게 공개됩니다.</StatusMessage></div>
 }
 
 /** 필수 본문·댓글 입력란과 필드 오류를 표시한다. */
