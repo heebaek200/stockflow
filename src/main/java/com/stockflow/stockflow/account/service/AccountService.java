@@ -149,9 +149,10 @@ public class AccountService {
         if (store.getOwner().getId() != ownerId) {
             throw new BusinessException(ErrorCode.ACCESS_DENIED);
         }
-        return new CurrentAccount(staffId, AccountRole.STAFF, member.getDisplayName(),
-                entitlement(ownerId) == EntitlementState.ACTIVE, null,
-                new StaffContext(store.getId(), assignment.getCanViewDashboard(), assignment.getCanCorrectReceipt()));
+        boolean active = entitlement(ownerId) == EntitlementState.ACTIVE;
+        return new CurrentAccount(staffId, AccountRole.STAFF, member.getDisplayName(), active, null,
+                new StaffContext(store.getId(), active ? store.getName() : null,
+                        assignment.getCanViewDashboard(), assignment.getCanCorrectReceipt()));
     }
 
     private EntitlementState entitlement(long ownerId) {

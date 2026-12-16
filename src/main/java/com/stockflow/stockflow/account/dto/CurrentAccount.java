@@ -13,5 +13,5 @@ public record CurrentAccount(long accountId, AccountRole role, String displayNam
                                EntitlementState entitlementState) {}
 
     /** 점원의 최신 점포 배정과 대시보드 조회·실입고 정정 권한을 담는다. */
-    public record StaffContext(long storeId, boolean canViewDashboard, boolean canCorrectReceipt) {}
+    public record StaffContext(long storeId, String storeName, boolean canViewDashboard, boolean canCorrectReceipt) {}
 }
