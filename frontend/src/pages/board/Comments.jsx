@@ -3,14 +3,17 @@ import { ownerBoard } from '../../api/ownerBoardApi.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
-import { lastPage } from './board.js'
+import { lastPage, validateBoardInput } from './board.js'
 import { actions, Author, ContentField, Disclosure, Pager, useChange, useRead } from './BoardControls.jsx'
 
+/** 댓글 작업 종류와 삭제 대상별로 오류를 표시하고 변경 후 페이지를 갱신한다. */
 export function Comments({ postId, name }) {
   const [target, setTarget] = useState({ page: 0 })
   const [editing, setEditing] = useState(null)
   const [draft, setDraft] = useState('')
   const change = useChange()
+  const [operation, setOperation] = useState(null)
+  const [localFields, setLocalFields] = useState({})
   const load = useCallback(async () => {
     const result = await ownerBoard.comments(postId, target.page)
     const last = lastPage(result)
@@ -23,6 +26,8 @@ export function Comments({ postId, name }) {
 
   function edit(item) {
     change.clear()
+    setOperation(null)
+    setLocalFields({})
     setEditing(item)
   }
 
@@ -34,6 +39,11 @@ export function Comments({ postId, name }) {
   function submit(event) {
     event.preventDefault()
     const content = new FormData(event.currentTarget).get('content')
+    change.clear()
+    setOperation({ kind: 'form', id: editing?.id })
+    const fields = validateBoardInput({ content }, true)
+    setLocalFields(fields)
+    if (Object.keys(fields).length) return
     change.run(() => ownerBoard.saveComment(postId, editing?.id, content), () => {
       if (!editing) setDraft('')
       refresh(!editing)
@@ -42,6 +52,8 @@ export function Comments({ postId, name }) {
 
   function remove(id) {
     if (window.confirm('댓글을 삭제할까요?')) {
+      setLocalFields({})
+      setOperation({ kind: 'delete', id })
       change.run(() => ownerBoard.removeComment(postId, id), () => refresh())
     }
   }
@@ -49,9 +61,9 @@ export function Comments({ postId, name }) {
   function form(item) {
     return <form className="grid gap-3" onSubmit={submit}>
       <Disclosure name={name} />
-      <ContentField comment disabled={change.pending} error={change.error?.fields?.content}
+      <ContentField comment disabled={change.pending} error={localFields.content ?? (operation?.kind === 'form' ? change.error?.fields?.content : undefined)}
         {...(item ? { defaultValue: item.content } : { value: draft, onChange: e => setDraft(e.target.value) })} />
-      <FormError error={change.error} />
+      <FormError error={operation?.kind === 'form' ? change.error : undefined} />
       <div className={actions}>
         {item && <Button secondary disabled={change.pending} onClick={() => edit(null)}>취소</Button>}
         <Button type="submit" disabled={change.pending}>{item ? '수정 저장' : '댓글 등록'}</Button>
@@ -73,11 +85,14 @@ export function Comments({ postId, name }) {
               <Button secondary disabled={change.pending} onClick={() => edit(item)}>수정</Button>
               <Button secondary disabled={change.pending} onClick={() => remove(item.id)}>댓글 삭제</Button>
             </div>}
+            {operation?.kind === 'delete' && operation.id === item.id && <FormError error={change.error} />}
           </>}
         </li>)}
       </ol>
       {data.items.length > 0 && <Pager data={data} disabled={change.pending || !!editing} move={page => {
         change.clear()
+        setOperation(null)
+        setLocalFields({})
         setTarget({ page })
       }} />}
       {!editing && form()}

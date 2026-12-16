@@ -8,6 +8,7 @@ export const fieldStyle = 'block w-full rounded-lg border border-[#c9d6cb] bg-wh
 export const primaryLink = 'rounded-lg bg-[#204d35] px-4 py-2.5 text-sm font-semibold text-white'
 export const actions = 'flex flex-wrap items-center justify-end gap-3 text-sm font-semibold'
 
+/** 조회 상태를 관리하며 이전 요청의 지연 응답과 화면 이탈 후 결과를 폐기한다. */
 export function useRead(load) {
   const [response, setResponse] = useState({})
   const [attempt, retry] = useState(0)
@@ -28,7 +29,7 @@ export function useRead(load) {
   </div> : <StatusMessage>불러오는 중입니다.</StatusMessage>, error: result.error }
 }
 
-// 같은 렌더에서 연달아 발생한 제출도 한 번만 전송한다.
+/** 중복 제출을 방지하며 실패·일반 성공 후 잠금을 해제한다. redirect 성공 시 화면 이동 전 재제출을 막도록 잠금을 유지한다. */
 export function useChange({ redirect = false } = {}) {
   const locked = useRef(false)
   const active = useRef(true)
@@ -57,6 +58,7 @@ export function useChange({ redirect = false } = {}) {
   return { pending, error, run, clear: () => setError(undefined) }
 }
 
+/** 서버 응답을 기준으로 이전·다음 페이지 이동을 제공한다. */
 export function Pager({ data, move, disabled }) {
   const last = lastPage(data)
   return <nav aria-label="페이지 이동" className="flex items-center justify-center gap-4 text-sm">
@@ -66,6 +68,7 @@ export function Pager({ data, move, disabled }) {
   </nav>
 }
 
+/** 공개 이름을 일반 텍스트로 표시하고 작성 시각을 한국 시간으로 출력한다. */
 export function Author({ item }) {
   return <div className="flex flex-wrap items-center gap-x-3 text-sm text-[#536759]">
     <span className="whitespace-pre-wrap">{item.authorName}</span>
@@ -75,14 +78,16 @@ export function Author({ item }) {
   </div>
 }
 
+/** 입력 전에 공개 이름과 전체 점주 공개 범위를 안내한다. */
 export function Disclosure({ name }) {
   return <div className="whitespace-pre-wrap"><StatusMessage><strong>{name}</strong> 이름으로 전체 점주에게 공개됩니다.</StatusMessage></div>
 }
 
+/** 필수 본문·댓글 입력란과 필드 오류를 표시한다. */
 export function ContentField({ comment, error, ...props }) {
   return <label className="grid gap-2 text-sm font-semibold">
     {comment ? '댓글' : '본문'} (최대 {comment ? '500' : '5,000'}자)
-    <textarea name="content" className={fieldStyle} rows={comment ? 3 : 12} aria-invalid={!!error} {...props} />
+    <textarea required name="content" className={fieldStyle} rows={comment ? 3 : 12} aria-invalid={!!error} {...props} />
     <StatusMessage error>{error}</StatusMessage>
   </label>
 }

@@ -5,10 +5,11 @@ import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { AccessErrorPage } from '../AccessErrorPage.jsx'
-import { categories, lastPage, listContext } from './board.js'
+import { categories, lastPage, listContext, validateBoardInput } from './board.js'
 import { actions, Author, ContentField, Disclosure, fieldStyle, Pager, primaryLink, useChange, useRead } from './BoardControls.jsx'
 import { Comments } from './Comments.jsx'
 
+/** 점주 권한과 경로에 맞는 게시판 화면을 표시한다. */
 export function OwnerBoardPage({ account, boardRoute }) {
   if (account.role !== 'OWNER') return <Denied account={account} />
   const list = listContext(location.search)
@@ -21,10 +22,12 @@ export function OwnerBoardPage({ account, boardRoute }) {
   </section>
 }
 
+/** 공통 권한 오류 화면을 표시한다. */
 function Denied({ account }) {
   return <AccessErrorPage account={account} error={{ code: 'ACCESS_DENIED' }} />
 }
 
+/** 검색 조건을 유지하며 목록을 조회하고 페이지를 보정한다. */
 function PostList({ list }) {
   const [field, setField] = useState(list.field)
   const [error, setError] = useState()
@@ -75,10 +78,12 @@ function PostList({ list }) {
   </>
 }
 
+/** 말머리의 한국어 이름을 표시한다. */
 function Category({ post }) {
   return <span className="w-fit rounded-md bg-[#e8f2e8] px-2 py-1 text-xs font-bold text-[#204d35]">{categories[post.category]}</span>
 }
 
+/** 글 상세와 본인 변경 메뉴 및 댓글을 제공한다. */
 function Post({ postId, screen, list, account }) {
   const load = useCallback(() => ownerBoard.detail(postId), [postId])
   const { data: post, status } = useRead(load)
@@ -108,12 +113,18 @@ function Post({ postId, screen, list, account }) {
   </>
 }
 
+/** 작성·수정 입력을 유지하며 필드 검증 후 저장한다. */
 function PostForm({ name, list, post }) {
   const change = useChange({ redirect: true })
-  const fields = change.error?.fields
+  const [localFields, setLocalFields] = useState({})
+  const fields = { ...change.error?.fields, ...localFields }
   function submit(event) {
     event.preventDefault()
     const body = Object.fromEntries(new FormData(event.currentTarget))
+    change.clear()
+    const errors = validateBoardInput(body)
+    setLocalFields(errors)
+    if (Object.keys(errors).length) return
     change.run(() => ownerBoard.save(post?.id, body), saved => location.replace(list.href('/' + saved.id)))
   }
   return <form onSubmit={submit} className="panel">
@@ -121,13 +132,13 @@ function PostForm({ name, list, post }) {
     <Disclosure name={name} />
     <fieldset className="grid min-w-0 gap-5" disabled={change.pending}>
       <label className="grid gap-1 text-sm font-semibold">말머리
-        <select className={fieldStyle} name="category" defaultValue={post?.category ?? ''} aria-invalid={!!fields?.category}>
+        <select className={fieldStyle} name="category" required defaultValue={post?.category ?? ''} aria-invalid={!!fields?.category}>
           <option value="">말머리 선택</option>
           {Object.entries(categories).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
         <StatusMessage error>{fields?.category}</StatusMessage>
       </label>
-      <TextField label="제목 (최대 100자)" name="title" defaultValue={post?.title} error={fields?.title} />
+      <TextField label="제목 (최대 100자)" name="title" required defaultValue={post?.title} error={fields?.title} />
       <ContentField defaultValue={post?.content} error={fields?.content} />
       <FormError error={change.error} />
       <div className={actions}><a href={list.href()}>취소</a><Button type="submit">글 저장</Button></div>
