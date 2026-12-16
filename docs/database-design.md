@@ -327,7 +327,7 @@ erDiagram
 | `item_id` | 품목 | `BIGINT` | 불가 | — | FK `item.id` |
 | `quantity` | 수량 | `BIGINT` | 불가 | — | `> 0` |
 
-`UNIQUE (stock_receipt_id, item_id)`. 품목은 헤더와 같은 점포에 속해야 한다. 실입고 횟수는 품목별 원본 헤더 기준이다.
+`UNIQUE (stock_receipt_id, item_id)`. 품목은 헤더와 같은 점포에 속해야 한다. [발주 추천](business-rules.md#카페-발주량-산정)에서는 점포·품목별로 서로 다른 `stock_receipt_id`를 센다. 해당 상세의 원본 `RECEIPT` 변동을 `revises_movement_id`로 참조하는 `CANCELLATION`이 있으면 제외한다. `CORRECTION`은 횟수를 바꾸지 않는다.
 
 ### `stock_balance` · 현재고
 
