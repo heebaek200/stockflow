@@ -293,3 +293,56 @@ test('점주가 임계값 순서를 바로잡아 저장하면 상세에 기준 �
   assert.match(mountPoint.textContent, /부족 기준20 ML/)
   assert.match(mountPoint.textContent, /과잉 기준30 ML/)
 })
+
+test('품목 수정 저장이 이용권 만료로 거절되면 저장을 막고 기존 상세를 유지한다', async context => {
+  let writes = 0
+  await mount(context, { inventory(path, query, options) {
+    if (path === itemsPath) return list()
+    if (path.endsWith('/stock')) return ok(stock(0, 0))
+    if (path === itemsPath + '/7') {
+      if (options.method === 'PUT') {
+        writes++
+        return rejected(403, 'ENTITLEMENT_REQUIRED', '이용권을 확인해 주세요.')
+      }
+      return ok({ ...item, shortageThreshold: 10, overstockThreshold: 30 })
+    }
+  } })
+  await click('원두')
+  await click('품목 수정')
+  const form = button('변경 저장').form
+  await act(async () => form.requestSubmit())
+
+  assert.equal(writes, 1)
+  assert.match(mountPoint.textContent, /이용권을 확인해 주세요/)
+  assert.match(mountPoint.textContent, /부족 기준10 G/)
+  assert.equal(button('품목 등록'), undefined)
+  assert.equal(button('품목 수정'), undefined)
+  assert.equal(button('품목 삭제'), undefined)
+})
+
+test('품목 수정 폼을 연속 제출해도 PUT 요청을 한 번만 보낸다', async context => {
+  const pending = Promise.withResolvers()
+  let writes = 0
+  await mount(context, { inventory(path, query, options) {
+    if (path === itemsPath) return list()
+    if (path.endsWith('/stock')) return ok(stock(0, 0))
+    if (path === itemsPath + '/7') {
+      if (options.method === 'PUT') {
+        writes++
+        return pending.promise
+      }
+      return ok({ ...item, shortageThreshold: 10, overstockThreshold: 30 })
+    }
+  } })
+  await click('원두')
+  await click('품목 수정')
+  const form = button('변경 저장').form
+  await act(async () => {
+    form.requestSubmit()
+    form.requestSubmit()
+  })
+
+  assert.equal(writes, 1)
+  await act(async () => pending.resolve(ok({ ...item, shortageThreshold: 10, overstockThreshold: 30 })))
+  assert.match(mountPoint.textContent, /부족 기준10 G/)
+})

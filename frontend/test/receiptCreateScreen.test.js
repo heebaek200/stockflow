@@ -50,6 +50,9 @@ async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', s
       return ok({ accessToken: `test.${token}.test`, expiresIn: 900 })
     }
     if (url === '/api/auth/me') return ok(account)
+    if (url.startsWith('/api/notifications?')) return ok({
+      items: [], page: 0, size: 10, totalElements: 0, unreadCount: 0,
+    })
     if (ownerRoute && url === '/api/stores/21' && options.method === 'GET') return ok({ id: 21, name: '테스트 점포' })
     if (url === '/api/stores/21/receipts' && options.method === 'POST' && save) {
       return save(JSON.parse(options.body), options.headers['Idempotency-Key'])

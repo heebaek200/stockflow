@@ -88,3 +88,65 @@ test('조회 재시도 후 저장에 실패해도 채널 선택을 유지하고 
   assert.equal(time.value, '00:00')
   assert.equal(document.getElementById(time.getAttribute('aria-describedby')).textContent, '시각 오류')
 })
+
+for (const code of ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED']) {
+  test(`알림 설정 저장이 ${code}로 거절되면 입력을 보존하고 추가 편집을 막는다`, async context => {
+    let writes = 0
+    const render = await mount(context, options => {
+      if (options.method === 'PUT') {
+        writes++
+        return Response.json({ code, message: '저장 권한이 없습니다.' }, { status: 403 })
+      }
+      return Response.json({ data: { headerEnabled: true, emailEnabled: true, dailySendAt: '09:00' } })
+    })
+    await render(1)
+    await act(async () => find('[name=emailEnabled]').click())
+    await act(async () => find('button').click())
+
+    assert.match(document.body.textContent, code === 'ENTITLEMENT_REQUIRED' ? /이용권을 확인해 주세요/ : /변경 권한이 없습니다/)
+    assert.equal(find('[name=emailEnabled]').checked, false)
+    assert.ok(find('fieldset').disabled)
+    assert.equal(find('button'), null)
+    await act(async () => find('form').requestSubmit())
+    assert.equal(writes, 1)
+  })
+}
+
+test('알림 설정 폼을 빠르게 두 번 제출해도 PUT 요청을 한 번만 보낸다', async context => {
+  const pending = Promise.withResolvers()
+  let writes = 0
+  const render = await mount(context, options => {
+    if (options.method === 'PUT') {
+      writes++
+      return pending.promise
+    }
+    return Response.json({ data: { headerEnabled: true, emailEnabled: false, dailySendAt: '09:00' } })
+  })
+  await render(1)
+  await act(async () => {
+    find('form').requestSubmit()
+    find('form').requestSubmit()
+  })
+  assert.equal(writes, 1)
+  assert.ok(find('button').disabled)
+  await act(async () => pending.resolve(Response.json({
+    data: { headerEnabled: true, emailEnabled: false, dailySendAt: '09:00' },
+  })))
+})
+
+test('화면에 머무는 중 이용권이 만료 상태로 바뀌면 변경 중인 값의 저장을 막는다', async context => {
+  let writes = 0
+  const render = await mount(context, options => {
+    if (options.method === 'PUT') writes++
+    return Response.json({ data: { headerEnabled: true, emailEnabled: true, dailySendAt: '09:00' } })
+  })
+  await render(1, 'ACTIVE')
+  await act(async () => find('[name=emailEnabled]').click())
+  await render(1, 'INACTIVE')
+
+  assert.ok(find('fieldset').disabled)
+  assert.equal(find('button'), null)
+  assert.equal(find('[name=emailEnabled]').checked, false)
+  await act(async () => find('form').requestSubmit())
+  assert.equal(writes, 0)
+})
