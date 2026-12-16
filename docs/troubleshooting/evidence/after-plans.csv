@@ -1,0 +1,432 @@
+﻿단계,조건,종류,EXPLAIN,노드,회당 행,반복
+최초,all-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+최초,all-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,270000,1
+최초,all-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.deleted_at is null),270000,1
+최초,all-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+최초,all-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+최초,all-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Limit: 20 row(s),20,1
+최초,all-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20,1
+최초,all-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,"-> Sort: p.created_at DESC, p.id DESC",20,1
+최초,all-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.deleted_at is null),270000,1
+최초,all-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+최초,all-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20
+최초,all-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+최초,all-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,270000,1
+최초,all-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.deleted_at is null),270000,1
+최초,all-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+최초,all-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+최초,all-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+최초,all-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20020,1
+최초,all-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,"-> Sort: p.created_at DESC, p.id DESC",20020,1
+최초,all-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: (p.deleted_at is null),270000,1
+최초,all-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+최초,all-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20020
+최초,kim-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+최초,kim-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,27000,1
+최초,kim-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+최초,kim-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+최초,kim-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.1,270000
+최초,kim-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+최초,kim-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Limit: 20 row(s),20,1
+최초,kim-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,20,1
+최초,kim-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,"-> Sort: p.created_at DESC, p.id DESC",166,1
+최초,kim-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+최초,kim-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+최초,kim-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.12,166
+최초,kim-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,166
+최초,kim-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+최초,kim-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,27000,1
+최초,kim-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+최초,kim-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+최초,kim-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.1,270000
+최초,kim-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+최초,kim-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+최초,kim-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,20020,1
+최초,kim-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,"-> Sort: p.created_at DESC, p.id DESC",199394,1
+최초,kim-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+최초,kim-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+최초,kim-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '김하늘'),0.1,199394
+최초,kim-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,199394
+최초,lee-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+최초,lee-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,540,1
+최초,lee-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+최초,lee-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+최초,lee-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.002,270000
+최초,lee-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+최초,lee-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Limit: 20 row(s),20,1
+최초,lee-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,20,1
+최초,lee-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,"-> Sort: p.created_at DESC, p.id DESC",7773,1
+최초,lee-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+최초,lee-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+최초,lee-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.00257,7773
+최초,lee-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,7773
+최초,lee-p20,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Aggregate: count(0),1,1
+최초,lee-p20,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,540,1
+최초,lee-p20,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+최초,lee-p20,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+최초,lee-p20,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.002,270000
+최초,lee-p20,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,270000
+최초,lee-p20,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Limit/Offset: 20/400 row(s),20,1
+최초,lee-p20,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Nested loop inner join,420,1
+최초,lee-p20,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,"-> Sort: p.created_at DESC, p.id DESC",210273,1
+최초,lee-p20,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: (p.deleted_at is null),270000,1
+최초,lee-p20,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Table scan on p,300000,1
+최초,lee-p20,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Filter: ((o.display_name collate utf8mb4_0900_bin) = '이서준'),0.002,210273
+최초,lee-p20,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY Using where 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,210273
+최초,contains-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+최초,contains-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,54000,1
+최초,contains-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '%교대%' escape '!')),54000,1
+최초,contains-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+최초,contains-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,54000
+최초,contains-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Limit: 20 row(s),20,1
+최초,contains-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20,1
+최초,contains-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,"-> Sort: p.created_at DESC, p.id DESC",20,1
+최초,contains-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '%교대%' escape '!')),54000,1
+최초,contains-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+최초,contains-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20
+최초,contains-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+최초,contains-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,54000,1
+최초,contains-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '%교대%' escape '!')),54000,1
+최초,contains-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+최초,contains-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,54000
+최초,contains-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+최초,contains-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20020,1
+최초,contains-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,"-> Sort: p.created_at DESC, p.id DESC",20020,1
+최초,contains-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '%교대%' escape '!')),54000,1
+최초,contains-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+최초,contains-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20020
+최초,prefix-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+최초,prefix-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,27000,1
+최초,prefix-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '교대%' escape '!')),27000,1
+최초,prefix-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+최초,prefix-p0,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,27000
+최초,prefix-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Limit: 20 row(s),20,1
+최초,prefix-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20,1
+최초,prefix-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,"-> Sort: p.created_at DESC, p.id DESC",20,1
+최초,prefix-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '교대%' escape '!')),27000,1
+최초,prefix-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+최초,prefix-p0,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20
+최초,prefix-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Aggregate: count(0),1,1
+최초,prefix-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,27000,1
+최초,prefix-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '교대%' escape '!')),27000,1
+최초,prefix-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+최초,prefix-p1000,count,p ALL None Using where 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,27000
+최초,prefix-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Limit/Offset: 20/20000 row(s),20,1
+최초,prefix-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Nested loop inner join,20020,1
+최초,prefix-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,"-> Sort: p.created_at DESC, p.id DESC",20020,1
+최초,prefix-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Filter: ((p.deleted_at is null) and (p.title like '교대%' escape '!')),27000,1
+최초,prefix-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Table scan on p,300000,1
+최초,prefix-p1000,list,p ALL None Using where; Using filesort 예상 288475 / o eq_ref PRIMARY None 예상 1,-> Single-row index lookup on o using PRIMARY (id=p.owner_id),1,20020
+baseline,all-p0,count,owner_post ALL None Using where 예상 288475,-> Aggregate: count(0),1,1
+baseline,all-p0,count,owner_post ALL None Using where 예상 288475,-> Filter: (owner_post.deleted_at is null),270000,1
+baseline,all-p0,count,owner_post ALL None Using where 예상 288475,-> Table scan on owner_post,300000,1
+baseline,all-p0,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Limit: 20 row(s),20,1
+baseline,all-p0,list,owner_post ALL None Using where; Using filesort 예상 288475,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 20 row(s) per chunk",20,1
+baseline,all-p0,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Filter: (owner_post.deleted_at is null),270000,1
+baseline,all-p0,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Table scan on owner_post,300000,1
+baseline,all-p1000,count,owner_post ALL None Using where 예상 288475,-> Aggregate: count(0),1,1
+baseline,all-p1000,count,owner_post ALL None Using where 예상 288475,-> Filter: (owner_post.deleted_at is null),270000,1
+baseline,all-p1000,count,owner_post ALL None Using where 예상 288475,-> Table scan on owner_post,300000,1
+baseline,all-p1000,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Limit/Offset: 20/20000 row(s),20,1
+baseline,all-p1000,list,owner_post ALL None Using where; Using filesort 예상 288475,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 20020 row(s) per chunk",20020,1
+baseline,all-p1000,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Filter: (owner_post.deleted_at is null),270000,1
+baseline,all-p1000,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Table scan on owner_post,300000,1
+baseline,kim-p0,count,owner_post ref fk_owner_post_owner_id Using where 예상 61590,-> Aggregate: count(0),1,1
+baseline,kim-p0,count,owner_post ref fk_owner_post_owner_id Using where 예상 61590,-> Filter: (owner_post.deleted_at is null),27000,1
+baseline,kim-p0,count,owner_post ref fk_owner_post_owner_id Using where 예상 61590,-> Index lookup on owner_post using fk_owner_post_owner_id (owner_id=1),30000,1
+baseline,kim-p0,list,owner_post ref fk_owner_post_owner_id Using where; Using filesort 예상 61590,-> Limit: 20 row(s),20,1
+baseline,kim-p0,list,owner_post ref fk_owner_post_owner_id Using where; Using filesort 예상 61590,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 20 row(s) per chunk",20,1
+baseline,kim-p0,list,owner_post ref fk_owner_post_owner_id Using where; Using filesort 예상 61590,-> Filter: (owner_post.deleted_at is null),27000,1
+baseline,kim-p0,list,owner_post ref fk_owner_post_owner_id Using where; Using filesort 예상 61590,-> Index lookup on owner_post using fk_owner_post_owner_id (owner_id=1),30000,1
+baseline,kim-p1000,count,owner_post ref fk_owner_post_owner_id Using where 예상 61590,-> Aggregate: count(0),1,1
+baseline,kim-p1000,count,owner_post ref fk_owner_post_owner_id Using where 예상 61590,-> Filter: (owner_post.deleted_at is null),27000,1
+baseline,kim-p1000,count,owner_post ref fk_owner_post_owner_id Using where 예상 61590,-> Index lookup on owner_post using fk_owner_post_owner_id (owner_id=1),30000,1
+baseline,kim-p1000,list,owner_post ref fk_owner_post_owner_id Using where; Using filesort 예상 61590,-> Limit/Offset: 20/20000 row(s),20,1
+baseline,kim-p1000,list,owner_post ref fk_owner_post_owner_id Using where; Using filesort 예상 61590,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 20020 row(s) per chunk",20020,1
+baseline,kim-p1000,list,owner_post ref fk_owner_post_owner_id Using where; Using filesort 예상 61590,-> Filter: (owner_post.deleted_at is null),27000,1
+baseline,kim-p1000,list,owner_post ref fk_owner_post_owner_id Using where; Using filesort 예상 61590,-> Index lookup on owner_post using fk_owner_post_owner_id (owner_id=1),30000,1
+baseline,lee-p0,count,owner_post range fk_owner_post_owner_id Using index condition; Using where 예상 600,-> Aggregate: count(0),1,1
+baseline,lee-p0,count,owner_post range fk_owner_post_owner_id Using index condition; Using where 예상 600,-> Filter: (owner_post.deleted_at is null),540,1
+baseline,lee-p0,count,owner_post range fk_owner_post_owner_id Using index condition; Using where 예상 600,"-> Index range scan on owner_post using fk_owner_post_owner_id over (owner_id = 2) OR (owner_id = 3), with index condition: (owner_post.owner_id in (2,3))",600,1
+baseline,lee-p0,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,-> Limit: 20 row(s),20,1
+baseline,lee-p0,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 20 row(s) per chunk",20,1
+baseline,lee-p0,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,-> Filter: (owner_post.deleted_at is null),540,1
+baseline,lee-p0,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,"-> Index range scan on owner_post using fk_owner_post_owner_id over (owner_id = 2) OR (owner_id = 3), with index condition: (owner_post.owner_id in (2,3))",600,1
+baseline,lee-p20,count,owner_post range fk_owner_post_owner_id Using index condition; Using where 예상 600,-> Aggregate: count(0),1,1
+baseline,lee-p20,count,owner_post range fk_owner_post_owner_id Using index condition; Using where 예상 600,-> Filter: (owner_post.deleted_at is null),540,1
+baseline,lee-p20,count,owner_post range fk_owner_post_owner_id Using index condition; Using where 예상 600,"-> Index range scan on owner_post using fk_owner_post_owner_id over (owner_id = 2) OR (owner_id = 3), with index condition: (owner_post.owner_id in (2,3))",600,1
+baseline,lee-p20,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,-> Limit/Offset: 20/400 row(s),20,1
+baseline,lee-p20,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 420 row(s) per chunk",420,1
+baseline,lee-p20,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,-> Filter: (owner_post.deleted_at is null),540,1
+baseline,lee-p20,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,"-> Index range scan on owner_post using fk_owner_post_owner_id over (owner_id = 2) OR (owner_id = 3), with index condition: (owner_post.owner_id in (2,3))",600,1
+baseline,contains-p0,count,owner_post ALL None Using where 예상 288475,-> Aggregate: count(0),1,1
+baseline,contains-p0,count,owner_post ALL None Using where 예상 288475,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),54000,1
+baseline,contains-p0,count,owner_post ALL None Using where 예상 288475,-> Table scan on owner_post,300000,1
+baseline,contains-p0,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Limit: 20 row(s),20,1
+baseline,contains-p0,list,owner_post ALL None Using where; Using filesort 예상 288475,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 20 row(s) per chunk",20,1
+baseline,contains-p0,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),54000,1
+baseline,contains-p0,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Table scan on owner_post,300000,1
+baseline,contains-p1000,count,owner_post ALL None Using where 예상 288475,-> Aggregate: count(0),1,1
+baseline,contains-p1000,count,owner_post ALL None Using where 예상 288475,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),54000,1
+baseline,contains-p1000,count,owner_post ALL None Using where 예상 288475,-> Table scan on owner_post,300000,1
+baseline,contains-p1000,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Limit/Offset: 20/20000 row(s),20,1
+baseline,contains-p1000,list,owner_post ALL None Using where; Using filesort 예상 288475,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 20020 row(s) per chunk",20020,1
+baseline,contains-p1000,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),54000,1
+baseline,contains-p1000,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Table scan on owner_post,300000,1
+baseline,prefix-p0,count,owner_post ALL None Using where 예상 288475,-> Aggregate: count(0),1,1
+baseline,prefix-p0,count,owner_post ALL None Using where 예상 288475,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),27000,1
+baseline,prefix-p0,count,owner_post ALL None Using where 예상 288475,-> Table scan on owner_post,300000,1
+baseline,prefix-p0,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Limit: 20 row(s),20,1
+baseline,prefix-p0,list,owner_post ALL None Using where; Using filesort 예상 288475,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 20 row(s) per chunk",20,1
+baseline,prefix-p0,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),27000,1
+baseline,prefix-p0,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Table scan on owner_post,300000,1
+baseline,prefix-p1000,count,owner_post ALL None Using where 예상 288475,-> Aggregate: count(0),1,1
+baseline,prefix-p1000,count,owner_post ALL None Using where 예상 288475,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),27000,1
+baseline,prefix-p1000,count,owner_post ALL None Using where 예상 288475,-> Table scan on owner_post,300000,1
+baseline,prefix-p1000,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Limit/Offset: 20/20000 row(s),20,1
+baseline,prefix-p1000,list,owner_post ALL None Using where; Using filesort 예상 288475,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 20020 row(s) per chunk",20020,1
+baseline,prefix-p1000,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),27000,1
+baseline,prefix-p1000,list,owner_post ALL None Using where; Using filesort 예상 288475,-> Table scan on owner_post,300000,1
+1,all-p0,count,owner_post ref brd1 Using where; Using index 예상 144237,-> Aggregate: count(0),1,1
+1,all-p0,count,owner_post ref brd1 Using where; Using index 예상 144237,-> Filter: (owner_post.deleted_at is null),270000,1
+1,all-p0,count,owner_post ref brd1 Using where; Using index 예상 144237,-> Covering index lookup on owner_post using brd1 (deleted_at=NULL),270000,1
+1,all-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit: 20 row(s),20,1
+1,all-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: (owner_post.deleted_at is null),20,1
+1,all-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),20,1
+1,all-p1000,count,owner_post ref brd1 Using where; Using index 예상 144237,-> Aggregate: count(0),1,1
+1,all-p1000,count,owner_post ref brd1 Using where; Using index 예상 144237,-> Filter: (owner_post.deleted_at is null),270000,1
+1,all-p1000,count,owner_post ref brd1 Using where; Using index 예상 144237,-> Covering index lookup on owner_post using brd1 (deleted_at=NULL),270000,1
+1,all-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit/Offset: 20/20000 row(s),20,1
+1,all-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: (owner_post.deleted_at is null),20020,1
+1,all-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),20020,1
+1,kim-p0,count,owner_post ref fk_owner_post_owner_id Using where 예상 61590,-> Aggregate: count(0),1,1
+1,kim-p0,count,owner_post ref fk_owner_post_owner_id Using where 예상 61590,-> Filter: (owner_post.deleted_at is null),27000,1
+1,kim-p0,count,owner_post ref fk_owner_post_owner_id Using where 예상 61590,-> Index lookup on owner_post using fk_owner_post_owner_id (owner_id=1),30000,1
+1,kim-p0,list,owner_post range brd1 Using index condition; Using where; Backward index scan 예상 144237,-> Limit: 20 row(s),20,1
+1,kim-p0,list,owner_post range brd1 Using index condition; Using where; Backward index scan 예상 144237,-> Filter: (owner_post.owner_id = 1),20,1
+1,kim-p0,list,owner_post range brd1 Using index condition; Using where; Backward index scan 예상 144237,"-> Index range scan on owner_post using brd1 over (deleted_at = NULL) (reverse), with index condition: (owner_post.deleted_at is null)",166,1
+1,kim-p1000,count,owner_post ref fk_owner_post_owner_id Using where 예상 61590,-> Aggregate: count(0),1,1
+1,kim-p1000,count,owner_post ref fk_owner_post_owner_id Using where 예상 61590,-> Filter: (owner_post.deleted_at is null),27000,1
+1,kim-p1000,count,owner_post ref fk_owner_post_owner_id Using where 예상 61590,-> Index lookup on owner_post using fk_owner_post_owner_id (owner_id=1),30000,1
+1,kim-p1000,list,owner_post ref fk_owner_post_owner_id Using where; Using filesort 예상 61590,-> Limit/Offset: 20/20000 row(s),20,1
+1,kim-p1000,list,owner_post ref fk_owner_post_owner_id Using where; Using filesort 예상 61590,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 20020 row(s) per chunk",20020,1
+1,kim-p1000,list,owner_post ref fk_owner_post_owner_id Using where; Using filesort 예상 61590,-> Filter: (owner_post.deleted_at is null),27000,1
+1,kim-p1000,list,owner_post ref fk_owner_post_owner_id Using where; Using filesort 예상 61590,-> Index lookup on owner_post using fk_owner_post_owner_id (owner_id=1),30000,1
+1,lee-p0,count,owner_post range fk_owner_post_owner_id Using index condition; Using where 예상 600,-> Aggregate: count(0),1,1
+1,lee-p0,count,owner_post range fk_owner_post_owner_id Using index condition; Using where 예상 600,-> Filter: (owner_post.deleted_at is null),540,1
+1,lee-p0,count,owner_post range fk_owner_post_owner_id Using index condition; Using where 예상 600,"-> Index range scan on owner_post using fk_owner_post_owner_id over (owner_id = 2) OR (owner_id = 3), with index condition: (owner_post.owner_id in (2,3))",600,1
+1,lee-p0,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,-> Limit: 20 row(s),20,1
+1,lee-p0,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 20 row(s) per chunk",20,1
+1,lee-p0,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,-> Filter: (owner_post.deleted_at is null),540,1
+1,lee-p0,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,"-> Index range scan on owner_post using fk_owner_post_owner_id over (owner_id = 2) OR (owner_id = 3), with index condition: (owner_post.owner_id in (2,3))",600,1
+1,lee-p20,count,owner_post range fk_owner_post_owner_id Using index condition; Using where 예상 600,-> Aggregate: count(0),1,1
+1,lee-p20,count,owner_post range fk_owner_post_owner_id Using index condition; Using where 예상 600,-> Filter: (owner_post.deleted_at is null),540,1
+1,lee-p20,count,owner_post range fk_owner_post_owner_id Using index condition; Using where 예상 600,"-> Index range scan on owner_post using fk_owner_post_owner_id over (owner_id = 2) OR (owner_id = 3), with index condition: (owner_post.owner_id in (2,3))",600,1
+1,lee-p20,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,-> Limit/Offset: 20/400 row(s),20,1
+1,lee-p20,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 420 row(s) per chunk",420,1
+1,lee-p20,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,-> Filter: (owner_post.deleted_at is null),540,1
+1,lee-p20,list,owner_post range fk_owner_post_owner_id Using index condition; Using where; Using filesort 예상 600,"-> Index range scan on owner_post using fk_owner_post_owner_id over (owner_id = 2) OR (owner_id = 3), with index condition: (owner_post.owner_id in (2,3))",600,1
+1,contains-p0,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Aggregate: count(0),1,1
+1,contains-p0,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Filter: (owner_post.title like '%교대%' escape '!'),54000,1
+1,contains-p0,count,owner_post ref brd1 Using index condition; Using where 예상 144237,"-> Index lookup on owner_post using brd1 (deleted_at=NULL), with index condition: (owner_post.deleted_at is null)",270000,1
+1,contains-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit: 20 row(s),20,1
+1,contains-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),20,1
+1,contains-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),112,1
+1,contains-p1000,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Aggregate: count(0),1,1
+1,contains-p1000,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Filter: (owner_post.title like '%교대%' escape '!'),54000,1
+1,contains-p1000,count,owner_post ref brd1 Using index condition; Using where 예상 144237,"-> Index lookup on owner_post using brd1 (deleted_at=NULL), with index condition: (owner_post.deleted_at is null)",270000,1
+1,contains-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit/Offset: 20/20000 row(s),20,1
+1,contains-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),20020,1
+1,contains-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),100138,1
+1,prefix-p0,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Aggregate: count(0),1,1
+1,prefix-p0,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Filter: (owner_post.title like '교대%' escape '!'),27000,1
+1,prefix-p0,count,owner_post ref brd1 Using index condition; Using where 예상 144237,"-> Index lookup on owner_post using brd1 (deleted_at=NULL), with index condition: (owner_post.deleted_at is null)",270000,1
+1,prefix-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit: 20 row(s),20,1
+1,prefix-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),20,1
+1,prefix-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),204,1
+1,prefix-p1000,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Aggregate: count(0),1,1
+1,prefix-p1000,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Filter: (owner_post.title like '교대%' escape '!'),27000,1
+1,prefix-p1000,count,owner_post ref brd1 Using index condition; Using where 예상 144237,"-> Index lookup on owner_post using brd1 (deleted_at=NULL), with index condition: (owner_post.deleted_at is null)",270000,1
+1,prefix-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit/Offset: 20/20000 row(s),20,1
+1,prefix-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),20020,1
+1,prefix-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),198762,1
+2,all-p0,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Aggregate: count(0),1,1
+2,all-p0,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Filter: (owner_post.deleted_at is null),270000,1
+2,all-p0,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Covering index skip scan on owner_post using brd2 over deleted_at = NULL,270000,1
+2,all-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit: 20 row(s),20,1
+2,all-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: (owner_post.deleted_at is null),20,1
+2,all-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),20,1
+2,all-p1000,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Aggregate: count(0),1,1
+2,all-p1000,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Filter: (owner_post.deleted_at is null),270000,1
+2,all-p1000,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Covering index skip scan on owner_post using brd2 over deleted_at = NULL,270000,1
+2,all-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit/Offset: 20/20000 row(s),20,1
+2,all-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: (owner_post.deleted_at is null),20020,1
+2,all-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),20020,1
+2,kim-p0,count,owner_post ref brd2 Using where; Using index 예상 56046,-> Aggregate: count(0),1,1
+2,kim-p0,count,owner_post ref brd2 Using where; Using index 예상 56046,-> Filter: (owner_post.deleted_at is null),27000,1
+2,kim-p0,count,owner_post ref brd2 Using where; Using index 예상 56046,"-> Covering index lookup on owner_post using brd2 (owner_id=1, deleted_at=NULL)",27000,1
+2,kim-p0,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,-> Limit: 20 row(s),20,1
+2,kim-p0,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,-> Filter: (owner_post.deleted_at is null),20,1
+2,kim-p0,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,"-> Index lookup on owner_post using brd2 (owner_id=1, deleted_at=NULL) (reverse)",20,1
+2,kim-p1000,count,owner_post ref brd2 Using where; Using index 예상 56046,-> Aggregate: count(0),1,1
+2,kim-p1000,count,owner_post ref brd2 Using where; Using index 예상 56046,-> Filter: (owner_post.deleted_at is null),27000,1
+2,kim-p1000,count,owner_post ref brd2 Using where; Using index 예상 56046,"-> Covering index lookup on owner_post using brd2 (owner_id=1, deleted_at=NULL)",27000,1
+2,kim-p1000,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,-> Limit/Offset: 20/20000 row(s),20,1
+2,kim-p1000,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,-> Filter: (owner_post.deleted_at is null),20020,1
+2,kim-p1000,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,"-> Index lookup on owner_post using brd2 (owner_id=1, deleted_at=NULL) (reverse)",20020,1
+2,lee-p0,count,owner_post range brd2 Using where; Using index 예상 540,-> Aggregate: count(0),1,1
+2,lee-p0,count,owner_post range brd2 Using where; Using index 예상 540,"-> Filter: ((owner_post.deleted_at is null) and (owner_post.owner_id in (2,3)))",540,1
+2,lee-p0,count,owner_post range brd2 Using where; Using index 예상 540,-> Covering index range scan on owner_post using brd2 over (owner_id = 2 AND deleted_at = NULL) OR (owner_id = 3 AND deleted_at = NULL),540,1
+2,lee-p0,list,owner_post range brd2 Using index condition; Using filesort 예상 540,-> Limit: 20 row(s),20,1
+2,lee-p0,list,owner_post range brd2 Using index condition; Using filesort 예상 540,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 20 row(s) per chunk",20,1
+2,lee-p0,list,owner_post range brd2 Using index condition; Using filesort 예상 540,"-> Index range scan on owner_post using brd2 over (owner_id = 2 AND deleted_at = NULL) OR (owner_id = 3 AND deleted_at = NULL), with index condition: ((owner_post.deleted_at is null) and (owner_post.owner_id in (2,3)))",540,1
+2,lee-p20,count,owner_post range brd2 Using where; Using index 예상 540,-> Aggregate: count(0),1,1
+2,lee-p20,count,owner_post range brd2 Using where; Using index 예상 540,"-> Filter: ((owner_post.deleted_at is null) and (owner_post.owner_id in (2,3)))",540,1
+2,lee-p20,count,owner_post range brd2 Using where; Using index 예상 540,-> Covering index range scan on owner_post using brd2 over (owner_id = 2 AND deleted_at = NULL) OR (owner_id = 3 AND deleted_at = NULL),540,1
+2,lee-p20,list,owner_post range brd2 Using index condition; Using filesort 예상 540,-> Limit/Offset: 20/400 row(s),20,1
+2,lee-p20,list,owner_post range brd2 Using index condition; Using filesort 예상 540,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 420 row(s) per chunk",420,1
+2,lee-p20,list,owner_post range brd2 Using index condition; Using filesort 예상 540,"-> Index range scan on owner_post using brd2 over (owner_id = 2 AND deleted_at = NULL) OR (owner_id = 3 AND deleted_at = NULL), with index condition: ((owner_post.deleted_at is null) and (owner_post.owner_id in (2,3)))",540,1
+2,contains-p0,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Aggregate: count(0),1,1
+2,contains-p0,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Filter: (owner_post.title like '%교대%' escape '!'),54000,1
+2,contains-p0,count,owner_post ref brd1 Using index condition; Using where 예상 144237,"-> Index lookup on owner_post using brd1 (deleted_at=NULL), with index condition: (owner_post.deleted_at is null)",270000,1
+2,contains-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit: 20 row(s),20,1
+2,contains-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),20,1
+2,contains-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),112,1
+2,contains-p1000,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Aggregate: count(0),1,1
+2,contains-p1000,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Filter: (owner_post.title like '%교대%' escape '!'),54000,1
+2,contains-p1000,count,owner_post ref brd1 Using index condition; Using where 예상 144237,"-> Index lookup on owner_post using brd1 (deleted_at=NULL), with index condition: (owner_post.deleted_at is null)",270000,1
+2,contains-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit/Offset: 20/20000 row(s),20,1
+2,contains-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),20020,1
+2,contains-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),100138,1
+2,prefix-p0,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Aggregate: count(0),1,1
+2,prefix-p0,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Filter: (owner_post.title like '교대%' escape '!'),27000,1
+2,prefix-p0,count,owner_post ref brd1 Using index condition; Using where 예상 144237,"-> Index lookup on owner_post using brd1 (deleted_at=NULL), with index condition: (owner_post.deleted_at is null)",270000,1
+2,prefix-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit: 20 row(s),20,1
+2,prefix-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),20,1
+2,prefix-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),204,1
+2,prefix-p1000,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Aggregate: count(0),1,1
+2,prefix-p1000,count,owner_post ref brd1 Using index condition; Using where 예상 144237,-> Filter: (owner_post.title like '교대%' escape '!'),27000,1
+2,prefix-p1000,count,owner_post ref brd1 Using index condition; Using where 예상 144237,"-> Index lookup on owner_post using brd1 (deleted_at=NULL), with index condition: (owner_post.deleted_at is null)",270000,1
+2,prefix-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit/Offset: 20/20000 row(s),20,1
+2,prefix-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),20020,1
+2,prefix-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),198762,1
+3,all-p0,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Aggregate: count(0),1,1
+3,all-p0,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Filter: (owner_post.deleted_at is null),270000,1
+3,all-p0,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Covering index skip scan on owner_post using brd2 over deleted_at = NULL,270000,1
+3,all-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit: 20 row(s),20,1
+3,all-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: (owner_post.deleted_at is null),20,1
+3,all-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),20,1
+3,all-p1000,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Aggregate: count(0),1,1
+3,all-p1000,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Filter: (owner_post.deleted_at is null),270000,1
+3,all-p1000,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Covering index skip scan on owner_post using brd2 over deleted_at = NULL,270000,1
+3,all-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit/Offset: 20/20000 row(s),20,1
+3,all-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: (owner_post.deleted_at is null),20020,1
+3,all-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),20020,1
+3,kim-p0,count,owner_post ref brd2 Using where; Using index 예상 56046,-> Aggregate: count(0),1,1
+3,kim-p0,count,owner_post ref brd2 Using where; Using index 예상 56046,-> Filter: (owner_post.deleted_at is null),27000,1
+3,kim-p0,count,owner_post ref brd2 Using where; Using index 예상 56046,"-> Covering index lookup on owner_post using brd2 (owner_id=1, deleted_at=NULL)",27000,1
+3,kim-p0,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,-> Limit: 20 row(s),20,1
+3,kim-p0,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,-> Filter: (owner_post.deleted_at is null),20,1
+3,kim-p0,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,"-> Index lookup on owner_post using brd2 (owner_id=1, deleted_at=NULL) (reverse)",20,1
+3,kim-p1000,count,owner_post ref brd2 Using where; Using index 예상 56046,-> Aggregate: count(0),1,1
+3,kim-p1000,count,owner_post ref brd2 Using where; Using index 예상 56046,-> Filter: (owner_post.deleted_at is null),27000,1
+3,kim-p1000,count,owner_post ref brd2 Using where; Using index 예상 56046,"-> Covering index lookup on owner_post using brd2 (owner_id=1, deleted_at=NULL)",27000,1
+3,kim-p1000,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,-> Limit/Offset: 20/20000 row(s),20,1
+3,kim-p1000,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,-> Filter: (owner_post.deleted_at is null),20020,1
+3,kim-p1000,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,"-> Index lookup on owner_post using brd2 (owner_id=1, deleted_at=NULL) (reverse)",20020,1
+3,lee-p0,count,owner_post range brd2 Using where; Using index 예상 540,-> Aggregate: count(0),1,1
+3,lee-p0,count,owner_post range brd2 Using where; Using index 예상 540,"-> Filter: ((owner_post.deleted_at is null) and (owner_post.owner_id in (2,3)))",540,1
+3,lee-p0,count,owner_post range brd2 Using where; Using index 예상 540,-> Covering index range scan on owner_post using brd2 over (owner_id = 2 AND deleted_at = NULL) OR (owner_id = 3 AND deleted_at = NULL),540,1
+3,lee-p0,list,owner_post range brd2 Using index condition; Using filesort 예상 540,-> Limit: 20 row(s),20,1
+3,lee-p0,list,owner_post range brd2 Using index condition; Using filesort 예상 540,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 20 row(s) per chunk",20,1
+3,lee-p0,list,owner_post range brd2 Using index condition; Using filesort 예상 540,"-> Index range scan on owner_post using brd2 over (owner_id = 2 AND deleted_at = NULL) OR (owner_id = 3 AND deleted_at = NULL), with index condition: ((owner_post.deleted_at is null) and (owner_post.owner_id in (2,3)))",540,1
+3,lee-p20,count,owner_post range brd2 Using where; Using index 예상 540,-> Aggregate: count(0),1,1
+3,lee-p20,count,owner_post range brd2 Using where; Using index 예상 540,"-> Filter: ((owner_post.deleted_at is null) and (owner_post.owner_id in (2,3)))",540,1
+3,lee-p20,count,owner_post range brd2 Using where; Using index 예상 540,-> Covering index range scan on owner_post using brd2 over (owner_id = 2 AND deleted_at = NULL) OR (owner_id = 3 AND deleted_at = NULL),540,1
+3,lee-p20,list,owner_post range brd2 Using index condition; Using filesort 예상 540,-> Limit/Offset: 20/400 row(s),20,1
+3,lee-p20,list,owner_post range brd2 Using index condition; Using filesort 예상 540,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 420 row(s) per chunk",420,1
+3,lee-p20,list,owner_post range brd2 Using index condition; Using filesort 예상 540,"-> Index range scan on owner_post using brd2 over (owner_id = 2 AND deleted_at = NULL) OR (owner_id = 3 AND deleted_at = NULL), with index condition: ((owner_post.deleted_at is null) and (owner_post.owner_id in (2,3)))",540,1
+3,contains-p0,count,owner_post ref brd3 Using where; Using index 예상 144237,-> Aggregate: count(0),1,1
+3,contains-p0,count,owner_post ref brd3 Using where; Using index 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),54000,1
+3,contains-p0,count,owner_post ref brd3 Using where; Using index 예상 144237,-> Covering index lookup on owner_post using brd3 (deleted_at=NULL),270000,1
+3,contains-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit: 20 row(s),20,1
+3,contains-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),20,1
+3,contains-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),112,1
+3,contains-p1000,count,owner_post ref brd3 Using where; Using index 예상 144237,-> Aggregate: count(0),1,1
+3,contains-p1000,count,owner_post ref brd3 Using where; Using index 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),54000,1
+3,contains-p1000,count,owner_post ref brd3 Using where; Using index 예상 144237,-> Covering index lookup on owner_post using brd3 (deleted_at=NULL),270000,1
+3,contains-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit/Offset: 20/20000 row(s),20,1
+3,contains-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),20020,1
+3,contains-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),100138,1
+3,prefix-p0,count,owner_post range brd3 Using where; Using index 예상 54962,-> Aggregate: count(0),1,1
+3,prefix-p0,count,owner_post range brd3 Using where; Using index 예상 54962,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),27000,1
+3,prefix-p0,count,owner_post range brd3 Using where; Using index 예상 54962,-> Covering index range scan on owner_post using brd3 over (deleted_at = NULL AND '교대' <= title <= '교대????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????'),27000,1
+3,prefix-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit: 20 row(s),20,1
+3,prefix-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),20,1
+3,prefix-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),204,1
+3,prefix-p1000,count,owner_post range brd3 Using where; Using index 예상 54962,-> Aggregate: count(0),1,1
+3,prefix-p1000,count,owner_post range brd3 Using where; Using index 예상 54962,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),27000,1
+3,prefix-p1000,count,owner_post range brd3 Using where; Using index 예상 54962,-> Covering index range scan on owner_post using brd3 over (deleted_at = NULL AND '교대' <= title <= '교대????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????'),27000,1
+3,prefix-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit/Offset: 20/20000 row(s),20,1
+3,prefix-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),20020,1
+3,prefix-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),198762,1
+final123,all-p0,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Aggregate: count(0),1,1
+final123,all-p0,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Filter: (owner_post.deleted_at is null),270000,1
+final123,all-p0,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Covering index skip scan on owner_post using brd2 over deleted_at = NULL,270000,1
+final123,all-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit: 20 row(s),20,1
+final123,all-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: (owner_post.deleted_at is null),20,1
+final123,all-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),20,1
+final123,all-p1000,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Aggregate: count(0),1,1
+final123,all-p1000,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Filter: (owner_post.deleted_at is null),270000,1
+final123,all-p1000,count,owner_post range brd2 Using where; Using index for skip scan 예상 28847,-> Covering index skip scan on owner_post using brd2 over deleted_at = NULL,270000,1
+final123,all-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit/Offset: 20/20000 row(s),20,1
+final123,all-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: (owner_post.deleted_at is null),20020,1
+final123,all-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),20020,1
+final123,kim-p0,count,owner_post ref brd2 Using where; Using index 예상 56046,-> Aggregate: count(0),1,1
+final123,kim-p0,count,owner_post ref brd2 Using where; Using index 예상 56046,-> Filter: (owner_post.deleted_at is null),27000,1
+final123,kim-p0,count,owner_post ref brd2 Using where; Using index 예상 56046,"-> Covering index lookup on owner_post using brd2 (owner_id=1, deleted_at=NULL)",27000,1
+final123,kim-p0,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,-> Limit: 20 row(s),20,1
+final123,kim-p0,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,-> Filter: (owner_post.deleted_at is null),20,1
+final123,kim-p0,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,"-> Index lookup on owner_post using brd2 (owner_id=1, deleted_at=NULL) (reverse)",20,1
+final123,kim-p1000,count,owner_post ref brd2 Using where; Using index 예상 56046,-> Aggregate: count(0),1,1
+final123,kim-p1000,count,owner_post ref brd2 Using where; Using index 예상 56046,-> Filter: (owner_post.deleted_at is null),27000,1
+final123,kim-p1000,count,owner_post ref brd2 Using where; Using index 예상 56046,"-> Covering index lookup on owner_post using brd2 (owner_id=1, deleted_at=NULL)",27000,1
+final123,kim-p1000,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,-> Limit/Offset: 20/20000 row(s),20,1
+final123,kim-p1000,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,-> Filter: (owner_post.deleted_at is null),20020,1
+final123,kim-p1000,list,owner_post ref brd2 Using where; Backward index scan 예상 56046,"-> Index lookup on owner_post using brd2 (owner_id=1, deleted_at=NULL) (reverse)",20020,1
+final123,lee-p0,count,owner_post range brd2 Using where; Using index 예상 540,-> Aggregate: count(0),1,1
+final123,lee-p0,count,owner_post range brd2 Using where; Using index 예상 540,"-> Filter: ((owner_post.deleted_at is null) and (owner_post.owner_id in (2,3)))",540,1
+final123,lee-p0,count,owner_post range brd2 Using where; Using index 예상 540,-> Covering index range scan on owner_post using brd2 over (owner_id = 2 AND deleted_at = NULL) OR (owner_id = 3 AND deleted_at = NULL),540,1
+final123,lee-p0,list,owner_post range brd2 Using index condition; Using filesort 예상 540,-> Limit: 20 row(s),20,1
+final123,lee-p0,list,owner_post range brd2 Using index condition; Using filesort 예상 540,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 20 row(s) per chunk",20,1
+final123,lee-p0,list,owner_post range brd2 Using index condition; Using filesort 예상 540,"-> Index range scan on owner_post using brd2 over (owner_id = 2 AND deleted_at = NULL) OR (owner_id = 3 AND deleted_at = NULL), with index condition: ((owner_post.deleted_at is null) and (owner_post.owner_id in (2,3)))",540,1
+final123,lee-p20,count,owner_post range brd2 Using where; Using index 예상 540,-> Aggregate: count(0),1,1
+final123,lee-p20,count,owner_post range brd2 Using where; Using index 예상 540,"-> Filter: ((owner_post.deleted_at is null) and (owner_post.owner_id in (2,3)))",540,1
+final123,lee-p20,count,owner_post range brd2 Using where; Using index 예상 540,-> Covering index range scan on owner_post using brd2 over (owner_id = 2 AND deleted_at = NULL) OR (owner_id = 3 AND deleted_at = NULL),540,1
+final123,lee-p20,list,owner_post range brd2 Using index condition; Using filesort 예상 540,-> Limit/Offset: 20/400 row(s),20,1
+final123,lee-p20,list,owner_post range brd2 Using index condition; Using filesort 예상 540,"-> Sort: owner_post.created_at DESC, owner_post.id DESC, limit input to 420 row(s) per chunk",420,1
+final123,lee-p20,list,owner_post range brd2 Using index condition; Using filesort 예상 540,"-> Index range scan on owner_post using brd2 over (owner_id = 2 AND deleted_at = NULL) OR (owner_id = 3 AND deleted_at = NULL), with index condition: ((owner_post.deleted_at is null) and (owner_post.owner_id in (2,3)))",540,1
+final123,contains-p0,count,owner_post ref brd3 Using where; Using index 예상 144237,-> Aggregate: count(0),1,1
+final123,contains-p0,count,owner_post ref brd3 Using where; Using index 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),54000,1
+final123,contains-p0,count,owner_post ref brd3 Using where; Using index 예상 144237,-> Covering index lookup on owner_post using brd3 (deleted_at=NULL),270000,1
+final123,contains-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit: 20 row(s),20,1
+final123,contains-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),20,1
+final123,contains-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),112,1
+final123,contains-p1000,count,owner_post ref brd3 Using where; Using index 예상 144237,-> Aggregate: count(0),1,1
+final123,contains-p1000,count,owner_post ref brd3 Using where; Using index 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),54000,1
+final123,contains-p1000,count,owner_post ref brd3 Using where; Using index 예상 144237,-> Covering index lookup on owner_post using brd3 (deleted_at=NULL),270000,1
+final123,contains-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit/Offset: 20/20000 row(s),20,1
+final123,contains-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '%교대%' escape '!')),20020,1
+final123,contains-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),100138,1
+final123,prefix-p0,count,owner_post range brd3 Using where; Using index 예상 54962,-> Aggregate: count(0),1,1
+final123,prefix-p0,count,owner_post range brd3 Using where; Using index 예상 54962,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),27000,1
+final123,prefix-p0,count,owner_post range brd3 Using where; Using index 예상 54962,-> Covering index range scan on owner_post using brd3 over (deleted_at = NULL AND '교대' <= title <= '교대????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????'),27000,1
+final123,prefix-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit: 20 row(s),20,1
+final123,prefix-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),20,1
+final123,prefix-p0,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),204,1
+final123,prefix-p1000,count,owner_post range brd3 Using where; Using index 예상 54962,-> Aggregate: count(0),1,1
+final123,prefix-p1000,count,owner_post range brd3 Using where; Using index 예상 54962,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),27000,1
+final123,prefix-p1000,count,owner_post range brd3 Using where; Using index 예상 54962,-> Covering index range scan on owner_post using brd3 over (deleted_at = NULL AND '교대' <= title <= '교대????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????'),27000,1
+final123,prefix-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Limit/Offset: 20/20000 row(s),20,1
+final123,prefix-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Filter: ((owner_post.deleted_at is null) and (owner_post.title like '교대%' escape '!')),20020,1
+final123,prefix-p1000,list,owner_post ref brd1 Using where; Backward index scan 예상 144237,-> Index lookup on owner_post using brd1 (deleted_at=NULL) (reverse),198762,1

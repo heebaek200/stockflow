@@ -1,0 +1,33 @@
+name: stockflow-board-perf
+services:
+  mysql:
+    image: mysql@sha256:cd05748e60471137face0ba0a256c9c48669198aee1f12132f413fc91fd8948f
+    container_name: stockflow-board-perf-mysql
+    cpus: 2.0
+    mem_limit: 2g
+    environment:
+      MYSQL_ROOT_PASSWORD: ${BOARD_PERF_DB_PASSWORD:?전용 DB 비밀번호를 설정하세요}
+      MYSQL_DATABASE: stockflow_board_perf
+    ports:
+      - "127.0.0.1:33375:3306"
+    command:
+      - --innodb-buffer-pool-size=536870912
+      - --max-connections=50
+      - --performance-schema=ON
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+      - --general-log=OFF
+    volumes:
+      - mysql-data:/var/lib/mysql
+  redis:
+    image: redis:7.4-alpine
+    container_name: stockflow-board-perf-redis
+    cpus: 0.5
+    mem_limit: 128m
+    ports:
+      - "127.0.0.1:6395:6379"
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb"]
+volumes:
+  mysql-data:
+
