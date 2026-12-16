@@ -10,7 +10,9 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
     : routeStoreId
   // 세션 복구 중에도 보호 경로의 레이아웃은 안전하게 렌더링한다.
   const selectedStore = Boolean(storeId && account)
-  const currentStoreName = store?.name ?? (selectedStore ? `점포 ${storeId}` : undefined)
+  const staffStoreName = account?.role === 'STAFF' && account.entitlementActive
+    && String(account.staffContext?.storeId ?? '') === String(storeId) ? account.staffContext?.storeName : undefined
+  const currentStoreName = store?.name ?? staffStoreName ?? (selectedStore && account?.role !== 'STAFF' ? `점포 ${storeId}` : undefined)
   const ownerMenu = [
     { label: '대시보드', href: routes.storeDashboard(storeId) },
     { label: '품목·재고', href: `/stores/${storeId}/items` },
@@ -21,6 +23,7 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
     { label: '발주', href: `/stores/${storeId}/orders` },
     { label: '추천', href: `/stores/${storeId}/recommendations` },
     { label: '설정', href: routes.storeSettings(storeId) },
+    { label: '인수인계 게시판', href: routes.storeHandover(storeId) },
     { label: '첫 설정 안내', href: routes.storeOnboarding(storeId) },
   ]
   // 점원 메뉴는 최신 계정의 배정 점포 문맥에서만 제공하고 대시보드는 별도 권한을 따른다.
@@ -30,6 +33,7 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
         { label: '점원 업무', href: routes.storeWork(storeId) },
         ...(account.staffContext?.canViewDashboard ? [ownerMenu[0]] : []),
         ownerMenu[1],
+        { label: '인수인계 게시판', href: routes.storeHandover(storeId) },
       ]
       : []
     : ownerMenu
@@ -38,8 +42,8 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
     <div className="min-h-screen">
       <header className="border-b border-[#dce4dc] bg-white/80">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-5 py-5">
-          <div className="flex items-center gap-5"><a className="text-xl font-bold tracking-tight text-[#193c2b]" href={routes.login}>StockFlow</a>
-            {selectedStore && <span className="border-l border-[#dce4dc] pl-5 text-sm font-semibold text-[#405b48]">{currentStoreName}</span>}</div>
+          <div className="flex min-w-0 flex-wrap items-center gap-5"><a className="text-xl font-bold tracking-tight text-[#193c2b]" href={routes.login}>StockFlow</a>
+            {selectedStore && currentStoreName && <span className="max-w-full break-words border-l border-[#dce4dc] pl-5 text-sm font-semibold text-[#405b48]">{currentStoreName}</span>}</div>
           <nav aria-label="계정 메뉴" className="flex flex-wrap gap-5 text-sm font-medium">
             {account?.role === 'OWNER' && <a href={routes.ownerPosts} aria-current={routes.resolveBoardRoute(path) ? 'page' : undefined}>점주 게시판</a>}
             {account?.role === 'OWNER' && <a href={routes.suppliers} aria-current={path === routes.suppliers ? 'page' : undefined}>거래처 관리</a>}

@@ -26,6 +26,7 @@ import { StoreSettingsPage } from '../pages/stores/StoreSettingsPage.jsx'
 import { StoreRouteFrame } from '../pages/stores/StoreRouteFrame.jsx'
 import { getSelectedStoreId, markStoreSelected } from '../pages/stores/storeSelectionState.js'
 import { routes } from './routes.js'
+import { HandoverRouteFrame } from '../pages/board/HandoverRouteFrame.jsx'
 import { OwnerBoardPage } from '../pages/board/OwnerBoardPage.jsx'
 import { StaffPage } from '../pages/staff/StaffPage.jsx'
 import { ItemsPage } from '../pages/items/ItemsPage.jsx'
@@ -176,13 +177,18 @@ export function App() {
   const checking = auth.status === 'checking' || (protectedPath && auth.status !== 'authenticated')
     || (isStoreBusinessPath && auth.account?.role === 'STAFF'
       && (staffAccountCheck?.routeKey !== staffRouteKey || staffAccountCheck.status === 'loading'))
+  if (storeRoute?.screen === 'handover' && !checking) {
+    return <HandoverRouteFrame key={`${auth.generation}:${storeRoute.storeId}`} account={auth.account}
+      storeId={storeRoute.storeId} path={path} boardRoute={storeRoute.boardRoute} notice={auth.notice} />
+  }
   if (storeRoute && !checking && auth.account?.role === 'OWNER') {
     return <StoreRouteFrame key={`${auth.account.accountId}:${storeRoute.storeId}`} account={auth.account}
       path={path} storeId={storeRoute.storeId} page={Page} notice={auth.notice} />
   }
   return (
     <AppLayout key={`${auth.generation ?? 'signed-out'}:${auth.status === 'anonymous' ? 'ended' : 'active'}`}
-      account={currentStaffAccount ?? auth.account} path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || path === routes.stores || path === routes.staff}>
+      account={isStoreBusinessPath && auth.account?.role === 'STAFF' && (checking || accessError || staffBusinessAccessError || staffAccountLoadError)
+        ? { ...auth.account, staffContext: null } : currentStaffAccount ?? auth.account} path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || path === routes.stores || path === routes.staff}>
       {auth.notice && <StatusMessage error={auth.notice.kind === 'failed'}>{auth.notice.message}</StatusMessage>}
       {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>
         {checking && <><StatusMessage>{isStoreBusinessPath && auth.account?.role === 'STAFF' ? '최신 이용권 및 점원 권한을 확인하는 중입니다.' : '계정 정보를 확인하는 중입니다.'}</StatusMessage><FormError error={auth.error} />

@@ -3,7 +3,7 @@ import { routes } from '../../app/routes.js'
 export const categories = { QUESTION: '질문', INFO: '정보 공유', FREE: '자유' }
 
 /** 검색 조건과 페이지를 보존하고 목록 복귀 경로를 생성한다. */
-export function listContext(search) {
+export function listContext(search, base = routes.ownerPosts) {
   const params = new URLSearchParams(search)
   const field = params.has('authorName') ? 'authorName' : 'title'
   const keyword = params.get(field)?.trim() ?? ''
@@ -16,7 +16,7 @@ export function listContext(search) {
   }
   return {
     field, keyword, query: query(page),
-    href: (suffix = '', number = page) => routes.ownerPosts + suffix + '?' + query(number),
+    href: (suffix = '', number = page) => base + suffix + '?' + query(number),
   }
 }
 
@@ -31,10 +31,10 @@ export function stripText(value) {
 }
 
 /** 서버와 같은 공백 제거 및 유니코드 코드 포인트 기준으로 필수값과 길이를 검사한다. */
-export function validateBoardInput(body, comment = false) {
+export function validateBoardInput(body, comment = false, allowedCategories = categories) {
   const fields = {}
   const limits = comment ? { content: 500 } : { title: 100, content: 5000 }
-  if (!comment && !Object.hasOwn(categories, stripText(body.category ?? ''))) fields.category = '말머리를 선택해 주세요.'
+  if (!comment && !Object.hasOwn(allowedCategories, stripText(body.category ?? ''))) fields.category = '말머리를 선택해 주세요.'
   for (const [key, max] of Object.entries(limits)) {
     const text = stripText(body[key] ?? '')
     if (!text) fields[key] = '공백이 아닌 내용을 입력해 주세요.'
