@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,6 +25,7 @@ import com.stockflow.stockflow.recommendation.dto.RecommendationResponse;
 import com.stockflow.stockflow.recommendation.entity.AreaUsageReference;
 import com.stockflow.stockflow.recommendation.enums.RecommendationDataSource;
 import com.stockflow.stockflow.recommendation.enums.RecommendationWarning;
+import com.stockflow.stockflow.recommendation.repository.RecommendationSnapshotRepository;
 import com.stockflow.stockflow.recommendation.service.RecommendationExecutionService.Rules;
 import com.stockflow.stockflow.recommendation.service.RecommendationSettings.ItemMapping;
 import com.stockflow.stockflow.recommendation.service.TurnoverFormula.Value;
@@ -34,12 +36,21 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -48,6 +59,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.transaction.AfterTransaction;
 import org.springframework.test.context.transaction.BeforeTransaction;
 import org.springframework.test.context.transaction.TestTransaction;
@@ -57,10 +69,13 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** 공통 인가와 실제 추천 조회를 함께 실행해 점포·품목 범위와 설정 기본값을 확인한다. */
-@SpringBootTest
+@SpringBootTest(properties = "stockflow.ai.enabled=false")
 @AutoConfigureMockMvc
 @ActiveProfiles("ci")
 @EnabledIfEnvironmentVariable(named = "RUN_FOUNDATION_INTEGRATION", matches = "true")
@@ -71,12 +86,21 @@ class RecommendationInputsIntegrationTest {
     /** UTC는 아직 전날인 한국 자정에 고정해 실행 날짜에 따라 테스트가 달라지지 않게 한다. */
     @TestConfiguration
     static class ClockConfiguration {
+        // 실제 외부 호출만 대체하고 프롬프트 구성과 응답 검증은 운영 코드를 사용한다.
+        @Bean
+        ChatClient recommendationChatClient(ChatModel model) {
+            // Spring AI의 기본 옵션 처리는 유지하고 모델의 call만 모의 객체에 위임한다.
+            return ChatClient.create(model::call);
+        }
+
         @Bean
         @Primary
         Clock recommendationClock() {
             return Clock.fixed(TODAY.atStartOfDay().toInstant(ZoneOffset.ofHours(9)), ZoneOffset.UTC);
         }
     }
+    @MockitoBean private ChatModel model;
+    @Autowired private ObjectMapper mapper;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private RecommendationInputs inputs;
@@ -84,6 +108,8 @@ class RecommendationInputsIntegrationTest {
     @Autowired private RecommendationForecastSelector selector;
     @Autowired private RecommendationService service;
     @Autowired private RecommendationExecutionService execution;
+    @Autowired private RecommendationSnapshotRepository snapshots;
+    @Autowired private RecommendationExplanationWriter explanationWriter;
     @Autowired private RecommendationSettings configuration;
     @Autowired private Clock clock;
     @Autowired private MockMvc mvc;
@@ -355,24 +381,28 @@ class RecommendationInputsIntegrationTest {
 
     /** 다른 근거가 부족해 결과가 NONE이 되는 경우를 배제하기 위해 두 경계를 모두 충족시킨다. */
     private void prepareStoreHistory(long itemId) {
+        prepareStoreHistory(storeId, itemId);
+    }
+
+    private void prepareStoreHistory(long targetStore, long itemId) {
         LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.ofHours(9)));
         jdbc.update("UPDATE item SET created_at=? WHERE id=?", today.minusDays(20).atStartOfDay(), itemId);
         for (int day = 1; day <= 7; day++) {
             jdbc.update("""
                     INSERT INTO store_usage_day(store_id,business_date,closed_at,created_at,updated_at)
                     VALUES (?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
-                    """, storeId, today.minusDays(day));
+                    """, targetStore, today.minusDays(day));
         }
         for (int day = 1; day <= 10; day++) {
             jdbc.update("""
                     INSERT INTO stock_receipt(store_id,received_at,actor_type,actor_owner_id)
                     VALUES (?,?,'OWNER',?)
-                    """, storeId, today.minusDays(day).atStartOfDay(), ownerId);
+                    """, targetStore, today.minusDays(day).atStartOfDay(), ownerId);
         }
         jdbc.update("""
                 INSERT INTO stock_receipt_line(stock_receipt_id,item_id,quantity)
                 SELECT id,?,1 FROM stock_receipt WHERE store_id=?
-                """, itemId, storeId);
+                """, itemId, targetStore);
     }
 
     private void assertZeroRecommendation(long itemId, LocalDate arrival) throws Exception {
@@ -389,6 +419,264 @@ class RecommendationInputsIntegrationTest {
                 Long.class, itemId)).containsExactly(0L);
     }
 
+    /** 추천 커밋 후 다른 트랜잭션에서 0개 추천의 설명만 최초 한 번 저장한다. */
+    @Test
+    void explanationWriterCommitsIndependentlyAndChecksStore() {
+        RecommendationResponse result = committedRecommendation();
+        try {
+            assertThat(result.recommendedQuantity()).isZero();
+            assertThat(explanationWriter.save(owner(), storeId, result, "  ")).isFalse();
+            assertThat(explanationWriter.save(owner(), otherStoreId, result, "다른 점포")).isFalse();
+            AccountPrincipal staff = new AccountPrincipal(ownerId, AccountRole.STAFF, "test");
+            assertThat(assertThrows(BusinessException.class,
+                    () -> explanationWriter.save(staff, storeId, result, "점원")).code())
+                    .isEqualTo(ErrorCode.ACCESS_DENIED);
+
+            String explanation = "추가 발주가 필요하지 않습니다.";
+            assertThat(explanationWriter.save(owner(), storeId, result, explanation)).isTrue();
+            assertThat(explanationWriter.save(owner(), storeId, result, "중복")).isFalse();
+            // 테스트의 외부 트랜잭션이 끝나기 전에도 별도 조회에서 커밋된 설명이 보여야 한다.
+            String saved = independentTransaction().execute(status -> jdbc.queryForObject(
+                    "SELECT ai_explanation FROM recommendation_snapshot WHERE id=?", String.class, result.id()));
+            assertThat(saved).isEqualTo(explanation);
+        } finally {
+            removeCommittedRecommendation(result.itemId());
+        }
+    }
+
+    /** 추천 산정 이후 이용권이 만료되면 설명 저장만 거절하고 원본 추천은 유지한다. */
+    @Test
+    void explanationWriterRejectsExpiredEntitlementAfterCalculation() {
+        RecommendationResponse result = committedRecommendation();
+        try {
+            expireEntitlement();
+            assertThat(assertThrows(BusinessException.class,
+                    () -> explanationWriter.save(owner(), storeId, result, "권한 만료")).code())
+                    .isEqualTo(ErrorCode.ENTITLEMENT_REQUIRED);
+            Long preserved = independentTransaction().execute(status -> jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM recommendation_snapshot
+                    WHERE id=? AND recommended_quantity=? AND ai_explanation IS NULL
+                        AND result_details->>'$.explanation'=?
+                    """, Long.class, result.id(), result.recommendedQuantity(), result.explanation()));
+            assertThat(preserved).isOne();
+        } finally {
+            removeCommittedRecommendation(result.itemId());
+        }
+    }
+
+    private TransactionTemplate independentTransaction() {
+        TransactionTemplate template = new TransactionTemplate(transactions);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template;
+    }
+
+    /** 설명 저장 트랜잭션에서 읽을 수 있도록 테스트용 추천을 먼저 확정한다. */
+    private RecommendationResponse committedRecommendation() {
+        return independentTransaction().execute(status -> {
+            long itemId = createItem(storeId);
+            prepareStoreHistory(itemId);
+            return execution.recommend(owner(), storeId, new RecommendationRequest(itemId, TODAY));
+        });
+    }
+
+    /** 테스트 롤백 범위 밖에 생성한 해당 테스트 점포의 데이터만 외래 키 순서에 맞춰 정리한다. */
+    private void removeCommittedRecommendation(long itemId) {
+        independentTransaction().executeWithoutResult(status -> {
+            jdbc.update("DELETE FROM recommendation_snapshot WHERE item_id=?", itemId);
+            jdbc.update("DELETE FROM stock_receipt_line WHERE item_id=?", itemId);
+            jdbc.update("DELETE FROM stock_receipt WHERE store_id=?", storeId);
+            jdbc.update("DELETE FROM store_usage_day WHERE store_id=?", storeId);
+            jdbc.update("DELETE FROM stock_balance WHERE item_id=?", itemId);
+            jdbc.update("DELETE FROM item WHERE id=? AND store_id=?", itemId, storeId);
+        });
+    }
+
+    /** 인증된 POST 응답과 별도 트랜잭션으로 저장된 설명을 실제 MySQL에서 대조한다. */
+    @ParameterizedTest
+    @ValueSource(strings = {"success", "mismatch", "timeout"})
+    void postPersistsOnlyVerifiedExplanation(String scenario) throws Exception {
+        // 테스트의 자동 롤백 트랜잭션 안에서는 외부 호출을 생략하므로 먼저 종료한다.
+        TestTransaction.end();
+        long itemId = independentTransaction().execute(status -> {
+            long id = createItem(storeId);
+            prepareStoreHistory(id);
+            return id;
+        });
+        try {
+            when(model.call(any(Prompt.class))).thenAnswer(invocation -> {
+                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                if ("timeout".equals(scenario)) {
+                    throw new IllegalStateException(new java.util.concurrent.TimeoutException());
+                }
+                // 수량이 0인 정상 추천에서 모델이 12개로 바꾼 경우 설명만 폐기한다.
+                String json = """
+                        {"recommendedQuantity":%d,"unit":"EA","sourceType":"STORE_HISTORY","warnings":[],
+                         "parts":["RESULT","SOURCE","DEMAND","AVAILABLE_STOCK","SAFETY_STOCK"]}
+                        """.formatted("mismatch".equals(scenario) ? 12 : 0);
+                return new ChatResponse(List.of(new Generation(new AssistantMessage(json))));
+            });
+            byte[] body = postRecommendation(storeId, requestBody(itemId))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.recommendedQuantity").value(0))
+                    .andExpect(jsonPath("$.data.sourceType").value("STORE_HISTORY"))
+                    .andExpect(jsonPath("$.data.explanation").isNotEmpty())
+                    .andExpect(jsonPath("$.data.aiExplanation").hasJsonPath())
+                    .andReturn().getResponse().getContentAsByteArray();
+            org.mockito.Mockito.verify(model).call(any(Prompt.class));
+            JsonNode data = mapper.readTree(body).get("data");
+            if ("success".equals(scenario)) {
+                assertThat(data.get("aiExplanation").stringValue())
+                        .startsWith("현재 추가 발주가 필요하지 않습니다.");
+            } else {
+                assertThat(data.get("aiExplanation").isNull()).isTrue();
+            }
+            // MySQL의 NULL 안전 비교로 실패 시 DB에도 설명이 없는지 확인한다.
+            assertThat(jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM recommendation_snapshot
+                    WHERE id=? AND item_id=? AND recommended_quantity=0
+                      AND result_details->>'$.explanation'=? AND ai_explanation <=> ?
+                    """, Long.class, data.get("id").asLong(), itemId, data.get("explanation").stringValue(),
+                    data.get("aiExplanation").isNull() ? null : data.get("aiExplanation").stringValue())).isOne();
+        } finally {
+            removeCommittedRecommendation(itemId);
+        }
+    }
+
+    /** AI 호출 전 추천이 커밋되고, 설명 저장 실패 시에도 기본 결과가 남는지 확인한다. */
+    @ParameterizedTest
+    @ValueSource(strings = {"success", "timeout", "invalid", "expired"})
+    void facadeKeepsCommittedRecommendation(String scenario) {
+        // 실제 HTTP 요청처럼 외부 테스트 트랜잭션 없이 추천 서비스를 호출한다.
+        TestTransaction.end();
+        long itemId = independentTransaction().execute(status -> {
+            long id = createItem(storeId);
+            prepareStoreHistory(id);
+            return id;
+        });
+        try {
+            RecommendationAiClient client = mock(RecommendationAiClient.class);
+            String explanation = "추가 발주가 필요하지 않습니다.";
+            when(client.explain(org.mockito.ArgumentMatchers.eq(storeId), any())).thenAnswer(invocation -> {
+                // 모델을 기다리는 동안 DB 트랜잭션을 유지하지 않는다.
+                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                assertThat(jdbc.queryForObject("""
+                        SELECT COUNT(*) FROM recommendation_snapshot
+                        WHERE item_id=? AND recommended_quantity=0 AND ai_explanation IS NULL
+                        """, Long.class, itemId)).isOne();
+                if ("expired".equals(scenario)) {
+                    // 응답을 기다리는 사이에 권한이 사라지면 별도 저장이 거부돼야 한다.
+                    expireEntitlement();
+                }
+                if ("timeout".equals(scenario)) {
+                    throw new IllegalStateException("mock timeout");
+                }
+                return "invalid".equals(scenario) ? null : explanation;
+            });
+            RecommendationFacade facade = new RecommendationFacade(execution, client, explanationWriter);
+            RecommendationResponse result = facade.recommend(owner(), storeId,
+                    new RecommendationRequest(itemId, TODAY));
+            org.mockito.Mockito.verify(client).explain(org.mockito.ArgumentMatchers.eq(storeId), any());
+            String expected = "success".equals(scenario) ? explanation : null;
+            assertThat(result.aiExplanation()).isEqualTo(expected);
+            assertThat(result.recommendedQuantity()).isZero();
+            assertThat(result.explanation()).isNotBlank();
+            // 응답과 실제 DB의 최초 수량, 기본 근거, 선택적 설명을 비교한다.
+            assertThat(jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM recommendation_snapshot
+                    WHERE id=? AND item_id=? AND recommended_quantity=0
+                      AND result_details->>'$.explanation'=? AND ai_explanation <=> ?
+                    """, Long.class, result.id(), itemId, result.explanation(), expected)).isOne();
+        } finally {
+            removeCommittedRecommendation(itemId);
+        }
+    }
+
+    /** 점주, 점포, 품목, 스냅샷 중 하나라도 다르면 설명을 기록할 수 없다. */
+    @Test
+    void rejectsMismatchedExplanationScope() {
+        long itemId = createItem(storeId);
+        long otherItemId = createItem(otherStoreId);
+        prepareStoreHistory(itemId);
+        prepareStoreHistory(otherStoreId, otherItemId);
+        long id = execution.recommend(owner(), storeId, new RecommendationRequest(itemId, TODAY)).id();
+        long otherId = execution.recommend(owner(), otherStoreId, new RecommendationRequest(otherItemId, TODAY)).id();
+        entityManager.flush();
+
+        // 같은 점주의 실제 두 점포 ID를 교차해도 다른 점포의 추천을 갱신할 수 없다.
+        assertThat(snapshots.saveAiExplanation(id, itemId, storeId, ownerId + 1, "wrong owner")).isZero();
+        assertThat(snapshots.saveAiExplanation(id, itemId, otherStoreId, ownerId, "wrong store")).isZero();
+        assertThat(snapshots.saveAiExplanation(id, otherItemId, storeId, ownerId, "wrong item")).isZero();
+        assertThat(snapshots.saveAiExplanation(otherId, itemId, storeId, ownerId, "wrong snapshot")).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM recommendation_snapshot
+                WHERE id IN (?,?) AND ai_explanation IS NULL
+                """, Long.class, id, otherId)).isEqualTo(2L);
+    }
+
+    /** 설명을 한 번만 저장하고 기존 서버 계산값과 기본 설명을 그대로 보존한다. */
+    @ParameterizedTest(name = "설명 저장 전 생성 엔티티 분리 = {0}")
+    @ValueSource(booleans = {true, false})
+    void savesOnlyFirstExplanationWithoutChangingSnapshotFacts(boolean detachBeforeSaving) {
+        long itemId = prepareFivePerDay(3);
+        long id = execution.recommend(owner(), storeId, new RecommendationRequest(itemId, TODAY.plusDays(1))).id();
+        entityManager.flush();
+        // 생성 당시의 영속 객체가 남아 있어도 후속 갱신에서 최초 설명이 지워지면 안 된다.
+        if (detachBeforeSaving) {
+            entityManager.clear();
+        }
+        // JSON을 문자열로 읽어 수량·출처·근거·경고·기본 설명 전체를 갱신 전후로 비교한다.
+        String facts = """
+                SELECT recommended_quantity, source_type, CAST(calculation_input AS CHAR) AS inputs,
+                       CAST(result_details AS CHAR) AS details
+                FROM recommendation_snapshot WHERE id=?
+                """;
+        Map<String, Object> before = jdbc.queryForMap(facts, id);
+        String explanation = "예상 소비량과 안전재고를 반영한 추가 발주량입니다.";
+        assertThat(snapshots.saveAiExplanation(id, itemId, storeId, ownerId, explanation)).isOne();
+        assertThat(jdbc.queryForObject("SELECT ai_explanation FROM recommendation_snapshot WHERE id=?",
+                String.class, id)).isEqualTo(explanation);
+        assertThat(snapshots.saveAiExplanation(id, itemId, storeId, ownerId, "overwrite")).isZero();
+
+        // 벌크 갱신 전에 읽은 엔티티가 아닌 DB의 저장 결과를 검증한다.
+        entityManager.clear();
+        assertThat(snapshots.findById(id).orElseThrow().getAiExplanation()).isEqualTo(explanation);
+        assertThat(jdbc.queryForMap(facts, id)).isEqualTo(before);
+    }
+
+    /** AI를 연결하지 않은 환경에서도 기본 설명은 저장하고 다른 점포의 설명은 재사용하지 않는다. */
+    @Test
+    void defaultExplanationStaysWithinTheRequestedStore() throws Exception {
+        // 같은 점주가 두 점포에서 같은 이름의 품목을 관리한다.
+        long otherItem = createItem(otherStoreId);
+        long itemId = createItem(storeId);
+        prepareStoreHistory(itemId);
+        prepareStoreHistory(otherStoreId, otherItem);
+        // 다른 점포의 실제 추천 이력에만 식별 가능한 설명을 남긴다.
+        postRecommendation(otherStoreId, requestBody(otherItem, TODAY))
+                .andExpect(status().isCreated());
+        entityManager.flush();
+        assertThat(jdbc.update("UPDATE recommendation_snapshot SET ai_explanation=? WHERE item_id=?",
+                "OTHER_STORE_ONLY", otherItem)).isOne();
+        entityManager.clear();
+
+        postRecommendation(storeId, requestBody(itemId, TODAY.plusDays(1)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.recommendedQuantity").value(0))
+                .andExpect(jsonPath("$.data.explanation").isNotEmpty())
+                .andExpect(jsonPath("$.data.aiExplanation").hasJsonPath())
+                .andExpect(jsonPath("$.data.aiExplanation").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("OTHER_STORE_ONLY"))));
+        entityManager.flush();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM recommendation_snapshot
+                WHERE item_id=? AND ai_explanation IS NULL
+                    AND CHAR_LENGTH(result_details->>'$.explanation') > 0
+                """, Long.class, itemId)).isOne();
+        assertThat(jdbc.queryForObject("SELECT ai_explanation FROM recommendation_snapshot WHERE item_id=?",
+                String.class, otherItem)).isEqualTo("OTHER_STORE_ONLY");
+    }
+
     /** 산출 불가는 필수 nullable 필드를 실제 null로 반환하고 스냅샷을 남기지 않는다. */
     @Test
     void postReturnsOkWithoutSnapshotWhenEvidenceIsMissing() throws Exception {
@@ -396,6 +684,8 @@ class RecommendationInputsIntegrationTest {
         postRecommendation(storeId, requestBody(itemId))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(200))
                 .andExpect(jsonPath("$.data.sourceType").value("NONE"))
+                .andExpect(jsonPath("$.data.aiExplanation").hasJsonPath())
+                .andExpect(jsonPath("$.data.aiExplanation").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.data.id").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.data.recommendedQuantity").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.data.calculation").value(org.hamcrest.Matchers.nullValue()))
