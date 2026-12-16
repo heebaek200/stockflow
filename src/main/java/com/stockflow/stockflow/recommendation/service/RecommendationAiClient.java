@@ -2,9 +2,6 @@ package com.stockflow.stockflow.recommendation.service;
 
 import com.stockflow.stockflow.recommendation.dto.RecommendationAiRequest;
 import com.stockflow.stockflow.recommendation.dto.RecommendationAiResponse;
-import java.util.concurrent.Semaphore;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.beans.factory.ObjectProvider;
@@ -25,8 +22,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class RecommendationAiClient {
 
-    private static final Logger log =
-            LoggerFactory.getLogger(RecommendationAiClient.class);
     /**
      * AI 응답 전용 JSON 변환기다.
      * 애플리케이션 공통 Jackson 설정에는 영향을 주지 않는다.
@@ -92,15 +87,12 @@ class RecommendationAiClient {
     private final ObjectProvider<ChatClient> chatClients;
     private final ObjectMapper objectMapper;
     private final RecommendationAiExplanationRenderer renderer;
-    /** 서버 인스턴스 하나에서 동시에 실행할 수 있는 외부 AI 호출 수다. */
-    private static final int MAX_CONCURRENT_CALLS = 4;
-
     /**
-     * 외부 AI 호출의 동시 실행 개수를 제한한다.
-     * 점포별 요청 데이터는 공유하지 않고 호출 가능 개수만 관리한다.
+     * 전체 및 점포별 호출 한도와 외부 장애 상태를 관리한다.
+     * 싱글톤 클라이언트에서 하나의 호출 제한 객체를 공유한다.
      */
-    private final Semaphore callPermits =
-            new Semaphore(MAX_CONCURRENT_CALLS);
+    private final RecommendationAiGuard guard =
+            new RecommendationAiGuard();
 
     /**
      * AI 기능이 비활성화된 환경에서도 애플리케이션이
@@ -118,68 +110,34 @@ class RecommendationAiClient {
     }
 
     /**
-     * 추천 계산 근거를 Gemini에 전달하고 검증된 설명을 반환한다.
-     * 호출 실패 또는 유효하지 않은 응답은 null로 처리한다.
+     * 인증과 점포 소유권 검증이 완료된 추천 결과를 설명한다.
+     * 점포 ID는 서버 내부의 호출 제한에만 사용한다.
      */
-    String explain(RecommendationAiRequest request) {
+    String explain(long storeId, RecommendationAiRequest request) {
 
-        try {
-            // AI 기능을 비활성화한 환경에서는 외부 호출을 생략한다.
-            ChatClient chatClient = chatClients.getIfAvailable();
+        // AI가 비활성화된 환경에서는 호출 제한을 사용하지 않는다.
+        ChatClient chatClient = chatClients.getIfAvailable();
 
-            if (chatClient == null) {
-                return null;
-            }
-
-            // 허용된 추천 수량과 계산 근거만 JSON으로 변환한다.
-            // JWT, 내부 식별자, 점포명, 사용자 입력 문장은 포함하지 않는다.
-            String input = objectMapper.writeValueAsString(request);
-
-            // 동시 호출 한도에 도달하면 대기하지 않고 AI 설명을 생략한다.
-            // 이미 계산한 추천 수량과 기본 설명은 그대로 반환한다.
-            if (!callPermits.tryAcquire()) {
-                log.warn("발주 추천 AI 동시 호출 한도 초과");
-                return null;
-            }
-
-            RecommendationAiResponse response;
-
-            try {
-                // 요청마다 독립적인 프롬프트를 구성한다.
-                // 이전 점포의 대화 기억이나 요청 내용을 재사용하지 않는다.
-                response = chatClient.prompt()
-                        .system(SYSTEM_PROMPT)
-                        .user(input)
-                        .call()
-                        // AI 응답의 JSON 타입과 중복 필드를 검사한다.
-                        .entity(OUTPUT_CONVERTER);
-
-            } finally {
-                // 정상 응답, 타임아웃, JSON 변환 오류와 관계없이
-                // 획득한 호출 자리를 반환하여 다음 요청이 사용하도록 한다.
-                callPermits.release();
-            }
-
-            // 기존 검증기에서 수량·단위·출처·경고를 검사한 뒤
-            // 서버 확정값으로 실제 한국어 설명을 생성한다.
-            String explanation = renderer.render(request, response);
-
-            // 모델이 잘못된 수량이나 설명 구성을 반환한 경우다.
-            if (explanation == null) {
-                log.warn("발주 추천 AI 응답 검증 실패");
-            }
-
-            return explanation;
-
-        } catch (RuntimeException exception) {
-
-            // 타임아웃, 외부 API 오류, JSON 변환 실패 등이 발생해도
-            // 기존 추천 수량과 기본 계산 근거를 사용할 수 있도록 한다.
-            // 예외 메시지나 요청·응답 원문은 로그에 남기지 않는다.
-            log.warn("발주 추천 AI 설명 생성 실패. 예외 유형={}",
-                    exception.getClass().getSimpleName());
-
+        if (chatClient == null) {
             return null;
         }
+
+        // 점포별 호출 제한과 외부 장애 상태를 확인한 뒤 실행한다.
+        return guard.execute(storeId, () -> {
+
+            // 점포 ID와 인증 정보는 외부 모델에 전달하지 않는다.
+            String input = objectMapper.writeValueAsString(request);
+
+            // 요청마다 독립적인 프롬프트를 생성한다.
+            // 다른 점포의 대화 기록이나 추천 결과를 공유하지 않는다.
+            RecommendationAiResponse response = chatClient.prompt()
+                    .system(SYSTEM_PROMPT)
+                    .user(input)
+                    .call()
+                    .entity(OUTPUT_CONVERTER);
+
+            // 서버 확정값을 검증하고 허용된 설명 문장만 생성한다.
+            return renderer.render(request, response);
+        });
     }
 }

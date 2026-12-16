@@ -38,7 +38,7 @@ class RecommendationGeminiLiveTest {
                             24, InventoryUnit.EA, RecommendationDataSource.STORE_HISTORY, 2,
                             BigDecimal.valueOf(15), BigDecimal.valueOf(2), BigDecimal.valueOf(2),
                             (short) 3, 1, 12, List.of());
-                    String explanation = context.getBean(RecommendationAiClient.class).explain(request);
+                    String explanation = context.getBean(RecommendationAiClient.class).explain(1L, request);
                     assertThat(explanation).contains("권장 추가 발주량은 24개입니다.");
                 });
     }

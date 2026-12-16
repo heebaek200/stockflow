@@ -60,7 +60,9 @@ public class RecommendationFacade {
                     RecommendationAiRequest.from(result);
 
             // Gemini 응답을 검증하고 서버 값으로 설명을 구성한다.
-            String explanation = aiClient.explain(aiRequest);
+            // 소유권 검증이 완료된 점포 ID를 호출 제한에만 사용한다.
+            // 외부 AI 요청 데이터에는 점포 ID를 포함하지 않는다.
+            String explanation = aiClient.explain(storeId, aiRequest);
 
             // AI 비활성화, 타임아웃, 응답 검증 실패 시 기본 추천을 유지한다.
             if (explanation == null || explanation.isBlank()) {

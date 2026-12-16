@@ -556,7 +556,7 @@ class RecommendationInputsIntegrationTest {
         try {
             RecommendationAiClient client = mock(RecommendationAiClient.class);
             String explanation = "추가 발주가 필요하지 않습니다.";
-            when(client.explain(any())).thenAnswer(invocation -> {
+            when(client.explain(org.mockito.ArgumentMatchers.eq(storeId), any())).thenAnswer(invocation -> {
                 // 모델을 기다리는 동안 DB 트랜잭션을 유지하지 않는다.
                 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
                 assertThat(jdbc.queryForObject("""
@@ -575,7 +575,7 @@ class RecommendationInputsIntegrationTest {
             RecommendationFacade facade = new RecommendationFacade(execution, client, explanationWriter);
             RecommendationResponse result = facade.recommend(owner(), storeId,
                     new RecommendationRequest(itemId, TODAY));
-            org.mockito.Mockito.verify(client).explain(any());
+            org.mockito.Mockito.verify(client).explain(org.mockito.ArgumentMatchers.eq(storeId), any());
             String expected = "success".equals(scenario) ? explanation : null;
             assertThat(result.aiExplanation()).isEqualTo(expected);
             assertThat(result.recommendedQuantity()).isZero();
