@@ -185,10 +185,14 @@ export function App() {
     return <StoreRouteFrame key={`${auth.account.accountId}:${storeRoute.storeId}`} account={auth.account}
       path={path} storeId={storeRoute.storeId} page={Page} notice={auth.notice} />
   }
+  const layoutAccount = currentStaffAccount ?? auth.account
+  const hideStoreName = isStoreBusinessPath && auth.account?.role === 'STAFF'
+    && (checking || accessError || staffBusinessAccessError || staffAccountLoadError)
   return (
     <AppLayout key={`${auth.generation ?? 'signed-out'}:${auth.status === 'anonymous' ? 'ended' : 'active'}`}
-      account={isStoreBusinessPath && auth.account?.role === 'STAFF' && (checking || accessError || staffBusinessAccessError || staffAccountLoadError)
-        ? { ...auth.account, staffContext: null } : currentStaffAccount ?? auth.account} path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || path === routes.stores || path === routes.staff}>
+      account={hideStoreName ? { ...layoutAccount, staffContext: currentStaffAccount?.staffContext
+        ? { ...currentStaffAccount.staffContext, storeName: null } : null } : layoutAccount}
+      path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || path === routes.stores || path === routes.staff}>
       {auth.notice && <StatusMessage error={auth.notice.kind === 'failed'}>{auth.notice.message}</StatusMessage>}
       {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>
         {checking && <><StatusMessage>{isStoreBusinessPath && auth.account?.role === 'STAFF' ? '최신 이용권 및 점원 권한을 확인하는 중입니다.' : '계정 정보를 확인하는 중입니다.'}</StatusMessage><FormError error={auth.error} />

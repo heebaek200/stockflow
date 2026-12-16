@@ -184,6 +184,15 @@ test('점원 업무 화면의 배정 회수 오류에도 이전 점포명은 표
   assert.doesNotMatch(target.textContent, /테스트 가게/)
 })
 
+test('타 점포 업무 경로 거절 시 확인된 배정 점포 메뉴는 유지하고 점포명은 숨긴다', async t => {
+  const env = await mount(t)
+  await env.render('/stores/22/receipts')
+  assert.match(target.textContent, /권한 없음/)
+  assert.ok(target.querySelector('a[href="/stores/21/work"]'))
+  assert.equal(target.querySelector('a[href="/stores/22/work"]'), null)
+  assert.doesNotMatch(target.textContent, /테스트 가게/)
+})
+
 test('이미 전송한 조회의 늦은 응답도 점포 변경 후에는 반환하지 않는다', async t => {
   await mount(t)
   const late = deferred(), started = deferred()
