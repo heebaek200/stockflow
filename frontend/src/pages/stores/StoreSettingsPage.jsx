@@ -6,8 +6,9 @@ import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { updateStore } from '../../api/storeApi.js'
 import { TurnoverPanel } from './TurnoverPanel.jsx'
+import { StockAlertPanel } from './StockAlertPanel.jsx'
 
-/** Issue #33에서 지정한 점포 기본 정보만 수정한다. */
+/** 점포 기본 정보와 기능별 설정을 독립적으로 관리한다. */
 export function StoreSettingsPage({ account, storeId, store, onStoreUpdated }) {
   const [fields, setFields] = useState(() => fieldsFrom(store))
   const [saved, setSaved] = useState(false)
@@ -48,6 +49,9 @@ export function StoreSettingsPage({ account, storeId, store, onStoreUpdated }) {
         <TextField label="매장 규모" name="sizeBand" type="text" maxLength={32} value={fields.sizeBand} onChange={change} disabled={!canEdit || save.pending} error={save.error?.fields?.sizeBand} />
         <FormError error={save.error} /><Button type="submit" disabled={!canEdit || save.pending}>점포 정보 저장</Button>
       </form>
+      {account?.role === 'OWNER' && (
+        <StockAlertPanel key={storeId} storeId={storeId} entitlement={account.ownerContext?.entitlementState} />
+      )}
       <TurnoverPanel settings storeId={storeId} account={account} />
     </section>
   )

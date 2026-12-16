@@ -23,7 +23,6 @@ export function ItemEditorForm({ item, onSave, onCancel }) {
         event.preventDefault()
         if (save.pending) return
 
-        // 상세 응답에서 읽은 임계값도 함께 검증해 수정 요청에 보존한다.
         return save.run(() => onSave(validateItemForm(values)))
     }
 
@@ -54,6 +53,7 @@ export function ItemEditorForm({ item, onSave, onCancel }) {
                 <TextField label="기본 판매 단가(원)" name="defaultSaleUnitPrice" type="text"
                            inputMode="numeric" pattern="[0-9]+" value={values.defaultSaleUnitPrice}
                            onChange={change} error={fieldError('defaultSaleUnitPrice')} />
+                <StockThresholdFields values={values} onChange={change} fieldError={fieldError} />
             </fieldset>
             <FormError error={save.error} />
             <div className="flex flex-wrap gap-3">
@@ -63,6 +63,20 @@ export function ItemEditorForm({ item, onSave, onCancel }) {
                 {onCancel && <Button secondary disabled={save.pending} onClick={onCancel}>취소</Button>}
             </div>
         </form>
+    )
+}
+
+/** 빈 기준은 설정하지 않고 선택한 기준 단위로 수량을 입력한다. */
+function StockThresholdFields({ values, onChange, fieldError }) {
+    const unit = values.baseUnit ? ` (${values.baseUnit})` : ''
+    return (
+        <>
+            <TextField label={`부족 기준${unit}`} name="shortageThreshold" type="text" inputMode="numeric"
+                       value={values.shortageThreshold} onChange={onChange} error={fieldError('shortageThreshold')} />
+            <TextField label={`과잉 기준${unit}`} name="overstockThreshold" type="text" inputMode="numeric"
+                       value={values.overstockThreshold} onChange={onChange} error={fieldError('overstockThreshold')} />
+            <p className="text-sm text-[#53745d] sm:col-span-2">사용하지 않을 재고 알림 기준은 비워 두세요.</p>
+        </>
     )
 }
 

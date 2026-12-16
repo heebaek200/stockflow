@@ -222,6 +222,14 @@ export function ItemsPage({ account, storeId, onApiError }) {
                         <div><dt>기본 판매 단가</dt>
                             <dd>{item.defaultSaleUnitPrice == null ? '미설정' : `${item.defaultSaleUnitPrice}원`}</dd>
                         </div>
+                        {account?.role === 'OWNER' && <>
+                            <div><dt>부족 기준</dt>
+                                <dd>{item.shortageThreshold == null ? '미설정' : `${item.shortageThreshold} ${item.baseUnit}`}</dd>
+                            </div>
+                            <div><dt>과잉 기준</dt>
+                                <dd>{item.overstockThreshold == null ? '미설정' : `${item.overstockThreshold} ${item.baseUnit}`}</dd>
+                            </div>
+                        </>}
                     </dl>
                     <div className="flex flex-wrap gap-3">
                         {canEdit && <Button secondary disabled={busy} onClick={() => setEditor('edit')}>품목 수정</Button>}

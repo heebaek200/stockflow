@@ -212,3 +212,52 @@ for (const revoked of [true, false]) {
     }
   })
 }
+
+test('점주가 임계값 순서를 바로잡아 저장하면 상세에 기준 단위와 함께 표시한다', async context => {
+  let detail = { ...item, shortageThreshold: 0, overstockThreshold: 10 }
+  const writes = []
+  await mount(context, { inventory(path, query, options) {
+    if (path === itemsPath) return list()
+    if (path.endsWith('/stock')) return ok(stock(0, 0))
+    if (path === itemsPath + '/7') {
+      if (options.method === 'PUT') {
+        writes.push(JSON.parse(options.body))
+        detail = { ...detail, ...writes[0] }
+      }
+      return ok(detail)
+    }
+  } })
+  await click('원두')
+  await click('품목 수정')
+  const low = mountPoint.querySelector('[name="shortageThreshold"]')
+  const high = mountPoint.querySelector('[name="overstockThreshold"]')
+  assert.equal(low.value, '0')
+  assert.equal(high.value, '10')
+  assert.equal(low.labels[0].textContent, '부족 기준 (G)')
+  const unit = mountPoint.querySelector('[name="baseUnit"]')
+  await act(async () => {
+    unit.value = 'ML'
+    unit.dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  assert.equal(high.labels[0].textContent, '과잉 기준 (ML)')
+
+  async function change(input, value) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value)
+      input.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+  }
+  await change(low, '20')
+  await click('변경 저장')
+  assert.equal(writes.length, 0)
+  assert.equal(low.value, '20')
+  assert.equal(high.value, '10')
+  assert.match(document.getElementById(low.getAttribute('aria-describedby')).textContent, /과잉 기준 이하/)
+  await change(high, '30')
+  await click('변경 저장')
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].shortageThreshold, 20)
+  assert.equal(writes[0].overstockThreshold, 30)
+  assert.match(mountPoint.textContent, /부족 기준20 ML/)
+  assert.match(mountPoint.textContent, /과잉 기준30 ML/)
+})

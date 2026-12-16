@@ -126,7 +126,9 @@ test('점포 설정은 기본 정보와 회전율 설정의 품목 로딩 상태
   assert.match(html, /aria-label="회전율 설정"/)
   assert.match(html, /<h2[^>]*>회전율 설정<\/h2>/)
   assert.match(html, /품목을 불러오는 중입니다/)
-  assert.doesNotMatch(html, /시즌|품목 추천|재고 알림/)
+  assert.match(html, /aria-label="재고 알림"/)
+  assert.match(html, /재고 알림 설정을 불러오는 중입니다/)
+  assert.doesNotMatch(html, /시즌|품목 추천/)
 })
 
 test('onboarding waits for server checklist before showing completion state', () => {
