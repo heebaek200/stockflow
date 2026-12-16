@@ -47,6 +47,14 @@ export function ownerAccessPath(pathname, account) {
 
 /** 메뉴 이동과 현재 화면 선택에서 공통으로 사용하는 경로다. */
 export const routes = {
+  ownerPosts: '/owner-posts',
+  resolveBoardRoute(path) {
+    const match = /^\/owner-posts(?:\/(new|[1-9]\d*)(\/edit)?)?$/.exec(path)
+    if (!match || (match[1] === 'new' && match[2])) return
+    if (!match[1]) return { screen: 'list' }
+    if (match[1] === 'new') return { screen: 'new' }
+    return { screen: match[2] ? 'edit' : 'detail', postId: match[1] }
+  },
   login: '/login',
   signup: '/signup',
   account: '/account',
