@@ -52,8 +52,9 @@ export function StocktakesPage({ account, storeId, onApiError }) {
 
     useEffect(() => {
         let active = true
+        const controller = new AbortController()
         setCatalog({ pending: true, items: [] })
-        loadAllItems(storeId).then(items => {
+        loadAllItems(storeId, controller.signal).then(items => {
             if (!active) return
             setCatalog({ pending: false, items })
             setItemId(current => {
@@ -64,7 +65,10 @@ export function StocktakesPage({ account, storeId, onApiError }) {
         }).catch(error => {
             if (active) setCatalog({ pending: false, error, items: [] })
         })
-        return () => { active = false }
+        return () => {
+            active = false
+            controller.abort()
+        }
     }, [storeId])
 
     useEffect(() => {
@@ -358,12 +362,17 @@ function ConflictPanel({ conflict, saving, onRetry, onReload }) {
 }
 
 /** 활성 품목 전체를 페이지 단위로 조회한다. */
-async function loadAllItems(storeId) {
-    const first = await listItems(storeId, { page: 0, size: catalogPageSize })
+async function loadAllItems(storeId, signal) {
+    const first = await listItems(storeId, {
+        page: 0, size: catalogPageSize, signal,
+    })
     const items = [...first.items]
     const pageCount = Math.ceil(Number(first.totalElements) / catalogPageSize)
+
     for (let page = 1; page < pageCount; page += 1) {
-        const result = await listItems(storeId, { page, size: catalogPageSize })
+        const result = await listItems(storeId, {
+            page, size: catalogPageSize, signal,
+        })
         items.push(...result.items)
     }
     return items

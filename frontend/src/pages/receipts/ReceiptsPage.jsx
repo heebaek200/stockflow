@@ -88,6 +88,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
 
     useEffect(() => {
         let active = true
+        const controller = new AbortController()
         setCatalog({loading: true})
 
         async function loadCatalog() {
@@ -96,7 +97,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
             try {
                 // 첫 페이지를 넘는 활성 품목도 등록과 필터에서 선택할 수 있게 한다.
                 for (let page = 0; active; page += 1) {
-                    const result = await listItems(storeId, {page, size: catalogPageSize})
+                    const result = await listItems(storeId, {page, size: catalogPageSize, signal: controller.signal})
                     if (!active) return
                     items.push(...result.items)
 
@@ -116,6 +117,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         void loadCatalog()
         return () => {
             active = false
+            controller.abort()
         }
     }, [storeId, catalogRetry, reportReadError])
 

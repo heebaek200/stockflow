@@ -50,8 +50,9 @@ export function StockDeductionPage({ account, storeId, mode }) {
 
     useEffect(() => {
         let active = true
+        const controller = new AbortController()
         setItemsState({ pending: true, items: [] })
-        loadAllItems(storeId).then(items => {
+        loadAllItems(storeId, controller.signal).then(items => {
             if (!active) return
             setItemsState({ items, pending: false })
             setItemId(current => {
@@ -62,7 +63,10 @@ export function StockDeductionPage({ account, storeId, mode }) {
         }).catch(error => {
             if (active) setItemsState({ error, items: [], pending: false })
         })
-        return () => { active = false }
+        return () => {
+            active = false
+            controller.abort()
+        }
     }, [storeId, isSale])
 
     useEffect(() => {
@@ -378,12 +382,13 @@ export function StockDeductionPage({ account, storeId, mode }) {
 }
 
 /** 결과가 여러 페이지면 전부 가져와 선택 목록과 필터의 품목을 완성한다. */
-async function loadAllItems(storeId) {
-    const first = await listItems(storeId, { page: 0, size: 100 })
+async function loadAllItems(storeId, signal) {
+    const first = await listItems(storeId, { page: 0, size: 100, signal })
     const items = [...first.items]
     const pageCount = Math.ceil(Number(first.totalElements) / 100)
+
     for (let page = 1; page < pageCount; page += 1) {
-        const next = await listItems(storeId, { page, size: 100 })
+        const next = await listItems(storeId, { page, size: 100, signal })
         items.push(...next.items)
     }
     return items
