@@ -1,0 +1,101 @@
+import { useCallback, useState } from 'react'
+import { ownerBoard } from '../../api/ownerBoardApi.js'
+import { Button } from '../../components/ui/Button.jsx'
+import { FormError } from '../../components/forms/FormError.jsx'
+import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
+import { lastPage, validateBoardInput } from './board.js'
+import { actions, Author, ContentField, Disclosure, Pager, useChange, useRead } from './BoardControls.jsx'
+
+/** 댓글 작업 종류와 삭제 대상별로 오류를 표시하고 변경 후 페이지를 갱신한다. */
+export function Comments({ postId, name }) {
+  const [target, setTarget] = useState({ page: 0 })
+  const [editing, setEditing] = useState(null)
+  const [draft, setDraft] = useState('')
+  const change = useChange()
+  const [operation, setOperation] = useState(null)
+  const [localFields, setLocalFields] = useState({})
+  const load = useCallback(async () => {
+    const result = await ownerBoard.comments(postId, target.page)
+    const last = lastPage(result)
+    if (result.page > last || (target.latest && result.page !== last)) {
+      return ownerBoard.comments(postId, last)
+    }
+    return result
+  }, [postId, target])
+  const { data, status } = useRead(load)
+
+  function edit(item) {
+    change.clear()
+    setOperation(null)
+    setLocalFields({})
+    setEditing(item)
+  }
+
+  function refresh(latest = false) {
+    setEditing(null)
+    setTarget({ page: data.page, latest })
+  }
+
+  function submit(event) {
+    event.preventDefault()
+    const content = new FormData(event.currentTarget).get('content')
+    change.clear()
+    setOperation({ kind: 'form', id: editing?.id })
+    const fields = validateBoardInput({ content }, true)
+    setLocalFields(fields)
+    if (Object.keys(fields).length) return
+    change.run(() => ownerBoard.saveComment(postId, editing?.id, content), () => {
+      if (!editing) setDraft('')
+      refresh(!editing)
+    })
+  }
+
+  function remove(id) {
+    if (window.confirm('댓글을 삭제할까요?')) {
+      setLocalFields({})
+      setOperation({ kind: 'delete', id })
+      change.run(() => ownerBoard.removeComment(postId, id), () => refresh())
+    }
+  }
+
+  function form(item) {
+    return <form className="grid gap-3" onSubmit={submit}>
+      <Disclosure name={name} />
+      <ContentField comment disabled={change.pending} error={localFields.content ?? (operation?.kind === 'form' ? change.error?.fields?.content : undefined)}
+        {...(item ? { defaultValue: item.content } : { value: draft, onChange: e => setDraft(e.target.value) })} />
+      <FormError error={operation?.kind === 'form' ? change.error : undefined} />
+      <div className={actions}>
+        {item && <Button secondary disabled={change.pending} onClick={() => edit(null)}>취소</Button>}
+        <Button type="submit" disabled={change.pending}>{item ? '수정 저장' : '댓글 등록'}</Button>
+      </div>
+    </form>
+  }
+
+  return <section className="panel">
+    <h2 className="text-xl font-bold">댓글 {data && data.totalElements + '개'}</h2>
+    {status}
+    {data && <>
+      {!data.items.length && <StatusMessage>아직 댓글이 없습니다.</StatusMessage>}
+      <ol className="divide-y divide-[#dce4dc]">
+        {data.items.map(item => <li className="space-y-3 py-4" key={item.id}>
+          <Author item={item} />
+          {editing?.id === item.id ? form(item) : <>
+            <p className="whitespace-pre-wrap">{item.content}</p>
+            {item.mine === true && !editing && <div className={actions}>
+              <Button secondary disabled={change.pending} onClick={() => edit(item)}>수정</Button>
+              <Button secondary disabled={change.pending} onClick={() => remove(item.id)}>댓글 삭제</Button>
+            </div>}
+            {operation?.kind === 'delete' && operation.id === item.id && <FormError error={change.error} />}
+          </>}
+        </li>)}
+      </ol>
+      {data.items.length > 0 && <Pager data={data} disabled={change.pending || !!editing} move={page => {
+        change.clear()
+        setOperation(null)
+        setLocalFields({})
+        setTarget({ page })
+      }} />}
+      {!editing && form()}
+    </>}
+  </section>
+}

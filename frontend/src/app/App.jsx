@@ -26,6 +26,7 @@ import { StoreSettingsPage } from '../pages/stores/StoreSettingsPage.jsx'
 import { StoreRouteFrame } from '../pages/stores/StoreRouteFrame.jsx'
 import { getSelectedStoreId, markStoreSelected } from '../pages/stores/storeSelectionState.js'
 import { routes } from './routes.js'
+import { OwnerBoardPage } from '../pages/board/OwnerBoardPage.jsx'
 import { StaffPage } from '../pages/staff/StaffPage.jsx'
 import { ItemsPage } from '../pages/items/ItemsPage.jsx'
 import { OrdersPage, SuppliersPage } from '../pages/purchase/PurchasePages.jsx'
@@ -85,8 +86,9 @@ export function App() {
       ? requestedStoreRoute.storeId : getSelectedStoreId(auth.account.accountId))
     : authorizedPath
   const storeRoute = routes.resolveStoreRoute(path)
+  const boardRoute = routes.resolveBoardRoute(path)
   const isStoreBusinessPath = staffBusinessPath.test(path)
-  const protectedPath = path === routes.account || path === routes.accountPassword || path === routes.stores || path === routes.newStore
+  const protectedPath = Boolean(boardRoute) || path === routes.account || path === routes.accountPassword || path === routes.stores || path === routes.newStore
     || path === routes.suppliers || path === routes.staff || path === routes.billing || path === routes.billingReturn || path.startsWith(`${routes.billingReturn}/`) || Boolean(storeRoute)
 
   const staffRouteKey = `${auth.generation ?? ''}:${path}`
@@ -169,6 +171,7 @@ export function App() {
   }, [auth.account?.accountId, authenticatedLanding, requestedStoreRoute?.storeId])
 
   const Page = isBillingReturnPath && path === pathname ? BillingPage
+    : boardRoute ? OwnerBoardPage
     : storeRoute ? storePages[storeRoute.screen] ?? NotFoundPage : pages[path] ?? NotFoundPage
   const checking = auth.status === 'checking' || (protectedPath && auth.status !== 'authenticated')
     || (isStoreBusinessPath && auth.account?.role === 'STAFF'
@@ -179,7 +182,7 @@ export function App() {
   }
   return (
     <AppLayout key={`${auth.generation ?? 'signed-out'}:${auth.status === 'anonymous' ? 'ended' : 'active'}`}
-      account={currentStaffAccount ?? auth.account} path={path} storeId={storeRoute?.storeId} wide={path === routes.stores || path === routes.staff}>
+      account={currentStaffAccount ?? auth.account} path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || path === routes.stores || path === routes.staff}>
       {auth.notice && <StatusMessage error={auth.notice.kind === 'failed'}>{auth.notice.message}</StatusMessage>}
       {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>
         {checking && <><StatusMessage>{isStoreBusinessPath && auth.account?.role === 'STAFF' ? '최신 이용권 및 점원 권한을 확인하는 중입니다.' : '계정 정보를 확인하는 중입니다.'}</StatusMessage><FormError error={auth.error} />
@@ -195,6 +198,7 @@ export function App() {
           {!checking && !accessError && !staffBusinessAccessError && !staffAccountLoadError && <Page key={storeRoute?.screen === 'items' ? storeRoute.storeId : undefined}
             account={currentStaffAccount ?? auth.account} storeId={storeRoute?.storeId} screen={storeRoute?.screen}
             loginDraft={loginDraft} loginError={auth.error}
+            boardRoute={boardRoute}
             invalidReturnPath={isInvalidBillingReturn}
             returnParams={returnMatch ? { provider: returnMatch[1], paymentId: returnMatch[2], outcome: 'result' } : null}
             onApiError={reportApiError} />}
