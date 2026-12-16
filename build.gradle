@@ -48,3 +48,10 @@ tasks.register('portOneSchema', JavaExec) {
 	classpath = sourceSets.main.runtimeClasspath
 	mainClass = 'com.stockflow.stockflow._core.config.PortOneSchema'
 }
+
+tasks.register('demoSeedInputs', JavaExec) {
+	group = 'database'
+	description = 'Prepare local demo account inputs without connecting to a database'
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.stockflow.stockflow.demo.DemoSeedInputs'
+}
