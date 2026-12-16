@@ -2,6 +2,11 @@
 
 저장소 루트에서 실행합니다.
 
+## 개발·시연 초기 데이터 검증
+
+Docker와 PowerShell 7.4 이상에서 `pwsh -NoProfile -File ./scripts/demo-data/verify.ps1`을 실행합니다.
+전용 MySQL 8.4와 Redis를 임시로 띄워 `DemoSeedIntegrationTest`에서 충돌 시 롤백, 재실행 시 기록 보존, 재고 수량·버전, 로그인·권한과 추천 출처를 검증한 뒤 두 컨테이너를 종료합니다.
+
 ## 가입·인증과 DB 제약 검증
 
 MySQL과 Redis가 실행 중인 테스트 환경에서는 `RUN_FOUNDATION_INTEGRATION=true`를 설정하고 `./gradlew clean build`를 실행하면 이메일 확인·가입·JWT와 DB
