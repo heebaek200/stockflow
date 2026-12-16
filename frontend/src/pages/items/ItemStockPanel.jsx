@@ -67,7 +67,14 @@ export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged,
 
     const initialized = alreadyRecorded || (stock != null && String(stock.version) !== '0')
     const pending = save.pending || historyRequest.pending
-    const visibleMovements = history?.items ?? []
+    const visibleMovements = [...(history?.items ?? [])].sort((left, right) => {
+        const byOccurredAt = Date.parse(right.occurredAt) - Date.parse(left.occurredAt)
+        if (byOccurredAt !== 0) return byOccurredAt
+
+        const leftId = BigInt(left.id)
+        const rightId = BigInt(right.id)
+        return leftId > rightId ? -1 : leftId < rightId ? 1 : 0
+    })
 
     function submit(event) {
         event.preventDefault()
@@ -144,15 +151,31 @@ export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged,
             <FormError error={historyRequest.error} />
             {history && visibleMovements.length === 0 && <StatusMessage>재고 변동 이력이 없습니다.</StatusMessage>}
             {history && visibleMovements.length > 0 && (
-                <ul className="divide-y divide-[#dce4dc]">
-                    {visibleMovements.map(movement => (
-                        <li key={movement.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                            <span>{movementLabels[movement.type] ?? movement.type}</span>
-                            <time dateTime={movement.occurredAt}>{recordedTime.format(new Date(movement.occurredAt))}</time>
-                            <span>{String(movement.quantityDelta)} {stock?.unit}</span>
-                        </li>
-                    ))}
-                </ul>
+                <div className="overflow-x-auto">
+                    <table aria-label="재고 변동 이력" className="w-full min-w-[27rem] table-fixed text-sm">
+                        <colgroup>
+                            <col className="w-[30%]" />
+                            <col className="w-[50%]" />
+                            <col className="w-[20%]" />
+                        </colgroup>
+                        <thead className="sr-only">
+                            <tr><th scope="col">변동 사항</th><th scope="col">시간</th><th scope="col">수량</th></tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#dce4dc]">
+                            {visibleMovements.map(movement => (
+                                <tr key={movement.id}>
+                                    <td className="py-2 pr-2 whitespace-nowrap">{movementLabels[movement.type] ?? movement.type}</td>
+                                    <td className="px-2 py-2 text-center tabular-nums whitespace-nowrap">
+                                        <time dateTime={movement.occurredAt}>{recordedTime.format(new Date(movement.occurredAt))}</time>
+                                    </td>
+                                    <td className="py-2 pl-2 text-right tabular-nums whitespace-nowrap">
+                                        {String(movement.quantityDelta)} {stock?.unit}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             )}
         </section>
     )
