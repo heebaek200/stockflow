@@ -62,9 +62,13 @@ async function mount(context, { account = owner, currentAccount = () => account,
     await act(async () => root.unmount())
     assert.deepEqual(unexpected, [])
   })
-  const view = account.role === 'STAFF' ? React.createElement(App)
-    : React.createElement(ItemsPage, { account, storeId: '21' })
-  await act(async () => root.render(view))
+  async function render(nextAccount) {
+    const view = nextAccount.role === 'STAFF' ? React.createElement(App)
+      : React.createElement(ItemsPage, { account: nextAccount, storeId: '21' })
+    await act(async () => root.render(view))
+  }
+  await render(account)
+  return render
 }
 
 function button(label) {
@@ -75,6 +79,20 @@ async function click(label) {
   const target = button(label)
   assert.ok(target, `버튼을 찾을 수 없음: ${label}`)
   await act(async () => target.click())
+}
+
+async function change(input, value) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value)
+    input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+}
+
+async function selectOption(select, value) {
+  await act(async () => {
+    select.value = value
+    select.dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
 }
 
 const rowQuantity = () => mountPoint.querySelector('tbody tr td:nth-child(2)')?.textContent
@@ -271,18 +289,9 @@ test('점주가 임계값 순서를 바로잡아 저장하면 상세에 기준 �
   assert.equal(high.value, '10')
   assert.equal(low.labels[0].textContent, '부족 기준 (G)')
   const unit = mountPoint.querySelector('[name="baseUnit"]')
-  await act(async () => {
-    unit.value = 'ML'
-    unit.dispatchEvent(new window.Event('change', { bubbles: true }))
-  })
+  await selectOption(unit, 'ML')
   assert.equal(high.labels[0].textContent, '과잉 기준 (ML)')
 
-  async function change(input, value) {
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value)
-      input.dispatchEvent(new window.Event('input', { bubbles: true }))
-    })
-  }
   await change(low, '20')
   await click('변경 저장')
   assert.equal(writes.length, 0)
@@ -298,7 +307,7 @@ test('점주가 임계값 순서를 바로잡아 저장하면 상세에 기준 �
   assert.match(mountPoint.textContent, /과잉 기준30 ML/)
 })
 
-test('품목 수정 저장이 이용권 만료로 거절되면 저장을 막고 기존 상세를 유지한다', async context => {
+test('품목 수정 저장이 이용권 만료로 거절되면 기존 상세와 작성값을 유지한다', async context => {
   let writes = 0
   await mount(context, { inventory(path, query, options) {
     if (path === itemsPath) return list()
@@ -314,15 +323,108 @@ test('품목 수정 저장이 이용권 만료로 거절되면 저장을 막고 
   await click('원두')
   await click('품목 수정')
   const form = button('변경 저장').form
+  await change(form.elements.namedItem('shortageThreshold'), '12')
+  await change(form.elements.namedItem('overstockThreshold'), '36')
   await act(async () => form.requestSubmit())
 
   assert.equal(writes, 1)
   assert.match(mountPoint.textContent, /이용권을 확인해 주세요/)
   assert.match(mountPoint.textContent, /부족 기준10 G/)
+  assert.match(mountPoint.textContent, /과잉 기준30 G/)
   assert.equal(button('품목 등록'), undefined)
   assert.equal(button('품목 수정'), undefined)
   assert.equal(button('품목 삭제'), undefined)
+  assert.ok(mountPoint.contains(form), '저장이 거절돼도 수정 폼이 표시되어야 한다')
+  assert.match(form.querySelector('[role="alert"]')?.textContent ?? '', /이용권을 확인해 주세요/)
+  assert.equal(mountPoint.querySelectorAll('[role="alert"]').length, 1)
+  assert.equal(form.elements.namedItem('shortageThreshold').value, '12')
+  assert.equal(form.elements.namedItem('overstockThreshold').value, '36')
+  assert.equal(form.querySelector('fieldset').disabled, true)
+  assert.equal(button('변경 저장').disabled, true)
+  assert.equal(button('취소').disabled, false)
+
+  await act(async () => form.requestSubmit())
+  assert.equal(writes, 1)
 })
+
+test('품목 등록 저장이 이용권 만료로 거절되면 작성값을 유지하고 취소할 수 있다', async context => {
+  const writes = []
+  await mount(context, { inventory(path, query, options) {
+    if (path !== itemsPath) return
+    if (options.method === 'POST') {
+      writes.push(JSON.parse(options.body))
+      return rejected(403, 'ENTITLEMENT_REQUIRED', '이용권을 확인해 주세요.')
+    }
+    return ok({ items: [], totalElements: 0 })
+  } })
+  await click('품목 등록')
+  const form = mountPoint.querySelector('form')
+  await change(form.elements.namedItem('name'), '사과 주스')
+  await change(form.elements.namedItem('shortageThreshold'), '4')
+  await change(form.elements.namedItem('overstockThreshold'), '30')
+  await selectOption(form.elements.namedItem('itemKind'), 'RETAIL')
+  await selectOption(form.elements.namedItem('baseUnit'), 'EA')
+  await act(async () => form.requestSubmit())
+
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].name, '사과 주스')
+  assert.equal(writes[0].shortageThreshold, 4)
+  assert.equal(writes[0].overstockThreshold, 30)
+  assert.match(mountPoint.textContent, /이용권을 확인해 주세요/)
+  assert.ok(mountPoint.contains(form), '저장이 거절돼도 등록 폼이 표시되어야 한다')
+  assert.match(form.querySelector('[role="alert"]')?.textContent ?? '', /이용권을 확인해 주세요/)
+  assert.equal(mountPoint.querySelectorAll('[role="alert"]').length, 1)
+  assert.equal(form.elements.namedItem('name').value, '사과 주스')
+  assert.equal(form.elements.namedItem('shortageThreshold').value, '4')
+  assert.equal(form.elements.namedItem('overstockThreshold').value, '30')
+  assert.equal(form.querySelector('fieldset').disabled, true)
+  assert.equal(form.querySelector('button[type="submit"]').disabled, true)
+  assert.equal(button('취소').disabled, false)
+
+  await act(async () => form.requestSubmit())
+  assert.equal(writes.length, 1)
+  await click('취소')
+  assert.equal(mountPoint.contains(form), false)
+  assert.equal(button('품목 등록'), undefined)
+})
+
+for (const editing of [false, true]) {
+  test(`품목 ${editing ? '수정' : '등록'} 중 화면이 만료를 먼저 감지하면 작성값을 유지하고 저장을 막는다`, async context => {
+    const expiredOwner = { ...owner, ownerContext: { entitlementState: 'INACTIVE' } }
+    const render = await mount(context, { inventory(path, query, options) {
+      if (options.method !== 'GET') return
+      if (path === itemsPath) return list()
+      if (path === itemsPath + '/7') return ok({ ...item, shortageThreshold: 10, overstockThreshold: 30 })
+      if (path.endsWith('/stock')) return ok(stock(0, 0))
+    } })
+    if (editing) await click('원두')
+    await click(editing ? '품목 수정' : '품목 등록')
+    const form = editing ? button('변경 저장').form : mountPoint.querySelector('form')
+    await change(form.elements.namedItem('name'), '사과 주스')
+    await change(form.elements.namedItem('shortageThreshold'), '12')
+    await change(form.elements.namedItem('overstockThreshold'), '36')
+    if (!editing) {
+      await selectOption(form.elements.namedItem('itemKind'), 'RETAIL')
+      await selectOption(form.elements.namedItem('baseUnit'), 'EA')
+    }
+
+    await render(expiredOwner)
+
+    assert.ok(mountPoint.contains(form))
+    assert.equal(form.elements.namedItem('name').value, '사과 주스')
+    assert.equal(form.elements.namedItem('shortageThreshold').value, '12')
+    assert.equal(form.elements.namedItem('overstockThreshold').value, '36')
+    assert.match(form.querySelector('[role="alert"]')?.textContent ?? '', /이용권이 만료/)
+    assert.equal(mountPoint.querySelectorAll('[role="alert"]').length, 1)
+    assert.equal(form.querySelector('fieldset').disabled, true)
+    assert.equal(form.querySelector('button[type="submit"]').disabled, true)
+    await act(async () => form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
+    await click('취소')
+    assert.equal(mountPoint.contains(form), false)
+    assert.equal(button('품목 등록'), undefined)
+    assert.equal(button('품목 수정'), undefined)
+  })
+}
 
 test('품목 수정 폼을 연속 제출해도 PUT 요청을 한 번만 보낸다', async context => {
   const pending = Promise.withResolvers()

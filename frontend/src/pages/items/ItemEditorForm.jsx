@@ -2,13 +2,14 @@ import { useId, useState } from 'react'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { Button } from '../../components/ui/Button.jsx'
+import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { baseUnits, itemFormValues, itemKinds, validateItemForm } from './itemForm.js'
 
 const kindLabels = { RETAIL: '판매 품목', INGREDIENT: '원재료' }
 
 /** 등록·수정 입력을 관리하고 검증 결과를 부모 화면의 저장 함수에 전달한다. */
-export function ItemEditorForm({ item, onSave, onCancel }) {
+export function ItemEditorForm({ item, onSave, onCancel, disabled = false, disabledMessage }) {
     const [values, setValues] = useState(() => itemFormValues(item))
     const save = useRequestState()
     const editing = item != null
@@ -21,7 +22,7 @@ export function ItemEditorForm({ item, onSave, onCancel }) {
 
     function submit(event) {
         event.preventDefault()
-        if (save.pending) return
+        if (disabled || save.pending) return
 
         return save.run(() => onSave(validateItemForm(values)))
     }
@@ -43,7 +44,7 @@ export function ItemEditorForm({ item, onSave, onCancel }) {
     return (
         <form className="panel" onSubmit={submit}>
             <h2 className="text-xl font-bold">{editing ? '품목 수정' : '품목 등록'}</h2>
-            <fieldset disabled={save.pending} className="grid gap-4 sm:grid-cols-2">
+            <fieldset disabled={disabled || save.pending} className="grid gap-4 sm:grid-cols-2">
                 <TextField label="품목명" name="name" type="text" required maxLength={150}
                            value={values.name} onChange={change} error={fieldError('name')} />
                 <ItemSelect label="품목 유형" name="itemKind" options={itemKinds} labels={kindLabels}
@@ -55,9 +56,9 @@ export function ItemEditorForm({ item, onSave, onCancel }) {
                            onChange={change} error={fieldError('defaultSaleUnitPrice')} />
                 <StockThresholdFields values={values} onChange={change} fieldError={fieldError} />
             </fieldset>
-            <FormError error={save.error} />
+            {disabledMessage ? <StatusMessage error>{disabledMessage}</StatusMessage> : <FormError error={save.error} />}
             <div className="flex flex-wrap gap-3">
-                <Button type="submit" disabled={save.pending}>
+                <Button type="submit" disabled={disabled || save.pending}>
                     {save.pending ? '저장 중…' : editing ? '변경 저장' : '품목 등록'}
                 </Button>
                 {onCancel && <Button secondary disabled={save.pending} onClick={onCancel}>취소</Button>}

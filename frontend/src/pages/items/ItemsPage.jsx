@@ -21,6 +21,7 @@ export function ItemsPage({ account, storeId, onApiError }) {
     const [editor, setEditor] = useState()
     const [saving, setSaving] = useState(false)
     const [writeDenied, setWriteDenied] = useState()
+    const [draftLocked, setDraftLocked] = useState(false)
     const savingMutation = useRef(false)
     const remove = useRequestState()
 
@@ -164,6 +165,7 @@ export function ItemsPage({ account, storeId, onApiError }) {
         } catch (error) {
             const message = writeAccessMessage(error)
             if (message) setWriteDenied(message)
+            if (error?.code === 'ENTITLEMENT_REQUIRED') setDraftLocked(true)
             throw error
         } finally {
             savingMutation.current = false
@@ -203,11 +205,14 @@ export function ItemsPage({ account, storeId, onApiError }) {
 
     const result = listing.result
     const item = itemDetail.item
+    const keepDraft = account?.role === 'OWNER' && (draftLocked || (!writeDenied && entitlement === 'INACTIVE'))
+    const showEditor = (canEdit || keepDraft)
+        && (editor === 'create' || (editor === 'edit' && Boolean(item)))
 
     return (
         <section className="space-y-5">
             <h1 className="page-title">품목·현재고</h1>
-            {writeDenied && <StatusMessage error>{writeDenied}</StatusMessage>}
+            {writeDenied && !showEditor && <StatusMessage error>{writeDenied}</StatusMessage>}
             {canEdit && <Button disabled={busy} onClick={() => setEditor('create')}>품목 등록</Button>}
 
             <section className="panel">
@@ -263,9 +268,10 @@ export function ItemsPage({ account, storeId, onApiError }) {
                 </section>
             )}
 
-            {canEdit && (editor === 'create' || (editor === 'edit' && item)) && (
+            {showEditor && (
                 <ItemEditorForm key={editor === 'create' ? 'create' : `edit:${selection}`}
-                                item={editor === 'edit' ? item : undefined} onSave={saveItem}
+                                item={editor === 'edit' ? item : undefined} disabled={!canEdit} onSave={saveItem}
+                                disabledMessage={entitlement === 'INACTIVE' ? '이용권이 만료되어 저장할 수 없습니다.' : undefined}
                                 onCancel={() => setEditor(undefined)} />
             )}
         </section>
