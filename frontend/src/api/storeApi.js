@@ -2,9 +2,9 @@ import {requestWithSession} from '../auth/session.js'
 import {request} from './http.js'
 
 /** 로그인 세션으로 점포 목록의 한 페이지를 조회한다. */
-export function listStores({page = 0, size = 100} = {}) {
+export function listStores({page = 0, size = 100, signal} = {}) {
     const query = new URLSearchParams({page: String(page), size: String(size)})
-    return requestWithSession(accessToken => request(`/api/stores?${query}`, {accessToken}))
+    return requestWithSession(accessToken => request(`/api/stores?${query}`, {accessToken, signal}))
 }
 
 /** 로그인 세션으로 점포를 등록한다. */
@@ -25,10 +25,10 @@ export function updateStore(storeId, body) {
 }
 
 /** 로그인 세션으로 점포의 서버 저장 첫 설정 체크리스트를 조회한다. */
-export function getStoreOnboarding(storeId) {
+export function getStoreOnboarding(storeId, {signal} = {}) {
     return requestWithSession(accessToken => request(
         `/api/stores/${encodeURIComponent(storeId)}/onboarding`,
-        {accessToken}
+        {accessToken, signal}
     ))
 }
 
