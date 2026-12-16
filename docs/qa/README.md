@@ -27,7 +27,7 @@
 ## 환경과 증빙
 
 - 공통 테스트 시작 전에 시연 DB에 [초기 데이터를 한 번 적재](#초기-데이터-적재)한다. 기존 데이터가 보존됐는지 확인하고 서버 A·B에 같은 상권 품목 설정을 적용한다.
-- 조원별로 전용 점주·점원 계정을 배정하고 로그인 정보는 Git 저장소 밖에서 관리·전달한다.
+- 조원별 전용 점주·점원 계정의 로그인 정보는 Git 저장소 밖에서 관리하고 [수동 테스트 이슈 배정 시 개별 전달](../deployment/issue-88-demo-seed.md#handoff)한다.
 - 조원은 배정된 매장에서 병행 테스트와 추가 사례 생성을 진행한다. 다른 조원의 데이터와 공통 시연용 데이터는 변경하지 않는다.
 - 모든 조원이 테스트와 증빙 저장을 마치면 [시연 DB 초기화와 재적재](../deployment/aws-demo-operations.md#시연-db-초기화)를 진행한다. 조원별로 테스트 때 사용한 점주 계정으로 다시 로그인해 같은 매장 두 곳을 전환할 수 있는지 확인한다.
 - 장애 주입·데이터 변경은 운영 데이터와 다른 담당자의 테스트에 영향을 주지 않는 검증 전용 환경에서만 수행한다. 공통 환경을 중단시킬 수 있는 테스트는 로컬에서, 결제·환불은 PG 테스트 환경에서 진행한다.
@@ -40,7 +40,7 @@
 
 1. 공용 시연 환경과 개인 로컬 모두 기본 로그인 주소 `owner1@example.test`부터 `owner7@example.test`까지 사용한다. 기본 주소로는 메일을 받을 수 없으므로 [실제 메일 수신 검증](notification.md)은 별도로 지정한 테스트 계정으로만 진행한다. 다른 주소로 처음 생성할 때만 `~/.stockflow/demo88/emails.txt`에 서로 다른 테스트 전용 주소 7개를 한 줄씩 적는다.
 2. 최초 한 번만 저장소 루트에서 `./gradlew demoSeedInputs`(Windows는 `.\gradlew.bat demoSeedInputs`)를 실행한다. 이미 생성한 `~/.stockflow/demo88/accounts.sql`과 `logins.tsv`는 행 순서와 비밀번호를 유지해 그대로 사용한다. TSV 각 행은 점주 이메일·암호, 대시보드 점원 ID·암호, 실입고 정정 점원 ID·암호 순이다. [개인별 전달 절차](../deployment/issue-130-password-delivery.md)에 따라 해당 행만 전달한다.
-3. 백엔드 기동 전 로컬 `.env`에 `SPRING_CONFIG_IMPORT=file:./scripts/demo-data/area-mappings.yaml`을 추가한다. 시연 서버 A·B에는 같은 파일을 읽기 전용으로 마운트하고 컨테이너 안의 절대 경로로 지정한다. 기존 설정 파일이 있으면 쉼표로 구분해 추가한다.
+3. 백엔드 기동 전 로컬 `.env`에 `SPRING_CONFIG_IMPORT=file:./scripts/demo-data/area-mappings.yaml`을 추가한다. 기존 설정 파일이 있으면 쉼표로 구분해 추가한다. 시연 서버는 [A·B 상권 매핑 준비와 배포 후 확인](../deployment/issue-88-demo-seed.md#server-mappings)을 따른다.
 4. [스키마·제약 검증](../database-design.md#db-환경과-스키마-관리) 후 MySQL 8.4에서 별도 연결을 연다. 서버와 DB를 확인하고 아래 예시의 환경(`local`, `ci`, `dev`, `demo`)과 DB명을 실제 대상에 맞춘다. 운영 DB에서는 실행하지 않는다.
 
         SELECT DATABASE();
