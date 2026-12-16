@@ -81,3 +81,26 @@ test('rejects a successful response with an unexpected content type safely', asy
   }))
   await assert.rejects(request('/api/example'), error => error.message === '요청을 처리하지 못했습니다.')
 })
+
+test('passes AbortSignal to fetch and reports cancellation separately from network errors', async context => {
+  const controller = new AbortController()
+  const fetch = context.mock.method(globalThis, 'fetch', async (_path, options) => {
+    assert.equal(options.signal, controller.signal)
+    controller.abort()
+    throw new DOMException('aborted', 'AbortError')
+  })
+
+  await assert.rejects(request('/api/example', { signal: controller.signal }), error => {
+    assert.equal(error.code, 'REQUEST_ABORTED')
+    assert.equal(error.message, '요청이 취소되었습니다.')
+    return true
+  })
+  assert.equal(fetch.mock.calls.length, 1)
+
+  context.mock.method(globalThis, 'fetch', async () => { throw new TypeError('network down') })
+  await assert.rejects(request('/api/example'), error => {
+    assert.equal(error.code, undefined)
+    assert.equal(error.message, '서버에 연결할 수 없습니다.')
+    return true
+  })
+})

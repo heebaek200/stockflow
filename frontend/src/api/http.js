@@ -1,7 +1,7 @@
 import { ApiError } from './ApiError.js'
 
 /** 동일 출처에 JSON을 요청하고 공통 API 응답의 데이터 필드를 꺼내 반환한다. */
-export async function request(path, { method = 'GET', body, accessToken, headers = {}, parseJson } = {}) {
+export async function request(path, { method = 'GET', body, accessToken, headers = {}, parseJson, signal } = {}) {
   let response
   try {
     response = await fetch(path, {
@@ -13,8 +13,12 @@ export async function request(path, { method = 'GET', body, accessToken, headers
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'same-origin',
+      ...(signal ? { signal } : {}),
     })
-  } catch {
+  } catch (error) {
+    if (signal?.aborted || error?.name === 'AbortError') {
+      throw new ApiError(0, { code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.' })
+    }
     throw new ApiError(0, { message: '서버에 연결할 수 없습니다.' })
   }
 
@@ -26,10 +30,15 @@ export async function request(path, { method = 'GET', body, accessToken, headers
     throw new ApiError(response.status, null, Number(response.headers.get('Retry-After')))
   }
 
-  const envelope = await response.text().then(text => {
-    if (!text.trim()) return null
-    return parseJson ? parseJson(text) : JSON.parse(text)
-  }).catch(() => null)
+  let envelope
+  try {
+    const text = await response.text()
+    if (text.trim()) envelope = parseJson ? parseJson(text) : JSON.parse(text)
+  } catch (error) {
+    if (signal?.aborted || error?.name === 'AbortError') {
+      throw new ApiError(0, { code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.' })
+    }
+  }
   if (!response.ok || !envelope || typeof envelope !== 'object') {
     throw new ApiError(response.status, envelope, Number(response.headers.get('Retry-After')))
   }
