@@ -5,6 +5,7 @@ export class ApiError extends Error {
     this.status = status
     this.code = payload?.code
     this.fields = Object.fromEntries((payload?.errors || []).map(error => [error.field, error.message]))
+    this.traceId = typeof payload?.traceId === 'string' && payload.traceId.trim() ? payload.traceId : undefined
     this.retryAfter = retryAfter
   }
 }
