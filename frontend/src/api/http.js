@@ -24,7 +24,16 @@ export async function request(path, { method = 'GET', body, accessToken, headers
 
   if (response.status === 204) return undefined
 
-  if (response.ok && response.headers.get('Content-Length') === '0') return undefined
+  let text
+  try {
+    text = await response.text()
+  } catch (error) {
+    if (signal?.aborted || error?.name === 'AbortError') {
+      throw new ApiError(0, { code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.' })
+    }
+    throw invalidResponse(response)
+  }
+  if (!text.trim() && response.ok) return undefined
 
   const contentType = response.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase()
   const isJson = contentType === 'application/json' || contentType?.endsWith('+json')
@@ -33,19 +42,14 @@ export async function request(path, { method = 'GET', body, accessToken, headers
   }
 
   let envelope
-  let invalidJson = false
   try {
-    const text = await response.text()
-    if (!text.trim() && response.ok) return undefined
-    if (text.trim()) envelope = parseJson ? parseJson(text) : JSON.parse(text)
-    else invalidJson = true
+    envelope = parseJson ? parseJson(text) : JSON.parse(text)
   } catch (error) {
     if (signal?.aborted || error?.name === 'AbortError') {
       throw new ApiError(0, { code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.' })
     }
-    invalidJson = true
+    throw invalidResponse(response)
   }
-  if (invalidJson) throw invalidResponse(response)
   if (!response.ok || !envelope || typeof envelope !== 'object') {
     throw new ApiError(response.status, envelope, Number(response.headers.get('Retry-After')))
   }
