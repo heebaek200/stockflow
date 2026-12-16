@@ -52,6 +52,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 별도 로컬 컨테이너에만 연결해 실제 적재 트랜잭션과 로그인·추천을 함께 검증한다. */
 @SpringBootTest(properties = {
@@ -102,6 +103,7 @@ class DemoSeedIntegrationTest {
     @Autowired SeedClock clock;
     @Autowired DataSource dataSource;
     @Autowired JdbcTemplate jdbc;
+    @Autowired TransactionTemplate transaction;
     @Autowired AccountService accounts;
     @Autowired StockBalanceRepository balances;
     @Autowired StockMovementRepository movements;
@@ -290,12 +292,7 @@ class DemoSeedIntegrationTest {
                  WHERE r.status = 'SUCCEEDED'
                 """, Long.class)).containsExactly(880007L);
         assertThat(number("SELECT COUNT(*) FROM entitlement WHERE expires_at < UTC_TIMESTAMP()")).isPositive();
-        assertThat(number("""
-                SELECT COUNT(*)
-                  FROM stock_balance b
-                  LEFT JOIN stock_movement m ON m.stock_balance_id = b.id AND m.balance_version = b.version
-                 WHERE m.id IS NULL OR b.quantity <> m.quantity_after
-                """)).isZero();
+        verifyLatestMovement();
         assertThat(number("""
                 SELECT COUNT(*)
                   FROM (SELECT m.*
@@ -328,6 +325,39 @@ class DemoSeedIntegrationTest {
                            AND MAX(business_date) = DATE(UTC_TIMESTAMP() + INTERVAL 9 HOUR) - INTERVAL 1 DAY
                            AND COUNT(*) = DATEDIFF(MAX(business_date), MIN(business_date)) + 1) s
                 """)).isEqualTo(2);
+    }
+
+    /** 현재고가 직전 원장의 수량·버전과 일치해도 마지막 변동을 놓쳤다면 불일치로 집계한다. */
+    private void verifyLatestMovement() {
+        String mismatches = """
+                SELECT COUNT(*)
+                  FROM stock_balance b
+                  LEFT JOIN stock_movement m
+                    ON m.stock_balance_id = b.id
+                   AND m.balance_version = (
+                       SELECT MAX(h.balance_version)
+                         FROM stock_movement h
+                        WHERE h.stock_balance_id = b.id
+                   )
+                 WHERE b.store_id BETWEEN 880001 AND 880013
+                   AND (m.id IS NULL OR m.balance_version <> b.version OR m.quantity_after <> b.quantity)
+                """;
+        assertThat(number(mismatches)).isZero();
+        transaction.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            assertThat(jdbc.update("""
+                    UPDATE stock_balance b
+                      JOIN stock_movement m ON m.stock_balance_id = b.id AND m.balance_version = b.version - 1
+                       SET b.quantity = m.quantity_after
+                         , b.version = m.balance_version
+                     WHERE b.item_id = 881301
+                    """)).isOne();
+            assertThat(number(mismatches)).as("직전 변동으로 되돌린 현재고").isOne();
+            assertThat(jdbc.update("UPDATE stock_balance SET quantity = quantity + 1 WHERE item_id = 881302")).isOne();
+            assertThat(jdbc.update("UPDATE stock_balance SET version = version - 1 WHERE item_id = 881303")).isOne();
+            assertThat(number(mismatches)).as("수량 또는 버전만 다른 두 품목 포함").isEqualTo(3);
+        });
+        assertThat(number(mismatches)).isZero();
     }
 
     /** 기존 매장 7곳에서 원두·우유·시럽의 전환 기간에 일별 수요를 나누고 분할 입고한 결과를 확인한다. */

@@ -19,7 +19,7 @@
 공용 개발·시연·운영의 이메일 발송은 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`에 STARTTLS
 SMTP 접속 정보와 발신 주소를 설정합니다. [Spring Boot 메일 설정](https://docs.spring.io/spring-boot/reference/io/email.html)
 
-DB 변경 시 [배포 DB 스키마 운영](db-schema-operations.md)을 따릅니다.
+DB 변경 시 [배포 DB 스키마 운영](db-schema-operations.md)을 따릅니다. 공통 수동 테스트 전에는 [시연 서버 준비와 최초 적재](issue-88-demo-seed.md)를 진행합니다.
 
 <a id="시연-db-초기화"></a>
 
@@ -153,3 +153,4 @@ Actions가 배포 실패 또는 서버 상태 미확인을 보고하면 Summary�
 | [#89](issue-89-demo-email-social-login.md) | 2026-12-09 | DuckDNS 시연 주소와 Certbot 갱신을 적용하고 CI/CD의 공개 HTTPS 검사 통과 확인 | [DuckDNS 적용 후 정상 배포](https://github.com/heebaek200/stockflow/actions/runs/48266774740) |
 | [#85](issue-85-aws-two-app-servers.md) | 2026-12-14 | 출근 직후 서비스 복구 절차에 따라 RDS와 A·B 두 서버의 시연 환경을 복구했다. | 운영자 복구 완료 확인 |
 | [#86](https://github.com/heebaek200/stockflow/issues/86) | 2026-12-15 | 내부 ALB 전환 후 A·B 모두 Healthy 확인. 중지 후 재기동 검증은 대기 중이다. | 대상 그룹 콘솔에서 정상 대상 2대 확인 |
+| [#88](https://github.com/heebaek200/stockflow/issues/88) | 2026-12-16 | 인수인계 스키마와 A·B 상권 매핑 적용, 순차 배포와 HTTPS 검사 통과. 최초 적재 후 DB·로그인·권한 표시·추천 API 검증 완료 | [시연 DB 조회와 배포 기록](issue-88-demo-seed.md#demo-record) |
