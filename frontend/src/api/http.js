@@ -27,20 +27,31 @@ export async function request(path, { method = 'GET', body, accessToken, headers
   const contentType = response.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase()
   const isJson = contentType === 'application/json' || contentType?.endsWith('+json')
   if (!isJson) {
-    throw new ApiError(response.status, null, Number(response.headers.get('Retry-After')))
+    throw invalidResponse(response)
   }
 
   let envelope
+  let invalidJson = false
   try {
     const text = await response.text()
     if (text.trim()) envelope = parseJson ? parseJson(text) : JSON.parse(text)
+    else invalidJson = response.ok
   } catch (error) {
     if (signal?.aborted || error?.name === 'AbortError') {
       throw new ApiError(0, { code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.' })
     }
+    invalidJson = true
   }
+  if (invalidJson) throw invalidResponse(response)
   if (!response.ok || !envelope || typeof envelope !== 'object') {
     throw new ApiError(response.status, envelope, Number(response.headers.get('Retry-After')))
   }
   return envelope.data
+}
+
+function invalidResponse(response) {
+  return new ApiError(response.status, {
+    code: 'INVALID_RESPONSE',
+    message: '서버 응답 형식이 올바르지 않습니다. 잠시 후 다시 시도해 주세요.',
+  }, Number(response.headers.get('Retry-After')))
 }

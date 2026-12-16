@@ -47,7 +47,7 @@ test('accepts an empty logout response', async context => {
   assert.equal(await request('/api/example'), undefined)
 })
 
-test('does not expose HTML response bodies as API errors', async context => {
+test('classifies HTML error responses without exposing their bodies', async context => {
   context.mock.method(globalThis, 'fetch', async () => new Response('<html>private server details</html>', {
     status: 500,
     headers: { 'Content-Type': 'text/html' },
@@ -55,21 +55,23 @@ test('does not expose HTML response bodies as API errors', async context => {
 
   await assert.rejects(request('/api/example'), error => {
     assert.equal(error.status, 500)
-    assert.equal(error.message, '요청을 처리하지 못했습니다.')
+    assert.equal(error.code, 'INVALID_RESPONSE')
+    assert.equal(error.message, '서버 응답 형식이 올바르지 않습니다. 잠시 후 다시 시도해 주세요.')
     assert.doesNotMatch(error.message, /private server details/)
     return true
   })
 })
 
-test('treats malformed JSON as a safe API error', async context => {
+test('classifies malformed successful JSON without exposing its body', async context => {
   context.mock.method(globalThis, 'fetch', async () => new Response('{broken secret', {
-    status: 502,
+    status: 200,
     headers: { 'Content-Type': 'application/json' },
   }))
 
   await assert.rejects(request('/api/example'), error => {
-    assert.equal(error.status, 502)
-    assert.equal(error.message, '요청을 처리하지 못했습니다.')
+    assert.equal(error.status, 200)
+    assert.equal(error.code, 'INVALID_RESPONSE')
+    assert.equal(error.message, '서버 응답 형식이 올바르지 않습니다. 잠시 후 다시 시도해 주세요.')
     assert.doesNotMatch(error.message, /broken secret/)
     return true
   })
@@ -79,7 +81,15 @@ test('rejects a successful response with an unexpected content type safely', asy
   context.mock.method(globalThis, 'fetch', async () => new Response('plain response', {
     headers: { 'Content-Type': 'text/plain' },
   }))
-  await assert.rejects(request('/api/example'), error => error.message === '요청을 처리하지 못했습니다.')
+  await assert.rejects(request('/api/example'), error => error.code === 'INVALID_RESPONSE')
+})
+
+test('classifies an empty successful response other than 204 as invalid', async context => {
+  context.mock.method(globalThis, 'fetch', async () => new Response('', {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  }))
+  await assert.rejects(request('/api/example'), error => error.code === 'INVALID_RESPONSE')
 })
 
 test('passes AbortSignal to fetch and reports cancellation separately from network errors', async context => {
