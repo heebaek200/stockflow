@@ -5,9 +5,9 @@ import { request } from '../src/api/http.js'
 import { parseDashboardJson } from '../src/api/dashboardJson.js'
 
 test('대시보드 전용 JSON 해석은 정수 원문과 공통 오류 계약을 유지한다', async context => {
-  context.mock.method(globalThis, 'fetch', async () => new Response('{"data":{"revenue":9223372036854775807}}'))
+  context.mock.method(globalThis, 'fetch', async () => new Response('{"data":{"revenue":9223372036854775807}}', { headers: { 'Content-Type': 'application/json' } }))
   assert.equal((await request('/api/stores/1/dashboard', { parseJson: parseDashboardJson })).revenue, '9223372036854775807')
-  context.mock.method(globalThis, 'fetch', async () => new Response('{"code":"ACCESS_DENIED","message":"권한 없음"}', { status: 403 }))
+  context.mock.method(globalThis, 'fetch', async () => new Response('{"code":"ACCESS_DENIED","message":"권한 없음"}', { status: 403, headers: { 'Content-Type': 'application/json' } }))
   await assert.rejects(request('/api/stores/1/dashboard', { parseJson: parseDashboardJson }), error => error.status === 403 && error.code === 'ACCESS_DENIED')
 })
 
@@ -45,4 +45,39 @@ test('maps field errors and retry interval without exposing response internals',
 test('accepts an empty logout response', async context => {
   context.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }))
   assert.equal(await request('/api/example'), undefined)
+})
+
+test('does not expose HTML response bodies as API errors', async context => {
+  context.mock.method(globalThis, 'fetch', async () => new Response('<html>private server details</html>', {
+    status: 500,
+    headers: { 'Content-Type': 'text/html' },
+  }))
+
+  await assert.rejects(request('/api/example'), error => {
+    assert.equal(error.status, 500)
+    assert.equal(error.message, '요청을 처리하지 못했습니다.')
+    assert.doesNotMatch(error.message, /private server details/)
+    return true
+  })
+})
+
+test('treats malformed JSON as a safe API error', async context => {
+  context.mock.method(globalThis, 'fetch', async () => new Response('{broken secret', {
+    status: 502,
+    headers: { 'Content-Type': 'application/json' },
+  }))
+
+  await assert.rejects(request('/api/example'), error => {
+    assert.equal(error.status, 502)
+    assert.equal(error.message, '요청을 처리하지 못했습니다.')
+    assert.doesNotMatch(error.message, /broken secret/)
+    return true
+  })
+})
+
+test('rejects a successful response with an unexpected content type safely', async context => {
+  context.mock.method(globalThis, 'fetch', async () => new Response('plain response', {
+    headers: { 'Content-Type': 'text/plain' },
+  }))
+  await assert.rejects(request('/api/example'), error => error.message === '요청을 처리하지 못했습니다.')
 })

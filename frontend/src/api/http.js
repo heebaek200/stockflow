@@ -19,8 +19,18 @@ export async function request(path, { method = 'GET', body, accessToken, headers
   }
 
   if (response.status === 204) return undefined
-  const envelope = await (parseJson ? response.text().then(parseJson) : response.json()).catch(() => null)
-  if (!response.ok || !envelope) {
+
+  const contentType = response.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase()
+  const isJson = contentType === 'application/json' || contentType?.endsWith('+json')
+  if (!isJson) {
+    throw new ApiError(response.status, null, Number(response.headers.get('Retry-After')))
+  }
+
+  const envelope = await response.text().then(text => {
+    if (!text.trim()) return null
+    return parseJson ? parseJson(text) : JSON.parse(text)
+  }).catch(() => null)
+  if (!response.ok || !envelope || typeof envelope !== 'object') {
     throw new ApiError(response.status, envelope, Number(response.headers.get('Retry-After')))
   }
   return envelope.data
