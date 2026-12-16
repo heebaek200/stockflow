@@ -39,7 +39,7 @@
 ### 초기 데이터 적재
 
 1. 공용 환경은 `~/.stockflow/demo88/emails.txt`에 서로 다른 테스트 주소 7개를 한 줄씩 적는다. 개인 로컬은 생략하면 `owner1@example.test`부터 `owner7@example.test`까지 사용한다.
-2. 저장소 루트에서 `./gradlew demoSeedInputs`(Windows는 `.\gradlew.bat demoSeedInputs`)를 한 번 실행한다. `~/.stockflow/demo88/`에 생성된 `accounts.sql`과 `logins.tsv`는 재적재 때도 그대로 사용한다. TSV 각 행은 점주 이메일·암호, 대시보드 점원 ID·암호, 실입고 정정 점원 ID·암호 순이다. 담당자에게 해당 행만 전달한다.
+2. 최초 한 번만 저장소 루트에서 `./gradlew demoSeedInputs`(Windows는 `.\gradlew.bat demoSeedInputs`)를 실행한다. 이미 생성한 `~/.stockflow/demo88/accounts.sql`과 `logins.tsv`는 행 순서와 비밀번호를 유지해 그대로 사용한다. TSV 각 행은 점주 이메일·암호, 대시보드 점원 ID·암호, 실입고 정정 점원 ID·암호 순이다. [개인별 전달 절차](../deployment/issue-130-password-delivery.md)에 따라 해당 행만 전달한다.
 3. 백엔드 기동 전 로컬 `.env`에 `SPRING_CONFIG_IMPORT=file:./scripts/demo-data/area-mappings.yaml`을 추가한다. 시연 서버 A·B에는 같은 파일을 읽기 전용으로 마운트하고 컨테이너 안의 절대 경로로 지정한다. 기존 설정 파일이 있으면 쉼표로 구분해 추가한다.
 4. [스키마·제약 검증](../database-design.md#db-환경과-스키마-관리) 후 MySQL 8.4에서 별도 연결을 연다. 서버와 DB를 확인하고 아래 예시의 환경(`local`, `ci`, `dev`, `demo`)과 DB명을 실제 대상에 맞춘다. 운영 DB에서는 실행하지 않는다.
 
@@ -48,13 +48,17 @@
         SET @sf88_database = 'stockflow';
 
 5. 같은 연결에서 `accounts.sql` → `src/main/resources/db/data.sql` 순으로 파일 전체를 실행한다. MySQL Workbench 또는 `mysql`의 `SOURCE`를 사용한다. 다른 트랜잭션이나 동시 적재 없이 실행하며 `SELECT`, `INSERT`, `CREATE TEMPORARY TABLES`, `CREATE ROUTINE`, `ALTER ROUTINE`, `EXECUTE` 권한이 필요하다. `stockflow_seed_demo_88`은 이 작업 전용 프로시저로, 실패 후 남으면 재실행 시 교체된다.
-6. 아래 배정과 [초기 데이터 검증 기준](../database-design.md#초기-데이터-검증-기준)을 확인한다. 신규 매장의 에스프레소 원두는 `AREA_REFERENCE`, 말차 파우더는 `NONE`이다. 기존 매장의 싱글오리진 원두(9회·7일)와 저지방 우유(10회·6일)는 `AREA_REFERENCE`, 바닐라 시럽 소병(10회·7일)과 에스프레소 원두는 `STORE_HISTORY`다.
+6. 아래 배정과 [초기 데이터 검증 기준](../database-design.md#초기-데이터-검증-기준)을 확인한다. 초기화 없이 재실행하면 기존 배정이 유지된다. 신규 매장의 에스프레소 원두는 `AREA_REFERENCE`, 말차 파우더는 `NONE`이다. 기존 매장의 싱글오리진 원두(9회·7일)와 저지방 우유(10회·6일)는 `AREA_REFERENCE`, 바닐라 시럽 소병(10회·7일)과 에스프레소 원두는 `STORE_HISTORY`다.
 
-| 계정 행 | 신규 매장 | 기존 매장 | 점원 배정 |
-|---|---|---|---|
-| 1 | 전포 새봄점 | — | 새봄점 |
-| 2 | — | 전포 로스터리, 전포 베이커리 | 로스터리 |
-| 3~7 | 나루 골목점, 여울 정원점, 노을 테라스점, 오후 산책점, 모래 공방점 순 | 같은 이름의 본점 | 각 본점 |
+| `logins.tsv` 행 | 용도 | 신규 매장 | 기존 매장 | 점원 2명 배정 |
+|---|---|---|---|---|
+| 1 | 개인 | 나루 골목점 | 나루 본점 | 나루 본점 |
+| 2 | 개인 | 여울 정원점 | 여울 본점 | 여울 본점 |
+| 3 | 개인 | 노을 테라스점 | 노을 본점 | 노을 본점 |
+| 4 | 개인 | 오후 산책점 | 오후 본점 | 오후 본점 |
+| 5 | 개인 | 모래 공방점 | 모래 본점 | 모래 본점 |
+| 6 | 공통 시연 | 전포 새봄점 | — | 전포 새봄점 |
+| 7 | 공통 시연 | — | 전포 로스터리, 전포 베이커리 | 전포 로스터리 |
 
 <a id="개인-포트폴리오-시연"></a>
 

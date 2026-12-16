@@ -51,7 +51,7 @@ class DemoSeedIntegrationTest {
     @Test
     void rollbackThenSeedAndReplayWithoutTouchingManualChanges(@TempDir Path dir) throws Exception {
         DemoSeedInputs.write(dir, IntStream.rangeClosed(1, 7)
-                .mapToObj(n -> "test" + n + "@example.test").toList());
+                .mapToObj(n -> "owner" + n + "@example.test").toList());
         List<String> logins = Files.readAllLines(dir.resolve("logins.tsv"));
         try (Connection db = dataSource.getConnection(); Statement sql = db.createStatement()) {
             sql.execute(Files.readString(dir.resolve("accounts.sql")).strip());
@@ -71,7 +71,7 @@ class DemoSeedIntegrationTest {
             sql.execute("UPDATE store SET name = '담당자 수정' WHERE id = 880005");
             sql.execute("""
                     INSERT INTO supplier (owner_id, name, created_at, updated_at)
-                    VALUES (880003, '담당자 추가', UTC_TIMESTAMP(), UTC_TIMESTAMP())
+                    VALUES (880001, '담당자 추가', UTC_TIMESTAMP(), UTC_TIMESTAMP())
                     """);
             long count = number("SELECT COUNT(*) FROM stock_movement");
             String initial = jdbc.queryForObject("SELECT MIN(created_at) FROM owner WHERE id > 880000", String.class);
@@ -131,7 +131,12 @@ class DemoSeedIntegrationTest {
         assertThat(number("SELECT COUNT(*) FROM stock_balance")).isEqualTo(125);
         assertThat(number("SELECT COUNT(*) FROM email_delivery WHERE status = 'PENDING'")).isZero();
         assertThat(number("SELECT COUNT(DISTINCT type_code) FROM notification")).isEqualTo(3);
-        assertThat(number("SELECT COUNT(*) FROM refund WHERE status = 'SUCCEEDED'")).isOne();
+        assertThat(jdbc.queryForList("""
+                SELECT p.owner_id
+                  FROM refund r
+                  JOIN payment p ON p.id = r.payment_id
+                 WHERE r.status = 'SUCCEEDED'
+                """, Long.class)).containsExactly(880007L);
         assertThat(number("SELECT COUNT(*) FROM entitlement WHERE expires_at < UTC_TIMESTAMP()")).isPositive();
         assertThat(number("""
                 SELECT COUNT(*)
@@ -155,12 +160,13 @@ class DemoSeedIntegrationTest {
                  WHERE m.id IS NULL OR t.counted_quantity <> m.quantity_after
                     OR t.expected_version + 1 <> m.balance_version
                 """)).isZero();
-        assertThat(number("""
-                SELECT COUNT(*)
-                  FROM (SELECT store_id FROM store_usage_day
-                         WHERE store_id >= 880004
-                         GROUP BY store_id HAVING COUNT(*) = 60) s
-                """)).isEqualTo(5);
+        assertThat(jdbc.queryForList("""
+                SELECT store_id
+                  FROM store_usage_day
+                 GROUP BY store_id
+                HAVING COUNT(*) = 60
+                 ORDER BY store_id
+                """, Long.class)).containsExactly(880005L, 880007L, 880009L, 880011L, 880013L);
         assertThat(number("""
                 SELECT COUNT(*)
                   FROM (SELECT store_id FROM store_usage_day
@@ -189,36 +195,52 @@ class DemoSeedIntegrationTest {
         }
     }
 
+    /** 로그인 파일의 행 순서와 매장 번호는 독립적이다. 각 점주와 두 점원의 실제 배정을 검증한다. */
     private void verifyAccounts(List<String> logins) {
-        for (int n = 1; n <= 7; n++) {
+        record Assignment(String ownerName, int firstStore, List<String> storeNames) {}
+        var assignments = List.of(
+                new Assignment("나루", 4, List.of("나루 골목점", "나루 본점")),
+                new Assignment("여울", 6, List.of("여울 정원점", "여울 본점")),
+                new Assignment("노을", 8, List.of("노을 테라스점", "노을 본점")),
+                new Assignment("오후", 10, List.of("오후 산책점", "오후 본점")),
+                new Assignment("모래", 12, List.of("모래 공방점", "모래 본점")),
+                new Assignment("새봄", 1, List.of("전포 새봄점")),
+                new Assignment("전포", 2, List.of("전포 로스터리", "전포 베이커리")));
+        assertThat(logins).hasSize(assignments.size());
+        for (int n = 1; n <= assignments.size(); n++) {
+            Assignment expected = assignments.get(n - 1);
             String[] row = logins.get(n - 1).split("\t");
+            assertThat(row[0]).isEqualTo("owner" + n + "@example.test");
+            assertThat(row[2]).isEqualTo("sf88view" + n);
+            assertThat(row[4]).isEqualTo("sf88receipt" + n);
             AccountPrincipal owner = accounts.loginOwner(row[0], row[1]).principal();
             CurrentAccount context = accounts.current(owner);
+            assertThat(context.accountId()).isEqualTo(880000L + n);
+            assertThat(context.displayName()).isEqualTo(expected.ownerName());
             assertThat(context.entitlementActive()).isTrue();
             assertThat(context.ownerContext().onboardingComplete()).isTrue();
-            int firstStore = n == 1 ? 1 : 2 * n - 2;
+            assertThat(jdbc.queryForList("SELECT name FROM store WHERE owner_id = ? ORDER BY id",
+                    String.class, context.accountId())).containsExactlyElementsOf(expected.storeNames());
+            int firstStore = expected.firstStore();
             long firstId = 880000L + firstStore;
-            if (n == 1) {
-                assertThat(context.ownerContext().activeStoreIds()).containsExactly(firstId);
-            } else {
-                assertThat(context.ownerContext().activeStoreIds()).containsExactly(firstId, firstId + 1);
-            }
-            long staffStore = n <= 2 ? firstId : firstId + 1;
+            boolean hasSecondStore = expected.storeNames().size() == 2;
+            assertThat(context.ownerContext().activeStoreIds())
+                    .isEqualTo(hasSecondStore ? List.of(firstId, firstId + 1) : List.of(firstId));
+            long staffStore = n <= 5 ? firstId + 1 : firstId;
             assertThat(accounts.current(accounts.loginStaff(row[2], row[3]).principal()).staffContext())
                     .isEqualTo(new CurrentAccount.StaffContext(staffStore, true, false));
             assertThat(accounts.current(accounts.loginStaff(row[4], row[5]).principal()).staffContext())
                     .isEqualTo(new CurrentAccount.StaffContext(staffStore, false, true));
-            if (n != 2) {
+            if (n == 7) {
+                verifyHistory(owner, firstStore);
+            } else {
                 for (int code = 1; code <= 4; code++) {
                     recommend(owner, firstStore, code, RecommendationDataSource.AREA_REFERENCE);
                 }
                 recommend(owner, firstStore, 5, RecommendationDataSource.NONE);
             }
-            if (n != 1) {
+            if (hasSecondStore) {
                 verifyHistory(owner, firstStore + 1);
-                if (n == 2) {
-                    verifyHistory(owner, firstStore);
-                }
             }
         }
     }

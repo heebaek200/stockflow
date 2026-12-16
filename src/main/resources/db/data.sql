@@ -81,7 +81,7 @@ seed: BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Invalid demo email, login ID or BCrypt hash';
     END IF;
 
-    -- 두 시연 점주 다음 순서로 조원 5명에게 새 매장과 기존 매장을 하나씩 배정한다.
+    -- 계정 1~5번은 개인용, 6~7번은 공통 시연용이다. 매장 번호는 상권 품목 매핑과 일치시킨다.
     CREATE TEMPORARY TABLE sf88_store (
         store_no      INT          NOT NULL PRIMARY KEY
       , owner_id      BIGINT       NOT NULL
@@ -91,19 +91,19 @@ seed: BEGIN
       , staff_store   BOOLEAN      NOT NULL
     );
     INSERT INTO sf88_store (store_no, owner_id, name, history_days, profile_no, staff_store)
-    VALUES ( 1, 880001, '전포 새봄점',     0,       2, TRUE)
-         , ( 2, 880002, '전포 로스터리',   v_years, 2, TRUE)
-         , ( 3, 880002, '전포 베이커리',   v_years, 3, FALSE)
-         , ( 4, 880003, '나루 골목점',    0,       1, FALSE)
-         , ( 5, 880003, '나루 본점',      60,      2, TRUE)
-         , ( 6, 880004, '여울 정원점',    0,       2, FALSE)
-         , ( 7, 880004, '여울 본점',      60,      3, TRUE)
-         , ( 8, 880005, '노을 테라스점',  0,       3, FALSE)
-         , ( 9, 880005, '노을 본점',      60,      1, TRUE)
-         , (10, 880006, '오후 산책점',    0,       1, FALSE)
-         , (11, 880006, '오후 본점',      60,      2, TRUE)
-         , (12, 880007, '모래 공방점',    0,       2, FALSE)
-         , (13, 880007, '모래 본점',      60,      3, TRUE);
+    VALUES ( 1, 880006, '전포 새봄점',     0,       2, TRUE)
+         , ( 2, 880007, '전포 로스터리',   v_years, 2, TRUE)
+         , ( 3, 880007, '전포 베이커리',   v_years, 3, FALSE)
+         , ( 4, 880001, '나루 골목점',    0,       1, FALSE)
+         , ( 5, 880001, '나루 본점',      60,      2, TRUE)
+         , ( 6, 880002, '여울 정원점',    0,       2, FALSE)
+         , ( 7, 880002, '여울 본점',      60,      3, TRUE)
+         , ( 8, 880003, '노을 테라스점',  0,       3, FALSE)
+         , ( 9, 880003, '노을 본점',      60,      1, TRUE)
+         , (10, 880004, '오후 산책점',    0,       1, FALSE)
+         , (11, 880004, '오후 본점',      60,      2, TRUE)
+         , (12, 880005, '모래 공방점',    0,       2, FALSE)
+         , (13, 880005, '모래 본점',      60,      3, TRUE);
 
     -- 전포1동 가상 레시피 V1. 30일 표본은 집계 후 버리고 세 매출·규모 조합별 4행만 남긴다.
     INSERT INTO area_usage_reference (
@@ -138,7 +138,7 @@ seed: BEGIN
 
     INSERT INTO owner (id, email, signup_method, password_hash, display_name, created_at, updated_at)
     SELECT a.owner_id, a.email, 'EMAIL', a.owner_hash
-         , ELT(a.owner_id - 880000, '새봄', '전포', '나루', '여울', '노을', '오후', '모래')
+         , ELT(a.owner_id - 880000, '나루', '여울', '노을', '오후', '모래', '새봄', '전포')
          , created_at, created_at
       FROM sf88_account a
       JOIN (
@@ -420,7 +420,7 @@ seed: BEGIN
         owner_id, provider_code, request_key, merchant_order_id, provider_payment_id
       , amount, status, requested_at, approved_at
     )
-    VALUES (880002, 'KAKAOPAY', 'sf88-v1-return', 'sf88-v1-return', 'sf88-v1-return'
+    VALUES (880007, 'KAKAOPAY', 'sf88-v1-return', 'sf88-v1-return', 'sf88-v1-return'
           , 9900, 'APPROVED', v_today - INTERVAL 1120 DAY, v_today - INTERVAL 1120 DAY + INTERVAL 1 MINUTE);
 
     INSERT INTO entitlement (owner_id, payment_id, acquired_at, starts_at, expires_at)
