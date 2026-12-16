@@ -6,6 +6,7 @@ import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { ItemEditorForm } from './ItemEditorForm.jsx'
 import {ItemStockPanel} from "./ItemStockPanel.jsx";
+import { writeAccessMessage } from '../../api/writeAccess.js'
 
 const pageSize = 20
 const kindLabels = { RETAIL: '판매 품목', INGREDIENT: '원재료' }
@@ -19,11 +20,14 @@ export function ItemsPage({ account, storeId, onApiError }) {
     const [itemDetail, setItemDetail] = useState({})
     const [editor, setEditor] = useState()
     const [saving, setSaving] = useState(false)
+    const [writeDenied, setWriteDenied] = useState()
+    const [draftLocked, setDraftLocked] = useState(false)
+    const savingMutation = useRef(false)
     const remove = useRequestState()
 
     const entitlement = account?.ownerContext?.entitlementState
-    const canEdit = account?.role === 'OWNER' && ['ACTIVE', 'NOT_PURCHASED'].includes(entitlement)
-    const canDelete = account?.role === 'OWNER' && entitlement === 'ACTIVE'
+    const canEdit = !writeDenied && account?.role === 'OWNER' && ['ACTIVE', 'NOT_PURCHASED'].includes(entitlement)
+    const canDelete = canEdit && entitlement === 'ACTIVE'
     const busy = saving || remove.pending
 
     /** 상세에서 조회하거나 저장한 현재고로 목록의 같은 품목 행을 갱신한다. */
@@ -144,6 +148,8 @@ export function ItemsPage({ account, storeId, onApiError }) {
     }
 
     async function saveItem(values) {
+        if (savingMutation.current || !canEdit) return
+        savingMutation.current = true
         setSaving(true)
         try {
             const item = editor === 'create'
@@ -156,18 +162,34 @@ export function ItemsPage({ account, storeId, onApiError }) {
             setItemDetail({ item })
             setEditor(undefined)
             setReload(current => current + 1)
+        } catch (error) {
+            const message = writeAccessMessage(error)
+            if (message) setWriteDenied(message)
+            if (error?.code === 'ENTITLEMENT_REQUIRED') setDraftLocked(true)
+            throw error
         } finally {
+            savingMutation.current = false
             setSaving(false)
         }
     }
 
     async function removeItem() {
         if (!window.confirm('이 품목을 활성 목록에서 삭제하시겠습니까?')) return
+        if (savingMutation.current || !canDelete) return
 
         // 삭제 응답은 204라 데이터가 없다. 성공 여부는 요청이 완료됐는지로 구분한다.
+        savingMutation.current = true
         const deleted = await remove.run(async () => {
-            await deleteItem(storeId, selection)
-            return true
+            try {
+                await deleteItem(storeId, selection)
+                return true
+            } catch (error) {
+                const message = writeAccessMessage(error)
+                if (message) setWriteDenied(message)
+                throw error
+            } finally {
+                savingMutation.current = false
+            }
         })
         if (!deleted) return
 
@@ -183,10 +205,14 @@ export function ItemsPage({ account, storeId, onApiError }) {
 
     const result = listing.result
     const item = itemDetail.item
+    const keepDraft = account?.role === 'OWNER' && (draftLocked || (!writeDenied && entitlement === 'INACTIVE'))
+    const showEditor = (canEdit || keepDraft)
+        && (editor === 'create' || (editor === 'edit' && Boolean(item)))
 
     return (
         <section className="space-y-5">
             <h1 className="page-title">품목·현재고</h1>
+            {writeDenied && !showEditor && <StatusMessage error>{writeDenied}</StatusMessage>}
             {canEdit && <Button disabled={busy} onClick={() => setEditor('create')}>품목 등록</Button>}
 
             <section className="panel">
@@ -222,6 +248,14 @@ export function ItemsPage({ account, storeId, onApiError }) {
                         <div><dt>기본 판매 단가</dt>
                             <dd>{item.defaultSaleUnitPrice == null ? '미설정' : `${item.defaultSaleUnitPrice}원`}</dd>
                         </div>
+                        {account?.role === 'OWNER' && <>
+                            <div><dt>부족 기준</dt>
+                                <dd>{item.shortageThreshold == null ? '미설정' : `${item.shortageThreshold} ${item.baseUnit}`}</dd>
+                            </div>
+                            <div><dt>과잉 기준</dt>
+                                <dd>{item.overstockThreshold == null ? '미설정' : `${item.overstockThreshold} ${item.baseUnit}`}</dd>
+                            </div>
+                        </>}
                     </dl>
                     <div className="flex flex-wrap gap-3">
                         {canEdit && <Button secondary disabled={busy} onClick={() => setEditor('edit')}>품목 수정</Button>}
@@ -234,9 +268,10 @@ export function ItemsPage({ account, storeId, onApiError }) {
                 </section>
             )}
 
-            {canEdit && (editor === 'create' || (editor === 'edit' && item)) && (
+            {showEditor && (
                 <ItemEditorForm key={editor === 'create' ? 'create' : `edit:${selection}`}
-                                item={editor === 'edit' ? item : undefined} onSave={saveItem}
+                                item={editor === 'edit' ? item : undefined} disabled={!canEdit} onSave={saveItem}
+                                disabledMessage={entitlement === 'INACTIVE' ? '이용권이 만료되어 저장할 수 없습니다.' : undefined}
                                 onCancel={() => setEditor(undefined)} />
             )}
         </section>

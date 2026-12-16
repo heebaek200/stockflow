@@ -214,6 +214,39 @@ class InventoryApiIntegrationTest {
                 """, LocalDateTime.class, createdStoreId)).isNotNull();
     }
 
+    /** 점포 정보 저장 시 누락된 등록 단계를 완료하고 이후 수정에서는 완료 시각을 유지한다. */
+    @Test
+    void completesMissingStoreRegistrationStepWhenStoreInfoIsSaved() throws Exception {
+        StoreFixture fixture = createStore();
+        jdbc.update("DELETE FROM store_onboarding_step WHERE store_id = ? AND step_code = 'STORE_REGISTRATION'",
+                fixture.storeId());
+
+        mvc.perform(put("/api/stores/{storeId}", fixture.storeId())
+                        .header(HttpHeaders.AUTHORIZATION, fixture.authorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"점포 정보 저장\",\"areaCode\":null,\"salesBand\":null,\"sizeBand\":null}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("점포 정보 저장"));
+
+        LocalDateTime firstCompletedAt = jdbc.queryForObject("""
+                SELECT completed_at FROM store_onboarding_step
+                WHERE store_id = ? AND step_code = 'STORE_REGISTRATION'
+                """, LocalDateTime.class, fixture.storeId());
+        assertThat(firstCompletedAt).isNotNull();
+        assertThat(stepCount(fixture.storeId(), "STORE_REGISTRATION")).isEqualTo(1);
+
+        mvc.perform(put("/api/stores/{storeId}", fixture.storeId())
+                        .header(HttpHeaders.AUTHORIZATION, fixture.authorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"점포 정보 재저장\",\"areaCode\":null,\"salesBand\":null,\"sizeBand\":null}"))
+                .andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject("""
+                SELECT completed_at FROM store_onboarding_step
+                WHERE store_id = ? AND step_code = 'STORE_REGISTRATION'
+                """, LocalDateTime.class, fixture.storeId())).isEqualTo(firstCompletedAt);
+    }
+
     /** 저장된 진행 상태를 단계 순서와 함께 새 로그인에서도 조회한다. */
     @Test
     void returnsOnboardingStepsInContractOrderAfterRelogin() throws Exception {
