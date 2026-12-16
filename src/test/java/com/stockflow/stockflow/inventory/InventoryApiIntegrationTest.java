@@ -62,12 +62,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -108,6 +110,31 @@ class InventoryApiIntegrationTest {
 
     private final List<Long> owners = new ArrayList<>();
     private final List<LoginSessions.Login> logins = new ArrayList<>();
+
+    /** 매분 0초를 기다리지 않고 CI에서 정리 중 실행될 예약 작업이 없는지 확인한다. */
+    @Test
+    void doesNotScheduleBackgroundJobsInCi(@Autowired ObjectProvider<ScheduledTaskHolder> holders) {
+        assertThat(holders.stream().flatMap(holder -> holder.getScheduledTasks().stream())).isEmpty();
+    }
+
+    /** 발송 시각이 지난 부족 재고와 즉시 알림을 정리해 다음 테스트에 남기지 않는다. */
+    @Test
+    void removesShortageFixturesAfterAlertTime() throws Exception {
+        StoreFixture fixture = createStore();
+        jdbc.update("UPDATE store SET stock_alert_time = '00:00:00', stock_header_enabled = TRUE WHERE id = ?",
+                fixture.storeId());
+        long item = createItem(fixture);
+        initialStock(fixture, item, 11).andExpect(status().isCreated());
+        transaction.executeWithoutResult(status -> applyDelta(fixture, item, -7));
+        assertThat(balanceValue(item, "quantity")).isEqualTo(4);
+        assertThat(stockAlertCount(fixture.storeId(), item)).isEqualTo(1);
+
+        removeFixtures();
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE item_id = ?", Long.class, item)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM stock_balance WHERE item_id = ?", Long.class, item)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM item WHERE id = ?", Long.class, item)).isZero();
+    }
 
     /** 공통 재고 변경으로 부족 상태에 처음 진입하면 같은 트랜잭션에 알림을 저장한다. */
     @Test
@@ -2802,6 +2829,8 @@ class InventoryApiIntegrationTest {
             jdbc.update("DELETE FROM store WHERE owner_id = ?", owner);
             jdbc.update("DELETE FROM owner WHERE id = ?", owner);
         }
+        owners.clear();
+        logins.clear();
     }
 
     private int startInitialStock(StoreFixture fixture, long item, CountDownLatch ready, CountDownLatch start)
