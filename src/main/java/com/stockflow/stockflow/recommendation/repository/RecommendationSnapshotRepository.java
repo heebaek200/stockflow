@@ -1,14 +1,58 @@
 package com.stockflow.stockflow.recommendation.repository;
 
 import com.stockflow.stockflow.recommendation.entity.RecommendationSnapshot;
+import java.time.LocalDateTime;
+import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-/** 추천 스냅샷 저장 및 AI 설명 갱신을 담당한다. */
+/** 추천 스냅샷 저장, 이력 조회 및 AI 설명 갱신을 담당한다. */
 public interface RecommendationSnapshotRepository
         extends JpaRepository<RecommendationSnapshot, Long> {
+
+    /**
+     * 소유 점주의 점포별 추천 이력을 조회한다.
+     * 기간과 품목 조건은 선택적으로 적용한다.
+     * 논리 삭제된 품목도 과거 추천 이력에 포함한다.
+     */
+    @Query("""
+            SELECT snapshot
+            FROM RecommendationSnapshot snapshot
+            WHERE snapshot.item.store.owner.id = :ownerId
+              AND snapshot.item.store.id = :storeId
+              AND (:itemId IS NULL OR snapshot.item.id = :itemId)
+              AND (:fromAt IS NULL OR snapshot.calculatedAt >= :fromAt)
+              AND (:toAt IS NULL OR snapshot.calculatedAt < :toAt)
+            ORDER BY snapshot.calculatedAt DESC, snapshot.id DESC
+            """)
+    Page<RecommendationSnapshot> findHistory(
+            @Param("ownerId") long ownerId,
+            @Param("storeId") long storeId,
+            @Param("itemId") Long itemId,
+            @Param("fromAt") LocalDateTime fromAt,
+            @Param("toAt") LocalDateTime toAt,
+            Pageable pageable);
+
+    /**
+     * 소유 점주의 해당 점포에 저장된 추천 상세를 조회한다.
+     * 추천 ID가 일치하더라도 다른 점포의 데이터는 반환하지 않는다.
+     */
+    @Query("""
+            SELECT snapshot
+            FROM RecommendationSnapshot snapshot
+            WHERE snapshot.id = :recommendationId
+              AND snapshot.item.store.id = :storeId
+              AND snapshot.item.store.owner.id = :ownerId
+            """)
+    Optional<RecommendationSnapshot> findHistoryDetail(
+            @Param("ownerId") long ownerId,
+            @Param("storeId") long storeId,
+            @Param("recommendationId") long recommendationId);
+
 
     /**
      * 인증된 점주가 소유한 점포의 추천 스냅샷에 AI 설명만 저장한다.
