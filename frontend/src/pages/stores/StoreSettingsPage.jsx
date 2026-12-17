@@ -6,10 +6,17 @@ import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { updateStore } from '../../api/storeApi.js'
 import { TurnoverPanel } from './TurnoverPanel.jsx'
+import { RecommendationSettingsPanel } from './RecommendationSettingsPanel.jsx'
 import { StockAlertPanel } from './StockAlertPanel.jsx'
+import { useStoreSettingsItems } from './useStoreSettingsItems.js'
 
 /** 점포 기본 정보와 기능별 설정을 독립적으로 관리한다. */
 export function StoreSettingsPage({ account, storeId, store, onStoreUpdated }) {
+  return <StoreSettings key={storeId} account={account} storeId={storeId} store={store} onStoreUpdated={onStoreUpdated} />
+}
+
+function StoreSettings({ account, storeId, store, onStoreUpdated }) {
+  const itemCatalog = useStoreSettingsItems(storeId, account?.role === 'OWNER')
   const [fields, setFields] = useState(() => fieldsFrom(store))
   const [saved, setSaved] = useState(false)
   const save = useRequestState()
@@ -38,7 +45,7 @@ export function StoreSettingsPage({ account, storeId, store, onStoreUpdated }) {
   }
 
   return (
-    <section className="space-y-6">
+    <section className="min-w-0 space-y-6">
       <div><p className="mb-2 text-sm font-semibold tracking-wide text-[#53745d]">STORE SETTINGS</p>
         <h1 className="page-title">기본 정보</h1><p className="mt-2 text-sm text-[#5d6f62]">점포명과 지역 정보를 관리합니다.</p></div>
       {saved && <StatusMessage>점포 정보를 저장했습니다.</StatusMessage>}
@@ -52,7 +59,8 @@ export function StoreSettingsPage({ account, storeId, store, onStoreUpdated }) {
       {account?.role === 'OWNER' && (
         <StockAlertPanel key={storeId} storeId={storeId} entitlement={account.ownerContext?.entitlementState} />
       )}
-      <TurnoverPanel settings storeId={storeId} account={account} />
+      <RecommendationSettingsPanel storeId={storeId} account={account} itemCatalog={itemCatalog} />
+      <TurnoverPanel settings storeId={storeId} account={account} itemCatalog={itemCatalog} />
     </section>
   )
 }

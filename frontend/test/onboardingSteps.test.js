@@ -12,7 +12,7 @@ test('maps only server completion timestamps to the five ordered onboarding step
     ['REORDER_SETTINGS', false], ['ALERT_SETTINGS', true],
   ])
   assert.equal(progress[1].href('7'), '/stores/7/items')
-  assert.equal(progress[3].href('7'), '/stores/7/settings')
+  assert.equal(progress[3].href('7'), '/stores/7/settings#reorder-settings')
 })
 
 test('leaves every step incomplete when checklist data is unavailable', () => {
