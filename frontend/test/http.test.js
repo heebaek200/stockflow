@@ -127,3 +127,47 @@ test('passes AbortSignal to fetch and reports cancellation separately from netwo
     return true
   })
 })
+
+test('HTTP 200의 최상위 배열 응답은 INVALID_RESPONSE로 처리한다', async context => {
+  context.mock.method(globalThis, 'fetch', async () => new Response('[]', {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  }))
+
+  await assert.rejects(request('/api/example'), error =>
+      error.code === 'INVALID_RESPONSE',
+  )
+})
+
+test('필드 오류가 계약과 다른 모양이면 INVALID_RESPONSE로 처리한다', async context => {
+  context.mock.method(globalThis, 'fetch', async () => Response.json({
+    code: 'VALIDATION_FAILED',
+    message: '입력 오류',
+    errors: { title: ['required'] },
+  }, { status: 400 }))
+
+  await assert.rejects(request('/api/example'), error =>
+      error.code === 'INVALID_RESPONSE',
+  )
+})
+
+test('공통 오류 형식이 아닌 서버 응답의 내부 메시지를 노출하지 않는다', async context => {
+  context.mock.method(globalThis, 'fetch', async () => Response.json({
+    status: 500,
+    message: 'SAMPLE_INTERNAL_DIAGNOSTIC',
+  }, { status: 500 }))
+
+  await assert.rejects(request('/api/example'), error => {
+    assert.equal(error.code, 'INVALID_RESPONSE')
+    assert.doesNotMatch(error.message, /SAMPLE_INTERNAL_DIAGNOSTIC/)
+    return true
+  })
+})
+
+test('data가 null인 공통 성공 응답은 허용한다', async context => {
+  context.mock.method(globalThis, 'fetch', async () => Response.json({
+    data: null,
+  }))
+
+  assert.equal(await request('/api/example'), null)
+})

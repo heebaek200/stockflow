@@ -4,7 +4,15 @@ export class ApiError extends Error {
     super(payload?.message || '요청을 처리하지 못했습니다.')
     this.status = status
     this.code = payload?.code
-    this.fields = Object.fromEntries((payload?.errors || []).map(error => [error.field, error.message]))
+    this.fields = Object.fromEntries(
+        (Array.isArray(payload?.errors) ? payload.errors : [])
+            .filter(error =>
+                error
+                && typeof error.field === 'string'
+                && typeof error.message === 'string',
+            )
+            .map(error => [error.field, error.message]),
+    )
     this.traceId = typeof payload?.traceId === 'string' && payload.traceId.trim() ? payload.traceId : undefined
     this.retryAfter = retryAfter
   }

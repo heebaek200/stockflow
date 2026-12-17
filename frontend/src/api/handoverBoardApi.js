@@ -44,5 +44,6 @@ export function createHandoverBoard(storeId, guard, onAccessError) {
         id ? 'PUT' : 'POST',
         body,
     ),
+    remove: id => call(`/${id}`, 'DELETE'),
   }
 }

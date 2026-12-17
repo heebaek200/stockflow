@@ -8,18 +8,18 @@ export async function request(path, { method = 'GET', body, accessToken, headers
       method,
       headers: {
         ...headers,
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(body !== undefined ? {'Content-Type': 'application/json'} : {}),
+        ...(accessToken ? {Authorization: `Bearer ${accessToken}`} : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'same-origin',
-      ...(signal ? { signal } : {}),
+      ...(signal ? {signal} : {}),
     })
   } catch (error) {
     if (signal?.aborted || error?.name === 'AbortError') {
-      throw new ApiError(0, { code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.' })
+      throw new ApiError(0, {code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.'})
     }
-    throw new ApiError(0, { message: '서버에 연결할 수 없습니다.' })
+    throw new ApiError(0, {message: '서버에 연결할 수 없습니다.'})
   }
 
   if (response.status === 204) return undefined
@@ -29,7 +29,7 @@ export async function request(path, { method = 'GET', body, accessToken, headers
     text = await response.text()
   } catch (error) {
     if (signal?.aborted || error?.name === 'AbortError') {
-      throw new ApiError(0, { code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.' })
+      throw new ApiError(0, {code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.'})
     }
     throw invalidResponse(response)
   }
@@ -46,14 +46,58 @@ export async function request(path, { method = 'GET', body, accessToken, headers
     envelope = parseJson ? parseJson(text) : JSON.parse(text)
   } catch (error) {
     if (signal?.aborted || error?.name === 'AbortError') {
-      throw new ApiError(0, { code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.' })
+      throw new ApiError(0, {code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.'})
     }
     throw invalidResponse(response)
   }
-  if (!response.ok || !envelope || typeof envelope !== 'object') {
-    throw new ApiError(response.status, envelope, Number(response.headers.get('Retry-After')))
+
+  if (!isApiResponse(envelope, response.ok)) {
+    throw invalidResponse(response)
   }
+
+  if (!response.ok) {
+    throw new ApiError(
+        response.status,
+        envelope,
+        Number(response.headers.get('Retry-After')),
+    )
+  }
+
   return envelope.data
+}
+
+function isApiResponse(envelope, isSuccess) {
+  if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) {
+    return false
+  }
+
+  if (isSuccess) {
+    // data: null은 유효하지만 data 속성 자체가 없는 응답은 잘못된 계약
+    return Object.hasOwn(envelope, 'data')
+  }
+
+  if (
+    typeof envelope.code !== 'string'
+    || !envelope.code.trim()
+    || typeof envelope.message !== 'string'
+    || !envelope.message.trim()
+  ) {
+    return false
+  }
+
+  if (envelope.errors !== undefined) {
+    if (!Array.isArray(envelope.errors)) return false
+
+    return envelope.errors.every(error =>
+      error
+      && typeof error === 'object'
+      && !Array.isArray(error)
+      && typeof error.field === 'string'
+      && typeof error.message === 'string',
+    )
+  }
+
+  return true
 }
 
 function invalidResponse(response) {
