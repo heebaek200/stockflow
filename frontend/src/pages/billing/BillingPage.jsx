@@ -21,7 +21,7 @@ import {
     refundAttemptStorageKey,
     saveRefundAttemptMode,
 } from './refundAttemptStorage.js'
-import { isMaxPage } from '../../utils/pagination.js'
+import { MAX_PAGE, isMaxPage } from '../../utils/pagination.js'
 
 const PRICE = 9900
 const PAGE_SIZE = 20
@@ -696,7 +696,10 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
         )
     }
 
-    const totalPages = Math.ceil(totalElements / PAGE_SIZE)
+    const totalPages = Math.min(
+        MAX_PAGE + 1,
+        Math.ceil(totalElements / PAGE_SIZE)
+    )
 
     return (
         <section className="space-y-6">
