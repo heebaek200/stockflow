@@ -15,7 +15,7 @@
 3. [프런트엔드 실행](#3-프런트엔드-실행) (택 1) · [터미널](#터미널) / [IntelliJ IDEA](#intellij-idea에서-npm-실행)
 4. [접속과 회원가입 확인](#4-접속과-회원가입-확인)
 
-**선택 환경 설정** · [Google·네이버 소셜 인증](#google네이버-소셜-인증-환경-설정) / [PG 결제](#pg-결제-연동-환경-설정) / [JWT 유효 시간](#로컬-액세스-jwt-유효-시간)
+**선택 환경 설정** · [Google·네이버 소셜 인증](#google네이버-소셜-인증-환경-설정) / [PG 결제](#pg-결제-연동-환경-설정) / [Gemini API](#gemini-api-연동-환경-설정) / [JWT 유효 시간](#로컬-액세스-jwt-유효-시간)
 
 </td></tr>
 </table>
@@ -64,7 +64,7 @@ flowchart TD
    node -e "const { randomBytes } = require('node:crypto'); console.log('DB_PASSWORD=' + randomBytes(24).toString('hex')); for (const key of ['JWT_SIGNING_KEY_BASE64', 'EMAIL_VERIFICATION_KEY_BASE64']) console.log(key + '=' + randomBytes(32).toString('base64'))"
    ```
 
-3. 기존 MySQL이 `3306`번 포트를 사용 중이면 `.env`의 `DB_HOST_PORT`와 `DB_URL`의 포트를 모두 `33306`으로 맞춥니다. 소셜 로그인이나 결제도 시험하려면 [선택 환경 설정](#선택-환경-설정)을 이때 적용합니다.
+3. 기존 MySQL이 `3306`번 포트를 사용 중이면 `.env`의 `DB_HOST_PORT`와 `DB_URL`의 포트를 모두 `33306`으로 맞춥니다. 소셜 로그인, 결제, 발주 추천 AI 설명을 시험하려면 [선택 환경 설정](#선택-환경-설정)을 이때 적용합니다.
 4. Docker를 실행하고 저장소 루트에서 아래 명령으로 MySQL·Redis·Mailpit을 시작합니다. 명령이 성공하면 백엔드 실행으로 넘어갑니다.
 
    ```sh
@@ -159,7 +159,7 @@ npm run dev --prefix frontend
 
 ## 선택 환경 설정
 
-기본 실행과 이메일 가입은 아래의 외부 서비스 설정 없이 확인할 수 있습니다. 소셜 로그인이나 결제 테스트가 필요하면 해당 값을 백엔드 시작 전에 `.env`에 넣습니다.
+기본 실행과 이메일 가입은 아래의 외부 서비스 설정 없이 확인할 수 있습니다. 시험할 기능에 필요한 값만 백엔드 시작 전에 `.env`에 넣습니다.
 
 ### Google·네이버 소셜 인증 환경 설정
 
@@ -191,6 +191,23 @@ npm run dev --prefix frontend
 3. 백엔드를 시작하고 점주 계정으로 로그인한 뒤 [이용권 결제 화면](https://localhost:5173/billing)에서 결제사를 선택합니다. 실제 결제 전송 전에 PortOne 콘솔에서 해당 채널이 **테스트**인지 확인하고 결제사가 안내하는 테스트 수단을 사용합니다.
 
 `PORTONE_API_SECRET`은 백엔드에만 설정합니다. Git, 프런트엔드 설정, 로그 및 캡처에 남기지 않습니다. `local`은 시작 시 PortOne 스키마를 적용합니다.
+
+### Gemini API 연동 환경 설정
+
+기본값은 `AI_ENABLED=false`입니다. API 키 없이도 발주 추천 수량과 기본 계산 근거를 확인할 수 있습니다. AI 설명까지 확인하려면 아래 설정을 적용합니다.
+
+1. [Google AI Studio](https://aistudio.google.com/apikey)에서 개인 개발용 Gemini API 키를 발급합니다. 키는 로컬 `.env`에만 입력하고 Git, 프런트엔드 설정, 로그, 캡처에 남기지 않습니다.
+2. 저장소 루트의 `.env`에서 아래 네 항목을 설정합니다. 기존 `.env`에 없는 항목은 추가합니다.
+
+   | 환경변수 | 설정값 |
+   |---|---|
+   | `AI_ENABLED` | `true` |
+   | `GEMINI_API_KEY` | 발급한 개인 개발용 키 |
+   | `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
+   | `AI_TIMEOUT` | `10s` |
+
+3. [백엔드 실행](#2-백엔드-실행) 절차에 따라 `.env`를 다시 불러와 시작합니다. **`local` 프로파일은 백엔드를 시작할 때마다 DB 스키마를 새로 생성합니다.**
+4. 유효한 이용권이 있는 점주 계정으로 [발주 추천 API](docs/api-design.md#post-apistoresstoreidrecommendations)를 호출합니다. HTTP 201 응답의 `data.aiExplanation`에 설명이 표시되면 연동에 성공한 것입니다. Gemini 호출이 실패하면 이 값은 `null`이고 추천 수량과 기본 계산 근거는 유지됩니다.
 
 ### 로컬 액세스 JWT 유효 시간
 
