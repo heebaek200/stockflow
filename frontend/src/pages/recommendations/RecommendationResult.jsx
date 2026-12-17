@@ -1,7 +1,7 @@
 import { formatTurnoverMetric as format } from '../../api/turnoverJson.js'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 
-const sources = { STORE_HISTORY: '매장 소비 이력', AREA_REFERENCE: '상권 참고량', NONE: '산출 근거 부족' }
+const sources = { STORE_HISTORY: '매장 소비 이력', AREA_REFERENCE: '상권 참고량', NONE: '산출 불가' }
 const days = { WEEKDAY: '평일', WEEKEND: '주말', PUBLIC_HOLIDAY: '공휴일' }
 const warnings = {
   AREA_ESTIMATE: '상권 참고량을 사용한 추정치입니다. 매장 소비 이력이 충분해지면 매장 이력을 사용합니다.',
@@ -30,7 +30,7 @@ export function RecommendationResult({ result, itemName }) {
     <section className="panel min-w-0 space-y-3" aria-label="다음 달 수요 계획">
       <h2 className="text-xl font-bold">{result.targetMonth} 수요 계획</h2>
       <p className="text-sm">다음 달 전체의 날짜 유형별 예상 소모량입니다. 커버 기간의 권장 추가 발주량과 구분해 확인하세요.</p>
-      {!result.dayTypeDemands.length ? <p>수요 계획을 산출할 자료가 없습니다.</p>
+      {!result.dayTypeDemands.length ? <p>수요 계획을 산출할 수 없습니다.</p>
         : <dl className="grid min-w-0 gap-3 sm:grid-cols-3">{result.dayTypeDemands.map(row => <div key={row.dayType} className="min-w-0 rounded-xl bg-[#edf1ec] p-4">
           <dt className="text-sm">{days[row.dayType] ?? row.dayType}</dt><dd className="mt-1 break-all text-lg font-semibold">{format(row.estimatedQuantity)} {unit}</dd>
         </div>)}</dl>}

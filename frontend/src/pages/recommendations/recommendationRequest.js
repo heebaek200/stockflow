@@ -14,7 +14,13 @@ export function createRecommendationRequest(storeId, send) {
     change(name, value) {
       if (disposed || snapshot.pending || snapshot.fields[name] === value) return
       generation++
-      publish({ ...snapshot, fields: { ...snapshot.fields, [name]: value }, data: null, error: null })
+      publish({ ...snapshot, fields: { ...snapshot.fields, [name]: value }, data: null, error: null, notice: null })
+    },
+    removeUnavailable(itemId) {
+      if (disposed || snapshot.pending || snapshot.fields.itemId !== itemId) return
+      generation++
+      publish({ ...snapshot, fields: { ...snapshot.fields, itemId: '' }, data: null, error: null,
+        notice: '선택한 품목을 더 이상 사용할 수 없습니다. 다른 품목을 선택해 주세요.' })
     },
     async run() {
       if (disposed || snapshot.pending || snapshot.denied) return

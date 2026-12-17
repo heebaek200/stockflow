@@ -97,11 +97,11 @@ async function mount(t, { entitlement = 'ACTIVE', role = 'OWNER', items = catalo
 
 test('서버의 큰 정수·소수 정밀도와 단위를 보존하고 수요 계획·커버 기간 수량을 분리한다', async t => {
   const state = await mount(t, { route: (url, options) => url.endsWith('/recommendations') && options.method === 'POST'
-    ? ok(result({ recommendedQuantity: JSON.rawJSON('9223372036854775807') }), 201) : undefined })
+    ? ok(result({ itemId: JSON.rawJSON('9007199254740993'), unit: 'ML', recommendedQuantity: JSON.rawJSON('9223372036854775807') }), 201) : undefined })
   await fill('추천 품목', '9007199254740993'); await fill('예정 입고일', '2026-12-20'); await submit()
   assert.match(state.calls.find(call => call.method === 'POST').body, /"itemId":9007199254740993/)
   const html = target.textContent
-  for (const text of ['9,223,372,036,854,775,807 G', '9,007,199,254,740,993.1234567890123456789 G', '70.0000000000000000001 G', '-0.1234567890123456789 G', '0.4000', '2027-01 수요 계획', '커버 기간 권장 추가 발주량', '매장 소비 이력', '재고 부족', '과잉·폐기 위험', 'AI 설명을 제공할 수 없습니다']) assert.ok(html.includes(text), text)
+  for (const text of ['9,223,372,036,854,775,807 ML', '9,007,199,254,740,993.1234567890123456789 ML', '70.0000000000000000001 ML', '-0.1234567890123456789 ML', '0.4000', '2027-01 수요 계획', '커버 기간 권장 추가 발주량', '매장 소비 이력', '재고 부족', '과잉·폐기 위험', 'AI 설명을 제공할 수 없습니다']) assert.ok(html.includes(text), text)
   assert.equal(state.calls.filter(call => call.url.endsWith('/recommendations')).length, 1)
   assert.ok(state.calls.every(call => !/history|order-trend|dashboard/.test(call.url)))
 })
@@ -194,4 +194,138 @@ test('점포 변경 후 이전 추천 응답과 품목 목록을 새 점포에 �
   await state.store('22'); await act(async () => release())
   assert.equal(field('추천 품목').value, '')
   assert.equal(target.querySelector('[aria-label="발주 추천 결과"]'), null)
+})
+
+for (const unavailable of [false, true]) test(`동일 품목의 ML→G 변경을 상세 GET으로 반영하고 ${unavailable ? '산출 불가' : '성공'} 결과와 입고일을 유지한다`, async t => {
+  const state = await mount(t, { route: (url, options) => {
+    if (url.endsWith('/recommendations') && options.method === 'POST') return ok(result({ itemId: JSON.rawJSON('9007199254740993'), expectedReceiptOn: '2027-01-03', unit: 'G',
+      ...(unavailable ? { id: null, recommendedQuantity: null, sourceType: 'NONE', calculation: null, dayTypeDemands: [], explanation: '자료가 부족합니다.' } : {}) }), unavailable ? 200 : 201)
+    if (url.endsWith('/items/9007199254740993')) return ok({ ...catalog[1], baseUnit: 'G' })
+  } })
+  await fill('추천 품목', '9007199254740993'); await fill('예정 입고일', '2027-01-03'); await submit()
+  assert.match(field('추천 품목').selectedOptions[0].textContent, /· G$/)
+  assert.match(target.querySelector('form').textContent, /기준 단위 G/)
+  assert.equal(field('예정 입고일').value, '2027-01-03')
+  assert.equal(target.querySelector('[aria-label="권장 추가 발주량"]').textContent, unavailable ? '—' : '108 G')
+  assert.equal(state.calls.filter(call => call.method === 'POST').length, 1)
+  assert.equal(state.calls.filter(call => call.url.endsWith('/items/9007199254740993')).length, 1)
+})
+
+test('품목 상세 갱신 실패·재시도에서도 성공한 추천 결과를 유지하고 POST를 반복하지 않는다', async t => {
+  let broken = true
+  const state = await mount(t, { route: (url, options) => {
+    if (url.endsWith('/recommendations') && options.method === 'POST') return ok(result({ itemId: JSON.rawJSON('9007199254740993'), expectedReceiptOn: '2027-01-03' }), 201)
+    if (url.endsWith('/items/9007199254740993')) return broken ? error('INTERNAL_ERROR', 500) : ok({ ...catalog[1], baseUnit: 'G' })
+  } })
+  await fill('추천 품목', '9007199254740993'); await fill('예정 입고일', '2027-01-03'); await submit()
+  assert.match(target.textContent, /최신 품목 정보를 확인하지 못했습니다/)
+  const view = target.querySelector('[aria-label="발주 추천 결과"]')
+  assert.equal(target.querySelector('[aria-label="권장 추가 발주량"]').textContent, '108 G')
+  broken = false
+  await act(async () => button('품목 정보 다시 불러오기').click())
+  assert.equal(target.querySelector('[aria-label="발주 추천 결과"]'), view)
+  assert.match(field('추천 품목').selectedOptions[0].textContent, /· G$/)
+  assert.equal(field('예정 입고일').value, '2027-01-03')
+  assert.equal(state.calls.filter(call => call.method === 'POST').length, 1)
+})
+
+for (const empty of [false, true]) test(`삭제된 품목의 선택만 해제하고 ${empty ? '빈 목록' : '남은 품목'}을 표시하며 입고일을 보존한다`, async t => {
+  let deleted = false
+  const state = await mount(t, { route: (url, options) => {
+    if (url.endsWith('/recommendations') && options.method === 'POST') { deleted = true; return error('RESOURCE_NOT_FOUND', 404) }
+    if (url.includes('/items?') && deleted) return ok({ items: empty ? [] : [catalog[1]], totalElements: empty ? 0 : 1 })
+  } })
+  await fill('추천 품목', '1'); await fill('예정 입고일', '2027-01-03'); await submit()
+  assert.equal(field('추천 품목').value, '')
+  assert.equal(field('예정 입고일').value, '2027-01-03')
+  assert.match(target.textContent, /선택한 품목을 더 이상 사용할 수 없습니다. 다른 품목을 선택해 주세요./)
+  assert.equal(button('발주 추천 받기').disabled, true)
+  assert.equal([...field('추천 품목').options].some(option => option.value === '1'), false)
+  if (empty) assert.match(target.textContent, /등록된 품목이 없습니다/)
+  await submit()
+  assert.equal(state.calls.filter(call => call.method === 'POST').length, 1)
+  assert.equal(state.calls.filter(call => call.url.includes('/items?')).length, 2)
+})
+
+test('추천 404 후 목록에 품목이 남아 있으면 기존 오류와 선택을 유지한다', async t => {
+  const state = await mount(t, { route: (url, options) => url.endsWith('/recommendations') && options.method === 'POST' ? error('RESOURCE_NOT_FOUND', 404) : undefined })
+  await fill('추천 품목', '1'); await fill('예정 입고일', '2027-01-03'); await submit()
+  assert.equal(state.calls.filter(call => call.url.includes('/items?')).length, 2)
+  assert.equal(field('추천 품목').value, '1')
+  assert.equal(field('예정 입고일').value, '2027-01-03')
+  assert.match(target.textContent, /RESOURCE_NOT_FOUND/)
+  assert.doesNotMatch(target.textContent, /선택한 품목을 더 이상/)
+})
+
+for (const code of ['INTERNAL_ERROR', 'RESOURCE_NOT_FOUND', 'ACCESS_DENIED']) test(`404 복구 목록 조회가 ${code}이면 선택을 유지하고 공통 오류·재시도를 제공한다`, async t => {
+  let deleted = false, broken = true
+  const state = await mount(t, { route: (url, options) => {
+    if (url.endsWith('/recommendations') && options.method === 'POST') { deleted = true; return error('RESOURCE_NOT_FOUND', 404) }
+    if (url.includes('/items?') && deleted) return broken ? error(code, code === 'INTERNAL_ERROR' ? 500 : code === 'RESOURCE_NOT_FOUND' ? 404 : 403) : ok({ items: [], totalElements: 0 })
+  } })
+  await fill('추천 품목', '1'); await fill('예정 입고일', '2027-01-03'); await submit()
+  assert.equal(field('추천 품목').value, '1')
+  assert.equal(field('예정 입고일').value, '2027-01-03')
+  assert.doesNotMatch(target.textContent, /선택한 품목을 더 이상/)
+  if (code === 'RESOURCE_NOT_FOUND') assert.match(target.textContent, /화면을 찾을 수 없음/)
+  if (code === 'ACCESS_DENIED') assert.match(target.textContent, /권한 없음/)
+  assert.ok(button('품목 다시 불러오기'))
+  broken = false; await act(async () => button('품목 다시 불러오기').click())
+  assert.equal(field('추천 품목').value, '')
+  assert.match(target.textContent, /선택한 품목을 더 이상/)
+  assert.equal(state.calls.filter(call => call.method === 'POST').length, 1)
+})
+
+for (const reason of ['매장 소비 이력이 부족하고 비교 가능한 상권 참고량이 없습니다.', '권장 발주량이 저장 가능한 수량 범위를 초과했습니다.']) test(`산출 불가 사유를 단정하지 않고 서버 설명을 표시한다: ${reason}`, async t => {
+  await mount(t, { route: (url, options) => url.endsWith('/recommendations') && options.method === 'POST'
+    ? ok(result({ id: null, recommendedQuantity: null, sourceType: 'NONE', dayTypeDemands: [], warnings: [], calculation: null, explanation: reason })) : undefined })
+  await fill('추천 품목', '1'); await submit()
+  assert.match(target.textContent, /출처: 산출 불가/)
+  assert.match(target.textContent, /수요 계획을 산출할 수 없습니다./)
+  assert.doesNotMatch(target.textContent, /산출 근거 부족|수요 계획을 산출할 자료/)
+  assert.ok(target.querySelector('[aria-label="서버 기본 설명"]').textContent.includes(reason))
+  assert.equal(target.querySelector('[aria-label="권장 추가 발주량"]').textContent, '—')
+})
+
+for (const switchStore of [false, true]) test(`품목 상세 지연 중 성공 결과를 보존하고 ${switchStore ? '점포 전환 후 응답을 폐기한다' : 'GET 완료 후 단위만 갱신한다'}`, async t => {
+  let release
+  t.after(async () => { if (release) await act(async () => release()) })
+  const state = await mount(t, { route: (url, options) => {
+    if (url.startsWith('/api/stores/21/recommendations') && options.method === 'POST') return ok(result({ itemId: JSON.rawJSON('9007199254740993'), expectedReceiptOn: '2027-01-03' }), 201)
+    if (url.endsWith('/items/9007199254740993')) return new Promise(resolve => { release = () => resolve(ok({ ...catalog[1], name: '이전 점포 최신 품목', baseUnit: 'G' })) })
+  } })
+  await fill('추천 품목', '9007199254740993'); await fill('예정 입고일', '2027-01-03'); await submit()
+  const view = target.querySelector('[aria-label="발주 추천 결과"]')
+  assert.ok(view); assert.equal(field('추천 품목').value, '9007199254740993')
+  assert.equal(field('예정 입고일').value, '2027-01-03')
+  assert.equal(target.querySelector('[aria-label="권장 추가 발주량"]').textContent, '108 G')
+  await submit(); assert.equal(state.calls.filter(call => call.method === 'POST').length, 1)
+  if (switchStore) await state.store('22')
+  await act(async () => release())
+  if (switchStore) {
+    assert.equal(field('추천 품목').value, '')
+    assert.equal(target.querySelector('[aria-label="발주 추천 결과"]'), null)
+    assert.doesNotMatch(target.textContent, /이전 점포 최신 품목/)
+  } else {
+    assert.equal(target.querySelector('[aria-label="발주 추천 결과"]'), view)
+    assert.match(field('추천 품목').selectedOptions[0].textContent, /· G$/)
+    assert.equal(field('예정 입고일').value, '2027-01-03')
+  }
+})
+
+for (const failed of [false, true]) test(`404 목록 지연 ${failed ? '실패' : '성공'} 시 기존 입력을 보존하고 점포 전환 응답을 폐기한다`, async t => {
+  let release, refresh = false
+  t.after(async () => { if (release) await act(async () => release()) })
+  const state = await mount(t, { route: (url, options) => {
+    if (url.startsWith('/api/stores/21/recommendations') && options.method === 'POST') { refresh = true; return error('RESOURCE_NOT_FOUND', 404) }
+    if (url.startsWith('/api/stores/21/items?') && refresh) return new Promise(resolve => { release = () => resolve(failed ? error('ACCESS_DENIED', 403) : ok({ items: [], totalElements: 0 })) })
+  } })
+  await fill('추천 품목', '1'); await fill('예정 입고일', '2027-01-03'); await submit()
+  assert.equal(field('추천 품목').value, '1'); assert.equal(field('예정 입고일').value, '2027-01-03')
+  assert.equal(field('추천 품목').options.length, 3)
+  await state.store('22'); await fill('추천 품목', '1'); await fill('예정 입고일', '2027-01-04')
+  await act(async () => release())
+  assert.equal(field('추천 품목').value, '1'); assert.equal(field('예정 입고일').value, '2027-01-04')
+  assert.doesNotMatch(target.textContent, /선택한 품목을 더 이상|권한 없음|RESOURCE_NOT_FOUND/)
+  assert.equal(state.calls.filter(call => call.method === 'POST').length, 1)
 })
