@@ -1,0 +1,381 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import React, { act } from 'react'
+import { JSDOM } from 'jsdom'
+import { createServer } from 'vite'
+
+const dom = new JSDOM('<div id="root"></div>', { url: 'https://localhost/stores' })
+const { window } = dom
+for (const name of ['window', 'document', 'location', 'localStorage', 'sessionStorage']) {
+  Object.defineProperty(globalThis, name, { configurable: true, value: name === 'window' ? window : window[name] })
+}
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true, value: { userAgent: window.navigator.userAgent, locks: { request: (_name, callback) => callback() } },
+})
+globalThis.BroadcastChannel = class { addEventListener() {} postMessage() {} }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const { createRoot } = await import('react-dom/client')
+const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
+test.after(async () => { await vite.close(); window.close() })
+const { AppLayout } = await vite.ssrLoadModule('/src/components/layout/AppLayout.jsx')
+const { HeaderNotifications } = await vite.ssrLoadModule('/src/components/layout/HeaderNotifications.jsx')
+const { getSelectedStoreId, markStoreSelected } = await vite.ssrLoadModule('/src/pages/stores/storeSelectionState.js')
+const { signIn } = await vite.ssrLoadModule('/src/auth/session.js')
+
+const bell = () => document.querySelector('button[aria-controls]')
+const panel = () => document.getElementById(bell().getAttribute('aria-controls'))
+const click = name => act(async () => {
+  const button = [...panel().querySelectorAll('button')].find(element => element.textContent === name)
+  assert.ok(button, `알림 버튼을 찾을 수 있어야 합니다. ${name}`)
+  button.click()
+})
+
+async function mount(context, respond, navigate, { mockItemDetails = true } = {}) {
+  const token = Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')
+  context.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === '/api/auth/owners/login') return Response.json({ data: { accessToken: `test.${token}.test`, expiresIn: 900 } })
+    if (url === '/api/auth/me') return Response.json({ data: { accountId: 1, role: 'OWNER' } })
+    const itemPath = /^\/api\/stores\/\d+\/items\/(\d+)$/.exec(url)
+    if (mockItemDetails && itemPath) {
+      return itemPath[1] === '42'
+        ? Response.json({ code: 'RESOURCE_NOT_FOUND' }, { status: 404 })
+        : Response.json({ data: { id: Number(itemPath[1]), name: '사과' } })
+    }
+    return respond(url, options.method)
+  })
+  await signIn('owner', {})
+  const root = createRoot(document.getElementById('root'))
+  context.after(() => act(async () => root.unmount()))
+  return (role, notificationsAvailable) => act(async () => {
+    const account = { role, accountId: 1 }
+    const store = { id: 21, name: '해운대점' }
+    root.render(navigate && role === 'OWNER' && notificationsAvailable !== false
+      ? React.createElement(HeaderNotifications, { account, store, navigate })
+      : React.createElement(AppLayout, { path: '/stores', account, store, notificationsAvailable }))
+  })
+}
+
+test('점주 헤더는 전체 건수를 표시하고 읽음 성공 뒤 현재 페이지를 다시 조회한다', async context => {
+  const calls = []
+  const unread = new Set([1, 2])
+  const render = await mount(context, (path, method) => {
+    calls.push([method, path])
+    if (method === 'PATCH') {
+      if (path.endsWith('/read-all')) unread.clear()
+      else unread.delete(2)
+      return Response.json({ data: { unreadCount: unread.size } })
+    }
+    const page = Number(new URL(path, location.href).searchParams.get('page'))
+    const id = page + 1
+    const notifiedAt = '2026-12-16T00:00:00Z'
+    return Response.json({ data: { page, size: 20, totalElements: 21, unreadCount: unread.size, items: [{
+      id, storeId: 21, itemId: id, type: id === 1 ? 'STOCK_SHORTAGE' : 'STOCK_EXCESS',
+      notifiedAt, readAt: unread.has(id) ? null : notifiedAt,
+    }] } })
+  })
+
+  await render('OWNER')
+  assert.equal(bell().textContent, '2')
+  assert.equal(panel().hidden, true)
+  await act(async () => bell().click())
+  assert.equal(location.pathname, '/stores')
+  assert.match(panel().textContent, /재고 부족.*해운대점 · 사과/)
+  await click('다음')
+  assert.match(panel().textContent, /재고 과잉/)
+  await click('읽음 처리')
+  assert.equal(bell().textContent, '1')
+  assert.doesNotMatch(panel().textContent, /읽음 처리/)
+  await click('전체 읽음')
+  assert.equal(bell().textContent, '')
+  assert.equal(bell().getAttribute('aria-label'), '알림, 미열람 0건')
+  assert.match(panel().querySelector('li').textContent, /재고 과잉.*읽음/)
+  assert.deepEqual(calls, [
+    ['GET', '/api/notifications?page=0&size=20'],
+    ['GET', '/api/notifications?page=0&size=20'],
+    ['GET', '/api/notifications?page=1&size=20'],
+    ['PATCH', '/api/notifications/2/read'],
+    ['GET', '/api/notifications?page=1&size=20'],
+    ['PATCH', '/api/notifications/read-all'],
+    ['GET', '/api/notifications?page=1&size=20'],
+  ])
+  await render('STAFF')
+  assert.equal(bell(), null)
+  assert.equal(calls.length, 7)
+})
+
+test('실패한 최초 조회는 건수를 표시하지 않고 재시도 성공 후 빈 목록을 표시한다', async context => {
+  let attempts = 0
+  const render = await mount(context, () => {
+    attempts++
+    if (attempts === 1) return Response.json({ code: 'ACCESS_DENIED' }, { status: 403 })
+    return Response.json({ data: { items: [], page: 0, size: 20, totalElements: 0, unreadCount: 0 } })
+  })
+  await render('STAFF')
+  await render('OWNER', false)
+  assert.equal(bell(), null)
+  assert.equal(attempts, 0)
+  await render('OWNER')
+  assert.equal(bell().getAttribute('aria-label'), '알림')
+  await act(async () => bell().click())
+  assert.match(panel().textContent, /알림을 불러오지 못했습니다/)
+  assert.doesNotMatch(panel().textContent, /표시할 알림이 없습니다/)
+  await click('다시 시도')
+  assert.match(panel().textContent, /표시할 알림이 없습니다/)
+  assert.equal(bell().getAttribute('aria-label'), '알림, 미열람 0건')
+  await act(async () => {
+    bell().focus()
+    bell().dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  assert.equal(panel().hidden, true)
+  assert.equal(document.activeElement, bell())
+})
+
+test('다른 점포의 재고 알림은 서버 확인 후 이동하고, 거절되면 기존 점포 선택을 보존한다', async context => {
+  const moves = []
+  const visitedStores = []
+  const notifiedAt = '2026-12-16T00:00:00Z'
+  const render = await mount(context, (path, method) => {
+    assert.equal(method, 'GET')
+    if (path.startsWith('/api/notifications?')) return Response.json({ data: {
+      page: 0, size: 20, totalElements: 3, unreadCount: 3,
+      items: [
+        { id: 1, type: 'STOCK_EXCESS', storeId: 22, itemId: 41, notifiedAt, readAt: null },
+        { id: 2, type: 'STOCK_SHORTAGE', storeId: 23, itemId: 42, notifiedAt, readAt: null },
+        { id: 3, type: 'ENTITLEMENT_EXPIRY', storeId: null, itemId: null, notifiedAt, readAt: null },
+      ],
+    } })
+    visitedStores.push(path)
+    switch (path) {
+      case '/api/stores/22': return Response.json({ data: { id: 22, name: '광안점' } })
+      case '/api/stores/23': return Response.json({ code: 'ACCESS_DENIED' }, { status: 403 })
+      default: throw new Error(`예상하지 않은 요청 ${path}`)
+    }
+  }, path => moves.push([path, getSelectedStoreId(1)]))
+
+  markStoreSelected(1, 21)
+  await render('OWNER')
+  await act(async () => bell().click())
+  assert.equal(panel().querySelector('a').getAttribute('href'), '/billing')
+  assert.match(panel().textContent, /광안점 · 사과/)
+  assert.match(panel().textContent, /점포 이름 확인 불가 · 품목 이름 확인 불가/)
+  assert.doesNotMatch(panel().textContent, /점포 (22|23)|품목 (41|42)/)
+  visitedStores.length = 0
+  await click('재고 부족')
+  assert.match(panel().querySelector('[role=alert]').textContent, /접근할 권한이 없습니다/)
+  assert.equal(getSelectedStoreId(1), '21')
+  assert.deepEqual(moves, [])
+  await click('재고 과잉')
+  assert.deepEqual(visitedStores, ['/api/stores/23', '/api/stores/22'])
+  assert.deepEqual(moves, [['/stores/22/items', '22']])
+})
+
+test('패널을 다시 열면 변경된 건수를 반영하고 잘못된 응답은 렌더링하거나 읽음 처리하지 않는다', async context => {
+  const item = { id: 1, type: 'ENTITLEMENT_EXPIRY', storeId: null, itemId: null,
+    notifiedAt: '2026-12-16T00:00:00Z', readAt: null }
+  let data = { page: 0, size: 20, totalElements: 1, unreadCount: 1, items: [item] }
+  const writes = []
+  const render = await mount(context, (path, method) => {
+    if (method === 'PATCH') writes.push(path)
+    return Response.json({ data })
+  })
+  await render('OWNER')
+  assert.equal(bell().textContent, '1')
+  data = { ...data, unreadCount: 0, items: [{ ...item, readAt: item.notifiedAt }] }
+  await act(async () => bell().click())
+  assert.equal(bell().getAttribute('aria-label'), '알림, 미열람 0건')
+  assert.doesNotMatch(panel().textContent, /읽음 처리/)
+
+  for (const corrupt of [{ unreadCount: 'invalid' }, { page: 1 }, { items: [{ ...item, notifiedAt: 'invalid' }] },
+    { items: [{ ...item, id: undefined }] }]) {
+    const current = data
+    data = { ...current, ...corrupt }
+    if (panel().querySelector('[role=alert]')) await click('다시 시도')
+    else {
+      await act(async () => bell().click())
+      await act(async () => bell().click())
+    }
+    assert.match(panel().textContent, /알림을 불러오지 못했습니다/)
+    assert.equal(bell().getAttribute('aria-label'), '알림, 마지막 확인 미열람 0건')
+    assert.doesNotMatch(panel().textContent, /읽음 처리/)
+    data = current
+  }
+  assert.deepEqual(writes, [])
+})
+
+test('점포 응답 ID가 다르거나 이동이 실패하면 기존 선택을 보존한다', async context => {
+  const storeId = '9007199254740993'
+  let returnedStoreId = '9007199254740992'
+  const moves = []
+  const item = `{"id":1,"type":"STOCK_SHORTAGE","storeId":${storeId},"itemId":null,"notifiedAt":"2026-12-16T00:00:00Z","readAt":null}`
+  const render = await mount(context, (path, method) => {
+    assert.equal(method, 'GET')
+    if (path === `/api/stores/${storeId}`) return new Response(`{"data":{"id":${returnedStoreId}}}`)
+    assert.equal(path, '/api/notifications?page=0&size=20')
+    return new Response(`{"data":{"page":0,"size":20,"totalElements":1,"unreadCount":1,"items":[${item}]}}`)
+  }, path => {
+    moves.push([path, getSelectedStoreId(1)])
+    throw new Error('navigation failed')
+  })
+  markStoreSelected(1, 21)
+  await render('OWNER')
+  await act(async () => bell().click())
+  await click('재고 부족')
+  assert.equal(getSelectedStoreId(1), '21')
+  assert.deepEqual(moves, [])
+  returnedStoreId = storeId
+  await click('재고 부족')
+  assert.equal(getSelectedStoreId(1), '21')
+  assert.deepEqual(moves, [[`/stores/${storeId}/items`, storeId]])
+  assert.match(panel().querySelector('[role=alert]').textContent, /요청을 처리할 수 없습니다/)
+})
+
+test('헤더가 사라진 뒤 도착한 점포 확인 응답은 이동과 선택 기록을 바꾸지 않는다', async context => {
+  const moves = []
+  const storeResponse = Promise.withResolvers()
+  const render = await mount(context, path => {
+    if (path === '/api/stores/22') return storeResponse.promise
+    return Response.json({ data: { page: 0, size: 20, totalElements: 1, unreadCount: 1, items: [{
+      id: 1, type: 'STOCK_SHORTAGE', storeId: 22, itemId: null, notifiedAt: '2026-12-16T00:00:00Z', readAt: null,
+    }] } })
+  }, path => moves.push(path))
+
+  markStoreSelected(1, 21)
+  await render('OWNER')
+  await act(async () => bell().click())
+  await click('재고 부족')
+  await render('STAFF')
+  await act(async () => storeResponse.resolve(Response.json({ data: { id: 22 } })))
+  assert.equal(bell(), null)
+  assert.equal(getSelectedStoreId(1), '21')
+  assert.deepEqual(moves, [])
+})
+
+const dismissPanel = {
+  'Esc': () => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+  '외부 클릭': () => document.body.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true })),
+  '종 아이콘 재클릭': () => bell().click(),
+}
+
+for (const [method, dismiss] of Object.entries(dismissPanel)) {
+  test(`패널 닫기(${method}) 후 지연된 점포 응답을 무시하고 새 알림에서 이동할 수 있다`, async context => {
+    const moves = []
+    const storeResponse = Promise.withResolvers()
+    const notifiedAt = '2026-12-16T00:00:00Z'
+    let navigationStarted = false
+    let delayStoreLookup = false
+    let storeId = 22
+    const render = await mount(context, path => {
+      if (path === '/api/stores/22' && delayStoreLookup) {
+        navigationStarted = true
+        return storeResponse.promise
+      }
+      if (path === '/api/stores/22' || path === '/api/stores/23') {
+        return Response.json({ data: { id: Number(path.split('/').at(-1)), name: '테스트 점포' } })
+      }
+      assert.equal(path, '/api/notifications?page=0&size=20')
+      return Response.json({ data: { page: 0, size: 20, totalElements: 1, unreadCount: 1, items: [{
+        id: storeId, type: storeId === 22 ? 'STOCK_SHORTAGE' : 'STOCK_EXCESS',
+        storeId, itemId: null, notifiedAt, readAt: null,
+      }] } })
+    }, path => moves.push(path))
+
+    markStoreSelected(1, 21)
+    await render('OWNER')
+    const trigger = bell()
+    await act(async () => trigger.click())
+    delayStoreLookup = true
+    await click('재고 부족')
+    assert.equal(navigationStarted, true)
+    await act(async () => dismiss())
+    assert.equal(bell(), trigger)
+    assert.equal(panel().hidden, true)
+    await act(async () => storeResponse.resolve(Response.json({ data: { id: 22 } })))
+    assert.deepEqual(moves, [])
+    assert.equal(getSelectedStoreId(1), '21')
+
+    storeId = 23
+    await act(async () => trigger.click())
+    await click('재고 과잉')
+    assert.deepEqual(moves, ['/stores/23/items'])
+    assert.equal(getSelectedStoreId(1), '23')
+  })
+}
+
+test('읽음 요청을 보낸 뒤 패널을 닫아도 응답의 미열람 건수를 배지에 반영한다', async context => {
+  const readResponse = Promise.withResolvers()
+  const notifiedAt = '2026-12-16T00:00:00Z'
+  let readAt = null
+  let readStarted = false
+  const render = await mount(context, (path, method) => {
+    if (method === 'PATCH') {
+      assert.equal(path, '/api/notifications/1/read')
+      readStarted = true
+      return readResponse.promise
+    }
+    return Response.json({ data: { page: 0, size: 20, totalElements: 1, unreadCount: readAt ? 0 : 1, items: [{
+      id: 1, type: 'STOCK_SHORTAGE', storeId: 21, itemId: null, notifiedAt, readAt,
+    }] } })
+  })
+
+  await render('OWNER')
+  await act(async () => bell().click())
+  await click('읽음 처리')
+  assert.equal(readStarted, true)
+  await act(async () => bell().click())
+  assert.equal(panel().hidden, true)
+  assert.equal(bell().getAttribute('aria-label'), '알림, 미열람 1건')
+  readAt = notifiedAt
+  await act(async () => readResponse.resolve(Response.json({ data: { unreadCount: 0 } })))
+  assert.equal(panel().hidden, true)
+  assert.equal(bell().getAttribute('aria-label'), '알림, 미열람 0건')
+})
+
+test('확인한 이름부터 표시하고 같은 목록을 다시 열 때 품목 요청을 재사용한다', async context => {
+  const delayedItem = Promise.withResolvers()
+  const itemRequests = []
+  let storeRequests = 0
+  const items = Array.from({ length: 19 }, (_, index) => ({
+    id: index + 1, type: 'STOCK_SHORTAGE', storeId: 22, itemId: index + 1,
+    notifiedAt: '2026-12-16T00:00:00Z', readAt: null,
+  }))
+  const render = await mount(context, path => {
+    if (path === '/api/stores/22') {
+      storeRequests++
+      return Response.json({ data: { id: 22, name: '가게B' } })
+    }
+    const itemPath = /^\/api\/stores\/22\/items\/(\d+)$/.exec(path)
+    if (itemPath) {
+      const itemId = Number(itemPath[1])
+      itemRequests.push(itemId)
+      if (itemId === 19) return delayedItem.promise
+      return Response.json({ data: { id: itemId, name: itemId === 1 ? '우유' : `품목 ${itemId}` } })
+    }
+    assert.equal(path, '/api/notifications?page=0&size=20')
+    return Response.json({ data: { page: 0, size: 20, totalElements: 19, unreadCount: 19, items } })
+  }, undefined, { mockItemDetails: false })
+
+  await render('OWNER')
+  await act(async () => bell().click())
+  assert.match(panel().querySelector('li:first-child').textContent, /가게B · 우유/)
+  assert.match(panel().querySelector('li:last-child').textContent, /가게B · 품목 이름 확인 중/)
+  assert.equal(itemRequests.length, 19)
+  assert.equal(storeRequests, 1)
+
+  await act(async () => bell().click())
+  await act(async () => bell().click())
+  assert.match(panel().querySelector('li:first-child').textContent, /가게B · 우유/)
+  assert.match(panel().querySelector('li:last-child').textContent, /가게B · 품목 이름 확인 중/)
+  assert.equal(itemRequests.length, 19)
+  assert.equal(storeRequests, 1)
+
+  await act(async () => delayedItem.resolve(Response.json({ code: 'RESOURCE_NOT_FOUND' }, { status: 404 })))
+  assert.match(panel().querySelector('li:first-child').textContent, /가게B · 우유/)
+  assert.match(panel().querySelector('li:last-child').textContent, /가게B · 품목 이름 확인 불가/)
+
+  await act(async () => bell().click())
+  await act(async () => bell().click())
+  assert.equal(itemRequests.length, 20)
+  assert.equal(itemRequests.at(-1), 19)
+  assert.equal(storeRequests, 1)
+})

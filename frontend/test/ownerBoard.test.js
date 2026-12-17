@@ -10,6 +10,7 @@ import { lastPage, listContext } from '../src/pages/board/board.js'
 const dom = new JSDOM('<div id="root"></div>', { url: 'https://localhost/owner-posts' })
 globalThis.window = dom.window
 globalThis.document = window.document
+globalThis.BroadcastChannel = class { addEventListener() {} postMessage() {} }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const { createRoot } = await import('react-dom/client')
 const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })

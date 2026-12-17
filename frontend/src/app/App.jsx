@@ -192,6 +192,7 @@ export function App() {
     <AppLayout key={`${auth.generation ?? 'signed-out'}:${auth.status === 'anonymous' ? 'ended' : 'active'}`}
       account={hideStoreName ? { ...layoutAccount, staffContext: currentStaffAccount?.staffContext
         ? { ...currentStaffAccount.staffContext, storeName: null } : null } : layoutAccount}
+      notificationsAvailable={auth.status === 'authenticated'}
       path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || path === routes.stores || path === routes.staff}>
       {auth.notice && <StatusMessage error={auth.notice.kind === 'failed'}>{auth.notice.message}</StatusMessage>}
       {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>
