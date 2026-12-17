@@ -37,7 +37,7 @@ async function fill(label, value) {
   })
 }
 async function click(text) { await act(async () => button(text).click()) }
-async function mount(t, { closure = false, entitlement = 'ACTIVE', hash = '', count = 2, route } = {}) {
+async function mount(t, { closure = false, entitlement = 'ACTIVE', hash = '', count = 2, turnover = { templateCode: 'NET_SALES', customFormula: null }, route } = {}) {
   history.replaceState(null, '', `/stores/21/settings${hash}`)
   const calls = [], unexpected = []
   const account = { accountId: 1, role: 'OWNER', ownerContext: { entitlementState: entitlement } }
@@ -55,7 +55,7 @@ async function mount(t, { closure = false, entitlement = 'ACTIVE', hash = '', co
     }
     if (url.endsWith('/stock-alerts')) return ok({ headerEnabled: true, emailEnabled: false, dailySendAt: '09:00' })
     if (url.endsWith('/reorder-settings')) return ok(options.method === 'PUT' ? JSON.parse(options.body) : initial)
-    if (url.endsWith('/turnover-settings')) return ok({ templateCode: 'NET_SALES', customFormula: null })
+    if (url.endsWith('/turnover-settings')) return ok(options.method === 'PUT' ? JSON.parse(options.body) : turnover)
     if (url.endsWith('/seasons')) return ok({ seasons: [] })
     const date = url.match(/\/usage-days\/([^/]+)\/closure$/)?.[1]
     if (date) return ok({ businessDate: date, closed: false, closedAt: null })
@@ -166,33 +166,160 @@ test('공유 목록 실패 후 한 번의 재시도로 두 패널이 복구된�
 })
 
 for (const source of ['reorder-settings', 'turnover-settings']) for (const method of ['GET', 'PUT']) test(`${source} ${method} 삭제된 품목 404에서 공유 목록을 갱신한다`, async t => {
-  let deleted = false
-  await mount(t, { route: (url, options) => {
-    if (url.endsWith(`/items/1/${source}`) && deleted && options.method === method) return fail('RESOURCE_NOT_FOUND')
-    if (url.includes('/items?') && deleted) return ok({ items: [catalog[1]], totalElements: 1 })
+  let deleted = false, release
+  t.after(async () => { if (release) await act(async () => release()) })
+  const state = await mount(t, { turnover: { templateCode: 'CUSTOM', customFormula: 'NET_SALES / 3' }, route: (url, options) => {
+    if (url.endsWith(`/items/2/${source}`) && deleted && options.method === method) return fail('RESOURCE_NOT_FOUND')
+    if (url.includes('/items?') && deleted) return new Promise(resolve => { release = () => resolve(ok({ items: [catalog[0]], totalElements: 1 })) })
   } })
-  if (method === 'GET' && source === 'turnover-settings') await fill('회전율 품목', '2')
-  if (method === 'PUT' && source === 'reorder-settings') await fill('추천 설정 품목', '1')
+  const otherLabel = source === 'turnover-settings' ? '소비량 참조 기간' : '편집 중인 사용자 수식'
+  const otherValue = source === 'turnover-settings' ? '44' : 'NET_SALES / 23'
+  await fill('추천 설정 품목', source === 'reorder-settings' && method === 'PUT' ? '2' : '1')
+  await fill(otherLabel, otherValue)
+  const editor = field(otherLabel)
+  if (source === 'turnover-settings' && method === 'PUT') await fill('회전율 품목', '2')
   deleted = true
-  if (method === 'GET') await fill(source === 'reorder-settings' ? '추천 설정 품목' : '회전율 품목', '1')
+  if (method === 'GET') await fill(source === 'reorder-settings' ? '추천 설정 품목' : '회전율 품목', '2')
   else await click(source === 'reorder-settings' ? '추천 설정 저장' : '회전율 설정 저장')
-  assert.equal([...field('추천 설정 품목').options].some(option => option.value === '1'), false)
-  assert.equal([...field('회전율 품목').options].some(option => option.value === '1'), false)
+  assert.ok(release)
+  assert.equal(field(otherLabel), editor, '목록 갱신 중 정상 품목의 편집기를 유지한다')
+  assert.equal(editor.value, otherValue)
+  await act(async () => release())
+  assert.equal([...field('추천 설정 품목').options].some(option => option.value === '2'), false)
+  assert.equal([...field('회전율 품목').options].some(option => option.value === '2'), false)
+  assert.equal(field(otherLabel), editor, '목록 갱신 이후에도 정상 품목의 편집기를 유지한다')
+  assert.equal(editor.value, otherValue)
+  assert.match(target.querySelector(`[aria-label="${source === 'reorder-settings' ? '품목 추천 설정' : '회전율 설정'}"]`).textContent,
+    new RegExp(`품목 B.*${method === 'GET' ? '조회' : '저장'}.*실패`))
+  const normalPath = source === 'turnover-settings' ? '/items/1/reorder-settings' : '/items/1/turnover-settings'
+  assert.equal(state.calls.filter(([url, verb]) => url.endsWith(normalPath) && verb === 'GET').length, 1)
 })
 
 test('공유 목록 갱신 실패 시 오류를 표시하고 재시도로 삭제 품목을 제거한다', async t => {
   let deleted = false, broken = true
-  await mount(t, { route: url => {
-    if (url.endsWith('/items/1/reorder-settings') && deleted) return fail('RESOURCE_NOT_FOUND')
-    if (url.includes('/items?') && deleted) return broken ? fail('INTERNAL_ERROR') : ok({ items: [catalog[1]], totalElements: 1 })
+  await mount(t, { turnover: { templateCode: 'CUSTOM', customFormula: 'NET_SALES / 3' }, route: url => {
+    if (url.endsWith('/items/2/reorder-settings') && deleted) return fail('RESOURCE_NOT_FOUND')
+    if (url.includes('/items?') && deleted) return broken ? fail('INTERNAL_ERROR') : ok({ items: [catalog[0]], totalElements: 1 })
   } })
+  await fill('편집 중인 사용자 수식', 'NET_SALES / 23')
+  const editor = field('편집 중인 사용자 수식')
   deleted = true
-  await fill('추천 설정 품목', '1')
+  await fill('추천 설정 품목', '2')
   assert.match(target.textContent, /INTERNAL_ERROR/)
+  assert.equal(field('편집 중인 사용자 수식'), editor)
+  assert.equal(editor.value, 'NET_SALES / 23')
   broken = false
   await click('다시 불러오기')
-  assert.equal([...field('추천 설정 품목').options].some(option => option.value === '1'), false)
-  assert.equal(field('회전율 품목').value, '2')
+  assert.equal([...field('추천 설정 품목').options].some(option => option.value === '2'), false)
+  assert.equal(field('회전율 품목').value, '1')
+  assert.equal(field('편집 중인 사용자 수식'), editor)
+  assert.equal(editor.value, 'NET_SALES / 23')
+  assert.match(target.querySelector('[aria-label="품목 추천 설정"]').textContent, /품목 B.*조회.*실패/)
+})
+
+for (const source of ['추천', '회전율']) for (const error of [false, true]) test(`목록 갱신 중 정상 ${source} 저장 요청과 ${error ? '실패' : '성공'} 상태를 보존한다`, async t => {
+  let deleted = false, release
+  t.after(async () => { if (release) await act(async () => release()) })
+  const bodies = []
+  const suffix = source === '추천' ? 'reorder-settings' : 'turnover-settings'
+  const other = source === '추천' ? 'turnover-settings' : 'reorder-settings'
+  const state = await mount(t, { turnover: { templateCode: 'CUSTOM', customFormula: 'NET_SALES / 3' }, route: (url, options) => {
+    if (url.endsWith(`/items/1/${suffix}`) && options.method === 'PUT') {
+      const body = JSON.parse(options.body); bodies.push(body)
+      return bodies.length === 1 ? new Promise(resolve => { release = () => resolve(error ? fail('INTERNAL_ERROR') : ok(body)) }) : ok(body)
+    }
+    if (url.endsWith(`/items/2/${other}`) && deleted) return fail('RESOURCE_NOT_FOUND')
+    if (url.includes('/items?') && deleted) return ok({ items: [catalog[0]], totalElements: 1 })
+  } })
+  await fill('추천 설정 품목', source === '회전율' ? '2' : '1')
+  const label = source === '추천' ? '소비량 참조 기간' : '편집 중인 사용자 수식'
+  const value = source === '추천' ? '35' : 'NET_SALES / 23'
+  const selectLabel = source === '추천' ? '추천 설정 품목' : '회전율 품목'
+  await fill(label, value)
+  const editor = field(label)
+  await click(source === '추천' ? '추천 설정 저장' : '회전율 설정 저장')
+  assert.equal(field(selectLabel).disabled, true)
+  deleted = true
+  if (source === '추천') await fill('회전율 품목', '2')
+  else await click('추천 설정 저장')
+  assert.equal(field(label), editor)
+  assert.equal(editor.value, value)
+  assert.equal(field(selectLabel).disabled, true)
+  assert.equal(state.calls.filter(([url, method]) => url.endsWith(`/items/1/${suffix}`) && method === 'GET').length, 1)
+  await act(async () => release())
+  assert.equal(field(label), editor)
+  assert.equal(editor.value, value)
+  assert.equal(field(selectLabel).disabled, false)
+  const region = target.querySelector(`[aria-label="${source === '추천' ? '품목 추천 설정' : '회전율 설정'}"]`)
+  assert.match(region.textContent, error ? /INTERNAL_ERROR/ : source === '추천' ? /저장했습니다/ : /회전율 설정을 저장했습니다/)
+  if (!error && source === '추천') {
+    await fill('커버 기간', '9')
+    await click('추천 설정 저장')
+    assert.equal(bodies[1].lookbackDays, 35)
+    assert.equal(bodies[1].coverageDays, 9)
+  }
+})
+
+for (const source of ['추천', '회전율']) for (const error of [false, true]) test(`이미 완료된 ${source} 저장 ${error ? '실패' : '성공'} 안내가 반대 영역 목록 갱신 후에도 유지된다`, async t => {
+  let deleted = false
+  const suffix = source === '추천' ? 'reorder-settings' : 'turnover-settings'
+  const other = source === '추천' ? 'turnover-settings' : 'reorder-settings'
+  await mount(t, { turnover: { templateCode: 'CUSTOM', customFormula: 'NET_SALES / 3' }, route: (url, options) => {
+    if (url.endsWith(`/items/1/${suffix}`) && options.method === 'PUT') return error ? fail('INTERNAL_ERROR') : ok(JSON.parse(options.body))
+    if (url.endsWith(`/items/2/${other}`) && deleted) return fail('RESOURCE_NOT_FOUND')
+    if (url.includes('/items?') && deleted) return ok({ items: [catalog[0]], totalElements: 1 })
+  } })
+  await fill('추천 설정 품목', source === '회전율' ? '2' : '1')
+  const label = source === '추천' ? '소비량 참조 기간' : '편집 중인 사용자 수식'
+  const value = source === '추천' ? '44' : 'NET_SALES / 23'
+  await fill(label, value)
+  const editor = field(label)
+  await click(source === '추천' ? '추천 설정 저장' : '회전율 설정 저장')
+  deleted = true
+  if (source === '추천') await fill('회전율 품목', '2')
+  else await click('추천 설정 저장')
+  assert.equal(field(label), editor)
+  assert.equal(editor.value, value)
+  const region = target.querySelector(`[aria-label="${source === '추천' ? '품목 추천 설정' : '회전율 설정'}"]`)
+  assert.match(region.textContent, error ? /INTERNAL_ERROR/ : /저장했습니다/)
+})
+
+for (const source of ['추천', '회전율']) test(`공유 목록 갱신 실패와 재시도 중에도 정상 ${source}의 지연 저장을 보존한다`, async t => {
+  let deleted = false, broken = true, release
+  t.after(async () => { if (release) await act(async () => release()) })
+  const suffix = source === '추천' ? 'reorder-settings' : 'turnover-settings'
+  const other = source === '추천' ? 'turnover-settings' : 'reorder-settings'
+  await mount(t, { turnover: { templateCode: 'CUSTOM', customFormula: 'NET_SALES / 3' }, route: (url, options) => {
+    if (url.endsWith(`/items/1/${suffix}`) && options.method === 'PUT') {
+      const body = JSON.parse(options.body)
+      return new Promise(resolve => { release = () => resolve(ok(body)) })
+    }
+    if (url.endsWith(`/items/2/${other}`) && deleted) return fail('RESOURCE_NOT_FOUND')
+    if (url.includes('/items?') && deleted) return broken ? fail('INTERNAL_ERROR') : ok({ items: [catalog[0]], totalElements: 1 })
+  } })
+  await fill('추천 설정 품목', source === '회전율' ? '2' : '1')
+  const label = source === '추천' ? '소비량 참조 기간' : '편집 중인 사용자 수식'
+  const value = source === '추천' ? '35' : 'NET_SALES / 23'
+  const selectLabel = source === '추천' ? '추천 설정 품목' : '회전율 품목'
+  await fill(label, value)
+  const editor = field(label)
+  await click(source === '추천' ? '추천 설정 저장' : '회전율 설정 저장')
+  deleted = true
+  if (source === '추천') await fill('회전율 품목', '2')
+  else await click('추천 설정 저장')
+  assert.match(target.textContent, /INTERNAL_ERROR/)
+  assert.equal(field(label), editor)
+  assert.equal(editor.value, value)
+  assert.equal(field(selectLabel).disabled, true)
+  broken = false
+  await click('다시 불러오기')
+  assert.equal(field(label), editor)
+  assert.equal(editor.value, value)
+  assert.equal(field(selectLabel).disabled, true)
+  await act(async () => release())
+  assert.equal(editor.value, value)
+  assert.equal(field(selectLabel).disabled, false)
+  assert.match(target.querySelector(`[aria-label="${source === '추천' ? '품목 추천 설정' : '회전율 설정'}"]`).textContent, /저장했습니다/)
 })
 
 test('점포 전환 후 이전 공유 목록의 지연 응답을 폐기한다', async t => {
@@ -202,6 +329,21 @@ test('점포 전환 후 이전 공유 목록의 지연 응답을 폐기한다', 
   await act(async () => release())
   assert.doesNotMatch(target.textContent, /이전 점포 품목/)
   assert.ok(field('추천 설정 품목'))
+})
+
+test('갱신 목록의 순서가 바뀌어도 자동 선택된 정상 품목과 편집기를 유지한다', async t => {
+  let deleted = false
+  await mount(t, { turnover: { templateCode: 'CUSTOM', customFormula: 'NET_SALES / 3' }, route: url => {
+    if (url.endsWith('/items/2/reorder-settings') && deleted) return fail('RESOURCE_NOT_FOUND')
+    if (url.includes('/items?') && deleted) return ok({ items: [{ id: 3, name: '새 품목', baseUnit: 'EA' }, catalog[0]], totalElements: 2 })
+  } })
+  await fill('편집 중인 사용자 수식', 'NET_SALES / 23')
+  const editor = field('편집 중인 사용자 수식')
+  deleted = true
+  await fill('추천 설정 품목', '2')
+  assert.equal(field('회전율 품목').value, '1')
+  assert.equal(field('편집 중인 사용자 수식'), editor)
+  assert.equal(editor.value, 'NET_SALES / 23')
 })
 
 for (const hash of ['', '#reorder-settings']) test(`${hash || '일반 설정'} 진입은 렌더 후 필요한 경우에만 한 번 스크롤한다`, async t => {

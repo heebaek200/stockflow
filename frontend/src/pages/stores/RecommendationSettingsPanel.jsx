@@ -13,6 +13,7 @@ export function ResourceStatus({ resource: r }) {
   return <>
     {r.loadError && <><FormError error={r.loadError} /><Button secondary onClick={r.retry}>다시 불러오기</Button></>}
     {!r.data && !r.loadError && <StatusMessage>설정을 불러오는 중입니다.</StatusMessage>}
+    {r.refreshing && <StatusMessage>품목 목록을 갱신하는 중입니다. 현재 편집 내용은 유지됩니다.</StatusMessage>}
     {r.error !== r.loadError && <FormError error={r.error} />}
     {r.denied && <StatusMessage error>{r.denied} 입력값은 유지됩니다.</StatusMessage>}
     {r.saved && <StatusMessage>저장했습니다.</StatusMessage>}
@@ -55,6 +56,7 @@ function RecommendationSettings({ storeId, account, itemCatalog: items }) {
       <h2 className="text-xl font-bold">품목 추천 설정</h2>
       <p className="text-sm">서버의 현재 설정을 표시합니다. 미설정 품목은 28일 참조 · 7일 커버 · 일평균 기준 · 안전재고 40% · 최소 주문 수량과 발주 단위 각각 1입니다.</p>
       <ResourceStatus resource={items} />
+      {items.missingNotices?.reorder && <StatusMessage error>{items.missingNotices.reorder.itemName} 품목의 추천 설정 {items.missingNotices.reorder.action}에 실패했습니다. {items.missingNotices.reorder.message}</StatusMessage>}
       {control.expired && <StatusMessage error>이용권이 만료되어 추천·시즌 설정을 조회만 할 수 있습니다.</StatusMessage>}
       {items.data?.length === 0 && <p>등록된 품목이 없습니다. <a className="underline" href={`/stores/${storeId}/items`}>품목 등록하기</a></p>}
       {items.data?.length > 0 && <label className="grid min-w-0 gap-1">추천 설정 품목
@@ -74,8 +76,10 @@ function ReorderEditor({ storeId, item, control, onMissingItem }) {
   const r = useSettingsResource(() => getReorderSettings(storeId, item.id))
   const editable = control.canEdit && !r.denied
   useEffect(() => {
-    if (r.loadError?.code === 'RESOURCE_NOT_FOUND' || r.error?.code === 'RESOURCE_NOT_FOUND') onMissingItem?.(item.id)
-  }, [r.loadError, r.error, item.id, onMissingItem])
+    const failure = r.loadError?.code === 'RESOURCE_NOT_FOUND' ? r.loadError : r.error?.code === 'RESOURCE_NOT_FOUND' ? r.error : null
+    if (failure) onMissingItem?.(item.id, { section: 'reorder', itemName: item.name,
+      action: failure === r.loadError ? '조회' : '저장', message: failure.message })
+  }, [r.loadError, r.error, item.id, item.name, onMissingItem])
   function change(event) { if (editable && !control.isBusy()) r.change({ ...r.data, [event.target.name]: event.target.value }) }
   const days = [['lookbackDays', '소비량 참조 기간 (일)', 1, true], ['coverageDays', '커버 기간 (일)', 1, true],
     ['leadTimeDays', '납품 소요 기간 (일)', 0, r.data?.safetyStockBasis === 'LEAD_TIME_CONSUMPTION_PERCENT'], ['shelfLifeDays', '유통기한 (일)', 1, false]]

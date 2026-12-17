@@ -69,15 +69,21 @@ function TurnoverItems({storeId, account, settings = false, onApiError, itemCata
         deny() {
             setWriteDenied(true)
         },
-        missing() { state.refreshMissing?.(itemId) },
+        missing(error) { state.refreshMissing?.(itemId, { section: 'turnover', itemName: selected.name, action: '저장', message: error.message }) },
     }
     const items = refreshedItems ?? state.data ?? []
     const selected = items.find(item => String(item.id) === selection) ?? items[0]
     const itemId = selected ? String(selected.id) : ''
+    useEffect(() => {
+        // 첫 자동 선택도 확정해 목록의 순서만 바뀌었을 때 정상 품목을 유지한다.
+        if (state.refreshMissing && itemId && selection !== itemId && !saving.current) setSelection(itemId)
+    }, [state.refreshMissing, itemId, selection, pending])
     return <section className="panel min-w-0 space-y-4" aria-label={settings ? '회전율 설정' : '재고 회전율'}>
         <h2 className="text-lg font-bold">{settings ? '회전율 설정' : '재고 회전율'}</h2>
         {itemNotice && <StatusMessage>{itemNotice}</StatusMessage>}
+        {state.missingNotices?.turnover && <StatusMessage error>{state.missingNotices.turnover.itemName} 품목의 회전율 설정 {state.missingNotices.turnover.action}에 실패했습니다. {state.missingNotices.turnover.message}</StatusMessage>}
         {state.pending && <StatusMessage>품목을 불러오는 중입니다.</StatusMessage>}
+        {state.refreshing && <StatusMessage>품목 목록을 갱신하는 중입니다. 현재 편집 내용은 유지됩니다.</StatusMessage>}
         {state.error && <><FormError error={state.error}/>{!isAccessError(state.error) &&
             <Button secondary onClick={state.retry}>품목 다시 시도</Button>}</>}
         {!state.pending && !state.error && !items.length &&
@@ -95,7 +101,7 @@ function TurnoverItems({storeId, account, settings = false, onApiError, itemCata
                 </select>
             </label>
             {settings ? <TurnoverEditor key={itemId} storeId={storeId} itemId={itemId} saveControl={saveControl}
-                                       onMissingItem={state.refreshMissing}/>
+                                       itemName={selected.name} onMissingItem={state.refreshMissing}/>
                 : <TurnoverMetrics storeId={storeId} itemId={itemId} item={selected} onApiError={onApiError}
                                    onItemsRefreshed={updateItems}/>}
         </>}
@@ -166,12 +172,14 @@ function TurnoverMetrics({storeId, itemId, item, onApiError, onItemsRefreshed}) 
     </>
 }
 
-function TurnoverEditor({storeId, itemId, saveControl, onMissingItem}) {
+function TurnoverEditor({storeId, itemId, itemName, saveControl, onMissingItem}) {
     const [retry, setRetry] = useState(0)
     const state = useTurnoverRequest(() => getTurnoverSettings(storeId, itemId), [], [storeId, itemId, retry])
     useEffect(() => {
-        if (state.error?.code === 'RESOURCE_NOT_FOUND') onMissingItem?.(itemId)
-    }, [state.error, itemId, onMissingItem])
+        if (state.error?.code === 'RESOURCE_NOT_FOUND') onMissingItem?.(itemId, {
+            section: 'turnover', itemName, action: '조회', message: state.error.message,
+        })
+    }, [state.error, itemId, itemName, onMissingItem])
     if (state.pending) return <StatusMessage>저장된 회전율 설정을 불러오는 중입니다.</StatusMessage>
     if (state.error) return <><FormError error={state.error}/><Button secondary
                                                                       onClick={() => setRetry(value => value + 1)}>설정 다시
@@ -212,7 +220,7 @@ function TurnoverForm({storeId, itemId, initial, saveControl}) {
             if (active.current) {
                 setError(failure)
                 if (failure.code === 'ENTITLEMENT_REQUIRED') saveControl.deny()
-                if (failure.code === 'RESOURCE_NOT_FOUND') saveControl.missing()
+                if (failure.code === 'RESOURCE_NOT_FOUND') saveControl.missing(failure)
             }
         } finally {
             saveControl.finish()
