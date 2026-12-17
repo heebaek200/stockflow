@@ -7,6 +7,7 @@ import { AccessErrorPage } from '../AccessErrorPage.jsx'
 import { createDashboardRequest, recentMonths } from './dashboardState.js'
 import { DashboardMetrics } from './DashboardMetrics.jsx'
 import { TurnoverPanel } from './TurnoverPanel.jsx'
+import { UsageClosurePanel } from './UsageClosurePanel.jsx'
 
 /** 공통 인증·점포 권한 확인 이후 선택 점포의 월별 통계를 표시한다. */
 export function StoreDashboardPage({ account, storeId, store, onApiError }) {
@@ -63,7 +64,6 @@ export function StoreDashboardPage({ account, storeId, store, onApiError }) {
       {state.data && <DashboardMetrics months={state.data.months} />}
     </section>
     <TurnoverPanel storeId={storeId} account={account} onApiError={reportTurnoverError} />
-    {account?.role === 'OWNER' && <section className="panel space-y-3" aria-label="소비 마감 연결 영역"><h2 className="text-lg font-bold">일별 소비 입력 마감 · 점주</h2>
-      <p className="text-sm text-[#5d6f62]">업무일별 마감 상태와 마감·해제 기능이 연결될 영역입니다.</p></section>}
+    <UsageClosurePanel account={account} storeId={storeId} store={store} />
   </section>
 }

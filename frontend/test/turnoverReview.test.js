@@ -53,6 +53,10 @@ async function mount(t, { settings = false, staff = false, dashboard = false, sa
     if (url.endsWith('/turnover-settings')) return options.method === 'PUT' ? save(JSON.parse(options.body)) : ok(original)
     if (url.includes('/turnover?')) return turnover ? turnover(url) : ok({ turnover: 0, unit: 'EA', averageClosingStock: 10, netSales: 0, consumptionIssues: 0, numerator: 0, unavailableReason: null })
     if (/\/api\/stores\/\d+\/dashboard/.test(url)) return ok({ months: [{ month: '2026-12', revenue: 123456, itemSales: [] }] })
+    const closure = url.match(/^\/api\/stores\/[1-9]\d*\/usage-days\/(\d{4}-\d{2}-\d{2})\/closure$/)
+    if (dashboard && !staff && closure && options.method === 'GET') {
+      return ok({ businessDate: closure[1], closed: false, closedAt: null })
+    }
     unexpected.push(url); return fail('INTERNAL_ERROR', 500)
   })
   await signIn(staff ? 'staff' : 'owner', {})
@@ -61,6 +65,8 @@ async function mount(t, { settings = false, staff = false, dashboard = false, sa
   const render = storeId => root.render(React.createElement(staff ? App : dashboard ? StoreDashboardPage : TurnoverPanel,
     staff ? {} : { settings, storeId, account }))
   await act(async () => render('21'))
+  const closureCalls = calls.filter(([url]) => url.includes('/usage-days/'))
+  assert.equal(closureCalls.length, dashboard && !staff ? 1 : 0)
   return { calls, account: value => { account = value }, current: () => account,
     store: async id => { await act(async () => render(id)) } }
 }
