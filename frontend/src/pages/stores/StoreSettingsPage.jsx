@@ -6,6 +6,7 @@ import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { updateStore } from '../../api/storeApi.js'
 import { TurnoverPanel } from './TurnoverPanel.jsx'
+import { RecommendationSettingsPanel } from './RecommendationSettingsPanel.jsx'
 import { StockAlertPanel } from './StockAlertPanel.jsx'
 
 /** 점포 기본 정보와 기능별 설정을 독립적으로 관리한다. */
@@ -52,6 +53,7 @@ export function StoreSettingsPage({ account, storeId, store, onStoreUpdated }) {
       {account?.role === 'OWNER' && (
         <StockAlertPanel key={storeId} storeId={storeId} entitlement={account.ownerContext?.entitlementState} />
       )}
+      <RecommendationSettingsPanel storeId={storeId} account={account} />
       <TurnoverPanel settings storeId={storeId} account={account} />
     </section>
   )

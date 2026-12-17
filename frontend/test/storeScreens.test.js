@@ -128,7 +128,8 @@ test('점포 설정은 기본 정보와 회전율 설정의 품목 로딩 상태
   assert.match(html, /품목을 불러오는 중입니다/)
   assert.match(html, /aria-label="재고 알림"/)
   assert.match(html, /재고 알림 설정을 불러오는 중입니다/)
-  assert.doesNotMatch(html, /시즌|품목 추천/)
+  assert.match(html, /aria-label="품목 추천 설정"/)
+  assert.match(html, /aria-label="시즌 설정"/)
 })
 
 test('점원에게는 점주 전용 재고 알림 설정 패널을 표시하지 않는다', () => {
@@ -137,6 +138,7 @@ test('점원에게는 점주 전용 재고 알림 설정 패널을 표시하지 
     storeId: '21', store: { id: 21, name: '테스트점' }, onStoreUpdated() {},
   }))
   assert.doesNotMatch(html, /aria-label="재고 알림"/)
+  assert.doesNotMatch(html, /aria-label="품목 추천 설정"|aria-label="시즌 설정"/)
 })
 
 test('onboarding waits for server checklist before showing completion state', () => {
