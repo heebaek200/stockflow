@@ -5,6 +5,7 @@ import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.store.dto.StoreListResponse;
 import com.stockflow.stockflow.store.dto.StoreOnboardingResponse;
@@ -41,9 +42,6 @@ import tools.jackson.databind.ObjectReader;
 @RequestMapping(path = "/api/stores", produces = MediaType.APPLICATION_JSON_VALUE)
 public class StoreApiController {
 
-    private static final int MAX_PAGE_SIZE = 100;
-    private static final int MAX_PAGE = Integer.MAX_VALUE / MAX_PAGE_SIZE;
-
     private final StoreService stores;
     private final ObjectReader stockAlertReader;
 
@@ -68,11 +66,10 @@ public class StoreApiController {
     @GetMapping
     public ResponseEntity<ApiResponse<StoreListResponse>> list(
             @AuthenticationPrincipal AccountPrincipal principal,
-            @RequestParam(defaultValue = "0") long page,
-            @RequestParam(defaultValue = "20") long size) {
-        int pageIndex = validatePage(page);
-        int pageSize = validateSize(size);
-        Page<Store> result = stores.list(principal, pageIndex, pageSize);
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) long page,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) long size) {
+        var pagination = new PaginationRequest(page, size);
+        Page<Store> result = stores.list(principal, pagination);
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), StoreListResponse.from(result)));
     }
 
@@ -204,20 +201,6 @@ public class StoreApiController {
         if (value == null || value.isMissingNode() || value.isNull()) {
             throw new InvalidFieldException(field, FieldErrorCode.REQUIRED, "필드를 입력해 주세요.");
         }
-    }
-
-    private static int validatePage(long page) {
-        if (page < 0 || page > MAX_PAGE) {
-            throw new InvalidFieldException("page", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
-        }
-        return (int) page;
-    }
-
-    private static int validateSize(long size) {
-        if (size < 1 || size > MAX_PAGE_SIZE) {
-            throw new InvalidFieldException("size", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
-        }
-        return (int) size;
     }
 
     private static void validateStoreId(long storeId) {

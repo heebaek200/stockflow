@@ -5,10 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.stockflow.stockflow._core.error.ApiResponse;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
+import com.stockflow.stockflow._core.error.FieldErrorCode;
+import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.billing.dto.CurrentEntitlementResponse;
@@ -31,6 +34,18 @@ class BillingControllerAuthorizationTest {
 
     private final PaymentService payments = mock(PaymentService.class);
     private final PaymentController controller = new PaymentController(payments);
+
+    @Test
+    void 범위를_넘는_결제_페이지는_서비스_호출_전에_거절한다() {
+        AccountPrincipal owner = new AccountPrincipal(7L, AccountRole.OWNER, "owner-session");
+
+        assertThatThrownBy(() -> controller.list(owner, 2_147_483_648L, 20))
+                .isInstanceOfSatisfying(InvalidFieldException.class, exception -> {
+                    assertThat(exception.error().field()).isEqualTo("page");
+                    assertThat(exception.error().code()).isEqualTo(FieldErrorCode.OUT_OF_RANGE);
+                });
+        verifyNoInteractions(payments);
+    }
 
     @Test
     void 점원은_점주_결제_준비_API를_호출할_수_없다() {

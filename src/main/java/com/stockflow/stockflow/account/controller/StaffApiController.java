@@ -1,6 +1,7 @@
 package com.stockflow.stockflow.account.controller;
 
 import com.stockflow.stockflow._core.error.*;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.dto.StaffRequests.*;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.service.StaffService;
@@ -19,12 +20,11 @@ public class StaffApiController {
     /** 소유 점원 목록에 현재 배정·권한 상태와 공통 페이지 계약을 적용한다. */
     @GetMapping
     public ResponseEntity<ApiResponse<StaffPage>> list(@AuthenticationPrincipal AccountPrincipal principal,
-            @RequestParam(defaultValue = "0") long page, @RequestParam(defaultValue = "20") long size,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) long page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) long size,
             @RequestParam(required = false) Long storeId) {
-        if (page < 0 || page > Integer.MAX_VALUE / 100) throw new InvalidFieldException("page", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
-        if (size < 1 || size > 100) throw new InvalidFieldException("size", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
+        var pagination = new PaginationRequest(page, size);
         if (storeId != null && storeId <= 0) throw new InvalidFieldException("storeId", FieldErrorCode.OUT_OF_RANGE, "양의 식별자를 입력해 주세요.");
-        return ResponseEntity.ok(ApiResponse.success(200, staff.list(principal, storeId, (int) page, (int) size)));
+        return ResponseEntity.ok(ApiResponse.success(200, staff.list(principal, storeId, pagination)));
     }
 
     /** 활성 배정의 대시보드 조회·실입고 정정 권한을 독립적으로 변경한다. */

@@ -4,6 +4,7 @@ import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.entity.StaffAssignment;
 import com.stockflow.stockflow.account.repository.StaffAssignmentRepository;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
@@ -30,7 +31,6 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,18 +52,18 @@ public class InventoryService {
 
     /** 요청 점포의 활성 품목만 조회하고 페이지 적용 전 건수를 돌려준다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public InventoryResponse.ItemPage list(AccountPrincipal principal, long storeId, int page, int size) {
+    public InventoryResponse.ItemPage list(AccountPrincipal principal, long storeId, PaginationRequest pagination) {
         requireReadAccess(principal, storeId);
         long total = items.countByStore_IdAndDeletedAtIsNull(storeId);
 
         // 결과 범위 밖의 유효한 페이지는 목록 쿼리 없이 전체 건수를 유지해 반환한다.
-        if (total == 0 || page > (total - 1) / size) {
-            return new InventoryResponse.ItemPage(List.of(), page, size, total);
+        if (pagination.offset() >= total) {
+            return new InventoryResponse.ItemPage(List.of(), pagination.page(), pagination.size(), total);
         }
         List<InventoryResponse.ItemView> result = items
-                .findByStore_IdAndDeletedAtIsNullOrderByIdDesc(storeId, PageRequest.of(page, size)).stream()
+                .findByStore_IdAndDeletedAtIsNullOrderByIdDesc(storeId, pagination.toPageRequest()).stream()
                 .map(InventoryResponse.ItemView::from).toList();
-        return new InventoryResponse.ItemPage(result, page, size, total);
+        return new InventoryResponse.ItemPage(result, pagination.page(), pagination.size(), total);
     }
 
     /** 품목과 수량 0의 현재고를 함께 만들고 첫 품목 등록 단계를 완료한다. */

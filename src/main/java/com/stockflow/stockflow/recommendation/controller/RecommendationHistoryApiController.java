@@ -5,6 +5,7 @@ import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.recommendation.dto.OrderTrendResponse;
 import com.stockflow.stockflow.recommendation.dto.RecommendationHistoryResponse;
@@ -31,9 +32,6 @@ import org.springframework.web.bind.annotation.RestController;
         produces = MediaType.APPLICATION_JSON_VALUE)
 public class RecommendationHistoryApiController {
 
-    // REST API 공통 페이지 조회 계약의 최대 페이지와 크기
-    private static final int MAX_PAGE = 21_474_836;
-    private static final int MAX_SIZE = 100;
 
     // 한국 업무일은 YYYY-MM-DD 형식만 허용한다.
     private static final Pattern BUSINESS_DATE_FORMAT =
@@ -47,31 +45,29 @@ public class RecommendationHistoryApiController {
     public ApiResponse<RecommendationHistoryResponse> list(
             @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable long storeId,
-            @RequestParam(defaultValue = "0") long page,
-            @RequestParam(defaultValue = "20") long size,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) long page,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) long size,
             @RequestParam(required = false) String fromDate,
             @RequestParam(required = false) String toDate,
             @RequestParam(required = false) Long itemId) {
 
         // 점포 ID와 공통 페이지 허용 범위를 검사한다.
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
-        requireRange("page", page, 0, MAX_PAGE);
-        requireRange("size", size, 1, MAX_SIZE);
+        var pagination = new PaginationRequest(page, size);
 
         // 품목 필터를 지정한 경우에만 양수 ID를 검사한다.
         if (itemId != null) {
             requireRange("itemId", itemId, 1, Long.MAX_VALUE);
         }
 
-        // 날짜 형식을 검사하고 검증된 페이지 값을 int로 변환한다.
+        // 날짜 형식을 검사한다.
         RecommendationHistoryResponse result = historyService.list(
                 principal,
                 storeId,
                 parseDate(fromDate),
                 parseDate(toDate),
                 itemId,
-                (int) page,
-                (int) size);
+                pagination);
 
         return ApiResponse.success(200, result);
     }

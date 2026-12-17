@@ -1,5 +1,6 @@
 package com.stockflow.stockflow.store.service;
 
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -113,7 +114,7 @@ class StoreServiceTests {
         Page<Store> expected = new PageImpl<>(List.of(newest, older), request, 4);
         when(stores.findAllByOwnerIdOrderByCreatedAtDescIdDesc(OWNER_ID, request)).thenReturn(expected);
 
-        Page<Store> result = service.list(ownerPrincipal(), 1, 2);
+        Page<Store> result = service.list(ownerPrincipal(), new PaginationRequest(1, 2));
 
         assertThat(result.getContent()).extracting(Store::getName).containsExactly("최신 매장", "이전 매장");
         assertThat(result.getTotalElements()).isEqualTo(4);

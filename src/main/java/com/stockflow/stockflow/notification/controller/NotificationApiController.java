@@ -3,8 +3,8 @@ package com.stockflow.stockflow.notification.controller;
 import com.stockflow.stockflow._core.error.ApiResponse;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
-import com.stockflow.stockflow.notification.dto.NotificationPageRequest;
 import com.stockflow.stockflow.notification.dto.NotificationResponse;
 import com.stockflow.stockflow.notification.service.NotificationService;
 import lombok.RequiredArgsConstructor;
@@ -29,9 +29,9 @@ public class NotificationApiController {
     @GetMapping
     public ApiResponse<NotificationResponse.Page> list(
             @AuthenticationPrincipal AccountPrincipal principal,
-            @RequestParam(name = "page", defaultValue = "0") long page,
-            @RequestParam(name = "size", defaultValue = "20") long size) {
-        return ApiResponse.success(200, notifications.list(principal, new NotificationPageRequest(page, size)));
+            @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) long page,
+            @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) long size) {
+        return ApiResponse.success(200, notifications.list(principal, new PaginationRequest(page, size)));
     }
 
     /** 지정한 헤더 알림을 읽음 처리한다. */

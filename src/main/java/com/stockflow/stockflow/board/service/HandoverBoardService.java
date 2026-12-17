@@ -1,6 +1,7 @@
 package com.stockflow.stockflow.board.service;
 
 import com.stockflow.stockflow._core.error.*;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.entity.*;
 import com.stockflow.stockflow.account.repository.*;
 import com.stockflow.stockflow.account.security.*;
@@ -10,12 +11,10 @@ import com.stockflow.stockflow.store.repository.StoreRepository;
 import com.stockflow.stockflow.board.dto.*;
 import com.stockflow.stockflow.board.entity.*;
 import com.stockflow.stockflow.board.repository.*;
-import com.stockflow.stockflow.notification.dto.NotificationPageRequest;
 
 import java.time.*;
 import java.util.List;
 import java.util.function.Supplier;
-import org.springframework.data.domain.PageRequest;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
@@ -60,12 +59,12 @@ public class HandoverBoardService {
     /** 점포별 검색과 건수를 같은 반복 읽기 트랜잭션에서 조회한다. 인가 후 검색·페이지 입력을 검증하며 요약 Projection만 읽는다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public BoardResponse.Page<HandoverResponse.Summary> list(AccountPrincipal p, long storeId,
-                                                             Supplier<NotificationPageRequest> pageInput, Supplier<BoardRequest.Search> searchInput) {
+                                                             Supplier<PaginationRequest> pageInput, Supplier<BoardRequest.Search> searchInput) {
         authorize(p, storeId, false);
         var search = searchInput.get();
         var page = pageInput.get();
         long count = posts.countSearch(storeId, search.titlePattern(), search.authorName());
-        long offset = BoardRequest.offset(page);
+        long offset = page.offset();
         var items = offset >= count ? List.<HandoverResponse.Summary>of()
                 : posts.findPage(storeId, search.titlePattern(), search.authorName(), page.size(), offset)
                 .stream().map(row -> new HandoverResponse.Summary(row.getId(),
@@ -117,14 +116,14 @@ public class HandoverBoardService {
     /** 인가 후 페이지를 검사하고 점포 내 부모 글을 확인한다. 같은 트랜잭션에서 건수와 작성자를 포함한 댓글 페이지를 조회한다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public BoardResponse.Page<HandoverResponse.Comment> comments(AccountPrincipal p, long storeId, long id,
-                                                                 Supplier<NotificationPageRequest> pageInput) {
+                                                                 Supplier<PaginationRequest> pageInput) {
         authorize(p, storeId, false);
         var page = pageInput.get();
         active(storeId, id, false);
         long count = comments.countByPost_IdAndDeletedAtIsNull(id);
-        long offset = BoardRequest.offset(page);
+        long offset = page.offset();
         var items = offset >= count ? List.<HandoverResponse.Comment>of()
-                : comments.findPage(id, PageRequest.of((int) page.page(), (int) page.size())).stream().map(c -> commentResponse(c, p)).toList();
+                : comments.findPage(id, page.toPageRequest()).stream().map(c -> commentResponse(c, p)).toList();
         return new BoardResponse.Page<>(items, page.page(), page.size(), count);
     }
 

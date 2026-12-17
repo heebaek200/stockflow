@@ -1,6 +1,7 @@
 package com.stockflow.stockflow.account.service;
 
 import com.stockflow.stockflow._core.error.*;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.dto.StaffRequests.*;
 import com.stockflow.stockflow.account.entity.*;
 import com.stockflow.stockflow.account.repository.*;
@@ -83,14 +84,14 @@ public class StaffService {
 
     /** 조회에는 활성 이용권을 요구하지 않고 소유 점포와 삭제 여부만 제한한다. */
     @Transactional(readOnly = true)
-    public StaffPage list(AccountPrincipal principal, Long storeId, int page, int size) {
+    public StaffPage list(AccountPrincipal principal, Long storeId, PaginationRequest pagination) {
         if (principal.role() != AccountRole.OWNER) throw new BusinessException(ErrorCode.ACCESS_DENIED);
         if (storeId != null && stores.findByIdAndOwnerId(storeId, principal.accountId()).isEmpty()) {
             throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
         }
         var result = assignments.findOwnedPage(principal.accountId(), storeId,
-                org.springframework.data.domain.PageRequest.of(page, size));
-        return new StaffPage(result.getContent().stream().map(StaffService::view).toList(), page, size, result.getTotalElements());
+                pagination.toPageRequest());
+        return new StaffPage(result.getContent().stream().map(StaffService::view).toList(), pagination.page(), pagination.size(), result.getTotalElements());
     }
 
     /** 계정 잠금 후 배정을 잠가 회수·복원·계정 삭제와 직렬화한다. */

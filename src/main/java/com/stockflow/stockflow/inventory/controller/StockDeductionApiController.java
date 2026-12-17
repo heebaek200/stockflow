@@ -5,6 +5,7 @@ import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.inventory.dto.StockDeductionRequest;
 import com.stockflow.stockflow.inventory.dto.StockDeductionResponse;
@@ -30,8 +31,6 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 @RequestMapping(path = "/api/stores/{storeId}", produces = MediaType.APPLICATION_JSON_VALUE)
 public class StockDeductionApiController {
-    private static final int MAX_PAGE = 21_474_836;
-    private static final int MAX_SIZE = 100;
     private static final Pattern BUSINESS_DATE_FORMAT = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
 
     private final StockDeductionService deductions;
@@ -67,23 +66,21 @@ public class StockDeductionApiController {
     public ApiResponse<StockDeductionResponse.History> listSales(
             @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable long storeId,
-            @RequestParam(defaultValue = "0") long page,
-            @RequestParam(defaultValue = "20") long size,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) long page,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) long size,
             @RequestParam(required = false) String fromDate,
             @RequestParam(required = false) String toDate,
             @RequestParam(required = false) Long itemId) {
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
 
-        // 공통 페이지 범위를 확인한 뒤 int로 변환해 잘못된 오프셋을 방지한다.
-        requireRange("page", page, 0, MAX_PAGE);
-        requireRange("size", size, 1, MAX_SIZE);
+        var pagination = new PaginationRequest(page, size);
         if (itemId != null) {
             requireRange("itemId", itemId, 1, Long.MAX_VALUE);
         }
 
         // 날짜 생략은 조건 없음으로 전달한다. 시작일과 종료일의 순서는 서비스가 검사한다.
         var history = deductions.listSales(principal, storeId, parseDate(fromDate), parseDate(toDate),
-                itemId, (int) page, (int) size);
+                itemId, pagination);
         return ApiResponse.success(200, history);
     }
 

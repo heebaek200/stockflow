@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -68,6 +69,31 @@ class NotificationApiIntegrationTest {
     private final List<Long> owners = new ArrayList<>();
     private final List<LoginSessions.Login> logins = new ArrayList<>();
 
+    @Test
+    void createsTestExpiryAlertsOnceForTheSignedInOwnerWithoutEmailDelivery() throws Exception {
+        long ownerId = createOwner();
+        String authorization = authorization(startLogin(ownerId, AccountRole.OWNER));
+        String testPath = PATH + "/test/entitlement-expiry";
+
+        mvc.perform(post(testPath)).andExpect(status().isUnauthorized());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post(testPath).header(HttpHeaders.AUTHORIZATION, authorization))
+                    .andExpect(status().isNoContent());
+        }
+        mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(3))
+                .andExpect(jsonPath("$.data.unreadCount").value(3));
+
+        assertThat(jdbc.queryForList("SELECT event_key FROM notification WHERE owner_id = ?", String.class, ownerId))
+                .containsExactlyInAnyOrder("test:entitlement:expiry:days:7", "test:entitlement:expiry:days:3",
+                        "test:entitlement:expiry:days:1");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM email_delivery e JOIN notification n ON n.id = e.notification_id
+                WHERE n.owner_id = ?
+                """, Long.class, ownerId)).isZero();
+    }
+
     /** 헤더 목록의 페이지 처리와 전체 읽음의 대상 범위를 실제 DB에서 확인한다. */
     @Test
     void listsOnlyOwnedHeaderAlertsAndMarksAllUnreadHeaderAlertsAcrossPages() throws Exception {
@@ -100,11 +126,19 @@ class NotificationApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].id").value(is(expiry), Long.class))
                 .andExpect(jsonPath("$.data.items[1].id").value(is(excess), Long.class))
                 .andExpect(jsonPath("$.data.unreadCount").value(3));
-        mvc.perform(get(PATH).param("page", Long.toString(Long.MAX_VALUE))
+        mvc.perform(get(PATH).param("page", "21474836")
                         .param("size", "100").header(HttpHeaders.AUTHORIZATION, authorization))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty())
                 .andExpect(jsonPath("$.data.totalElements").value(4))
                 .andExpect(jsonPath("$.data.unreadCount").value(3));
+        for (String page : List.of("21474837", "2147483648", Long.toString(Long.MAX_VALUE))) {
+            mvc.perform(get(PATH).param("page", page).param("size", "1")
+                            .header(HttpHeaders.AUTHORIZATION, authorization))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors[0].field").value("page"))
+                    .andExpect(jsonPath("$.errors[0].code").value("OUT_OF_RANGE"));
+        }
 
         mvc.perform(patch(PATH + "/read-all").header(HttpHeaders.AUTHORIZATION, authorization))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.unreadCount").value(0));
