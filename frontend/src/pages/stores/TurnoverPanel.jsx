@@ -31,12 +31,17 @@ function useTurnoverRequest(fetchData, args, dependencies) {
 /** 점포 변경은 선택 품목·응답·편집 상태를 함께 폐기한다. */
 export function TurnoverPanel(props) {
     if (props.settings && props.account?.role !== 'OWNER') return null
-    return <TurnoverItems key={props.storeId} {...props} />
+    return props.itemCatalog ? <TurnoverItems key={props.storeId} {...props} />
+        : <IndependentTurnoverItems key={props.storeId} {...props} />
 }
 
-function TurnoverItems({storeId, account, settings = false, onApiError}) {
+function IndependentTurnoverItems(props) {
     const [retry, setRetry] = useState(0)
-    const state = useTurnoverRequest(() => loadChoices(query => listItems(storeId, query)), [], [storeId, retry])
+    const state = useTurnoverRequest(() => loadChoices(query => listItems(props.storeId, query)), [], [props.storeId, retry])
+    return <TurnoverItems {...props} itemCatalog={{ ...state, retry: () => setRetry(value => value + 1) }} />
+}
+
+function TurnoverItems({storeId, account, settings = false, onApiError, itemCatalog: state}) {
     const [selection, setSelection] = useState('')
     const [refreshedItems, setRefreshedItems] = useState(null)
     const [itemNotice, setItemNotice] = useState('')
@@ -64,6 +69,7 @@ function TurnoverItems({storeId, account, settings = false, onApiError}) {
         deny() {
             setWriteDenied(true)
         },
+        missing() { state.refreshMissing?.(itemId) },
     }
     const items = refreshedItems ?? state.data ?? []
     const selected = items.find(item => String(item.id) === selection) ?? items[0]
@@ -73,7 +79,7 @@ function TurnoverItems({storeId, account, settings = false, onApiError}) {
         {itemNotice && <StatusMessage>{itemNotice}</StatusMessage>}
         {state.pending && <StatusMessage>품목을 불러오는 중입니다.</StatusMessage>}
         {state.error && <><FormError error={state.error}/>{!isAccessError(state.error) &&
-            <Button secondary onClick={() => setRetry(value => value + 1)}>품목 다시 시도</Button>}</>}
+            <Button secondary onClick={state.retry}>품목 다시 시도</Button>}</>}
         {!state.pending && !state.error && !items.length &&
             <StatusMessage>등록된 품목이 없습니다. 품목을 등록한 뒤 회전율을 확인해 주세요.</StatusMessage>}
         {selected && <>
@@ -88,7 +94,8 @@ function TurnoverItems({storeId, account, settings = false, onApiError}) {
                                                value={String(item.id)}>{item.name} · {item.baseUnit}</option>)}
                 </select>
             </label>
-            {settings ? <TurnoverEditor key={itemId} storeId={storeId} itemId={itemId} saveControl={saveControl}/>
+            {settings ? <TurnoverEditor key={itemId} storeId={storeId} itemId={itemId} saveControl={saveControl}
+                                       onMissingItem={state.refreshMissing}/>
                 : <TurnoverMetrics storeId={storeId} itemId={itemId} item={selected} onApiError={onApiError}
                                    onItemsRefreshed={updateItems}/>}
         </>}
@@ -159,9 +166,12 @@ function TurnoverMetrics({storeId, itemId, item, onApiError, onItemsRefreshed}) 
     </>
 }
 
-function TurnoverEditor({storeId, itemId, saveControl}) {
+function TurnoverEditor({storeId, itemId, saveControl, onMissingItem}) {
     const [retry, setRetry] = useState(0)
     const state = useTurnoverRequest(() => getTurnoverSettings(storeId, itemId), [], [storeId, itemId, retry])
+    useEffect(() => {
+        if (state.error?.code === 'RESOURCE_NOT_FOUND') onMissingItem?.(itemId)
+    }, [state.error, itemId, onMissingItem])
     if (state.pending) return <StatusMessage>저장된 회전율 설정을 불러오는 중입니다.</StatusMessage>
     if (state.error) return <><FormError error={state.error}/><Button secondary
                                                                       onClick={() => setRetry(value => value + 1)}>설정 다시
@@ -202,6 +212,7 @@ function TurnoverForm({storeId, itemId, initial, saveControl}) {
             if (active.current) {
                 setError(failure)
                 if (failure.code === 'ENTITLEMENT_REQUIRED') saveControl.deny()
+                if (failure.code === 'RESOURCE_NOT_FOUND') saveControl.missing()
             }
         } finally {
             saveControl.finish()
