@@ -32,7 +32,7 @@ public class PurchaseApiController {
     /** 소유 거래처 목록을 조회한다. */
     @GetMapping("/suppliers")
     public ApiResponse<?> suppliers(@AuthenticationPrincipal AccountPrincipal user,
-                                    @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) long page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) long size) {
+                                    @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
         var pagination = new PaginationRequest(page, size);
         return ApiResponse.success(200, service.suppliers(user, pagination));
     }
@@ -70,7 +70,7 @@ public class PurchaseApiController {
     /** 점포별 발주를 날짜·품목으로 검색한다. */
     @GetMapping("/stores/{storeId}/orders")
     public ApiResponse<?> orders(@AuthenticationPrincipal AccountPrincipal user, @PathVariable long storeId,
-                                 @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) long page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) long size,
+                                 @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size,
                                  @RequestParam(required = false) LocalDate fromDate, @RequestParam(required = false) LocalDate toDate,
                                  @RequestParam(required = false) Long itemId) {
         positive("storeId", storeId);

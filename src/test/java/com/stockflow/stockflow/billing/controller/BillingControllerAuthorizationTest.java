@@ -39,7 +39,7 @@ class BillingControllerAuthorizationTest {
     void 범위를_넘는_결제_페이지는_서비스_호출_전에_거절한다() {
         AccountPrincipal owner = new AccountPrincipal(7L, AccountRole.OWNER, "owner-session");
 
-        assertThatThrownBy(() -> controller.list(owner, 2_147_483_648L, 20))
+        assertThatThrownBy(() -> controller.list(owner, "2147483648", "20"))
                 .isInstanceOfSatisfying(InvalidFieldException.class, exception -> {
                     assertThat(exception.error().field()).isEqualTo("page");
                     assertThat(exception.error().code()).isEqualTo(FieldErrorCode.OUT_OF_RANGE);

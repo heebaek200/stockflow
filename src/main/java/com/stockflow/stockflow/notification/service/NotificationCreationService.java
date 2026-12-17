@@ -10,16 +10,16 @@ import com.stockflow.stockflow.notification.repository.EmailDeliveryRepository;
 import com.stockflow.stockflow.notification.repository.NotificationRepository;
 import com.stockflow.stockflow.store.entity.Store;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
-import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /** 재고와 이용권 알림 이벤트를 중복 없이 저장한다. */
 @RequiredArgsConstructor
@@ -81,23 +81,6 @@ public class NotificationCreationService {
                 .orElseGet(() -> notifications.save(createNotification(ownerId, null, null,
                         NotificationType.ENTITLEMENT_EXPIRY, eventKey, notifiedAt, headerVisible)));
         queueEmailDelivery(notification);
-    }
-
-    /** 로컬·CI에서 점주당 사전 일수별 테스트용 헤더 알림을 한 번씩 생성한다. */
-    @Transactional
-    public void createTestEntitlementExpiryAlerts(long ownerId, LocalDateTime notifiedAt) {
-        Owner owner = entityManager.find(Owner.class, ownerId, LockModeType.PESSIMISTIC_WRITE);
-        if (owner == null) {
-            return;
-        }
-
-        for (int daysBefore : new int[]{7, 3, 1}) {
-            String eventKey = "test:entitlement:expiry:days:" + daysBefore;
-            if (notifications.findLockedByOwnerIdAndEventKey(ownerId, eventKey).isEmpty()) {
-                notifications.save(Notification.create(owner, null, null, NotificationType.ENTITLEMENT_EXPIRY,
-                        eventKey, notifiedAt, true));
-            }
-        }
     }
 
     /** 알림을 잠근 상태에서 발송 대기 행을 만들고 커밋 후 발송 이벤트를 게시한다. */

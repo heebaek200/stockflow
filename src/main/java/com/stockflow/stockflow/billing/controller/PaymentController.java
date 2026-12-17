@@ -90,8 +90,8 @@ public class PaymentController {
     @GetMapping
     public ResponseEntity<ApiResponse<PaymentListResponse>> list(
             @AuthenticationPrincipal AccountPrincipal principal,
-            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) long page,
-            @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) long size
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size
     ) {
         var pagination = new PaginationRequest(page, size);
         return success(payments.list(ownerId(principal), pagination));

@@ -66,8 +66,8 @@ public class StoreApiController {
     @GetMapping
     public ResponseEntity<ApiResponse<StoreListResponse>> list(
             @AuthenticationPrincipal AccountPrincipal principal,
-            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) long page,
-            @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) long size) {
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
         var pagination = new PaginationRequest(page, size);
         Page<Store> result = stores.list(principal, pagination);
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), StoreListResponse.from(result)));

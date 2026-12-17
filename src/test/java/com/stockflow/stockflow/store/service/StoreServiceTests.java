@@ -114,7 +114,7 @@ class StoreServiceTests {
         Page<Store> expected = new PageImpl<>(List.of(newest, older), request, 4);
         when(stores.findAllByOwnerIdOrderByCreatedAtDescIdDesc(OWNER_ID, request)).thenReturn(expected);
 
-        Page<Store> result = service.list(ownerPrincipal(), new PaginationRequest(1, 2));
+        Page<Store> result = service.list(ownerPrincipal(), new PaginationRequest("1", "2"));
 
         assertThat(result.getContent()).extracting(Store::getName).containsExactly("최신 매장", "이전 매장");
         assertThat(result.getTotalElements()).isEqualTo(4);

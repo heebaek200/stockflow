@@ -341,7 +341,7 @@ class PaymentServiceTest {
         when(payments.findAllByOwner_IdOrderByRequestedAtDescIdDesc(eq(OWNER_ID), any(PageRequest.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(2, 25), 0));
 
-        PaymentListResponse result = service.list(OWNER_ID, new PaginationRequest(2, 25));
+        PaymentListResponse result = service.list(OWNER_ID, new PaginationRequest("2", "25"));
 
         assertThat(result.items()).isEmpty();
         assertThat(result.page()).isEqualTo(2);
@@ -360,7 +360,7 @@ class PaymentServiceTest {
         when(refunds.findAllByPayment_IdInOrderByPayment_IdAscRequestedAtDescIdDesc(List.of(PAYMENT_ID, 43L)))
                 .thenReturn(List.of());
 
-        PaymentListResponse result = service.list(OWNER_ID, new PaginationRequest(0, 20));
+        PaymentListResponse result = service.list(OWNER_ID, new PaginationRequest("0", "20"));
 
         assertThat(result.items()).hasSize(2);
         assertThat(result.items()).extracting(PaymentResponse::status)
@@ -395,13 +395,13 @@ class PaymentServiceTest {
         when(entitlementService.responseFor(entitlement)).thenReturn(entitlementResponse);
         when(entitlementService.latestUnrefunded(OWNER_ID)).thenReturn(entitlement);
 
-        PaymentResponse response = service.list(OWNER_ID, new PaginationRequest(0, 20)).items().getFirst();
+        PaymentResponse response = service.list(OWNER_ID, new PaginationRequest("0", "20")).items().getFirst();
 
         assertThat(response.refundStatus()).isEqualTo(RefundStatus.SUCCEEDED);
         assertThat(response.entitlement()).isEqualTo(entitlementResponse);
         assertThat(response.refundable()).isFalse();
 
-        PaymentResponse failedRefundResponse = service.list(OWNER_ID, new PaginationRequest(0, 20)).items().getFirst();
+        PaymentResponse failedRefundResponse = service.list(OWNER_ID, new PaginationRequest("0", "20")).items().getFirst();
 
         assertThat(failedRefundResponse.refundStatus()).isEqualTo(RefundStatus.FAILED);
         assertThat(failedRefundResponse.entitlement()).isEqualTo(entitlementResponse);

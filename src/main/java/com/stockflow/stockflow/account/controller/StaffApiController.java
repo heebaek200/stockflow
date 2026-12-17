@@ -20,7 +20,7 @@ public class StaffApiController {
     /** 소유 점원 목록에 현재 배정·권한 상태와 공통 페이지 계약을 적용한다. */
     @GetMapping
     public ResponseEntity<ApiResponse<StaffPage>> list(@AuthenticationPrincipal AccountPrincipal principal,
-            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) long page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) long size,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size,
             @RequestParam(required = false) Long storeId) {
         var pagination = new PaginationRequest(page, size);
         if (storeId != null && storeId <= 0) throw new InvalidFieldException("storeId", FieldErrorCode.OUT_OF_RANGE, "양의 식별자를 입력해 주세요.");

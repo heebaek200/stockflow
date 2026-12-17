@@ -54,8 +54,8 @@ public class StocktakeApiController {
     public ApiResponse<StocktakeResponse.History> list(
             @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable long storeId,
-            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) long page,
-            @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) long size,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size,
             @RequestParam(required = false) String fromDate,
             @RequestParam(required = false) String toDate,
             @RequestParam(required = false) Long itemId) {

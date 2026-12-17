@@ -36,7 +36,7 @@ public class InventoryApiController {
     @GetMapping
     public ApiResponse<InventoryResponse.ItemPage> list(
             @AuthenticationPrincipal AccountPrincipal principal, @PathVariable long storeId,
-            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) long page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) long size) {
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
         var pagination = new PaginationRequest(page, size);
         return ApiResponse.success(200, inventory.list(principal, storeId, pagination));

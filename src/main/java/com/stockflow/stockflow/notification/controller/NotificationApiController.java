@@ -29,8 +29,8 @@ public class NotificationApiController {
     @GetMapping
     public ApiResponse<NotificationResponse.Page> list(
             @AuthenticationPrincipal AccountPrincipal principal,
-            @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) long page,
-            @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) long size) {
+            @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+            @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
         return ApiResponse.success(200, notifications.list(principal, new PaginationRequest(page, size)));
     }
 

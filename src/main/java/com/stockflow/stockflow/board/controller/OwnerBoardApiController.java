@@ -20,8 +20,8 @@ public class OwnerBoardApiController {
 
     @GetMapping
     public ResponseEntity<?> list(@AuthenticationPrincipal AccountPrincipal principal,
-            @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) long page,
-            @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) long size,
+            @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+            @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) String size,
             @RequestParam(name = "title", required = false) String title,
             @RequestParam(name = "authorName", required = false) String authorName) {
         OwnerBoardService.requireOwner(principal);
@@ -51,8 +51,8 @@ public class OwnerBoardApiController {
     }
     @GetMapping("/{postId}/comments")
     public ApiResponse<?> comments(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("postId") long id,
-            @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) long page,
-            @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) long size) {
+            @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+            @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
         OwnerBoardService.requireOwner(p);
         return ApiResponse.success(200, board.comments(p, id, new PaginationRequest(page, size)));
     }

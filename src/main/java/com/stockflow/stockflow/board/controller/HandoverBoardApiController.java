@@ -27,8 +27,8 @@ public class HandoverBoardApiController {
 
     @GetMapping
     public ResponseEntity<?> list(@AuthenticationPrincipal AccountPrincipal principal, @PathVariable("storeId") long storeId,
-                                  @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) long page,
-                                  @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) long size,
+                                  @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+                                  @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) String size,
                                   @RequestParam(name = "title", required = false) String title,
                                   @RequestParam(name = "authorName", required = false) String authorName) {
         return ResponseEntity.ok(ApiResponse.success(200, board.list(principal, storeId,
@@ -58,8 +58,8 @@ public class HandoverBoardApiController {
 
     @GetMapping("/{postId}/comments")
     public ApiResponse<?> comments(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("storeId") long storeId, @PathVariable("postId") long id,
-                                   @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) long page,
-                                   @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) long size) {
+                                   @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+                                   @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
         return ApiResponse.success(200, board.comments(p, storeId, id, () -> new PaginationRequest(page, size)));
     }
 

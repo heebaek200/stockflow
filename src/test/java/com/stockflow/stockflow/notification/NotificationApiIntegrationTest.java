@@ -1,31 +1,13 @@
 package com.stockflow.stockflow.notification;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.is;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
+import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.account.security.AccessTokens;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.security.LoginSessions;
-import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.notification.enums.NotificationType;
 import com.stockflow.stockflow.notification.repository.EmailDeliveryRepository;
 import com.stockflow.stockflow.notification.repository.NotificationRepository;
 import com.stockflow.stockflow.notification.service.NotificationCreationService;
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.AfterEach;
@@ -44,6 +26,20 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.is;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = "stockflow.auth.mail-from=stockflow-test@example.test")
 @AutoConfigureMockMvc
@@ -68,31 +64,6 @@ class NotificationApiIntegrationTest {
 
     private final List<Long> owners = new ArrayList<>();
     private final List<LoginSessions.Login> logins = new ArrayList<>();
-
-    @Test
-    void createsTestExpiryAlertsOnceForTheSignedInOwnerWithoutEmailDelivery() throws Exception {
-        long ownerId = createOwner();
-        String authorization = authorization(startLogin(ownerId, AccountRole.OWNER));
-        String testPath = PATH + "/test/entitlement-expiry";
-
-        mvc.perform(post(testPath)).andExpect(status().isUnauthorized());
-        for (int attempt = 0; attempt < 2; attempt++) {
-            mvc.perform(post(testPath).header(HttpHeaders.AUTHORIZATION, authorization))
-                    .andExpect(status().isNoContent());
-        }
-        mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, authorization))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalElements").value(3))
-                .andExpect(jsonPath("$.data.unreadCount").value(3));
-
-        assertThat(jdbc.queryForList("SELECT event_key FROM notification WHERE owner_id = ?", String.class, ownerId))
-                .containsExactlyInAnyOrder("test:entitlement:expiry:days:7", "test:entitlement:expiry:days:3",
-                        "test:entitlement:expiry:days:1");
-        assertThat(jdbc.queryForObject("""
-                SELECT COUNT(*) FROM email_delivery e JOIN notification n ON n.id = e.notification_id
-                WHERE n.owner_id = ?
-                """, Long.class, ownerId)).isZero();
-    }
 
     /** 헤더 목록의 페이지 처리와 전체 읽음의 대상 범위를 실제 DB에서 확인한다. */
     @Test
