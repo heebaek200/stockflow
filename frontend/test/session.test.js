@@ -9,10 +9,13 @@ const deferred = () => {
 }
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const unauthenticated = () => new ApiError(401, { code: 'UNAUTHENTICATED' })
+const errorResponse = (status, code, message = '요청을 처리할 수 없습니다.') => Response.json({
+  status, code, message, data: null, errors: [], traceId: 'test',
+}, { status })
 
 test('로그인 탭 전환은 익명 로그인 오류만 지우고 세대와 인증 상태는 유지한다', async context => {
   const env = await browser(context), tab = await env.tab()
-  context.mock.method(globalThis, 'fetch', async () => Response.json({ code: 'INVALID_CREDENTIALS', message: '로그인 실패' }, { status: 401 }))
+  context.mock.method(globalThis, 'fetch', async () => errorResponse(401, 'INVALID_CREDENTIALS', '로그인 실패'))
   await assert.rejects(env.login(tab, 'wrong'))
   assert.equal(tab.getSessionSnapshot().error.code, 'INVALID_CREDENTIALS')
   const before = tab.getSessionSnapshot()
@@ -162,7 +165,7 @@ async function browser(context) {
   context.mock.method(globalThis, 'fetch', async (path, options) => {
     requests.push({ path, body: options.body && JSON.parse(options.body) })
     if (path === '/api/auth/social/complete') {
-      if (completeFailure) return Response.json({ code: completeFailure.code }, { status: completeFailure.status })
+      if (completeFailure) return errorResponse(completeFailure.status, completeFailure.code)
       account = '소셜 점주'
       serverSid = crypto.randomUUID()
       cookieValid = true
@@ -177,12 +180,12 @@ async function browser(context) {
         serverSid = crypto.randomUUID()
       } else {
         refreshes++
-        if (!cookieValid) return Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 })
+        if (!cookieValid) return errorResponse(401, 'UNAUTHENTICATED')
         if (refreshFailure) {
           const failure = refreshFailure
           refreshFailure = undefined
           if (failure === 'network') throw new TypeError('connection lost')
-          return Response.json({ code: 'INTERNAL_ERROR' }, { status: 500 })
+          return errorResponse(500, 'INTERNAL_ERROR')
         }
       }
       const accessToken = `e30.${Buffer.from(JSON.stringify({ sid: serverSid, sub: account, nonce: ++tokenNumber })).toString('base64url')}.test`
@@ -364,7 +367,7 @@ test('failed refresh ends the shared login and queued requests do not refresh ag
   context.mock.method(globalThis, 'fetch', (path, options) => {
     if (path.endsWith('/refresh')) {
       refreshes++
-      return Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 })
+      return errorResponse(401, 'UNAUTHENTICATED')
     }
     return original(path, options)
   })
@@ -541,7 +544,7 @@ test('a late account-check 401 uses the latest version without ending the login'
   let calls = 0
   await b.requestWithSession(async token => { if (++calls === 1) throw unauthenticated(); return token })
   assert.equal(env.metadata().version, 1)
-  oldResponse.resolve(Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 }))
+  oldResponse.resolve(errorResponse(401, 'UNAUTHENTICATED'))
   const result = await signingIn
   assert.equal(result.error, undefined)
   assert.equal(a.getSessionSnapshot().status, 'authenticated')
@@ -613,7 +616,7 @@ test('current-token account 401s remain bounded and recoverable when refresh con
   const env = await browser(context), a = await env.tab(), original = globalThis.fetch
   let checks = 0
   context.mock.method(globalThis, 'fetch', (path, options) => {
-    if (path.endsWith('/me') && ++checks <= 2) return Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 })
+    if (path.endsWith('/me') && ++checks <= 2) return errorResponse(401, 'UNAUTHENTICATED')
     return original(path, options)
   })
   await assert.rejects(env.login(a, 'A'), error => error.status === 401)

@@ -199,6 +199,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
 
     useEffect(() => {
         if (!account?.accountId) return undefined
+        const controller = new AbortController()
 
         const keyPrefix = `${REFUND_ATTEMPT_PREFIX}${account.accountId}.`
         const handleRefundAttemptStorage = (event) => {
@@ -207,8 +208,9 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             setRefundAttemptRevision((revision) => revision + 1)
             const paymentId = selectedPayment?.paymentId
             if (paymentId && event.key === refundAttemptStorageKey(account.accountId, paymentId)) {
-                void getPayment(paymentId)
+                void getPayment(paymentId, { signal: controller.signal })
                     .then(payment => {
+                        if (controller.signal.aborted) return
                         // 조회가 끝난 시점에도 같은 결제가 선택된 경우에만 상세를 갱신한다.
                         setSelectedPayment(current =>
                             current?.paymentId === paymentId ? payment : current,
@@ -219,7 +221,10 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
         }
 
         window.addEventListener('storage', handleRefundAttemptStorage)
-        return () => window.removeEventListener('storage', handleRefundAttemptStorage)
+        return () => {
+            window.removeEventListener('storage', handleRefundAttemptStorage)
+            controller.abort()
+        }
     }, [account?.accountId, selectedPayment?.paymentId])
 
     const reportAccessError = useCallback((requestError) => {
@@ -230,33 +235,38 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
         return true
     }, [onApiError])
 
-    const refreshPage = useCallback(async (targetPage = 0, { preserveFeedback = false } = {}) => {
+    const refreshPage = useCallback(async (targetPage = 0, { preserveFeedback = false, signal } = {}) => {
         if (!preserveFeedback) setError(null)
         setHistoryLoading(true)
 
         try {
             const [paymentResult, entitlementResult] = await Promise.all([
-                getPayments({ page: targetPage, size: PAGE_SIZE }),
-                getCurrentEntitlement(),
+                getPayments({ page: targetPage, size: PAGE_SIZE, signal }),
+                getCurrentEntitlement({ signal }),
             ])
 
+            if (signal?.aborted) return
             setPayments(paymentResult.items ?? [])
             setPage(paymentResult.page ?? targetPage)
             setTotalElements(paymentResult.totalElements ?? 0)
             setCurrentEntitlement(entitlementResult)
             setHistoryLoaded(true)
         } catch (requestError) {
+            if (signal?.aborted) return
             reportAccessError(requestError)
             throw requestError
         } finally {
-            setHistoryLoading(false)
+            if (!signal?.aborted) setHistoryLoading(false)
         }
     }, [reportAccessError])
 
     useEffect(() => {
         if (account?.role !== 'OWNER' || invalidReturnPath) return
-
-        void refreshPage(0).catch(setError)
+        const controller = new AbortController()
+        void refreshPage(0, { signal: controller.signal }).catch(error => {
+            if (!controller.signal.aborted) setError(error)
+        })
+        return () => controller.abort()
     }, [account?.role, invalidReturnPath, refreshPage])
 
     const showServerPayment = useCallback(async (paymentId) => {
@@ -330,6 +340,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
         }
 
         handledReturn.current = true
+        const controller = new AbortController()
 
         /**
          * 반환 경로와 PG 식별자를 서버 저장 정보와 대조한 뒤 결제 결과를 확인한다.
@@ -356,17 +367,19 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             // 소유 결제인지 서버에서 먼저 확인한다. URL의 provider는 성공 근거가 아니다.
             let payment
             try {
-                payment = await getPayment(internalPaymentId)
+                payment = await getPayment(internalPaymentId, { signal: controller.signal })
             } catch (requestError) {
-                setError(requestError)
+                if (!controller.signal.aborted) setError(requestError)
                 return
             }
+
+            if (controller.signal.aborted) return
 
             setSelectedPayment(payment)
 
             if (payment.provider !== expectedProvider) {
                 setMessage('결제사 정보가 결제 내역과 일치하지 않습니다.')
-                await refreshPage()
+                await refreshPage(0, { signal: controller.signal })
                 return
             }
 
@@ -382,7 +395,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
                 setMessage(
                     '결제사 반환 정보를 대조할 수 없어 서버에 저장된 상태만 표시합니다.',
                 )
-                await refreshPage()
+                await refreshPage(0, { signal: controller.signal })
                 return
             }
 
@@ -393,14 +406,16 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             } else {
                 clearPrepareAttempt(internalPaymentId, account?.accountId)
                 setMessage(`서버 결제 상태: ${getPaymentStatus(payment.status, payment.failureCode)}`)
-                await refreshPage()
+                await refreshPage(0, { signal: controller.signal })
             }
 
         }
 
         void handleReturn().catch((requestError) => {
+            if (controller.signal.aborted) return
             if (!reportAccessError(requestError)) setError(requestError)
         })
+        return () => controller.abort()
     }, [
         account?.accountId,
         account?.role,

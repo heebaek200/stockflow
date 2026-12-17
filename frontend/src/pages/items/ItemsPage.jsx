@@ -42,8 +42,12 @@ export function ItemsPage({ account, storeId, onApiError }) {
     const accessCheck = useRef(null)
 
     useEffect(() => {
-        accessCheck.current = { pending: null, reported: false }
-        return () => { accessCheck.current = null }
+        const controller = new AbortController()
+        accessCheck.current = { pending: null, reported: false, controller }
+        return () => {
+            accessCheck.current = null
+            controller.abort()
+        }
     }, [storeId, account?.role])
 
     /** 점원 조회가 거절되면 공통 화면에 알리고, 품목 404는 점포 접근을 한 번 더 확인한다. */
@@ -69,7 +73,7 @@ export function ItemsPage({ account, storeId, onApiError }) {
         }
 
         if (!check.pending) {
-            check.pending = listItems(storeId, { page: 0, size: 1 })
+            check.pending = listItems(storeId, { page: 0, size: 1, signal: check.controller.signal })
                 .finally(() => { check.pending = null })
         }
 
@@ -84,15 +88,16 @@ export function ItemsPage({ account, storeId, onApiError }) {
 
     useEffect(() => {
         let active = true
+        const controller = new AbortController()
         setListing({})
 
-        listItems(storeId, { page, size: pageSize }).then(async result => {
+        listItems(storeId, { page, size: pageSize, signal:controller.signal }).then(async result => {
             if (!active) return
             setListing(current => ({ ...current, result }))
 
             // 한 행의 조회 실패가 목록 전체나 이미 받은 현재고를 지우지 않게 한다.
             const results = await Promise.allSettled(result.items.map(item =>
-                getItemStock(storeId, item.id).catch(error => {
+                getItemStock(storeId, item.id, { signal: controller.signal }).catch(error => {
                     if (active) void reportItemReadError(error)
                     throw error
                 })
@@ -113,15 +118,19 @@ export function ItemsPage({ account, storeId, onApiError }) {
             void reportItemReadError(error, true)
         })
 
-        return () => { active = false }
+        return () => {
+            active = false
+            controller.abort()
+        }
     }, [storeId, page, reload, reportItemReadError])
 
     useEffect(() => {
         let active = true
         if (!selection) return undefined
+        const controller = new AbortController()
 
         setItemDetail({})
-        getItem(storeId, selection).then(item => {
+        getItem(storeId, selection, { signal: controller.signal }).then(item => {
             if (active) setItemDetail({ item })
         }).catch(error => {
             if (!active) return
@@ -129,7 +138,10 @@ export function ItemsPage({ account, storeId, onApiError }) {
             void reportItemReadError(error)
         })
 
-        return () => { active = false }
+        return () => {
+            active = false
+            controller.abort()
+        }
     }, [storeId, selection, reload, reportItemReadError])
 
     function selectItem(itemId) {

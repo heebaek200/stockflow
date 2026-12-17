@@ -39,7 +39,7 @@ export function StoreOnboardingGuidePage({ account, storeId }) {
     setLoading(true)
     setLoadError(undefined)
     try {
-      const result = await getStoreOnboarding(storeId)
+      const result = await getStoreOnboarding(storeId, { signal })
       if (!signal.aborted) setSteps(onboardingProgress(result?.steps))
     } catch (error) {
       if (!signal.aborted) setLoadError(error)

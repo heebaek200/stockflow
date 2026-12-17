@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createEmailVerification } from '../src/auth/emailVerification.js'
 
+const errorResponse = (status, code, message) => Response.json({
+  status, code, message, data: null, errors: [], traceId: 'test',
+}, { status })
+
 function emailApi(context) {
   const calls = []
   context.mock.method(globalThis, 'fetch', async (path, options) => {
@@ -106,7 +110,7 @@ test('잘못 입력한 코드는 같은 확인 번호로 수정해서 다시 확
   let attempts = 0
   context.mock.method(globalThis, 'fetch', async (_path, options) => {
     assert.ok(_path.endsWith('/email-verifications/%ED%99%95%EC%9D%B8%20%EB%B2%88%ED%98%B8/confirm'))
-    if (++attempts === 1) return Response.json({ code: 'EMAIL_VERIFICATION_INVALID' }, { status: 400 })
+    if (++attempts === 1) return errorResponse(400, 'EMAIL_VERIFICATION_INVALID', '확인 정보가 유효하지 않습니다.')
     assert.deepEqual(JSON.parse(options.body), { code: '123456' })
     return Response.json({ data: { verificationToken: '확인 토큰' } })
   })

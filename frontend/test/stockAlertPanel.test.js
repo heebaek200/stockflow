@@ -71,10 +71,13 @@ test('조회 재시도 후 저장에 실패해도 채널 선택을 유지하고 
   const render = await mount(context, options => {
     if (first) {
       first = false
-      return Response.json({ message: '조회 실패' }, { status: 500 })
+      return Response.json({
+        status: 500, code: 'INTERNAL_ERROR', message: '조회 실패', data: null, errors: [], traceId: 'test',
+      }, { status: 500 })
     }
     if (options.method === 'PUT') return Response.json({
-      code: 'VALIDATION_FAILED', errors: [{ field: 'dailySendAt', message: '시각 오류' }],
+      status: 400, code: 'VALIDATION_FAILED', message: '입력 오류', data: null,
+      errors: [{ field: 'dailySendAt', message: '시각 오류' }], traceId: 'test',
     }, { status: 400 })
     return Response.json({ data: { headerEnabled: false, emailEnabled: true, dailySendAt: '00:00' } })
   })

@@ -28,7 +28,10 @@ test('판매 정정·취소 API는 계약한 경로와 정밀한 JSON 본문을 
     }
     if (url === '/api/auth/me') return Response.json({data: {accountId: 1, role: 'OWNER'}})
     calls.push({url, ...options})
-    return new Response('{"data":{"movementIds":[1],"stocks":[]}}', {status: 201})
+    return new Response('{"data":{"movementIds":[1],"stocks":[]}}', {
+      status: 201,
+      headers: { 'Content-Type': 'application/json' },
+    })
   })
 
   await signIn('owner', {})

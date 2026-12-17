@@ -28,6 +28,7 @@ function StaffManagement({ account }) {
   const [accountPending, setAccountPending] = useState(false)
   const [result, setResult] = useState()
   const sequence = useRef(0)
+  const refreshController = useRef()
   const mutation = useRef(false)
   const currentStoreId = useRef(storeId)
   currentStoreId.current = storeId
@@ -35,16 +36,20 @@ function StaffManagement({ account }) {
 
   useEffect(() => {
     let active = true
+    const controller = new AbortController()
     setStoresError(undefined)
-    void fetchAllPages(listStores).then(value => { if (active) setStores(value) }, failure => { if (active) setStoresError(failure) })
-    return () => { active = false }
+    void fetchAllPages(listStores, {}, controller.signal).then(value => { if (active) setStores(value) }, failure => { if (active) setStoresError(failure) })
+    return () => { active = false; controller.abort() }
   }, [storeReload])
 
   const refresh = useCallback(async () => {
     const current = ++sequence.current
+    const controller = new AbortController()
+    refreshController.current?.abort()
+    refreshController.current = controller
     setPending(true); setError(undefined)
     try {
-      const value = await fetchAllPages(listStaff, { storeId: currentStoreId.current })
+      const value = await fetchAllPages(listStaff, { storeId: currentStoreId.current }, controller.signal)
       if (sequence.current === current) {
         setItems(value); setRevision(previous => previous + 1)
         setResult(previous => previous?.refreshError ? { ...previous, refreshError: undefined } : previous)
@@ -52,12 +57,18 @@ function StaffManagement({ account }) {
     } catch (failure) {
       if (sequence.current === current) setError(failure)
       throw failure
-    } finally { if (sequence.current === current) setPending(false) }
+    } finally {
+      if (refreshController.current === controller) refreshController.current = undefined
+      if (sequence.current === current) setPending(false)
+    }
   }, [])
   useEffect(() => {
     setSelectedId(undefined)
     void refresh().catch(() => {})
-    return () => { sequence.current++ }
+    return () => {
+      sequence.current++
+      refreshController.current?.abort()
+    }
   }, [refresh, storeId])
 
   async function accountChanged(change) {
