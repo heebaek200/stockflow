@@ -46,6 +46,11 @@ def report(status, data, day):
     qty = basis["recommendedQuantity"]
     if type(qty) is not int or qty < 0 or not basis["calculation"] or not basis["explanation"].strip():
         raise SystemExit("수량 또는 기본 근거 확인 필요")
+    if basis["unit"] != "G":
+        raise SystemExit("원두 추천 단위 불일치. G 단위를 확인하세요.")
+    alerts = basis["warnings"]
+    if not isinstance(alerts, list) or not all(isinstance(item, str) for item in alerts):
+        raise SystemExit("추천 경고는 문자열 배열이어야 합니다.")
     payload = json.dumps(basis, sort_keys=True, ensure_ascii=False).encode()
     print("권장량", qty, basis["unit"], "경고", basis["warnings"])
     print("기본 설명", basis["explanation"])
