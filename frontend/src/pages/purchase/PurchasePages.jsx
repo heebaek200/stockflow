@@ -52,11 +52,17 @@ function PurchasePage({ account, storeId, orders = false }) {
   useEffect(() => {
     if (!selected) return
     let active = true
+    const controller = new AbortController()
     setDetail({ pending: true })
-    const read = orders ? api.getOrder(storeId, selected) : api.getSupplier(selected)
+    const read = orders
+      ? api.getOrder(storeId, selected, { signal: controller.signal })
+      : api.getSupplier(selected, { signal: controller.signal })
     read.then(value => { if (active) setDetail({ value }) })
       .catch(error => { if (active) setDetail({ error }) })
-    return () => { active = false }
+    return () => {
+      active = false
+      controller.abort()
+    }
   }, [selected, orders, storeId, detailRevision])
 
   useEffect(() => {

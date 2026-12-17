@@ -1,10 +1,10 @@
 /** 소유 점포와 점원 목록을 API의 페이지 계약에 따라 끝까지 조회한다. */
-export async function fetchAllPages(fetchPage, filter = {}) {
-  const first = await fetchPage({ ...filter, page: 0, size: 100 })
+export async function fetchAllPages(fetchPage, filter = {}, signal) {
+  const first = await fetchPage({ ...filter, page: 0, size: 100, signal })
   let items = first.items ?? []
   const pages = Math.ceil((first.totalElements ?? items.length) / (first.size || 100))
   for (let page = 1; page < pages; page++) {
-    items = items.concat((await fetchPage({ ...filter, page, size: first.size || 100 })).items ?? [])
+    items = items.concat((await fetchPage({ ...filter, page, size: first.size || 100, signal })).items ?? [])
   }
   return items
 }

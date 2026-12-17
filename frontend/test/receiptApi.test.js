@@ -30,10 +30,15 @@ test('실입고 API는 선택 필터, 요청 배열 순서와 64비트 정수 �
     if (url === '/api/auth/me') return Response.json({ data: { accountId: 1, role: 'OWNER' } })
     calls.push({ url, ...options })
     if (options.method === 'POST') {
-      return new Response('{"data":{"id":9223372036854775807,"stocks":[{"itemId":9007199254740993,"quantity":9223372036854775807}]}}', { status: 201 })
+      return new Response('{"data":{"id":9223372036854775807,"stocks":[{"itemId":9007199254740993,"quantity":9223372036854775807}]}}', {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      })
     }
     if (url === `${path}/${receiptId}`) {
-      return new Response('{"data":{"id":9223372036854775807,"items":[{"lineId":2,"itemId":3,"quantity":9007199254740993,"effectiveQuantity":0}],"cancelled":true}}')
+      return new Response('{"data":{"id":9223372036854775807,"items":[{"lineId":2,"itemId":3,"quantity":9007199254740993,"effectiveQuantity":0}],"cancelled":true}}', {
+        headers: { 'Content-Type': 'application/json' },
+      })
     }
     return Response.json({ data: { items: [], page: 0, size: 20, totalElements: 0 } })
   })

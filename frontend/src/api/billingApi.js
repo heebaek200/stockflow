@@ -20,17 +20,17 @@ export function confirmPaymentResult(paymentId, action) {
 }
 
 /** 점주의 결제 목록을 조회한다. */
-export function getPayments({ page = 0, size = 20 } = {}) {
+export function getPayments({ page = 0, size = 20, signal } = {}) {
   const query = new URLSearchParams({ page: String(page), size: String(size) })
-  return requestWithSession(accessToken => request(`/api/payments?${query}`, { accessToken }))
+  return requestWithSession((accessToken, requestSignal) => request(`/api/payments?${query}`, { accessToken, signal: requestSignal }), { signal })
 }
 
 /** 점주의 결제 상세를 조회한다. */
-export function getPayment(paymentId) {
-  return requestWithSession(accessToken => request(
+export function getPayment(paymentId, { signal } = {}) {
+  return requestWithSession((accessToken, requestSignal) => request(
     `/api/payments/${encodeURIComponent(paymentId)}`,
-    { accessToken },
-  ))
+    { accessToken, signal: requestSignal },
+  ), { signal })
 }
 
 /** 같은 환불 요청 키를 사용해 해당 결제의 전액 환불을 요청하거나 결과를 재확인한다. */
@@ -46,6 +46,6 @@ export function refundPayment(paymentId, requestKey) {
 }
 
 /** 현재 이용권 상태와 최종 만료 시각을 조회한다. */
-export function getCurrentEntitlement() {
-  return requestWithSession(accessToken => request('/api/entitlements/current', { accessToken }))
+export function getCurrentEntitlement({ signal } = {}) {
+  return requestWithSession((accessToken, requestSignal) => request('/api/entitlements/current', { accessToken, signal: requestSignal }), { signal })
 }

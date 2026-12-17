@@ -42,6 +42,22 @@ test('maps field errors and retry interval without exposing response internals',
   })
 })
 
+test('preserves the server traceId on ApiError for support requests', async context => {
+  context.mock.method(globalThis, 'fetch', async () => Response.json({
+    code: 'INTERNAL_ERROR',
+    message: '요청을 처리하지 못했습니다.',
+    traceId: 'trace-support-123',
+  }, { status: 500 }))
+
+  await assert.rejects(request('/api/example'), error => {
+    assert.ok(error instanceof ApiError)
+    assert.equal(error.status, 500)
+    assert.equal(error.code, 'INTERNAL_ERROR')
+    assert.equal(error.traceId, 'trace-support-123')
+    return true
+  })
+})
+
 test('accepts an empty logout response', async context => {
   context.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }))
   assert.equal(await request('/api/example'), undefined)

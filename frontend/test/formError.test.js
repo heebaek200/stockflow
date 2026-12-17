@@ -24,4 +24,11 @@ test('does not display a trace ID when the server did not provide one', () => {
   assert.doesNotMatch(html, /요청 추적 ID/)
 })
 
+test('displays the retry wait time returned by the server', () => {
+  const error = new ApiError(429, { message: '잠시 뒤 다시 시도해 주세요.' }, 17)
+  const html = renderToStaticMarkup(React.createElement(FormError, { error }))
+
+  assert.match(html, /잠시 뒤 다시 시도해 주세요\. \(17초\)/)
+})
+
 test.after(async () => { await vite.close() })

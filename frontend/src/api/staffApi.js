@@ -2,10 +2,10 @@ import { getSessionSnapshot, requestWithSession } from '../auth/session.js'
 import { request } from './http.js'
 
 /** 소유 점포 필터와 페이지 조건으로 점원 목록을 조회한다. */
-export function listStaff({ storeId, page = 0, size = 100 } = {}) {
+export function listStaff({ storeId, page = 0, size = 100, signal } = {}) {
   const query = new URLSearchParams({ page: String(page), size: String(size) })
   if (storeId) query.set('storeId', String(storeId))
-  return requestWithSession(accessToken => request(`/api/staff?${query}`, { accessToken }))
+  return requestWithSession((accessToken, requestSignal) => request(`/api/staff?${query}`, { accessToken, signal: requestSignal }), { signal })
 }
 export const updateStaffPermissions = (id, body) => requestWithSession(accessToken => request(`/api/staff/${encodeURIComponent(id)}/permissions`, { method: 'PUT', accessToken, body }))
 export const revokeStaffAssignment = id => requestWithSession(accessToken => request(`/api/staff/${encodeURIComponent(id)}/assignment`, { method: 'DELETE', accessToken }))

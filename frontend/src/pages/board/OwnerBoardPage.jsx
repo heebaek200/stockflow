@@ -31,7 +31,7 @@ function Denied({ account }) {
 function PostList({ list }) {
   const [field, setField] = useState(list.field)
   const [error, setError] = useState()
-  const load = useCallback(() => ownerBoard.list(list.query), [list.query])
+  const load = useCallback(signal => ownerBoard.list(list.query, { signal }), [list.query])
   const { data, status } = useRead(load)
   const correction = data && data.page > lastPage(data) ? list.href('', lastPage(data)) : null
   useEffect(() => {
@@ -85,7 +85,7 @@ function Category({ post }) {
 
 /** 글 상세와 본인 변경 메뉴 및 댓글을 제공한다. */
 function Post({ postId, screen, list, account }) {
-  const load = useCallback(() => ownerBoard.detail(postId), [postId])
+  const load = useCallback(signal => ownerBoard.detail(postId, { signal }), [postId])
   const { data: post, status } = useRead(load)
   const change = useChange({ redirect: true })
   if (!post) return status

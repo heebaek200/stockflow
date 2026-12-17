@@ -34,9 +34,9 @@ export function getItemStock(storeId, itemId, { signal } = {}) {
 }
 
 /** 지정한 버전 이후의 변동과 조회 당시 현재고를 가져온다. */
-export function listItemMovements(storeId, itemId, afterVersion = 0) {
+export function listItemMovements(storeId, itemId, afterVersion = 0, { signal } = {}) {
     const query = new URLSearchParams({ afterVersion: String(afterVersion) })
-    return requestInventory(`${itemsPath(storeId, itemId)}/stock/movements?${query}`)
+    return requestInventory(`${itemsPath(storeId, itemId)}/stock/movements?${query}`, { signal })
 }
 
 /** 점포의 실사를 기록하고 저장 직후 현재고를 반환한다. */
@@ -51,12 +51,12 @@ export function createStocktake(storeId, { itemId, countedQuantity, expectedVers
 }
 
 /** 점주의 실사 이력을 기간과 품목 조건으로 조회한다. */
-export function listStocktakes(storeId, { page = 0, size = 20, fromDate, toDate, itemId } = {}) {
+export function listStocktakes(storeId, { page = 0, size = 20, fromDate, toDate, itemId, signal } = {}) {
     const query = new URLSearchParams({ page: String(page), size: String(size) })
     if (fromDate) query.set('fromDate', fromDate)
     if (toDate) query.set('toDate', toDate)
     if (itemId) query.set('itemId', String(itemId))
-    return requestInventory(`/api/stores/${encodeURIComponent(storeId)}/stocktakes?${query}`)
+    return requestInventory(`/api/stores/${encodeURIComponent(storeId)}/stocktakes?${query}`, { signal })
 }
 
 /** 최초 재고를 저장한다. 수량 0도 요청에 포함한다. */
@@ -89,17 +89,23 @@ export function createIssue(storeId, { itemId, quantity, loss = false }) {
 }
 
 /** 점주의 점포별 판매 이력을 필터와 페이지 조건으로 조회한다. */
-export function listSales(storeId, { page = 0, size = 20, fromDate, toDate, itemId } = {}) {
+export function listSales(
+    storeId,
+    { page = 0, size = 20, fromDate, toDate, itemId, signal } = {},
+) {
     const query = new URLSearchParams({ page: String(page), size: String(size) })
     if (fromDate) query.set('fromDate', fromDate)
     if (toDate) query.set('toDate', toDate)
     if (itemId) query.set('itemId', String(itemId))
-    return requestInventory(`${deductionsPath(storeId)}/sales?${query}`)
+    return requestInventory(`${deductionsPath(storeId)}/sales?${query}`, { signal })
 }
 
 /** 점주의 판매 이력에서 선택한 판매 상세를 조회한다. */
-export function getSale(storeId, saleId) {
-    return requestInventory(`${deductionsPath(storeId)}/sales/${encodeURIComponent(saleId)}`)
+export function getSale(storeId, saleId, { signal } = {}) {
+    return requestInventory(
+        `${deductionsPath(storeId)}/sales/${encodeURIComponent(saleId)}`,
+        { signal },
+    )
 }
 
 /** 판매 수량과 금액을 사유와 함께 정정한다. */
@@ -122,7 +128,15 @@ export function cancelSale(storeId, saleId, {reason}) {
 
 /** 기존 세션 처리와 공통 오류 응답을 사용하고 품목 JSON의 정밀도를 보존한다. */
 function requestInventory(path, options = {}) {
-    return requestWithSession(accessToken => request(path, { ...options, accessToken, parseJson: parseInventoryJson }))
+    return requestWithSession(
+        (accessToken, signal) => request(path, {
+            ...options,
+            signal,
+            accessToken,
+            parseJson: parseInventoryJson,
+        }),
+        { signal: options.signal },
+    )
 }
 
 /** 필수 nullable 키를 유지하면서 숫자 필드만 JSON 정수로 변환한다. */

@@ -3,7 +3,7 @@ import {request} from './http.js'
 import {inventoryJsonInteger, parseInventoryJson} from './inventoryJson.js'
 
 /** 한국 업무일, 품목, 페이지 조건에 맞는 실입고 이력을 조회한다. */
-export function listReceipts(storeId, {page = 0, size = 20, fromDate, toDate, itemId} = {}) {
+export function listReceipts(storeId, {page = 0, size = 20, fromDate, toDate, itemId, signal } = {}) {
     const query = new URLSearchParams({page: String(page), size: String(size)})
 
     // 선택하지 않은 조건은 생략해 서버가 해당 조건 없이 조회하도록 한다.
@@ -11,12 +11,12 @@ export function listReceipts(storeId, {page = 0, size = 20, fromDate, toDate, it
     if (toDate) query.set('toDate', toDate)
     if (itemId) query.set('itemId', String(itemId))
 
-    return requestReceipt(`${receiptsPath(storeId)}?${query}`)
+    return requestReceipt(`${receiptsPath(storeId)}?${query}`, { signal })
 }
 
 /** 최초 수량과 정정·취소가 반영된 유효 수량을 입고 한 건 단위로 조회한다. */
-export function getReceipt(storeId, receiptId) {
-    return requestReceipt(receiptsPath(storeId, receiptId))
+export function getReceipt(storeId, receiptId, { signal } = {}) {
+    return requestReceipt(receiptsPath(storeId, receiptId), {signal})
 }
 
 /** 폼에서 검증한 여러 품목을 한 건으로 저장하고 반영 직후의 현재고를 받는다. */
@@ -51,8 +51,9 @@ export function cancelReceipt(storeId, receiptId, {reason}) {
 
 /** 기존 인증과 공통 오류 처리를 사용하고 응답의 큰 정수를 보존한다. */
 function requestReceipt(path, options = {}) {
-    return requestWithSession(accessToken =>
-        request(path, {...options, accessToken, parseJson: parseInventoryJson})
+    return requestWithSession(
+        (accessToken, signal) => request(path, {...options, signal, accessToken, parseJson: parseInventoryJson}),
+        {signal: options.signal},
     )
 }
 

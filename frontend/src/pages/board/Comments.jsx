@@ -14,11 +14,11 @@ export function Comments({ postId, name }) {
   const change = useChange()
   const [operation, setOperation] = useState(null)
   const [localFields, setLocalFields] = useState({})
-  const load = useCallback(async () => {
-    const result = await ownerBoard.comments(postId, target.page)
+  const load = useCallback(async signal => {
+    const result = await ownerBoard.comments(postId, target.page, { signal })
     const last = lastPage(result)
     if (result.page > last || (target.latest && result.page !== last)) {
-      return ownerBoard.comments(postId, last)
+      return ownerBoard.comments(postId, last, { signal })
     }
     return result
   }, [postId, target])

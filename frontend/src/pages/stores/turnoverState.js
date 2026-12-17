@@ -15,21 +15,31 @@ export function initialTurnoverRange(now = new Date()) {
 /** 새 조건의 렌더부터 이전 결과를 숨기고 늦은 성공·실패를 모두 폐기한다. */
 export function createTurnoverRequest(fetchData) {
   let generation = 0
+  let controller
   let snapshot = { pending: true, data: null, error: null }
   const listeners = new Set()
   const publish = value => { snapshot = value; listeners.forEach(listener => listener()) }
   return {
     subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener) },
     getSnapshot: () => snapshot,
-    cancel: () => { generation++ },
+    cancel: () => {
+      generation++
+      controller?.abort()
+      controller = undefined
+    },
     async load(...args) {
+      controller?.abort()
+      controller = new AbortController()
       const current = ++generation
+      const activeController = controller
       publish({ pending: true, data: null, error: null })
       try {
-        const data = await fetchData(...args)
+        const data = await fetchData(...args, activeController.signal)
         if (current === generation) publish({ pending: false, data, error: null })
       } catch (error) {
         if (current === generation) publish({ pending: false, data: null, error })
+      } finally {
+        if (controller === activeController) controller = undefined
       }
     },
   }

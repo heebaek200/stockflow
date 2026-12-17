@@ -20,21 +20,31 @@ export function salesSeries(months) {
 /** 새 요청과 화면 종료는 이전 요청의 성공·실패를 모두 무효화한다. */
 export function createDashboardRequest(fetchDashboard) {
   let generation = 0
+  let controller
   let snapshot = { pending: true, data: null, error: null }
   const listeners = new Set()
   const publish = value => { snapshot = value; for (const listener of listeners) listener() }
   return {
     getSnapshot: () => snapshot,
     subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener) },
-    cancel: () => { generation++ },
+    cancel: () => {
+      generation++
+      controller?.abort()
+      controller = undefined
+    },
     async load(storeId, range) {
+      controller?.abort()
+      controller = new AbortController()
       const current = ++generation
+      const activeController = controller
       publish({ pending: true, data: null, error: null })
       try {
-        const data = await fetchDashboard(storeId, range)
+        const data = await fetchDashboard(storeId, range, activeController.signal)
         if (current === generation) publish({ pending: false, data: { ...data, months: [...data.months].sort((a, b) => a.month.localeCompare(b.month)) }, error: null })
       } catch (error) {
         if (current === generation) publish({ pending: false, data: null, error })
+      } finally {
+        if (controller === activeController) controller = undefined
       }
     },
   }

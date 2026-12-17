@@ -4,7 +4,7 @@ import {request} from './http.js'
 /** 로그인 세션으로 점포 목록의 한 페이지를 조회한다. */
 export function listStores({page = 0, size = 100, signal} = {}) {
     const query = new URLSearchParams({page: String(page), size: String(size)})
-    return requestWithSession(accessToken => request(`/api/stores?${query}`, {accessToken, signal}))
+    return requestWithSession((accessToken, requestSignal) => request(`/api/stores?${query}`, {accessToken, signal: requestSignal}), {signal})
 }
 
 /** 로그인 세션으로 점포를 등록한다. */
@@ -13,8 +13,8 @@ export function createStore(body) {
 }
 
 /** 로그인 세션으로 소유 점포의 기본 정보를 조회한다. */
-export function getStore(storeId) {
-    return requestWithSession(accessToken => request(`/api/stores/${encodeURIComponent(storeId)}`, {accessToken}))
+export function getStore(storeId, {signal} = {}) {
+    return requestWithSession((accessToken, requestSignal) => request(`/api/stores/${encodeURIComponent(storeId)}`, {accessToken, signal: requestSignal}), {signal})
 }
 
 /** 로그인 세션으로 점포명과 선택 상권 정보를 수정한다. */
@@ -26,10 +26,10 @@ export function updateStore(storeId, body) {
 
 /** 로그인 세션으로 점포의 서버 저장 첫 설정 체크리스트를 조회한다. */
 export function getStoreOnboarding(storeId, {signal} = {}) {
-    return requestWithSession(accessToken => request(
+    return requestWithSession((accessToken, requestSignal) => request(
         `/api/stores/${encodeURIComponent(storeId)}/onboarding`,
-        {accessToken, signal}
-    ))
+        {accessToken, signal: requestSignal}
+    ), {signal})
 }
 
 /** 추천 또는 알림 설정을 확인한 단계를 서버에 완료 처리한다. */

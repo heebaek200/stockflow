@@ -35,6 +35,7 @@ export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged,
     const historyRequest = useRequestState()
 
     const latestStock = useRef()
+    const historyController = useRef()
 
     /** 같은 품목의 오래된 현재고는 건너뛰고, 채택한 결과는 상세와 목록에 함께 반영한다. */
     const applyStock = useCallback(next => {
@@ -49,10 +50,11 @@ export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged,
 
     useEffect(() => {
         let active = true
+        const controller = new AbortController()
         const stockAtStart = latestStock.current
         setStockError(undefined)
 
-        getItemStock(storeId, itemId).then(result => {
+        getItemStock(storeId, itemId, { signal: controller.signal }).then(result => {
             if (active) applyStock(result)
         }).catch(error => {
             if (!active) return
@@ -62,8 +64,13 @@ export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged,
             if (latestStock.current === stockAtStart) setStockError(error)
         })
 
-        return () => { active = false }
+        return () => {
+            active = false
+            controller.abort()
+        }
     }, [storeId, itemId, refresh, applyStock, onReadError])
+
+    useEffect(() => () => historyController.current?.abort(), [storeId, itemId])
 
     const initialized = alreadyRecorded || (stock != null && String(stock.version) !== '0')
     const pending = save.pending || historyRequest.pending
@@ -97,18 +104,24 @@ export function ItemStockPanel({ storeId, itemId, canInitialize, onStockChanged,
         if (pending) return
 
         return historyRequest.run(async () => {
+            historyController.current?.abort()
+            const controller = new AbortController()
+            historyController.current = controller
             try {
                 // 마지막으로 받은 이력 버전 이후의 변동만 이어서 조회한다.
-                const result = await listItemMovements(storeId, itemId, history?.version ?? 0)
+                const result = await listItemMovements(storeId, itemId, history?.version ?? 0, { signal: controller.signal })
                 setHistory({
                     version: result.stock.version,
                     items: [...(history?.items ?? []), ...result.items],
                 })
                 applyStock(result.stock)
             } catch (error) {
+                if (controller.signal.aborted) return
                 // 점포 접근 여부는 부모 화면에서 확인한다. 이력 오류도 화면에 남긴다.
                 void onReadError?.(error)
                 throw error
+            } finally {
+                if (historyController.current === controller) historyController.current = undefined
             }
         })
     }

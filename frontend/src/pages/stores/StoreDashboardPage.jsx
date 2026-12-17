@@ -20,7 +20,7 @@ export function StoreDashboardPage({ account, storeId, store, onApiError }) {
     onApiError?.(error)
   }, [onApiError])
   // 점포나 조회 조건이 바뀐 렌더부터 이전 지표를 숨긴다.
-  const request = useMemo(() => createDashboardRequest(getDashboard), [storeId, range])
+  const request = useMemo(() => createDashboardRequest((id, filters, signal) => getDashboard(id, { ...filters, signal })), [storeId, range])
   const state = useSyncExternalStore(request.subscribe, request.getSnapshot, request.getSnapshot)
   useEffect(() => {
     void request.load(storeId, range)
