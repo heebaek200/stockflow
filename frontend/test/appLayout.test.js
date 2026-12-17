@@ -4,6 +4,9 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 
+globalThis.window = { addEventListener() {} }
+globalThis.BroadcastChannel = class { addEventListener() {} postMessage() {} }
+
 const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
 const { AppLayout } = await vite.ssrLoadModule('/src/components/layout/AppLayout.jsx')
 

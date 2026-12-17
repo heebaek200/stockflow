@@ -20,6 +20,9 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     Optional<Item> findByStore_IdAndIdAndDeletedAtIsNull(long storeId, long itemId);
 
+    /** 과거 이력 조회를 위해 논리 삭제된 품목도 포함하여 조회한다. */
+    Optional<Item> findByStore_IdAndId(long storeId, long itemId);
+
     long countByStore_IdAndDeletedAtIsNull(long storeId);
 
     /** 현재 점포의 활성 품목을 ID 내림차순으로 한 페이지 조회한다. */

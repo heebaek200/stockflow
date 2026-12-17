@@ -1,7 +1,8 @@
 import { routes } from '../../app/routes.js'
+import { HeaderNotifications } from './HeaderNotifications.jsx'
 
 /** 여러 페이지에서 공통으로 쓰는 헤더, 메뉴, 본문 영역을 제공한다. */
-export function AppLayout({ children, account, path, wide = false, store, storeId: requestedStoreId }) {
+export function AppLayout({ children, account, path, wide = false, store, storeId: requestedStoreId, notificationsAvailable = true }) {
   const loginLayout = path === routes.login
   const routeStoreId = store?.id ?? requestedStoreId
   // Access-denied staff routes must not build menu links from the requested store URL.
@@ -15,7 +16,7 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
   const currentStoreName = store?.name ?? staffStoreName ?? (selectedStore && account?.role !== 'STAFF' ? `점포 ${storeId}` : undefined)
   const ownerMenu = [
     { label: '대시보드', href: routes.storeDashboard(storeId) },
-    { label: '품목·재고', href: `/stores/${storeId}/items` },
+    { label: '품목·재고', href: routes.storeItems(storeId) },
     { label: '실입고', href: `/stores/${storeId}/receipts` },
     { label: '판매', href: `/stores/${storeId}/sales` },
     { label: '출고', href: `/stores/${storeId}/issues` },
@@ -58,6 +59,7 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
               {account.role === 'OWNER' && path !== routes.stores && <a className="rounded-lg px-3 py-2 text-sm text-[#204d35] hover:bg-[#f5f7f3]" href={routes.stores}>점포 관리</a>}
             </nav>
           </details>}
+          {notificationsAvailable && account?.role === 'OWNER' && <HeaderNotifications key={account.accountId} account={account} store={store} />}
         </div>
       </header>
       {loginLayout ? <div className="mx-auto grid min-h-[calc(100vh-4.5rem)] max-w-5xl grid-cols-1 md:grid-cols-[13rem_minmax(0,1fr)]">
