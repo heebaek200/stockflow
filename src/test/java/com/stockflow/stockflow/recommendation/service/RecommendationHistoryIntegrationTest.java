@@ -13,6 +13,7 @@ import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.recommendation.dto.RecommendationRequest;
 import com.stockflow.stockflow.recommendation.dto.RecommendationResponse;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -50,6 +51,54 @@ class RecommendationHistoryIntegrationTest extends RecommendationIntegrationSupp
                     .andExpect(jsonPath("$.data.actualOrders.length()").value(months))
                     .andExpect(jsonPath("$.data.actualOrders[0].month").value(fromMonth))
                     .andExpect(jsonPath("$.data.actualOrders[%d].month", months - 1).value(toMonth));
+        } finally {
+            sessions.revoke(principal);
+        }
+    }
+
+    /** 24개월의 첫날과 마지막 날을 포함하고 범위 밖의 발주는 단위 검증과 집계에서 제외한다. */
+    @Test
+    void aggregatesOnlyOrdersWithinInclusiveTwentyFourMonthRange() throws Exception {
+        long itemId = createItem(storeId);
+        jdbc.update("""
+                INSERT INTO supplier(owner_id, name, created_at, updated_at)
+                VALUES (?, '발주 기간 검증 거래처', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, ownerId);
+
+        // 범위 밖의 발주가 조회되면 응답에서 해당 월이 생략되더라도 단위 혼합 오류가 발생한다.
+        record Order(String date, int quantity, String unit) {}
+        for (Order order : List.of(
+                new Order("2024-11-30", 100, "G"),
+                new Order("2024-12-01", 10, "EA"),
+                new Order("2025-12-01", 20, "EA"),
+                new Order("2026-11-30", 30, "EA"),
+                new Order("2026-12-01", 200, "G"))) {
+            jdbc.update("""
+                    INSERT INTO purchase_order(store_id, supplier_id, ordered_on, created_at, updated_at)
+                    SELECT ?, id, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6) FROM supplier WHERE owner_id = ?
+                    """, storeId, order.date(), ownerId);
+            assertThat(jdbc.update("""
+                    INSERT INTO purchase_order_line(purchase_order_id, item_id, quantity, base_unit)
+                    SELECT id, ?, ?, ? FROM purchase_order WHERE store_id = ? AND ordered_on = ?
+                    """, itemId, order.quantity(), order.unit(), storeId, order.date())).isOne();
+        }
+
+        AccountPrincipal principal = sessions.start(ownerId, AccountRole.OWNER).principal();
+        try {
+            ResultActions result = mvc.perform(get("/api/stores/{storeId}/items/{itemId}/order-trend", storeId, itemId)
+                            .header("Authorization", "Bearer " + tokens.issue(principal).accessToken())
+                            .param("fromMonth", "2024-12").param("toMonth", "2026-11"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.unit").value("EA"))
+                    .andExpect(jsonPath("$.data.actualOrders.length()").value(24));
+
+            Map<String, Integer> quantities = Map.of("2024-12", 10, "2025-12", 20, "2026-11", 30);
+            YearMonth start = YearMonth.of(2024, 12);
+            for (int i = 0; i < 24; i++) {
+                String month = start.plusMonths(i).toString();
+                result.andExpect(jsonPath("$.data.actualOrders[%d].month", i).value(month))
+                        .andExpect(jsonPath("$.data.actualOrders[%d].quantity", i).value(quantities.getOrDefault(month, 0)));
+            }
         } finally {
             sessions.revoke(principal);
         }
