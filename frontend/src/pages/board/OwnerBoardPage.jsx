@@ -33,7 +33,7 @@ function Denied({ account }) {
 function PostList({ list, board }) {
   const [field, setField] = useState(list.field)
   const [error, setError] = useState()
-  const load = useCallback(signal => ownerBoard.list(list.query, { signal }), [list.query, board.api])
+  const load = useCallback(signal => board.api.list(list.query, { signal }), [list.query, board.api])
   const { data, status } = useRead(load)
   const correction = data && data.page > lastPage(data) ? list.href('', lastPage(data)) : null
   useEffect(() => {
