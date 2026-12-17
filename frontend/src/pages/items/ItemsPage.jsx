@@ -1,18 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { createItem, deleteItem, getItem, getItemStock, listItems, updateItem } from '../../api/inventoryApi.js'
-import { FormError } from '../../components/forms/FormError.jsx'
-import { Button } from '../../components/ui/Button.jsx'
-import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
-import { useRequestState } from '../../hooks/useRequestState.js'
-import { ItemEditorForm } from './ItemEditorForm.jsx'
+import {useCallback, useEffect, useRef, useState} from 'react'
+import {createItem, deleteItem, getItem, getItemStock, listItems, updateItem} from '../../api/inventoryApi.js'
+import {FormError} from '../../components/forms/FormError.jsx'
+import {Button} from '../../components/ui/Button.jsx'
+import {StatusMessage} from '../../components/ui/StatusMessage.jsx'
+import {useRequestState} from '../../hooks/useRequestState.js'
+import {ItemEditorForm} from './ItemEditorForm.jsx'
 import {ItemStockPanel} from "./ItemStockPanel.jsx";
-import { writeAccessMessage } from '../../api/writeAccess.js'
+import {writeAccessMessage} from '../../api/writeAccess.js'
+import {isMaxPage} from '../../utils/pagination.js'
 
 const pageSize = 20
-const kindLabels = { RETAIL: '판매 품목', INGREDIENT: '원재료' }
+const kindLabels = {RETAIL: '판매 품목', INGREDIENT: '원재료'}
 
 /** 점포별 활성 품목과 현재고를 조회하고, 점주의 품목 관리 동작을 연결한다. */
-export function ItemsPage({ account, storeId, onApiError }) {
+export function ItemsPage({account, storeId, onApiError}) {
     const [page, setPage] = useState(0)
     const [reload, setReload] = useState(0)
     const [listing, setListing] = useState({})
@@ -34,16 +35,18 @@ export function ItemsPage({ account, storeId, onApiError }) {
     const updateListedStock = useCallback(stock => {
         setListing(current => {
             const stocks = new Map(current.stocks)
-            updateStockRow(stocks, String(stock.itemId), { status: 'fulfilled', value: stock })
-            return { ...current, stocks }
+            updateStockRow(stocks, String(stock.itemId), {status: 'fulfilled', value: stock})
+            return {...current, stocks}
         })
     }, [])
 
     const accessCheck = useRef(null)
 
     useEffect(() => {
-        accessCheck.current = { pending: null, reported: false }
-        return () => { accessCheck.current = null }
+        accessCheck.current = {pending: null, reported: false}
+        return () => {
+            accessCheck.current = null
+        }
     }, [storeId, account?.role])
 
     /** 점원 조회가 거절되면 공통 화면에 알리고, 품목 404는 점포 접근을 한 번 더 확인한다. */
@@ -69,8 +72,10 @@ export function ItemsPage({ account, storeId, onApiError }) {
         }
 
         if (!check.pending) {
-            check.pending = listItems(storeId, { page: 0, size: 1 })
-                .finally(() => { check.pending = null })
+            check.pending = listItems(storeId, {page: 0, size: 1})
+                .finally(() => {
+                    check.pending = null
+                })
         }
 
         try {
@@ -86,9 +91,9 @@ export function ItemsPage({ account, storeId, onApiError }) {
         let active = true
         setListing({})
 
-        listItems(storeId, { page, size: pageSize }).then(async result => {
+        listItems(storeId, {page, size: pageSize}).then(async result => {
             if (!active) return
-            setListing(current => ({ ...current, result }))
+            setListing(current => ({...current, result}))
 
             // 한 행의 조회 실패가 목록 전체나 이미 받은 현재고를 지우지 않게 한다.
             const results = await Promise.allSettled(result.items.map(item =>
@@ -103,17 +108,19 @@ export function ItemsPage({ account, storeId, onApiError }) {
                     result.items.forEach((item, index) => {
                         updateStockRow(stocks, String(item.id), results[index])
                     })
-                    return { ...current, result, stocks }
+                    return {...current, result, stocks}
                 })
             }
         }).catch(error => {
             if (!active) return
-            setListing({ error })
+            setListing({error})
             // 목록 요청에는 품목 ID가 없으므로 여기서 발생한 404는 점포 접근 오류다.
             void reportItemReadError(error, true)
         })
 
-        return () => { active = false }
+        return () => {
+            active = false
+        }
     }, [storeId, page, reload, reportItemReadError])
 
     useEffect(() => {
@@ -122,14 +129,16 @@ export function ItemsPage({ account, storeId, onApiError }) {
 
         setItemDetail({})
         getItem(storeId, selection).then(item => {
-            if (active) setItemDetail({ item })
+            if (active) setItemDetail({item})
         }).catch(error => {
             if (!active) return
-            setItemDetail({ error })
+            setItemDetail({error})
             void reportItemReadError(error)
         })
 
-        return () => { active = false }
+        return () => {
+            active = false
+        }
     }, [storeId, selection, reload, reportItemReadError])
 
     function selectItem(itemId) {
@@ -159,7 +168,7 @@ export function ItemsPage({ account, storeId, onApiError }) {
             // 새 품목은 ID 내림차순 첫 페이지에서 찾을 수 있다.
             if (editor === 'create') setPage(0)
             setSelection(String(item.id))
-            setItemDetail({ item })
+            setItemDetail({item})
             setEditor(undefined)
             setReload(current => current + 1)
         } catch (error) {
@@ -219,40 +228,49 @@ export function ItemsPage({ account, storeId, onApiError }) {
                 <h2 className="text-xl font-bold">품목과 현재고</h2>
                 {!result && !listing.error && <StatusMessage>품목 목록을 불러오는 중입니다.</StatusMessage>}
                 {listing.error && <>
-                    <FormError error={listing.error} />
+                    <FormError error={listing.error}/>
                     <Button secondary onClick={() => setReload(current => current + 1)}>다시 조회</Button>
                 </>}
                 {result && result.items.length === 0 && <StatusMessage>표시할 활성 품목이 없습니다.</StatusMessage>}
                 {result && result.items.length > 0 && (
-                    <ItemList items={result.items} stocks={listing.stocks} disabled={busy} onSelect={selectItem} />
+                    <ItemList items={result.items} stocks={listing.stocks} disabled={busy} onSelect={selectItem}/>
                 )}
                 {result && (page > 0 || BigInt(result.totalElements) > BigInt(pageSize)) && (
                     <nav aria-label="품목 목록 페이지" className="flex flex-wrap items-center gap-3">
                         <Button secondary disabled={busy || page === 0} onClick={() => changePage(page - 1)}>이전</Button>
                         <span>{page + 1} 페이지</span>
                         <Button secondary
-                                disabled={busy || BigInt(result.totalElements) <= BigInt((page + 1) * pageSize)}
+                                disabled={busy || isMaxPage(page) || BigInt(result.totalElements) <= BigInt((page + 1) * pageSize)}
                                 onClick={() => changePage(page + 1)}>다음</Button>
                     </nav>
                 )}
             </section>
 
             {selection && !item && !itemDetail.error && <StatusMessage>품목 정보를 불러오는 중입니다.</StatusMessage>}
-            {itemDetail.error && <FormError error={itemDetail.error} />}
+            {itemDetail.error && <FormError error={itemDetail.error}/>}
             {item && (
                 <section className="panel">
                     <h2 className="text-xl font-bold">{item.name}</h2>
                     <dl className="grid gap-3 sm:grid-cols-3">
-                        <div><dt>품목 유형</dt><dd>{kindLabels[item.itemKind]}</dd></div>
-                        <div><dt>기준 단위</dt><dd>{item.baseUnit}</dd></div>
-                        <div><dt>기본 판매 단가</dt>
+                        <div>
+                            <dt>품목 유형</dt>
+                            <dd>{kindLabels[item.itemKind]}</dd>
+                        </div>
+                        <div>
+                            <dt>기준 단위</dt>
+                            <dd>{item.baseUnit}</dd>
+                        </div>
+                        <div>
+                            <dt>기본 판매 단가</dt>
                             <dd>{item.defaultSaleUnitPrice == null ? '미설정' : `${item.defaultSaleUnitPrice}원`}</dd>
                         </div>
                         {account?.role === 'OWNER' && <>
-                            <div><dt>부족 기준</dt>
+                            <div>
+                                <dt>부족 기준</dt>
                                 <dd>{item.shortageThreshold == null ? '미설정' : `${item.shortageThreshold} ${item.baseUnit}`}</dd>
                             </div>
-                            <div><dt>과잉 기준</dt>
+                            <div>
+                                <dt>과잉 기준</dt>
                                 <dd>{item.overstockThreshold == null ? '미설정' : `${item.overstockThreshold} ${item.baseUnit}`}</dd>
                             </div>
                         </>}
@@ -261,10 +279,10 @@ export function ItemsPage({ account, storeId, onApiError }) {
                         {canEdit && <Button secondary disabled={busy} onClick={() => setEditor('edit')}>품목 수정</Button>}
                         {canDelete && <Button secondary disabled={busy} onClick={removeItem}>품목 삭제</Button>}
                     </div>
-                    <FormError error={remove.error} />
+                    <FormError error={remove.error}/>
                     <ItemStockPanel key={selection} storeId={storeId} itemId={selection}
                                     canInitialize={canEdit} onStockChanged={updateListedStock}
-                                    onReadError={reportItemReadError} />
+                                    onReadError={reportItemReadError}/>
                 </section>
             )}
 
@@ -272,22 +290,24 @@ export function ItemsPage({ account, storeId, onApiError }) {
                 <ItemEditorForm key={editor === 'create' ? 'create' : `edit:${selection}`}
                                 item={editor === 'edit' ? item : undefined} disabled={!canEdit} onSave={saveItem}
                                 disabledMessage={entitlement === 'INACTIVE' ? '이용권이 만료되어 저장할 수 없습니다.' : undefined}
-                                onCancel={() => setEditor(undefined)} />
+                                onCancel={() => setEditor(undefined)}/>
             )}
         </section>
     )
 }
 
 /** 활성 품목과 현재고를 표시하고 행의 품목 버튼으로 상세를 선택한다. */
-function ItemList({ items, stocks, disabled, onSelect }) {
+function ItemList({items, stocks, disabled, onSelect}) {
     return (
         <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-                <thead><tr>
+                <thead>
+                <tr>
                     <th scope="col" className="px-3 py-2">품목</th>
                     <th scope="col" className="px-3 py-2">현재고</th>
                     <th scope="col" className="px-3 py-2">기준 단위</th>
-                </tr></thead>
+                </tr>
+                </thead>
                 <tbody>
                 {items.map(item => {
                     const stock = stocks?.get(String(item.id))

@@ -10,6 +10,7 @@ import { AccessErrorPage } from '../AccessErrorPage.jsx'
 import { OrderForm, PurchaseSelect, SupplierForm } from './PurchaseForms.jsx'
 import { canChangePurchase, invalid, validDate } from './purchaseForm.js'
 import { usePurchaseList } from './usePurchaseList.js'
+import {isMaxPage} from "../../utils/pagination.js";
 
 const emptyFilters = {}
 export function SuppliersPage(props) { return <PurchasePage {...props} /> }
@@ -133,7 +134,7 @@ function PurchasePage({ account, storeId, orders = false }) {
         <nav aria-label={`${label} 목록 페이지`} className="flex items-center gap-3">
           <Button secondary disabled={locked || list.pending || list.page === 0} onClick={() => list.setPage(list.page - 1)}>이전</Button>
           <span>{list.page + 1} 페이지 · 총 {String(list.result.totalElements)}건</span>
-          <Button secondary disabled={locked || list.pending || list.page >= 21474836 || BigInt(list.result.totalElements) <= BigInt((list.page + 1) * 20)} onClick={() => list.setPage(list.page + 1)}>다음</Button>
+          <Button secondary disabled={locked || list.pending || isMaxPage(list.page) || BigInt(list.result.totalElements) <= BigInt((list.page + 1) * 20)} onClick={() => list.setPage(list.page + 1)}>다음</Button>
         </nav>
       </>}
     </section>

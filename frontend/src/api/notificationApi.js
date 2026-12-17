@@ -2,8 +2,7 @@ import { requestWithSession } from '../auth/session.js'
 import { ApiError } from './ApiError.js'
 import { request } from './http.js'
 import { parseInventoryJson } from './inventoryJson.js'
-
-const MAX_NOTIFICATION_PAGE = 21_474_836n
+import {isMaxPage} from "../utils/pagination.js";
 
 function requestNotifications(path, method = 'GET') {
     return requestWithSession(accessToken => request(`/api/notifications${path}`, {
@@ -38,7 +37,7 @@ function validRead(data) {
 export function hasNextNotificationPage(data) {
     if (!data) return false
     const page = BigInt(data.page)
-    return page < MAX_NOTIFICATION_PAGE && (page + 1n) * BigInt(data.size) < BigInt(data.totalElements)
+    return !isMaxPage(page) && (page + 1n) * BigInt(data.size) < BigInt(data.totalElements)
 }
 
 /** 알림 한 페이지와 전체 미열람 건수를 조회한다. */

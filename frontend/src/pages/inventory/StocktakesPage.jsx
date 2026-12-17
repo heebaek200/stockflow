@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { validateReceiptFilters } from '../receipts/receiptForm.js'
 import { validateStocktakeQuantity } from './stocktakeForm.js'
+import { assertAllPagesAccessible, isMaxPage } from '../../utils/pagination.js'
 
 const pageSize = 20
 const catalogPageSize = 100
@@ -233,7 +234,7 @@ export function StocktakesPage({ account, storeId, onApiError }) {
     }
 
     const historyResult = history.result
-    const hasNext = historyResult
+    const hasNext = historyResult && !isMaxPage(historyPage)
         && (BigInt(historyPage) + 1n) * BigInt(historyResult.size) < BigInt(historyResult.totalElements)
 
     return (
@@ -360,6 +361,7 @@ function ConflictPanel({ conflict, saving, onRetry, onReload }) {
 /** 활성 품목 전체를 페이지 단위로 조회한다. */
 async function loadAllItems(storeId) {
     const first = await listItems(storeId, { page: 0, size: catalogPageSize })
+    assertAllPagesAccessible(first.totalElements, catalogPageSize)
     const items = [...first.items]
     const pageCount = Math.ceil(Number(first.totalElements) / catalogPageSize)
     for (let page = 1; page < pageCount; page += 1) {

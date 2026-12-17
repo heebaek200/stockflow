@@ -5,8 +5,8 @@ import {Button} from '../../components/ui/Button.jsx'
 import {StatusMessage} from '../../components/ui/StatusMessage.jsx'
 import {AdjustmentForm} from '../inventory/AdjustmentForm.jsx'
 import {validateReceiptFilters} from './receiptForm.js'
+import {isMaxPage} from "../../utils/pagination.js";
 
-const maxPage = 21_474_836
 const receiptTime = new Intl.DateTimeFormat('ko-KR', {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -59,7 +59,7 @@ export function ReceiptHistory({
     }
 
     // 전체 건수는 64비트일 수 있으므로 Number로 변환하지 않고 비교한다.
-    const hasNext = result && page < maxPage
+    const hasNext = result && !isMaxPage(page)
         && (BigInt(page) + 1n) * BigInt(result.size) < BigInt(result.totalElements)
     const fields = (filterError ?? listing.error)?.fields
 

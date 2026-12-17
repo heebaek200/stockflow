@@ -9,10 +9,12 @@ import { toSceneStores } from '../../components/three/sceneLayout.js'
 import { StoreCard } from './StoreCard.jsx'
 import { markStoreSelected } from './storeSelectionState.js'
 import { openStoreSelection } from './storeSelectionNavigation.js'
+import { assertAllPagesAccessible } from '../../utils/pagination.js'
 
 async function fetchStores() {
   const first = await listStores({ page: 0, size: 100 })
   let items = first.items ?? []
+  assertAllPagesAccessible(first.totalElements ?? items.length, first.size)
   const count = Math.ceil((first.totalElements ?? items.length) / first.size)
   for (let page = 1; page < count; page += 1) items = items.concat((await listStores({ page, size: first.size })).items ?? [])
   return items

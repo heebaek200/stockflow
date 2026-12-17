@@ -1,6 +1,7 @@
 import { requestWithSession } from '../auth/session.js'
 import { request } from './http.js'
 import { inventoryJsonInteger, parseInventoryJson } from './inventoryJson.js'
+import { assertAllPagesAccessible, isMaxPage } from '../utils/pagination.js'
 
 /** 공통 인증과 정수 정밀도 보존 처리를 재사용한다. */
 function send(path, options = {}) {
@@ -32,7 +33,8 @@ export async function loadChoices(list) {
   const items = []
   for (let page = 0; ; page += 1) {
     const result = await list({ page, size: 100 })
+    assertAllPagesAccessible(result.totalElements, result.size ?? 100)
     items.push(...result.items)
-    if (BigInt((page + 1) * 100) >= BigInt(result.totalElements) || !result.items.length) return items
+    if (isMaxPage(page) || BigInt((page + 1) * 100) >= BigInt(result.totalElements) || !result.items.length) return items
   }
 }
