@@ -1,0 +1,65 @@
+@layer components {
+  /* 점포 전체 지표는 색상과 명칭을 같이 사용하고 선택한 조건을 테두리로 구분한다. */
+  .item-create::before { content: '+'; font-size: 1.2em; line-height: 1; }
+  .stock-metric, .stock-badge { --tone: var(--color-accent); --tint: var(--color-highlight); }
+  .stock-metric[data-stock=normal] { --tone: var(--color-info); --tint: var(--color-info-soft); }
+  [data-stock=low] { --tone: var(--color-warning); --tint: var(--color-warning-soft); }
+  .stock-metric[data-stock=high] { --tone: var(--color-excess); --tint: var(--color-excess-soft); }
+  .stock-badge[data-stock=low] { --tone: var(--color-danger); --tint: var(--color-danger-soft); }
+  .stock-badge[data-stock=high] { --tone: var(--color-warning); --tint: var(--color-warning-soft); }
+  .stock-metric {
+    @apply grid min-w-0 gap-1 rounded-panel border p-3 text-left text-sm shadow-xs hover:no-underline sm:px-[18px] sm:py-[15px];
+    background: linear-gradient(110deg, var(--tint), color-mix(in srgb, var(--tint) 52%, var(--color-surface)));
+    border-color: color-mix(in srgb, var(--tone) 16%, var(--color-surface));
+    color: var(--tone);
+  }
+  .stock-metric:hover, .stock-metric[aria-pressed=true]:not([data-stock=all]) { border-color: currentColor; }
+  .stock-metric strong { @apply text-xl font-extrabold tracking-tight text-ink sm:text-[28px] sm:leading-9; }
+  .stock-metric small { @apply ml-1 text-xs font-semibold sm:text-sm; }
+  .item-glyph { @apply inline-grid size-[26px] shrink-0 place-items-center rounded-control bg-highlight text-accent; }
+  .stock-metric .item-glyph { background: color-mix(in srgb, var(--tone) 10%, var(--tint)); color: inherit; }
+  .stock-badge {
+    @apply inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold whitespace-nowrap;
+    background: var(--tint);
+    color: var(--tone);
+  }
+  .stock-badge::before { content: ''; @apply size-1.5 rounded-full bg-current; }
+
+  /* 목록의 보조 열은 좁은 화면에서 상세 창으로 옮긴다. */
+  .item-filters { @apply grid w-full grid-cols-2 gap-2 text-sm sm:w-auto sm:grid-cols-[minmax(10rem,15rem)_7rem_7rem]; }
+  .item-filters .field { @apply min-h-10 py-2; }
+  .item-table { @apply w-full table-fixed text-right text-[13px] sm:text-sm; overflow-wrap: anywhere; }
+  .item-table tr { @apply border-t border-line; }
+  .item-table th, .item-table td { @apply px-2 py-2.5 sm:px-3; }
+  .item-table thead th { @apply text-xs font-semibold sm:text-[13px]; }
+  .item-table tr > :first-child { @apply w-[46%] pl-2 text-left sm:w-[30%] sm:pl-5 md:w-[26%]; }
+  .item-table tr > :last-child { @apply w-[4.8rem] pr-2 sm:w-[6rem] sm:pr-5; }
+  .item-table tbody th { @apply py-0; }
+  .item-table button { @apply flex min-h-12 w-full items-center gap-1.5 py-1.5 text-left font-semibold hover:text-accent sm:gap-2; }
+  .item-table button span:last-child { @apply min-w-0; }
+  .item-table .item-extra { @apply hidden sm:table-cell; }
+  .item-table .item-limit { @apply hidden md:table-cell; }
+  .item-pages { @apply flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-xs text-muted sm:px-5 sm:text-sm; }
+  .item-pages nav { @apply gap-2 text-xs font-semibold text-ink sm:gap-4 sm:text-sm; }
+  .item-pages .action { @apply min-h-9 px-2.5 py-1 text-xs sm:text-sm; }
+
+  .item-overview { @apply rounded-panel bg-canvas p-3 sm:p-4; }
+  .item-overview dl { @apply mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-line pt-3 text-sm sm:gap-x-6; }
+  .item-overview dl > div { @apply flex min-w-0 flex-col sm:flex-row sm:flex-wrap sm:justify-between sm:gap-1; }
+  .item-overview dt { @apply text-[13px] text-muted; }
+  .item-overview dd { @apply font-semibold; }
+  .item-actions { @apply flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4; }
+  .item-actions .action { @apply min-w-0 flex-1 px-2 text-[13px] sm:flex-none sm:px-4 sm:text-sm; }
+  .item-actions .action svg { @apply hidden min-[365px]:block; }
+  .movement-tabs { @apply grid grid-cols-4 gap-1 rounded-panel bg-canvas p-1; }
+  .movement-tabs button { @apply min-h-9 rounded-control text-sm font-semibold text-muted hover:bg-highlight; }
+  .movement-tabs button[aria-selected=true] { @apply bg-primary text-on-primary; }
+  .movement-panel { @apply mt-1 h-40 overflow-y-auto overscroll-contain; }
+  .movement-panel table { @apply w-full table-fixed text-[13px] font-medium; }
+  .movement-panel tr { @apply grid min-h-[3.25rem] grid-cols-[1.7fr_1fr] items-center gap-x-1 py-2 sm:grid-cols-[1fr_1.4fr_1fr]; }
+  .movement-panel tr + tr { @apply border-t border-line; }
+  .movement-panel td:first-child { @apply flex items-center gap-1.5; }
+  .movement-panel td:first-child svg { @apply text-muted; }
+  .movement-panel td:nth-child(2) { @apply pl-5 text-xs text-muted sm:pl-0 sm:text-center; }
+  .movement-panel td:last-child { @apply col-start-2 row-span-2 row-start-1 text-right text-sm font-bold sm:col-start-3 sm:row-span-1; }
+}

@@ -3,6 +3,7 @@ import test from 'node:test'
 import React, { act } from 'react'
 import { JSDOM } from 'jsdom'
 import { createServer } from 'vite'
+import { dialogHarness } from './support/dialogs.js'
 
 const dom = new JSDOM('<div id="root"></div>', { url: 'https://localhost/stores/21/settings' })
 const { window } = dom
@@ -19,6 +20,7 @@ const [{ StoreSettingsPage }, { UsageClosurePanel }, { signIn }] = await Promise
   vite.ssrLoadModule('/src/pages/stores/UsageClosurePanel.jsx'),
   vite.ssrLoadModule('/src/auth/session.js'),
 ])
+await dialogHarness(vite, window)
 test.after(async () => { await vite.close(); window.close() })
 const target = document.getElementById('root')
 const initial = { lookbackDays: 28, coverageDays: 7, leadTimeDays: null, shelfLifeDays: null, forecastBasis: 'DAILY_AVERAGE', safetyStockBasis: 'DAILY_CONSUMPTION_PERCENT', safetyStockRate: 0.4, minimumOrderQuantity: 1, orderMultiple: 1 }
@@ -26,7 +28,7 @@ const catalog = [{ id: 1, name: '품목 A', baseUnit: 'G' }, { id: 2, name: '품
 const ok = data => Response.json({ data })
 const fail = code => Response.json({ code, message: code, errors: [] }, { status: code === 'ENTITLEMENT_REQUIRED' ? 403 : code === 'RESOURCE_NOT_FOUND' ? 404 : 500 })
 const field = label => [...target.querySelectorAll('label')].find(node => node.textContent.trim().startsWith(label))?.control
-const button = text => [...target.querySelectorAll('button')].find(node => node.textContent === text)
+const button = text => [...(target.querySelector('dialog[open]') ?? target).querySelectorAll('button')].find(node => node.textContent === text)
 async function fill(label, value) {
   const input = field(label)
   assert.ok(input, label)
@@ -68,6 +70,11 @@ async function mount(t, { closure = false, entitlement = 'ACTIVE', hash = '', co
   }))
   t.after(async () => { await act(async () => root.unmount()); assert.deepEqual(unexpected, []) })
   await act(async () => render('21'))
+  if (closure) {
+    assert.equal(calls.some(([url]) => url.endsWith('/closure')), false)
+    await click('소비 입력 마감')
+    assert.ok(target.querySelector('dialog[open]'))
+  }
   return { calls, store: async id => { await act(async () => render(id)) } }
 }
 
@@ -346,11 +353,11 @@ test('갱신 목록의 순서가 바뀌어도 자동 선택된 정상 품목과 
   assert.equal(editor.value, 'NET_SALES / 23')
 })
 
-for (const hash of ['', '#reorder-settings']) test(`${hash || '일반 설정'} 진입은 렌더 후 필요한 경우에만 한 번 스크롤한다`, async t => {
+for (const hash of ['', '#reorder-settings', '#stock-alerts', '#turnover-settings', '#season-settings']) test(`${hash || '일반 설정'} 진입은 렌더 후 필요한 경우에만 한 번 스크롤한다`, async t => {
   const scrolls = []
   window.HTMLElement.prototype.scrollIntoView = function () { scrolls.push(this.id) }
   await mount(t, { hash })
-  assert.deepEqual(scrolls, hash ? ['reorder-settings'] : [])
+  assert.deepEqual(scrolls, hash ? [hash.slice(1)] : [])
   await fill('추천 설정 품목', '1')
   assert.equal(scrolls.length, hash ? 1 : 0)
 })

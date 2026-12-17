@@ -39,3 +39,54 @@ npm run dev:mock --prefix frontend
 4. 기존 `TextField`, `Button`, `StatusMessage`를 조합합니다. 필드 오류는 `error?.fields?.필드명`을 해당 입력에 넘기고, 요청 전체 오류는 `FormError`에 넘깁니다. 조회 화면의 로딩·실패·성공은 [AccountPage.jsx](src/pages/account/AccountPage.jsx)를 참고합니다.
 5. [routes.js](src/app/routes.js)에 화면 경로를 추가하고 [App.jsx](src/app/App.jsx)의 페이지 목록에 등록합니다. 백엔드가 준비 전이면 [authMock.js](mocks/authMock.js)처럼 목 응답을 만들고, [목 API 경로 목록](mocks/routes.js)에 API 접두어와 함수를 등록합니다.
 6. `npm test --prefix frontend`와 `npm run build --prefix frontend`가 통과하는지 확인합니다. 백엔드가 연결되면 실제 응답으로도 같은 화면 흐름을 확인합니다.
+
+## 공통 UI
+
+색상과 간격은 [style.css](src/style.css)의 의미별 토큰을 사용합니다. 최초 모드는 시스템 설정을 따르고 [화면 모드 버튼](src/components/ui/ThemeToggle.jsx)으로 고른 값은 브라우저에 저장합니다.
+
+| 용도 | 적용 기준 |
+|---|---|
+| 화면·패널 | `bg-canvas`, `bg-surface`, `text-ink`, `text-muted`, `border-line`. 제목은 `page-title`, 콘텐츠 묶음은 `panel`, 간격은 `gap-section`을 사용합니다. |
+| [Button](src/components/ui/Button.jsx) | 기본은 `type="button"`입니다. 제출은 `type="submit"`, 보조 동작은 `secondary`, 되돌리기 어려운 동작은 `danger`, 처리 중에는 `disabled`를 지정합니다. 페이지 이동에는 `<a>`를 사용합니다. |
+| [TextField](src/components/forms/TextField.jsx) | `label`, `name`, `type`, `error`와 기본 입력 속성을 전달합니다. 단위는 `suffix`, 업무별 선택 목록과 복합 입력에는 `field`를 사용합니다. |
+| [StatusMessage·StatusBadge](src/components/ui/StatusMessage.jsx) | 안내·조회 중·결과 없음·성공·주의·오류에 각각 `kind="info"`, `loading`, `empty`, `success`, `warning`, `error`를 사용합니다. 짧은 상태명은 배지로 표시합니다. |
+| [Icon](src/components/ui/Icon.jsx) | `name`과 선택 속성 `size`로 아이콘을 표시합니다. 아이콘만 있는 버튼에는 동작을 나타내는 `aria-label`을 지정합니다. |
+| [DetailDialog](src/components/ui/DetailDialog.jsx) | 상세 조회·편집에는 `title`, `onClose`를 전달합니다. 저장 중에는 `busy`, 편집 시작 위치는 `focusSelector`, 원래 버튼이 사라질 때의 복귀 위치는 `fallbackSelector`로 지정합니다. |
+| [차트](src/components/charts/MonthlyBarChart.jsx) | 캔버스는 [useTheme](src/components/ui/theme.js)으로 모드 변화를 구독하고 CSS 변수에서 색상을 읽습니다. 모드 변경 시 업무 화면을 다시 마운트하지 않습니다. |
+
+[입력·이력 화면](src/pages/inventory/EntryLayout.jsx)은 `EntryLayout`의 `title`과 `history`로 구성합니다. 이력이 없는 점원 작업은 `history`를 생략합니다. 재고 증감 미리보기와 차트처럼 업무에 특화된 배치는 해당 화면의 CSS에서 공통 색상·간격을 사용합니다.
+
+### 공통 레이아웃
+
+[AppLayout](src/components/layout/AppLayout.jsx)은 현재 경로와 확인된 계정·점포 정보를 [헤더](src/components/layout/AppHeader.jsx)와 [탐색 메뉴](src/components/layout/Navigation.jsx)에 전달합니다. 화면 너비 64rem부터 왼쪽 사이드바를 사용하고, 그보다 좁으면 헤더에서 같은 메뉴를 엽니다.
+
+새 메뉴는 [경로](src/app/routes.js)와 [화면 접근 조건](src/app/App.jsx)을 확인한 뒤 [layoutNavigation](src/components/layout/layoutNavigation.js)에 추가합니다. 상세·수정 경로는 소속 메뉴를 선택하고, 점원의 업무 링크는 확인된 배정 점포 ID로 만듭니다.
+
+### [안내·확인 대화상자](src/components/ui/Dialogs.jsx)
+
+`useDialog(targetId)`는 호출 화면이 사라지거나 대상이 바뀌면 대기 중인 확인을 취소합니다. `alert`는 확인 또는 Esc로 완료되고 `confirm`은 확인 버튼에서만 `true`를 반환합니다. 삭제에는 `useDeleteConfirmation(targetId)`를 사용합니다. 되돌리기 어려운 동작은 `danger: true`로 취소 버튼에 초기 포커스를 둡니다.
+
+```jsx
+const { alert, confirm } = useDialog(targetId)
+
+async function handleSave() {
+  if (!await confirm('변경 사항을 저장할까요?', { title: '저장 확인' })) return
+  await save(targetId)
+  await alert('저장했습니다.')
+}
+```
+
+환불은 [BillingPage](src/pages/billing/BillingPage.jsx)처럼 확인 대기부터 중복을 차단하고 신규 요청을 확인한 뒤에만 키를 준비합니다. 미확정 건은 기존 키로 재확인합니다.
+
+### 브라우저 검증
+
+프런트엔드 빌드 후 `frontend/`에서 `node e2e/commonUi.mjs`를 실행합니다. Playwright와 Chromium이 필요합니다. 별도 설치 경로는 `UI_TEST_PLAYWRIGHT_MODULE`, 설치된 Chrome은 `UI_TEST_BROWSER_CHANNEL=chrome`으로 지정합니다. 로컬 빌드와 모의 응답으로 320·390·768·1024·1440px에서 다음 동작을 검사합니다.
+
+- 역할별 메뉴·알림·접근 안내, 모드 전환, 차트, 파비콘, 입력 유지와 환불 확인
+- [대시보드](e2e/dashboard.mjs)의 전년 동월 비교·단위별 순위·회전율 상세·부족 재고 이동과 점주 전용 소비 마감·해제
+- 품목 검색·변동 이력·실사 진입, 판매·출고의 버튼과 링크에 마우스를 올리거나 키보드로 이동할 때의 표시, 재고 업무별 배치와 저장 확인
+- [발주·거래처·추천](e2e/purchase.mjs)의 다품목 발주·이력 수정 중 초안 유지, 거래처 등록·수정·삭제, 추천 조건과 산정 결과, 메뉴·본문·방문 기록 이동과 점포·역할별 접근
+- [점포·점원·설정·계정](e2e/management.mjs)의 점포 선택·첫 설정 이동, 설정별 저장, 배정 회수·복원, 계정 관리와 비밀번호 변경 후 재로그인
+- [게시판·알림·결제·환불](e2e/boardBilling.mjs)의 검색·목록 복귀, 글·댓글 편집 권한, 읽음 처리, 결제 결과 확인과 새로고침 후 동일한 키로 환불 재확인
+
+점포·점원·설정·계정만 검증할 때는 `UI_TEST_MANAGEMENT_ONLY=1`, 게시판·알림·결제·환불만 검증할 때는 `UI_TEST_BOARD_BILLING_ONLY=1`을 지정합니다. 기본 검사는 3D를 사용할 수 없는 환경에서 카드로 점포를 선택합니다. `UI_TEST_THREE_BUILD`에 로컬 Three.js 0.187.0의 `build` 디렉터리를 지정하면 3D 장면의 키보드 선택도 검사합니다.

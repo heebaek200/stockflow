@@ -1,3 +1,4 @@
+import { dialogHarness } from './support/dialogs.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import React, {act} from 'react'
@@ -24,13 +25,16 @@ const [{StockDeductionPage}, {signIn}] = await Promise.all([
   vite.ssrLoadModule('/src/pages/inventory/StockDeductionPage.jsx'),
   vite.ssrLoadModule('/src/auth/session.js'),
 ])
+const dialogs = await dialogHarness(vite, window)
 const mountPoint = document.getElementById('root')
 const account = {accountId: 1, role: 'OWNER', ownerContext: {entitlementState: 'ACTIVE'}}
 const ok = data => Response.json({status: 200, code: 'SUCCESS', message: 'ok', data, errors: [], traceId: 'test'})
 
 async function clickButton(button) {
   assert.ok(button)
+  const save = button.textContent === '판매 저장'
   await act(async () => button.click())
+  if (save) await dialogs.accept('저장')
 }
 
 async function fill(input, value) {
@@ -89,7 +93,7 @@ test('늦은 이전 판매 정정 성공은 현재 판매 폼의 입력과 오�
     await act(async () => root.unmount())
     assert.deepEqual(unexpected, [])
   })
-  await act(async () => root.render(React.createElement(StockDeductionPage, {account, storeId: '21', mode: 'sale'})))
+  await act(async () => root.render(dialogs.wrap(React.createElement(StockDeductionPage, {account, storeId: '21', mode: 'sale'}))))
   await new Promise(resolve => setTimeout(resolve, 0))
 
   const detailButtons = () => [...mountPoint.querySelectorAll('tbody button')]
@@ -171,7 +175,7 @@ test('취소로 갱신된 현재고는 늦게 도착한 오래된 신규 판매 
     await act(async () => root.unmount())
     assert.deepEqual(unexpected, [])
   })
-  await act(async () => root.render(React.createElement(StockDeductionPage, {account, storeId: '21', mode: 'sale'})))
+  await act(async () => root.render(dialogs.wrap(React.createElement(StockDeductionPage, {account, storeId: '21', mode: 'sale'}))))
   await new Promise(resolve => setTimeout(resolve, 0))
 
   await fill(mountPoint.querySelector('input[name="quantity"]'), '1')
@@ -239,7 +243,7 @@ test('늦은 신규 판매 응답은 다른 품목의 판매 상세 현재고 �
     await act(async () => root.unmount())
     assert.deepEqual(unexpected, [])
   })
-  await act(async () => root.render(React.createElement(StockDeductionPage, {account, storeId: '21', mode: 'sale'})))
+  await act(async () => root.render(dialogs.wrap(React.createElement(StockDeductionPage, {account, storeId: '21', mode: 'sale'}))))
   await new Promise(resolve => setTimeout(resolve, 0))
 
   await fill(mountPoint.querySelector('input[name="quantity"]'), '1')
@@ -257,4 +261,67 @@ test('늦은 신규 판매 응답은 다른 품목의 판매 상세 현재고 �
   assert.match(mountPoint.textContent, /판매 상세 #32/)
   assert.match(mountPoint.textContent, /배 · 22 개/)
   assert.doesNotMatch(mountPoint.textContent, /사과 · 7 개/)
+})
+
+test('출고는 선택한 품목의 소비·폐기만 표시하고 재고 부족을 해소한 뒤 한 번만 저장한다', async context => {
+  sessionStorage.clear()
+  const token = Buffer.from(JSON.stringify({sid: crypto.randomUUID()})).toString('base64url')
+  const items = [{id: 7, name: '원두', itemKind: 'INGREDIENT', baseUnit: 'G'},
+    {id: 8, name: '우유', itemKind: 'INGREDIENT', baseUnit: 'ML'}]
+  const delayed = Promise.withResolvers()
+  const bodies = []
+  const unexpected = []
+  const stock = {itemId: 8, quantity: '9007199254740993', unit: 'ML', version: 4}
+  const movement = (type, id) => ({id, version: id, type, occurredAt: '2026-12-17T01:00:00Z', quantityDelta: -id})
+  context.mock.method(globalThis, 'fetch', async (url, options) => {
+    const path = new URL(url, window.location.origin).pathname
+    if (path === '/api/auth/owners/login') return ok({accessToken: `test.${token}.test`, expiresIn: 900})
+    if (path === '/api/auth/me') return ok(account)
+    if (path.endsWith('/items')) return ok({items, totalElements: 2})
+    if (path.endsWith('/7/stock')) return ok({itemId: 7, quantity: 2, unit: 'G', version: 2})
+    if (path.endsWith('/7/stock/movements')) return delayed.promise
+    if (path.endsWith('/8/stock')) return ok(stock)
+    if (path.endsWith('/8/stock/movements')) return ok({stock, items: [
+      movement('CONSUMPTION_ISSUE', 1), movement('SALE', 2), movement('CORRECTION', 3), movement('OTHER_ISSUE', 4),
+    ]})
+    if (options.method === 'POST' && path.endsWith('/issues')) {
+      bodies.push(options.body)
+      return ok({id: 33, stock: {...stock, quantity: 1, version: 5}})
+    }
+    unexpected.push(url)
+    return new Response(null, {status: 500})
+  })
+  await signIn('owner', {})
+  const root = createRoot(mountPoint)
+  context.after(async () => {
+    await act(async () => root.unmount())
+    assert.deepEqual(unexpected, [])
+  })
+  await act(async () => root.render(dialogs.wrap(React.createElement(StockDeductionPage, {account, storeId: '21', mode: 'issue'}))))
+  const quantity = mountPoint.querySelector('[name="quantity"]')
+  const submit = quantity.form.querySelector('[type="submit"]')
+  await fill(quantity, '3')
+  assert.ok(submit.disabled)
+  assert.match(mountPoint.textContent, /재고 부족/)
+  const item = quantity.form.elements.itemId
+  await act(async () => {
+    item.value = '8'
+    item.dispatchEvent(new window.Event('change', {bubbles: true}))
+  })
+  await act(async () => delayed.resolve(ok({items: [movement('OTHER_ISSUE', 99)]})))
+  const rows = [...mountPoint.querySelectorAll('.entry-table tbody tr')]
+  assert.equal(rows.length, 2)
+  assert.match(rows[0].textContent, /우유.*4mL폐기·분실/)
+  assert.match(rows[1].textContent, /우유.*1mL소비/)
+  await fill(quantity, '9007199254740992')
+  assert.match(mountPoint.querySelector('.entry-balance').textContent, /출고 후1 mL/)
+  await clickButton(quantity.form.elements.loss)
+  await clickButton(submit)
+  assert.equal(bodies.length, 0)
+  await dialogs.accept('저장')
+  assert.equal(bodies.length, 1)
+  assert.match(bodies[0], /"quantity":9007199254740992/)
+  assert.equal(JSON.parse(bodies[0]).loss, true)
+  assert.equal(quantity.form.elements.loss.checked, false)
+  assert.match(mountPoint.querySelector('.entry-balance').textContent, /현재고 1 mL/)
 })

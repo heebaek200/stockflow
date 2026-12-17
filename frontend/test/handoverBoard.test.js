@@ -1,3 +1,4 @@
+import { dialogHarness } from './support/dialogs.js'
 import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
 import React, { act } from 'react'
@@ -17,6 +18,7 @@ globalThis.BroadcastChannel = class { addEventListener() {} postMessage() {} clo
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const { createRoot } = await import('react-dom/client')
 const vite = await createServer({ server: { middlewareMode: true, ws: false, hmr: false }, appType: 'custom' })
+const dialogs = await dialogHarness(vite, window)
 const { App } = await vite.ssrLoadModule('/src/app/App.jsx')
 const { signIn } = await vite.ssrLoadModule('/src/auth/session.js')
 const { createHandoverBoard } = await vite.ssrLoadModule('/src/api/handoverBoardApi.js')
@@ -62,10 +64,10 @@ async function mount(t, { path = '/stores/21/handover-posts', role = 'STAFF', re
   })
   await signIn(role === 'STAFF' ? 'staff' : 'owner', {})
   const root = createRoot(target)
-  await act(async () => root.render(React.createElement(App)))
+  await act(async () => root.render(dialogs.wrap(React.createElement(App))))
   t.after(async () => { await act(async () => root.unmount()) })
   return { calls, setAccount: value => { current = value },
-    render: async path => { history.replaceState(null, '', path); await act(async () => root.render(React.createElement(App))) } }
+    render: async path => { history.replaceState(null, '', path); await act(async () => root.render(dialogs.wrap(React.createElement(App)))) } }
 }
 
 test('인수인계 경로와 점포별 복귀 주소 및 말머리를 검증한다', () => {
@@ -125,8 +127,8 @@ test('배정 회수 시 재조회 403을 권한 오류로 표시하고 기존 �
     request: (url, options) => blocked && options.method === 'DELETE' ? fail('ACCESS_DENIED') : undefined })
   env.setAccount(fail('ACCESS_DENIED'))
   blocked = true
-  t.mock.method(window, 'confirm', () => true)
   await act(async () => button('삭제').click())
+  await dialogs.accept()
   assert.match(target.textContent, /권한 없음/)
   assert.doesNotMatch(target.textContent, /테스트 가게|이전 글/)
 })
@@ -169,8 +171,8 @@ test('권한 재확인 응답을 기다리는 동안에도 이전 점포명과 �
     request: (url, options) => blocked && options.method === 'DELETE' ? fail('ACCESS_DENIED') : undefined })
   env.setAccount(() => late.promise)
   blocked = true
-  t.mock.method(window, 'confirm', () => true)
   await act(async () => button('삭제').click())
+  await dialogs.accept()
   assert.match(target.textContent, /접근 상태를 확인/)
   assert.doesNotMatch(target.textContent, /테스트 가게|이전 글|본문/)
   await act(async () => late.resolve(fail('ACCESS_DENIED')))
@@ -248,8 +250,8 @@ test('게시판 ACCESS_DENIED 이후에는 현재 계정을 한 번 새로 조�
   const previous = env.calls.filter(c => c.url === '/api/auth/me').length
   env.setAccount(fail('ACCESS_DENIED'))
   blocked = true
-  t.mock.method(window, 'confirm', () => true)
   await act(async () => button('삭제').click())
+  await dialogs.accept()
   assert.equal(env.calls.filter(c => c.url === '/api/auth/me').length - previous, 1)
   assert.match(target.textContent, /권한 없음/)
   assert.equal(target.querySelector('a[href="/stores/21/work"]'), null)

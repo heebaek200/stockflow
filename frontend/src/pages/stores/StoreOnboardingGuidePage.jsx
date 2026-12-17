@@ -1,3 +1,6 @@
+import { EntryCard } from '../inventory/EntryLayout.jsx'
+import { Icon } from '../../components/ui/Icon.jsx'
+import { cafeTemplates } from './recommendationSettingsState.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { routes } from '../../app/routes.js'
 import { confirmStoreOnboardingStep, getStoreOnboarding } from '../../api/storeApi.js'
@@ -63,64 +66,67 @@ export function StoreOnboardingGuidePage({ account, storeId }) {
     }))
   }
 
-  return (
-    <section className="space-y-6">
+  const ready = !loading && !loadError
+  const expired = entitlementState === 'INACTIVE'
+  return <section className="management-page">
+    <header className="management-title">
+      <h1 className="page-title">첫 설정</h1>
+      {ready && <a className="management-link" href={routes.storeDashboard(storeId)}>대시보드로 이동<Icon name="right" size={16} /></a>}
+    </header>
+    {(entitlementState === 'NOT_PURCHASED' || expired) && <div className="onboarding-notice">
       <div>
-        <p className="mb-2 text-sm font-semibold tracking-wide text-[#53745d]">GETTING STARTED</p>
-        <h1 className="page-title">첫 설정</h1>
-        <p className="mt-2 text-sm text-[#5d6f62]">서버에 저장된 진행 상태를 확인하고 남은 설정을 이어서 진행하세요.</p>
+        <h2 className="font-bold">{expired ? '이용권이 만료되어 설정 변경이 제한됩니다' : '설정을 마치고 운영을 시작하세요'}</h2>
+        <p className="management-hint">{expired ? '이용권을 재결제한 후 첫 설정을 변경할 수 있습니다.'
+          : '첫 결제 전에는 점포 설정과 결제를 이용할 수 있습니다. 운영 기록과 새 추천은 이용권 결제 후 사용할 수 있습니다.'}</p>
       </div>
+      <a className="action action-primary" href={routes.billing}>{expired ? '이용권 재결제' : '이용권 결제'}</a>
+    </div>}
 
-      {entitlementState === 'NOT_PURCHASED' && <div className="rounded-2xl border border-[#dce4dc] bg-white p-5">
-        <h2 className="font-bold">설정을 마치고 운영을 시작하세요</h2>
-        <p className="mt-1 text-sm text-[#5d6f62]">첫 결제 전에는 점포 설정과 결제를 이용할 수 있습니다. 운영 기록과 새 추천은 이용권 결제 후 사용할 수 있습니다.</p>
-        <a className="mt-3 inline-flex rounded-lg bg-[#204d35] px-4 py-2 text-sm font-semibold text-white" href={routes.billing}>이용권 결제</a>
-      </div>}
-      {entitlementState === 'INACTIVE' && <div className="rounded-2xl border border-[#dce4dc] bg-white p-5">
-        <h2 className="font-bold">이용권이 만료되어 설정 변경이 제한됩니다</h2>
-        <p className="mt-1 text-sm text-[#5d6f62]">이용권을 재결제한 후 첫 설정을 변경할 수 있습니다.</p>
-        <a className="mt-3 inline-flex rounded-lg bg-[#204d35] px-4 py-2 text-sm font-semibold text-white" href={routes.billing}>이용권 재결제</a>
-      </div>}
-
-      <section className="rounded-2xl border border-[#dce4dc] bg-white p-5" aria-labelledby="cafe-template-title">
-        <h2 id="cafe-template-title" className="font-bold">카페 운영 템플릿</h2>
-        <p className="mt-1 text-sm text-[#5d6f62]">품목별 보관 유형에 맞는 발주 추천 기본값을 적용하고, 점포 설정에서 조정할 수 있습니다.</p>
-        <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-          <li className="rounded-lg bg-[#f5f7f3] p-3"><strong className="block">초신선·고회전</strong><span>28일 참조 · 3일 커버 · 안전재고 25%</span></li>
-          <li className="rounded-lg bg-[#f5f7f3] p-3"><strong className="block">중기 보관</strong><span>28일 참조 · 7일 커버 · 안전재고 40%</span></li>
-          <li className="rounded-lg bg-[#f5f7f3] p-3"><strong className="block">장기 보관·부자재</strong><span>56일 참조 · 14일 커버 · 안전재고 75%</span></li>
+    <div className="onboarding-grid">
+      <EntryCard heading="시작 체크리스트" icon="checklist" tools={ready && <span className="management-count">{completedCount}/{steps.length} 완료</span>}>
+        {loading && <StatusMessage kind="loading">설정 진행 상태를 불러오는 중입니다.</StatusMessage>}
+        {!loading && loadError && <>
+          <FormError error={loadError} />
+          <p className="management-hint">완료 상태를 확인하지 못했습니다. 기존 설정은 그대로 보존됩니다.</p>
+          <Button secondary onClick={() => setReloadKey(value => value + 1)}>다시 불러오기</Button>
+        </>}
+        {ready && <>
+          <progress aria-label="첫 설정 진행률" max={steps.length} value={completedCount} />
+          <ol className="setup-steps">
+            {steps.map((step, index) => {
+              const complete = Boolean(step.completedAt)
+              return <li key={step.code}>
+                <span className="step-symbol" data-complete={complete} aria-label={complete ? '완료' : `${index + 1}단계`}>
+                  {complete ? <Icon name="check" /> : index + 1}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-bold">{step.title}</h3>
+                    <span className={complete ? 'text-xs text-accent' : 'text-xs text-muted'} role="status">{complete ? '완료' : '입력 필요'}</span>
+                  </div>
+                  <p className="management-hint">{step.description}</p>
+                  {action.errorCode === step.code && action.error && <FormError error={action.error} />}
+                </div>
+                {!complete && <div className="step-tools">
+                  <a className="management-link" href={step.href(storeId)}>설정 열기<Icon name="right" size={15} /></a>
+                  <StoreOnboardingConfirmationButton account={account} step={step} action={action} onConfirm={confirm} />
+                </div>}
+              </li>
+            })}
+          </ol>
+          {completedCount === steps.length && <StatusMessage kind="success">첫 설정을 모두 완료했습니다. 점포 대시보드에서 운영 현황을 확인할 수 있습니다.</StatusMessage>}
+        </>}
+      </EntryCard>
+      <EntryCard heading="카페 운영 템플릿" icon="coffee">
+        <p className="management-hint">점포 설정에서 품목별 보관 유형에 맞는 발주 추천 기본값을 적용하고 조정할 수 있습니다.</p>
+        <ul className="template-list">
+          {cafeTemplates.map(row => <li key={row.name}>
+            <strong>{row.name}</strong>
+            <span>{row.lookbackDays}일 참조 · {row.coverageDays}일 커버 · 안전재고 {Math.round(row.safetyStockRate * 100)}%</span>
+          </li>)}
         </ul>
-      </section>
-
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">시작 체크리스트</h2>
-        {!loading && !loadError && <span className="text-sm text-[#5d6f62]">{completedCount}/{steps.length} 완료</span>}
-      </div>
-      {loading && <StatusMessage>설정 진행 상태를 불러오는 중입니다.</StatusMessage>}
-      {!loading && loadError && <div className="space-y-3"><FormError error={loadError} />
-        <p className="text-sm text-[#5d6f62]">완료 상태를 확인하지 못했습니다. 기존 설정은 그대로 보존됩니다.</p>
-        <Button secondary onClick={() => setReloadKey(value => value + 1)}>다시 불러오기</Button>
-      </div>}
-      {!loading && !loadError && <ol className="space-y-3">
-        {steps.map((step, index) => {
-          const complete = Boolean(step.completedAt)
-          return <li key={step.code} className="flex flex-wrap items-start gap-4 rounded-2xl border border-[#dce4dc] bg-white p-5">
-            <span className={`grid size-9 shrink-0 place-items-center rounded-full font-bold ${complete ? 'bg-[#204d35] text-white' : 'bg-[#e8f2e8] text-[#204d35]'}`} aria-label={complete ? '완료' : `${index + 1}단계`}>
-              {complete ? '✓' : index + 1}
-            </span>
-            <div className="min-w-0 flex-1"><h3 className="font-bold">{step.title}</h3><p className="mt-1 text-sm text-[#5d6f62]">{step.description}</p>
-              <p className="mt-2 text-xs font-semibold" role="status">{complete ? '완료' : '입력 필요'}</p>
-              {action.errorCode === step.code && action.error && <FormError error={action.error} />}
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              {!complete && <a className="text-sm font-semibold text-[#204d35] underline" href={step.href(storeId)}>설정 열기</a>}
-              <StoreOnboardingConfirmationButton account={account} step={step} action={action} onConfirm={confirm} />
-            </div>
-          </li>
-        })}
-      </ol>}
-      {!loading && !loadError && completedCount === steps.length && <StatusMessage>첫 설정을 모두 완료했습니다. 점포 대시보드에서 운영 현황을 확인할 수 있습니다.</StatusMessage>}
-      {!loading && !loadError && <a className="text-sm font-semibold text-[#204d35] underline" href={routes.storeDashboard(storeId)}>대시보드로 이동</a>}
-    </section>
-  )
+        <a className="action action-secondary" href={routes.storeSettings(storeId) + '#reorder-settings'}>품목 추천 설정<Icon name="right" size={16} /></a>
+      </EntryCard>
+    </div>
+  </section>
 }

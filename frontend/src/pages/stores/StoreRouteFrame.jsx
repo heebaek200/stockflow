@@ -41,12 +41,12 @@ export function StoreRouteFrame({ account, path, storeId, page: Page, notice }) 
   return (
     <AppLayout account={account} path={path} store={store} wide>
       {notice && <StatusMessage error={notice.kind === 'failed'}>{notice.message}</StatusMessage>}
-      {pending && <StatusMessage>점포 정보를 확인하는 중입니다.</StatusMessage>}
+      {pending && <StatusMessage kind="loading">점포 정보를 확인하는 중입니다.</StatusMessage>}
       {!pending && accessError && <AccessErrorPage error={error} account={account} />}
       {!pending && error && !accessError && <>
         <FormError error={error} />
         {error.status !== 404 && <Button secondary onClick={() => setRetryKey(value => value + 1)}>다시 확인</Button>}
-        <a className="ml-3 text-sm font-semibold text-[#204d35] underline" href="/stores">점포 목록으로</a>
+        <a className="ml-3 text-sm font-semibold text-accent underline" href="/stores">점포 목록으로</a>
       </>}
       {!pending && !error && store && <Page account={account} storeId={storeId} store={store} onStoreUpdated={updateStore} />}
     </AppLayout>

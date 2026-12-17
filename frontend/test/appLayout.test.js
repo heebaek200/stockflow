@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { JSDOM } from 'jsdom'
 import { createServer } from 'vite'
 
 globalThis.window = { addEventListener() {} }
@@ -9,6 +10,65 @@ globalThis.BroadcastChannel = class { addEventListener() {} postMessage() {} }
 
 const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
 const { AppLayout } = await vite.ssrLoadModule('/src/components/layout/AppLayout.jsx')
+const { AccessErrorPage } = await vite.ssrLoadModule('/src/pages/AccessErrorPage.jsx')
+
+function renderLayout(props) {
+  return JSDOM.fragment(renderToStaticMarkup(React.createElement(AppLayout, props)))
+}
+
+test('점포 선택 전에는 점주의 계정 메뉴를 제공하고 점포 번호가 필요한 업무는 보이지 않는다', () => {
+  const root = renderLayout({ path: '/stores', account: { role: 'OWNER' } })
+  assert.equal(root.querySelector('aside [aria-current]')?.getAttribute('href'), '/stores')
+  assert.ok(root.querySelector('header nav a[href="/owner-posts"]'))
+  assert.ok(root.querySelector('header nav a[href="/billing"]'))
+  assert.equal(root.querySelector('a[href^="/stores/"]'), null)
+  assert.equal(root.querySelector('header nav a[href="/stores"]'), null)
+})
+
+test('점주·인수인계 글 하위 화면과 결제사 반환 경로에서도 원래 업무 메뉴를 표시한다', () => {
+  const id = '9223372036854775807'
+  for (const [path, destination] of [
+    ['/owner-posts/42/edit', '/owner-posts'],
+    ['/owner-posts/new', '/owner-posts'],
+    ['/billing/return/kakaopay/45/result', '/billing'],
+    [`/stores/${id}/handover-posts/15`, `/stores/${id}/handover-posts`],
+  ]) {
+    const store = path.startsWith('/stores/') ? { id, name: '성수점' } : undefined
+    const root = renderLayout({ account: { role: 'OWNER' }, store, path })
+    const links = root.querySelectorAll('aside a[aria-current="page"]')
+    assert.deepEqual(Array.from(links, link => link.getAttribute('href')), [destination])
+  }
+})
+
+test('점원은 배정 점포의 재고 업무만 바로 열고 대시보드는 권한이 있을 때만 표시한다', () => {
+  for (const canViewDashboard of [false, true]) {
+    const root = renderLayout({
+      account: { role: 'STAFF', entitlementActive: true, staffContext: { storeId: 21, storeName: '성수점', canViewDashboard } },
+      path: '/stores/21/issues', storeId: '21',
+    })
+    const links = [...root.querySelectorAll('aside nav a')].map(link => link.getAttribute('href'))
+    assert.deepEqual(links, ['work', ...(canViewDashboard ? ['dashboard'] : []), 'items', 'handover-posts',
+      'receipts', 'sales', 'issues', 'stocktakes'].map(screen => '/stores/21/' + screen))
+    assert.equal(root.querySelector('aside [aria-current]')?.textContent, '출고')
+    assert.equal(root.querySelector('a[href="/stores"],a[href="/owner-posts"],a[href="/billing"]'), null)
+  }
+})
+
+test('접근 안내는 원인과 역할에 따라 복귀 경로를 구분한다', () => {
+  for (const [code, role, title, href] of [
+    ['ENTITLEMENT_REQUIRED', 'OWNER', '이용권 확인 필요', '/billing'],
+    ['ENTITLEMENT_REQUIRED', 'STAFF', '이용권 만료', '/account'],
+    ['ACCESS_DENIED', 'STAFF', '권한 없음', '/account'],
+    ['RESOURCE_NOT_FOUND', 'OWNER', '화면을 찾을 수 없음', '/account'],
+    ['RESOURCE_NOT_FOUND', null, '화면을 찾을 수 없음', '/login'],
+  ]) {
+    const props = { error: { code }, account: role && { role } }
+    const element = JSDOM.fragment(renderToStaticMarkup(React.createElement(AccessErrorPage, props)))
+    assert.equal(element.querySelector('h1').textContent, title)
+    assert.ok(element.querySelector('[role="alert"]').textContent)
+    assert.equal(element.querySelector('a').getAttribute('href'), href)
+  }
+})
 
 test('staff menus use the assigned store when a different store URL is denied', () => {
   const html = renderToStaticMarkup(React.createElement(AppLayout, {

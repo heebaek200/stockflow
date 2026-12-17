@@ -1,3 +1,4 @@
+import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { getStockAlertSettings, updateStockAlertSettings } from '../../api/storeApi.js'
 import { writeAccessMessage } from '../../api/writeAccess.js'
@@ -64,8 +65,7 @@ export function StockAlertPanel({ storeId, entitlement }) {
   }
 
   return (
-    <section className="panel" aria-label="재고 알림">
-      <h2 className="text-xl font-bold">재고 알림</h2>
+    <EntryCard heading="재고 알림" id="stock-alerts" icon="alert" aria-label="재고 알림">
       {loadError ? (
         ['ACCESS_DENIED', 'RESOURCE_NOT_FOUND'].includes(loadError.code)
           ? <AccessErrorPage error={loadError} account={{ role: 'OWNER' }} />
@@ -74,26 +74,29 @@ export function StockAlertPanel({ storeId, entitlement }) {
               <Button secondary onClick={() => setRetry(value => value + 1)}>다시 시도</Button>
             </>
       ) : !fields ? (
-        <StatusMessage>재고 알림 설정을 불러오는 중입니다.</StatusMessage>
+        <StatusMessage kind="loading">재고 알림 설정을 불러오는 중입니다.</StatusMessage>
       ) : (
-        <form onSubmit={submit} className="space-y-4">
-          <fieldset disabled={!canEdit || save.pending} className="grid gap-4 sm:grid-cols-2">
-            <div className="flex items-center gap-6">
-              <label><input type="checkbox" name="headerEnabled" checked={fields.headerEnabled} onChange={change} /> 헤더</label>
-              <label><input type="checkbox" name="emailEnabled" checked={fields.emailEnabled} onChange={change} /> 이메일</label>
-            </div>
+        <form onSubmit={submit} className="entry-form">
+          <fieldset disabled={!canEdit || save.pending} className="entry-form">
+            <fieldset>
+              <legend className="mb-1 font-semibold">재고 부족·과잉 알림 받기</legend>
+              <div className="management-options">
+                <label><input type="checkbox" name="headerEnabled" checked={fields.headerEnabled} onChange={change} />헤더</label>
+                <label><input type="checkbox" name="emailEnabled" checked={fields.emailEnabled} onChange={change} />이메일</label>
+              </div>
+            </fieldset>
             <TextField label="일일 발송 시각 (한국 시간)" type="time" name="dailySendAt" required
                        value={fields.dailySendAt} onChange={change} error={save.error?.fields?.dailySendAt} />
           </fieldset>
           {writeDenied && <StatusMessage error>{writeDenied}</StatusMessage>}
           {!writeDenied && <FormError error={save.error} />}
           {!canEdit && !writeDenied && <StatusMessage>현재 이용권 상태에서는 재고 알림 설정을 조회만 할 수 있습니다.</StatusMessage>}
-          {saved && <StatusMessage>재고 알림 설정을 저장했습니다.</StatusMessage>}
-          {canEdit && <Button type="submit" disabled={save.pending}>
+          {saved && <StatusMessage kind="success">재고 알림 설정을 저장했습니다.</StatusMessage>}
+          {canEdit && <div className="management-actions"><Button type="submit" disabled={save.pending}>
             {save.pending ? '저장 중…' : '알림 설정 저장'}
-          </Button>}
+          </Button></div>}
         </form>
       )}
-    </section>
+    </EntryCard>
   )
 }

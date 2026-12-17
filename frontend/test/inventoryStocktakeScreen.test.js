@@ -1,3 +1,4 @@
+import { dialogHarness } from './support/dialogs.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import React, { act } from 'react'
@@ -23,12 +24,15 @@ const [{ StocktakesPage }, { signIn }] = await Promise.all([
   vite.ssrLoadModule('/src/pages/inventory/StocktakesPage.jsx'),
   vite.ssrLoadModule('/src/auth/session.js'),
 ])
+const dialogs = await dialogHarness(vite, window)
 const mountPoint = document.getElementById('root')
 const ok = data => Response.json({ status: 200, code: 'SUCCESS', message: 'ok', data, errors: [], traceId: 'test' })
 
 async function click(button) {
   assert.ok(button)
+  const save = button.textContent === '실사 저장'
   await act(async () => button.click())
+  if (save) await dialogs.accept('저장')
 }
 
 async function fill(input, value) {
@@ -60,7 +64,7 @@ async function mount(context, account, fetchHandler, onApiError) {
     await act(async () => root.unmount())
     assert.deepEqual(unexpected, [])
   })
-  await act(async () => root.render(React.createElement(StocktakesPage, { account, storeId: '21', onApiError })))
+  await act(async () => root.render(dialogs.wrap(React.createElement(StocktakesPage, { account, storeId: '21', onApiError }))))
   await act(async () => new Promise(resolve => setTimeout(resolve, 0)))
 }
 
@@ -115,6 +119,10 @@ test('실사 충돌에서는 기존 입력을 보존하고 변동을 확인한 �
   assert.match(mountPoint.textContent, /판매/)
   assert.match(mountPoint.textContent, /-2 g/)
   assert.deepEqual(movementsQueries, ['2'])
+  assert.match(mountPoint.querySelector('.entry-balance').textContent, /조정 수량-1 g/)
+  // 충돌 확인 전 폼 직접 제출도 저장 요청을 추가하지 않는다.
+  await act(async () => input.form.requestSubmit())
+  assert.equal(mountPoint.querySelector('dialog[open]'), null)
   assert.equal(submitted.length, 1)
 
   await click([...mountPoint.querySelectorAll('button')].find(button => button.textContent.includes('최신 재고 확인 후 다시 저장')))
@@ -303,3 +311,29 @@ test('점원은 실사 입력을 사용할 수 있지만 점주 전용 실사 �
   assert.doesNotMatch(mountPoint.textContent, /실사 이력/)
   assert.equal(historyRequested, false)
 })
+
+for (const exists of [true, false]) {
+  test(exists ? '품목 상세에서 지정한 64비트 ID로 실사를 시작한다'
+    : '지정한 품목이 삭제되면 다른 품목의 재고를 읽거나 자동 선택하지 않는다', async context => {
+    const id = '9007199254740993'
+    window.history.replaceState(null, '', '/stores/21/stocktakes?itemId=' + id)
+    context.after(() => window.history.replaceState(null, '', '/stores/21/stocktakes'))
+    const account = { accountId: 2, role: 'STAFF', staffContext: { storeId: 21 }, entitlementActive: true }
+    const items = [{ id: 7, name: '우유', baseUnit: 'ML' }]
+    if (exists) items.push({ id, name: '원두', baseUnit: 'G' })
+    await mount(context, account, async url => {
+      const { pathname } = new URL(url, window.location.origin)
+      if (pathname === '/api/stores/21/items') return ok({ items, totalElements: items.length })
+      if (exists && pathname === '/api/stores/21/items/' + id + '/stock') {
+        return ok({ itemId: id, quantity: 12, unit: 'G', version: 2 })
+      }
+    })
+    assert.equal(mountPoint.querySelector('select[name="itemId"]').value, exists ? id : '')
+    assert.equal(mountPoint.querySelector('input[name="countedQuantity"]').disabled, !exists)
+    if (exists) assert.match(mountPoint.textContent, /현재고 12 g/)
+    else {
+      assert.match(mountPoint.textContent, /선택한 품목을 찾을 수 없습니다/)
+      assert.equal(mountPoint.querySelector('button[type="submit"]').disabled, true)
+    }
+  })
+}

@@ -5,6 +5,9 @@ import {FormError} from '../../components/forms/FormError.jsx'
 import {Button} from '../../components/ui/Button.jsx'
 import {StatusMessage} from '../../components/ui/StatusMessage.jsx'
 import {AccessErrorPage} from '../AccessErrorPage.jsx'
+import {EntryCard, EntryLayout} from '../inventory/EntryLayout.jsx'
+import {canRecordInventory} from '../inventory/inventoryEntry.js'
+import {formatAmount, unitLabels} from '../items/itemDisplay.js'
 import {ReceiptCreateForm} from './ReceiptCreateForm.jsx'
 import {ReceiptHistory} from './ReceiptHistory.jsx'
 
@@ -35,15 +38,9 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     const receiptDetailRequestRef = useRef(0)
     const receiptRefreshControllerRef = useRef()
 
-    const canCreate = account?.role === 'OWNER'
-        ? account.ownerContext?.entitlementState === 'ACTIVE'
-        : account?.role === 'STAFF' && account.entitlementActive === true
-        && String(account.staffContext?.storeId ?? '') === String(storeId)
-    const canCorrect = (account?.role === 'OWNER' && account.ownerContext?.entitlementState === 'ACTIVE')
-        || (account?.role === 'STAFF' && account.entitlementActive === true
-            && account.staffContext?.canCorrectReceipt === true
-            && String(account.staffContext?.storeId ?? '') === String(storeId))
-    const canCancel = account?.role === 'OWNER' && account.ownerContext?.entitlementState === 'ACTIVE'
+    const canCreate = canRecordInventory(account, storeId)
+    const canCancel = canCreate && account.role === 'OWNER'
+    const canCorrect = canCancel || (canCreate && account.staffContext?.canCorrectReceipt === true)
     // 품목 목록이 도착해 입력 폼을 표시할 수 있을 때만 재확인을 허용한다.
     const showCreateForm = canCreate && Boolean(catalog.items)
 
@@ -308,9 +305,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         setCreatedStocks(created.stocks)
         setStockRefreshToken(value => value + 1)
         setStockMessage('실입고를 저장했습니다.')
-        selectedReceiptIdRef.current = String(created.id)
-        setMutationStocks([])
-        setSelected({id: created.id})
+        selectReceipt(created.id)
         setQuery(current => ({...current, page: 0}))
     }
 
@@ -321,69 +316,54 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     const items = catalog.items ?? []
     const itemById = new Map(items.map(item => [String(item.id), item]))
 
-    return (
-        <section className="space-y-5">
-            <h1 className="page-title">실입고</h1>
+    function selectReceipt(id) {
+        selectedReceiptIdRef.current = id == null ? '' : String(id)
+        setDetail({})
+        setMutationStocks([])
+        setSelected(id == null ? undefined : {id})
+    }
 
-            {catalog.loading && <StatusMessage>활성 품목을 불러오는 중입니다.</StatusMessage>}
-            {catalog.error && (
-                <div className="space-y-2">
-                    <FormError error={catalog.error}/>
-                    <Button secondary onClick={() => setCatalogRetry(current => current + 1)}>품목 다시 조회</Button>
-                </div>
-            )}
-            {unknownSave && (
-                <section className="panel space-y-3" aria-label="실입고 저장 결과 확인">
-                    <StatusMessage error>
-                        저장 결과를 확인할 수 없습니다. 같은 요청으로 저장 결과를 다시 확인해 주세요.
-                    </StatusMessage>
-                    <Button secondary disabled={!showCreateForm || unknownSave.checking} onClick={checkUnknownSave}>
-                        {unknownSave.checking ? '저장 결과 확인 중…' : '같은 요청 다시 확인'}
-                    </Button>
-                    <FormError error={unknownSave.error}/>
+    const history = <ReceiptHistory items={items} page={query.page} listing={listing} detail={detail}
+        selectedId={selected?.id} onSearch={search} onPageChange={changePage} onSelect={selectReceipt}
+        onRetry={() => setQuery(current => ({...current}))} canCorrect={canCorrect} canCancel={canCancel}
+        stocks={mutationStocks} onCorrectLine={correctLine} onCancelReceipt={cancelWholeReceipt}
+        onRefreshDetail={refreshReceiptDetail} recentRevisionReason={recentRevisionReason} />
 
-                </section>
-            )}
-
-            {showCreateForm && (
-                <ReceiptCreateForm key={createFormKey} storeId={storeId} items={items}
-                                   onSave={saveReceipt} onReadError={reportReadError} stockRefreshToken={stockRefreshToken}
-                                   retryError={retryError} onClearRetryError={() => setRetryError(undefined)}
-                                   outcomeUnknown={Boolean(unknownSave)} initialBody={unknownSave?.body}/>
-            )}
+    return <EntryLayout title="실입고" history={history}>
+        <EntryCard title="실입고" icon="incoming">
+            {catalog.loading && <StatusMessage kind="loading">활성 품목을 불러오는 중입니다.</StatusMessage>}
+            {catalog.error && <>
+                <FormError error={catalog.error} />
+                <Button secondary onClick={() => setCatalogRetry(current => current + 1)}>품목 다시 조회</Button>
+            </>}
+            {unknownSave && <section className="grid gap-3" aria-label="실입고 저장 결과 확인">
+                <StatusMessage warning>저장 결과를 확인할 수 없습니다. 같은 요청으로 저장 결과를 다시 확인해 주세요.</StatusMessage>
+                <Button secondary disabled={!showCreateForm || unknownSave.checking} onClick={checkUnknownSave}>
+                    {unknownSave.checking ? '저장 결과 확인 중…' : '같은 요청 다시 확인'}
+                </Button>
+                <FormError error={unknownSave.error} />
+            </section>}
+            {showCreateForm && <ReceiptCreateForm key={createFormKey} storeId={storeId} items={items}
+                onSave={saveReceipt} onReadError={reportReadError} stockRefreshToken={stockRefreshToken}
+                retryError={retryError} onClearRetryError={() => setRetryError(undefined)}
+                outcomeUnknown={Boolean(unknownSave)} initialBody={unknownSave?.body} />}
             {!canCreate && account?.role === 'OWNER' && (
                 <StatusMessage>입고를 등록하려면 유효한 이용권이 필요합니다. 기존 이력은 조회할 수 있습니다.</StatusMessage>
             )}
-
-            {createdStocks && (
-                <section className="panel space-y-2" aria-label="현재고">
-                    {stockMessage && <StatusMessage>{stockMessage}</StatusMessage>}
-                    <h2 className="text-lg font-bold">현재고</h2>
-                    <p className="text-sm">최근 처리 후 서버에서 확인한 수량입니다.</p>
-                    <ul className="space-y-1">
-                        {createdStocks.map(stock => (
-                            <li key={stock.itemId} className="flex items-center justify-between gap-3 rounded-lg bg-[#f5f8f4] px-3 py-2">
-                                <span>{itemById.get(String(stock.itemId))?.name ?? `품목 #${stock.itemId}`}</span>
-                                <strong>{String(stock.quantity)} {stock.unit}</strong>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-            )}
-
-            <ReceiptHistory items={items} page={query.page} listing={listing} detail={detail}
-                            selectedId={selected?.id} onSearch={search} onPageChange={changePage}
-                            onSelect={id => {
-                                selectedReceiptIdRef.current = String(id)
-                                setMutationStocks([])
-                                setSelected({id, reload: 0})
-                            }}
-                            onRetry={() => setQuery(current => ({...current}))} canCorrect={canCorrect}
-                            canCancel={canCancel} stocks={mutationStocks} onCorrectLine={correctLine}
-                             onCancelReceipt={cancelWholeReceipt} onRefreshDetail={refreshReceiptDetail}
-                             recentRevisionReason={recentRevisionReason}/>
-        </section>
-    )
+        </EntryCard>
+        {createdStocks && <section className="panel gap-2" aria-label="현재고">
+            {stockMessage && <StatusMessage kind="success">{stockMessage}</StatusMessage>}
+            <h2 className="font-bold">처리 후 현재고</h2>
+            <ul className="space-y-1 text-sm">
+                {createdStocks.map(stock => (
+                    <li key={stock.itemId} className="flex flex-wrap justify-between gap-2 rounded-control bg-canvas px-3 py-2">
+                        <span>{itemById.get(String(stock.itemId))?.name ?? `품목 #${stock.itemId}`}</span>
+                        <strong>{formatAmount(stock.quantity, ' ' + unitLabels[stock.unit])}</strong>
+                    </li>
+                ))}
+            </ul>
+        </section>}
+    </EntryLayout>
 }
 
 /** 같은 탭에서 화면에 다시 들어올 때 결과가 확정되지 않은 입고를 복원한다. */

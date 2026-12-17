@@ -1,0 +1,33 @@
+@layer components {
+  /* 요청 조건, 서버 산정 근거와 다음 달 수요 계획을 분리한다. */
+  .condition-preview, .recommendation-summary {
+    @apply grid min-w-0 grid-cols-1 gap-2 rounded-control bg-canvas p-3;
+    overflow-wrap: anywhere;
+  }
+  .recommendation-empty { @apply grid min-h-44 content-center justify-items-center gap-2 rounded-control border border-dashed border-line bg-canvas p-4 text-center; }
+  .recommendation-empty .item-glyph { @apply mb-1 size-12 rounded-panel; }
+  .recommendation-empty h3, .recommendation-result h3 { @apply text-base font-bold; }
+  .recommendation-empty p { @apply max-w-72 text-sm leading-relaxed text-muted; word-break: keep-all; }
+  .recommendation-result { @apply grid min-w-0 grid-cols-1 gap-4 text-sm; overflow-wrap: anywhere; }
+  .recommendation-result > section { @apply grid min-w-0 grid-cols-1 gap-2 border-t border-line pt-4; }
+  .recommendation-summary { @apply gap-1 border border-line bg-highlight p-4; }
+  .recommendation-summary h3 { @apply mt-2 text-sm; }
+  .recommendation-summary .item-glyph { @apply bg-surface; }
+  .recommendation-summary:focus { outline: none; }
+  .recommendation-facts { @apply grid min-w-0 grid-cols-1 gap-x-5 gap-y-2 py-2; }
+  .recommendation-facts > div { @apply flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1; }
+  .recommendation-facts dt, .recommendation-days dt { @apply text-[13px] text-muted; }
+  .recommendation-facts dd { @apply ml-auto text-right font-bold; }
+  .recommendation-days { @apply grid min-w-0 grid-cols-1 gap-2; }
+  .recommendation-days > div { @apply flex min-w-0 flex-wrap items-center justify-between gap-1 rounded-control bg-canvas p-3; }
+  .recommendation-days dd { @apply text-base font-bold; }
+  .recommendation-result details[open] summary span { transform: rotate(45deg); }
+  @container (min-width: 410px) {
+    .recommendation-facts { @apply grid-cols-2; }
+    .recommendation-facts > div { @apply block; }
+    .recommendation-facts dd { @apply mt-1 text-left; }
+    .recommendation-days { @apply grid-cols-3; }
+    .recommendation-days > div { @apply grid grid-cols-1 content-start; }
+    .recommendation-empty { @apply min-h-64; }
+  }
+}

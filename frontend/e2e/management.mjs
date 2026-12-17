@@ -1,0 +1,320 @@
+import assert from 'node:assert/strict'
+import { join } from 'node:path'
+import { mockItems } from './items.mjs'
+
+const storePath = '/api/stores/21'
+const codes = ['STORE_REGISTRATION', 'ITEM_SETUP', 'INITIAL_STOCK', 'REORDER_SETTINGS', 'ALERT_SETTINGS']
+
+/** 점포·권한 변경은 브라우저 검사 한 건의 메모리에만 적용한다. 비밀번호는 기록하지 않는다. */
+async function managementFixture({ page, origin, owner }) {
+  const stores = [
+    { id: 21, name: '모닝베이크 성수점', areaCode: 'SEOUL-1120', salesBand: '3천만~5천만', sizeBand: '20~30평' },
+    { id: 22, name: '모닝베이크 연남점' }, { id: 23, name: '모닝베이크 한남점' },
+  ]
+  const staff = [
+    { id: 10, storeId: 21, displayName: '박서준', loginId: 'seongsu01', assignmentActive: true, canViewDashboard: true, canCorrectReceipt: false },
+    { id: 9, storeId: 22, displayName: '이지수', loginId: 'yeonnam01', assignmentActive: true, canViewDashboard: false, canCorrectReceipt: true },
+    { id: 8, storeId: 21, displayName: '김현우', loginId: 'seongsu02', assignmentActive: false, canViewDashboard: false, canCorrectReceipt: false },
+  ]
+  const settings = {
+    'settings/stock-alerts': { headerEnabled: true, emailEnabled: false, dailySendAt: '09:00' },
+    'settings/seasons': { seasons: [] },
+    'items/89/reorder-settings': { lookbackDays: 28, coverageDays: 7, forecastBasis: 'DAILY_AVERAGE',
+      leadTimeDays: 2, shelfLifeDays: 30, safetyStockBasis: 'DAILY_CONSUMPTION_PERCENT', safetyStockRate: 0.4,
+      minimumOrderQuantity: 500, orderMultiple: 500 },
+    'items/100/turnover-settings': { templateCode: 'NET_SALES', customFormula: null },
+  }
+  const steps = codes.map((stepCode, i) => ({ stepCode, completedAt: i < 3 ? '2026-12-16T09:00:00+09:00' : null }))
+  const state = { account: { ...owner, entitlementActive: true }, stores, staff, settings, writes: [] }
+  const items = await mockItems(page, origin)
+  const pattern = origin + '/api/**'
+  const mock = route => {
+    const request = route.request()
+    const { pathname, searchParams } = new URL(request.url())
+    const method = request.method()
+    const reply = data => route.fulfill({ json: { code: 'SUCCESS', data } })
+    const done = () => route.fulfill({ status: 204 })
+    const list = values => reply({ items: values, totalElements: values.length, page: 0, size: 100 })
+    if (pathname === '/api/auth/me') return reply(state.account)
+    if (method !== 'GET') state.writes.push(method + ' ' + pathname)
+    if (pathname === '/api/stores') {
+      if (method === 'GET') return list(stores)
+      const created = { ...request.postDataJSON(), id: 24 }
+      stores.push(created)
+      return reply(created)
+    }
+    if (pathname === storePath) {
+      if (method === 'PUT') Object.assign(stores[0], request.postDataJSON())
+      return reply(stores[0])
+    }
+    if (pathname.startsWith(storePath + '/onboarding')) {
+      if (method === 'PUT') steps.find(row => row.stepCode === pathname.split('/')[5]).completedAt = '2026-12-17T06:30:00Z'
+      return reply({ storeId: 21, steps })
+    }
+    const key = pathname.slice(storePath.length + 1)
+    if (pathname.startsWith(storePath + '/') && Object.hasOwn(settings, key)) {
+      if (method === 'PUT') settings[key] = request.postDataJSON()
+      return reply(settings[key])
+    }
+    if (pathname === '/api/staff') {
+      const storeId = searchParams.get('storeId')
+      if (method === 'GET') return list(staff.filter(row => !storeId || String(row.storeId) === storeId))
+      const { password, ...fields } = request.postDataJSON()
+      const created = { ...fields, id: 11, assignmentActive: true }
+      staff.unshift(created)
+      return reply(created)
+    }
+    if (pathname.startsWith('/api/staff/')) {
+      if (pathname.endsWith('/password')) return done()
+      const index = staff.findIndex(row => String(row.id) === pathname.split('/')[3])
+      if (index < 0) return route.fallback()
+      if (method === 'PUT') return reply(Object.assign(staff[index], request.postDataJSON(), { assignmentActive: true }))
+      if (pathname.endsWith('/assignment')) Object.assign(staff[index], { assignmentActive: false, canViewDashboard: false, canCorrectReceipt: false })
+      else staff.splice(index, 1)
+      return done()
+    }
+    return route.fallback()
+  }
+  await page.route(pattern, mock)
+  // 기본 검사는 CDN 장애 시의 대체 동선을 확인한다. 지정한 로컬 모듈이 있으면 실제 장면도 확인한다.
+  const three = 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.*.js'
+  const localModule = route => {
+    const name = new URL(route.request().url()).pathname.split('/').at(-1)
+    return state.scene && ['three.core.js', 'three.module.js'].includes(name)
+      ? route.fulfill({ path: join(process.env.UI_TEST_THREE_BUILD, name), contentType: 'text/javascript',
+        headers: { 'Access-Control-Allow-Origin': origin } })
+      : route.abort()
+  }
+  await page.route(three, localModule)
+  state.dispose = async () => {
+    await page.unroute(three, localModule)
+    await page.unroute(pattern, mock)
+    await items.dispose()
+  }
+  return state
+}
+
+/** 점포·설정·점원·계정 흐름을 검증하고 의도적으로 거절한 API 응답만 반환한다. */
+export async function checkManagement(context) {
+  const { page, origin, shot, noOverflow, staff } = context
+  const state = await managementFixture(context)
+  const button = name => page.getByRole('button', { name, exact: true })
+  const field = name => page.locator('main [name="' + name + '"]')
+  const visit = path => page.goto(origin + path)
+  const capture = async name => {
+    await page.evaluate(() => { window.scrollTo(0, 0); return document.fonts.ready })
+    await noOverflow()
+    await shot('manage-' + name)
+  }
+  const member = name => page.locator('.staff-members article').filter({ hasText: name })
+  const current = member('박서준')
+  const rowButton = name => current.getByRole('button', { name, exact: true })
+  const dialog = page.locator('.detail-dialog[open]')
+  try {
+    await visit('/stores')
+    await page.getByText(/3D 표시를 사용할 수 없습니다/).waitFor()
+    await button('라이트 모드').click()
+    await button('모닝베이크 성수점 선택').click()
+    await button('다크 모드').click()
+    assert.equal(await button('모닝베이크 성수점 선택').getAttribute('aria-pressed'), 'true')
+    await capture('stores-fallback')
+    await page.getByRole('link', { name: '점포 등록', exact: true }).click()
+    await field('name').fill('모닝베이크 잠실점')
+    await button('라이트 모드').click()
+    await capture('store-create')
+    await button('등록').click()
+    await button('모닝베이크 잠실점 열기').waitFor()
+    assert.equal(state.stores.at(-1).name, '모닝베이크 잠실점')
+    if (process.env.UI_TEST_THREE_BUILD) {
+      state.scene = true
+      await page.reload()
+      const scene = page.locator('.scene-canvas')
+      await scene.waitFor()
+      await scene.press('Home')
+      await page.locator('.store-choice[data-selected="true"]').first().waitFor()
+      await capture('stores-light')
+      await scene.press('Enter')
+    } else {
+      await button('모닝베이크 성수점 열기').click()
+    }
+    await page.getByText('3/5 완료').waitFor()
+    await capture('onboarding-light')
+    const step = page.locator('.setup-steps li').filter({ hasText: '알림 기준 설정' })
+    await step.getByRole('link').click()
+    await page.waitForURL('**/settings#stock-alerts')
+    await field('dailySendAt').waitFor()
+    assert.ok(await page.locator('#stock-alerts').evaluate(node => node.getBoundingClientRect().top >= 58 && node.getBoundingClientRect().top < innerHeight))
+    await page.locator('main').getByRole('link', { name: '첫 설정 안내' }).click()
+    await step.getByRole('button', { name: '설정 확인 완료' }).click()
+    await page.getByText('4/5 완료').waitFor()
+    await button('다크 모드').click()
+    await capture('onboarding-dark')
+    await page.locator('.setup-steps li').filter({ hasText: '발주 설정' }).getByRole('link').click()
+    await page.waitForURL('**/settings#reorder-settings')
+    await page.locator('#reorder-settings select').selectOption('89')
+    await field('coverageDays').fill('10')
+    await button('라이트 모드').click()
+    await page.locator('.settings-nav a[href="#store-info"]').click()
+    await field('name').fill('모닝베이크 성수본점')
+    await field('emailEnabled').check()
+    await field('dailySendAt').fill('15:30')
+    await field('dailySendAt').blur()
+    await page.locator('[aria-label="저장된 회전율 설정"]').waitFor()
+    await capture('settings-light')
+    await button('다크 모드').click()
+    assert.equal(await field('coverageDays').inputValue(), '10')
+    await capture('settings-dark')
+    await button('점포 정보 저장').click()
+    await page.getByText('점포 정보를 저장했습니다.').waitFor()
+    assert.equal(state.stores[0].name, '모닝베이크 성수본점')
+    assert.equal(state.settings['settings/stock-alerts'].emailEnabled, false)
+    await button('알림 설정 저장').click()
+    await page.getByText('재고 알림 설정을 저장했습니다.').waitFor()
+    assert.equal(state.settings['settings/stock-alerts'].dailySendAt, '15:30')
+    await button('추천 설정 저장').click()
+    await page.locator('#reorder-settings').getByText('저장했습니다.', { exact: true }).waitFor()
+    assert.equal(state.settings['items/89/reorder-settings'].coverageDays, 10)
+    await button('기본 시즌 목록 불러오기').click()
+    await noOverflow()
+    await button('시즌 전체 저장').click()
+    await page.locator('#season-settings').getByText('저장했습니다.', { exact: true }).waitFor()
+    assert.equal(state.settings['settings/seasons'].seasons.length, 4)
+    await page.locator('[aria-label="회전율 수식 편집"] select').selectOption('CUSTOM')
+    await field('customFormula').fill('NET_SALES / AVERAGE_CLOSING_STOCK')
+    await button('회전율 설정 저장').click()
+    await page.getByText('회전율 설정을 저장했습니다.').waitFor()
+    assert.equal(state.settings['items/100/turnover-settings'].templateCode, 'CUSTOM')
+    await noOverflow()
+
+    await visit('/staff')
+    await current.waitFor()
+    await button('라이트 모드').click()
+    await capture('staff-light')
+    await field('storeId').selectOption('21')
+    await field('loginId').fill('morning03')
+    await field('displayName').fill('윤하늘')
+    await page.locator('#staff-filter').selectOption('21')
+    await member('이지수').waitFor({ state: 'detached' })
+    await current.getByLabel('실입고 정정').check()
+    await button('다크 모드').click()
+    assert.equal(await field('displayName').inputValue(), '윤하늘')
+    assert.equal(await page.locator('#staff-filter').inputValue(), '21')
+    await capture('staff-dark')
+    await rowButton('권한 저장').click()
+    await page.getByText('배정·권한 변경을 저장했습니다.').waitFor()
+    assert.ok(state.staff[0].canCorrectReceipt && state.staff[0].canViewDashboard)
+    await rowButton('배정 회수').click()
+    await rowButton('회수 확인').click()
+    await current.getByText('배정 회수됨').waitFor()
+    assert.ok(await current.getByLabel('실입고 정정').isDisabled())
+    await rowButton('원래 점포로 복원').click()
+    await current.getByLabel('대시보드 조회').check()
+    await rowButton('복원 확인').click()
+    await current.getByText('활성 배정').waitFor()
+    assert.ok(state.staff[0].canViewDashboard && !state.staff[0].canCorrectReceipt)
+    await field('password').fill(crypto.randomUUID())
+    await button('계정 만들기').click()
+    await member('윤하늘').waitFor()
+    assert.equal(await field('password').inputValue(), '')
+    await button('계정 관리: 윤하늘').click()
+    await dialog.getByText(/morning03/).waitFor()
+    await shot('staff-dialog')
+    assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth))
+    const close = dialog.getByRole('button', { name: '닫기', exact: true })
+    let release
+    const waiting = new Promise(resolve => { release = resolve })
+    const denied = { status: 403, url: origin + '/api/staff/' + state.staff[0].id + '/password' }
+    await page.route(denied.url, async route => {
+      await waiting
+      await route.fulfill({ status: denied.status, json: { code: 'ACCESS_DENIED', message: '접근 권한이 없습니다.' } })
+    }, { times: 1 })
+    try {
+      await dialog.locator('[name="newPassword"]').fill(crypto.randomUUID())
+      await button('비밀번호 재설정').click()
+      assert.ok(await close.isDisabled())
+      assert.ok(await page.locator('#staff-filter').isDisabled())
+      await page.keyboard.press('Escape')
+      assert.equal(await dialog.count(), 1)
+    } finally { release() }
+    await dialog.getByRole('alert').filter({ hasText: '접근 권한이 없습니다.' }).waitFor()
+    await close.click()
+    assert.ok(await page.locator('#staff-filter').isEnabled())
+    await button('계정 관리: 윤하늘').click()
+    assert.equal(await dialog.locator('[name="newPassword"]').inputValue(), '')
+    await dialog.locator('[name="newPassword"]').fill(crypto.randomUUID())
+    await button('비밀번호 재설정').click()
+    await dialog.getByText('비밀번호를 재설정했습니다.').waitFor()
+    await button('계정 삭제').click()
+    await button('취소').click()
+    assert.equal(state.staff.length, 4)
+    await button('계정 삭제').click()
+    await button('삭제').click()
+    await page.getByText('점원 계정을 삭제했습니다.').waitFor()
+    assert.equal(state.staff.length, 3)
+    assert.equal(await dialog.count(), 0)
+    await button('라이트 모드').click()
+    await visit('/account')
+    await page.locator('.account-identity').waitFor()
+    await capture('owner-account')
+    state.account = { ...state.account, entitlementActive: false, ownerContext: { ...state.account.ownerContext, entitlementState: 'INACTIVE' } }
+    await visit('/staff')
+    await current.waitFor()
+    assert.ok(await current.getByLabel('대시보드 조회').isDisabled())
+    assert.equal(await page.locator('#staff-create').count(), 0)
+    await visit('/stores/21/settings')
+    await page.locator('#stock-alerts input[type="time"]').waitFor()
+    assert.ok(await field('name').isDisabled())
+    assert.ok(await field('dailySendAt').isDisabled())
+
+    state.account = { ...state.account, ownerContext: { entitlementState: 'NOT_PURCHASED', activeStoreIds: [] } }
+    await page.route(origin + '/api/{stores,staff}?*', route => route.fulfill({
+      json: { code: 'SUCCESS', data: { items: [], totalElements: 0, page: 0, size: 100 } },
+    }), { times: 2 })
+    await visit('/staff')
+    await page.getByText('점포를 먼저 등록한 뒤 점원 계정을 생성해 주세요.').waitFor()
+    assert.equal(await page.locator('#staff-create a').getAttribute('href'), '/stores/new')
+    assert.equal(await button('계정 만들기').count(), 0)
+
+    state.account = staff
+    await visit('/stores/21/work')
+    const work = page.getByRole('navigation', { name: '점원 업무 메뉴' })
+    await work.waitFor()
+    if (state.scene) await page.locator('.scene-canvas').waitFor()
+    else await page.getByText(/3D 표시를 사용할 수 없습니다/).waitFor()
+    assert.equal(await work.getByRole('link').count(), 6)
+    assert.equal(await work.getByRole('link', { name: '품목·재고' }).getAttribute('href'), '/stores/21/items')
+    await capture('work-light')
+    await button('다크 모드').click()
+    await capture('work-dark')
+    await visit('/account')
+    await page.locator('.account-identity').waitFor()
+    await capture('staff-account')
+    await page.locator('.account-links').getByText('비밀번호 변경').click()
+    await field('currentPassword').waitFor()
+    await capture('password')
+    const writes = state.writes.length
+    await field('currentPassword').fill(crypto.randomUUID())
+    await field('newPassword').fill('x')
+    await button('비밀번호 변경').click()
+    await page.locator('[name="newPassword"][aria-invalid="true"]').waitFor()
+    assert.equal(state.writes.length, writes)
+    await button('라이트 모드').click()
+    assert.equal(await field('newPassword').inputValue(), 'x')
+    await noOverflow()
+    await field('newPassword').fill(crypto.randomUUID())
+    await button('비밀번호 변경').click()
+    await page.waitForURL('**/login')
+    await page.getByRole('heading', { name: '로그인', exact: true }).waitFor()
+    assert.equal(state.writes.at(-1), 'PUT /api/staff/me/password')
+    await button('점원').click()
+    await field('loginId').fill('seongsu01')
+    await button('다크 모드').click()
+    assert.equal(await field('loginId').inputValue(), 'seongsu01')
+    await capture('login-staff')
+    await button('점주').click()
+    await field('email').waitFor()
+    await button('라이트 모드').click()
+    await capture('login-owner')
+    return [denied]
+  } finally { await state.dispose() }
+}

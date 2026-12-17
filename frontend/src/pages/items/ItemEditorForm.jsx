@@ -5,11 +5,10 @@ import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { baseUnits, itemFormValues, itemKinds, validateItemForm } from './itemForm.js'
-
-const kindLabels = { RETAIL: '판매 품목', INGREDIENT: '원재료' }
+import { kindLabels, unitLabels } from './itemDisplay.js'
 
 /** 등록·수정 입력을 관리하고 검증 결과를 부모 화면의 저장 함수에 전달한다. */
-export function ItemEditorForm({ item, onSave, onCancel, disabled = false, disabledMessage }) {
+export function ItemEditorForm({ item, onSave, onCancel, disabled = false, disabledMessage, inDialog = false }) {
     const [values, setValues] = useState(() => itemFormValues(item))
     const save = useRequestState()
     const editing = item != null
@@ -42,22 +41,26 @@ export function ItemEditorForm({ item, onSave, onCancel, disabled = false, disab
     }
 
     return (
-        <form className="panel" onSubmit={submit}>
-            <h2 className="text-xl font-bold">{editing ? '품목 수정' : '품목 등록'}</h2>
-            <fieldset disabled={disabled || save.pending} className="grid gap-4 sm:grid-cols-2">
-                <TextField label="품목명" name="name" type="text" required maxLength={150}
-                           value={values.name} onChange={change} error={fieldError('name')} />
+        <form className={inDialog ? 'grid gap-4' : 'panel'} onSubmit={submit}>
+            {!inDialog && <h2 className="text-xl font-bold">{editing ? '품목 수정' : '품목 등록'}</h2>}
+            <fieldset disabled={disabled || save.pending} className="grid min-w-0 grid-cols-2 gap-3 text-sm [&>div]:min-w-0">
+                <div className="col-span-2">
+                    <TextField label="품목명" name="name" type="text" required maxLength={150}
+                               value={values.name} onChange={change} error={fieldError('name')} />
+                </div>
                 <ItemSelect label="품목 유형" name="itemKind" options={itemKinds} labels={kindLabels}
                             value={values.itemKind} onChange={change} error={fieldError('itemKind')} />
-                <ItemSelect label="기준 단위" name="baseUnit" options={baseUnits}
+                <ItemSelect label="기준 단위" name="baseUnit" options={baseUnits} labels={unitLabels}
                             value={values.baseUnit} onChange={change} error={fieldError('baseUnit')} />
-                <TextField label="기본 판매 단가(원)" name="defaultSaleUnitPrice" type="text"
-                           inputMode="numeric" pattern="[0-9]+" value={values.defaultSaleUnitPrice}
-                           onChange={change} error={fieldError('defaultSaleUnitPrice')} />
+                <div className="col-span-2">
+                    <TextField label="기본 판매 단가(원)" name="defaultSaleUnitPrice" type="text"
+                               inputMode="numeric" pattern="[0-9]+" value={values.defaultSaleUnitPrice}
+                               onChange={change} error={fieldError('defaultSaleUnitPrice')} />
+                </div>
                 <StockThresholdFields values={values} onChange={change} fieldError={fieldError} />
             </fieldset>
             {disabledMessage ? <StatusMessage error>{disabledMessage}</StatusMessage> : <FormError error={save.error} />}
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-row-reverse flex-wrap gap-3 border-t border-line pt-4">
                 <Button type="submit" disabled={disabled || save.pending}>
                     {save.pending ? '저장 중…' : editing ? '변경 저장' : '품목 등록'}
                 </Button>
@@ -69,14 +72,14 @@ export function ItemEditorForm({ item, onSave, onCancel, disabled = false, disab
 
 /** 빈 기준은 설정하지 않고 선택한 기준 단위로 수량을 입력한다. */
 function StockThresholdFields({ values, onChange, fieldError }) {
-    const unit = values.baseUnit ? ` (${values.baseUnit})` : ''
+    const unit = values.baseUnit ? ` (${unitLabels[values.baseUnit]})` : ''
     return (
         <>
             <TextField label={`부족 기준${unit}`} name="shortageThreshold" type="text" inputMode="numeric"
                        value={values.shortageThreshold} onChange={onChange} error={fieldError('shortageThreshold')} />
             <TextField label={`과잉 기준${unit}`} name="overstockThreshold" type="text" inputMode="numeric"
                        value={values.overstockThreshold} onChange={onChange} error={fieldError('overstockThreshold')} />
-            <p className="text-sm text-[#53745d] sm:col-span-2">사용하지 않을 재고 알림 기준은 비워 두세요.</p>
+            <p className="text-sm text-muted col-span-2">사용하지 않을 재고 알림 기준은 비워 두세요.</p>
         </>
     )
 }
@@ -90,11 +93,11 @@ function ItemSelect({ label, name, options, labels, value, onChange, error }) {
             <label htmlFor={id} className="block text-sm font-semibold">{label}</label>
             <select id={id} name={name} required value={value} onChange={onChange}
                     aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}
-                    className="w-full rounded-lg border border-[#c9d6cb] bg-white px-3 py-2.5">
+                    className="field">
                 <option value="">선택해 주세요</option>
                 {options.map(option => <option key={option} value={option}>{labels?.[option] ?? option}</option>)}
             </select>
-            {error && <p id={`${id}-error`} className="text-sm text-[#912f28]">{error}</p>}
+            {error && <p id={`${id}-error`} className="text-sm text-danger">{error}</p>}
         </div>
     )
 }

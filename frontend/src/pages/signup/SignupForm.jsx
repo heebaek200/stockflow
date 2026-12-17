@@ -19,11 +19,11 @@ export function SignupForm({ signup }) {
   }
 
   return (
-    <form onSubmit={submit} className="panel">
+    <form onSubmit={submit} className="entry-form">
       <EmailVerificationFields verification={signup} />
       {step === 'details' && <SignupDetails errors={fields} />}
       <FormError error={error} />
-      <div className="flex flex-wrap gap-3">
+      <div className="auth-submit">
         <Button type="submit" disabled={pending}>{submitLabels[step]}</Button>
         {step === 'code' && <Button secondary disabled={pending} onClick={sendCode}>다시 보내기</Button>}
       </div>

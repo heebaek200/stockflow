@@ -2,21 +2,32 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import * as api from '../../api/purchaseApi.js'
 import { listItems } from '../../api/inventoryApi.js'
 import { Button } from '../../components/ui/Button.jsx'
+import { useDeleteConfirmation } from '../../components/ui/Dialogs.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
-import { TextField } from '../../components/forms/TextField.jsx'
+import { DetailDialog } from '../../components/ui/DetailDialog.jsx'
+import { Icon } from '../../components/ui/Icon.jsx'
+import { routes } from '../../app/routes.js'
+import { EntryCard, EntryLayout } from '../inventory/EntryLayout.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { AccessErrorPage } from '../AccessErrorPage.jsx'
-import { OrderForm, PurchaseSelect, SupplierForm } from './PurchaseForms.jsx'
-import { canChangePurchase, invalid, validDate } from './purchaseForm.js'
+import { OrderForm, SupplierForm } from './PurchaseForms.jsx'
+import { canChangePurchase } from './purchaseForm.js'
+import { OrderHistory, PurchaseDetail, SupplierList } from './PurchaseHistory.jsx'
 import { usePurchaseList } from './usePurchaseList.js'
 
 const emptyFilters = {}
 export function SuppliersPage(props) { return <PurchasePage {...props} /> }
-export function OrdersPage(props) { return <PurchasePage key={props.storeId} {...props} orders /> }
+export function OrdersPage(props) { return <PurchasePage {...props} orders /> }
+
+/** 점주 확인 후에만 목록을 조회하고 계정·점포 변경 시 입력과 선택을 함께 폐기한다. */
+function PurchasePage(props) {
+  if (props.account?.role !== 'OWNER') return <AccessErrorPage error={{ code: 'ACCESS_DENIED' }} account={props.account} />
+  return <PurchaseWorkspace key={`${props.account.accountId}:${props.storeId}`} {...props} />
+}
 
 /** 거래처와 발주의 목록·상세·편집 생명주기를 같은 규칙으로 유지한다. */
-function PurchasePage({ account, storeId, orders = false }) {
+function PurchaseWorkspace({ account, storeId, orders = false }) {
   const label = orders ? '발주' : '거래처'
   const [filters, setFilters] = useState(emptyFilters)
   const load = useCallback(query => orders ? api.listOrders(storeId, query) : api.listSuppliers(query), [orders, storeId])
@@ -25,29 +36,34 @@ function PurchasePage({ account, storeId, orders = false }) {
   const [detail, setDetail] = useState({})
   const [detailRevision, setDetailRevision] = useState(0)
   const [editor, setEditor] = useState()
+  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const mutation = useRef(false)
   const isMutationPending = () => mutation.current
   const [writeDenied, setWriteDenied] = useState(false)
-  const [choices, setChoices] = useState({})
+  const [choices, setChoices] = useState({ pending: orders })
   const [choiceRevision, setChoiceRevision] = useState(0)
   const [knownItems, setKnownItems] = useState([])
   const remove = useRequestState()
   const canEdit = canChangePurchase(account) && !writeDenied
+  const confirmDelete = useDeleteConfirmation(canEdit ? selected : undefined)
 
   useEffect(() => {
-    if (!orders || account?.role !== 'OWNER') return
+    if (!orders) return
     let active = true
     const controller = new AbortController()
     setChoices(current => ({ ...current, pending: true, error: undefined }))
-    Promise.all([api.loadChoices(api.listSuppliers, { signal: controller.signal }), api.loadChoices(query => listItems(storeId, query), { signal: controller.signal }), ])
+    Promise.all([
+      api.loadChoices(api.listSuppliers, { signal: controller.signal }),
+      api.loadChoices(query => listItems(storeId, query), { signal: controller.signal }),
+    ])
       .then(([suppliers, items]) => { if (active) setChoices({ suppliers, items, pending: false }) })
       .catch(error => { if (active) setChoices(current => ({ ...current, pending: false, error })) })
     return () => {
       active = false
       controller.abort()
     }
-  }, [orders, storeId, account?.role, choiceRevision])
+  }, [orders, storeId, choiceRevision])
 
   useEffect(() => {
     if (!selected) return
@@ -74,19 +90,44 @@ function PurchasePage({ account, storeId, orders = false }) {
     })
   }, [orders, list.result])
 
-  function close() { setSelected(undefined); setDetail({}); setEditor(undefined); remove.clearError() }
-  function select(id) { if (String(id) === selected) return; close(); setSelected(String(id)) }
+  function close() {
+    setSelected(undefined)
+    setDetail({})
+    setEditor(undefined)
+    remove.clearError()
+    setNotice('')
+  }
+  function select(id, mode) {
+    if (mutation.current) return
+    close()
+    setSelected(String(id))
+    setEditor(mode)
+  }
+  function edit() {
+    remove.clearError()
+    setNotice('')
+    setEditor('edit')
+    if (orders) setChoiceRevision(current => current + 1)
+  }
+
+  /** 새 발주는 입력 카드만 비우고, 수정은 저장 응답으로 열린 상세를 갱신한다. */
   async function save(values) {
     if (mutation.current || !canEdit) return
     mutation.current = true
     setBusy(true)
+    setNotice('')
+    remove.clearError()
     try {
+      const editing = editor === 'edit'
       const value = orders
-        ? editor === 'create' ? await api.createOrder(storeId, values) : await api.updateOrder(storeId, selected, values)
-        : editor === 'create' ? await api.createSupplier(values) : await api.updateSupplier(selected, values)
-      if (editor === 'create') list.setPage(0)
-      setSelected(String(value.id)); setDetail({ value }); setEditor(undefined); list.refresh()
-      if (orders) setChoiceRevision(value => value + 1)
+        ? editing ? await api.updateOrder(storeId, selected, values) : await api.createOrder(storeId, values)
+        : editing ? await api.updateSupplier(selected, values) : await api.createSupplier(values)
+      if (editing) setDetail({ value })
+      else list.setPage(0)
+      setEditor(undefined)
+      setNotice(label + (editing ? ' 수정 사항을 저장했습니다.' : ' 등록을 완료했습니다.'))
+      list.refresh()
+      if (orders) setChoiceRevision(current => current + 1)
     } catch (error) {
       if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(error.code)) setWriteDenied(true)
       if (orders) setChoiceRevision(value => value + 1)
@@ -97,95 +138,98 @@ function PurchasePage({ account, storeId, orders = false }) {
     }
   }
   async function deleteSelected() {
-    if (!canEdit || busy || !window.confirm(orders ? '이 발주 기록을 삭제하시겠습니까? 현재고와 실입고는 변경되지 않습니다.' : '이 거래처를 삭제하시겠습니까? 과거 발주의 참조는 보존됩니다.')) return
+    if (!canEdit || busy || mutation.current) return
+    const message = orders ? '이 발주 기록을 삭제하시겠습니까? 현재고와 실입고는 변경되지 않습니다.'
+      : '이 거래처를 삭제하시겠습니까? 과거 발주의 참조는 보존됩니다.'
+    if (!await confirmDelete(label + ' 삭제', message)) return
     if (mutation.current) return
+    setNotice('')
     mutation.current = true
     setBusy(true)
     try {
-    const success = await remove.run(async () => {
-      try { await (orders ? api.deleteOrder(storeId, selected) : api.deleteSupplier(selected)); return true }
-      catch (error) { if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(error.code)) setWriteDenied(true); throw error }
-    })
-    if (success) { close(); list.refresh() }
+      const success = await remove.run(async () => {
+        try { await (orders ? api.deleteOrder(storeId, selected) : api.deleteSupplier(selected)); return true }
+        catch (error) { if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(error.code)) setWriteDenied(true); throw error }
+      })
+      if (success) {
+        close()
+        list.refresh()
+        setNotice(label + ' 삭제를 완료했습니다.')
+      }
     } finally { mutation.current = false; setBusy(false) }
   }
-  if (account?.role !== 'OWNER') return <AccessErrorPage error={{ code: 'ACCESS_DENIED' }} account={account} />
+
   const value = detail.value
   const locked = busy || remove.pending
-  return <section className="space-y-5">
-    <h1 className="page-title">{orders ? '발주 기록' : '거래처'}</h1>
-    {orders && <p>발주는 외부에 주문한 내역입니다. 실제 받은 수량은 실입고에서 별도로 기록합니다.</p>}
+  const dialog = selected || editor === 'create'
+  const title = label + (editor === 'create' ? ' 등록' : editor ? ' 수정' : ' 상세')
+  const deleteAction = canEdit && selected && <Button danger disabled={locked} onClick={deleteSelected}>
+    <Icon name="trash" size={16} />{label} 삭제
+  </Button>
+  const feedback = <>
+    {notice && <StatusMessage kind="success">{notice}</StatusMessage>}
     {!canEdit && <StatusMessage>현재 조회만 가능합니다. 기록 변경에는 유효한 이용권과 점주 권한이 필요합니다.</StatusMessage>}
-    {orders && <a className="font-semibold text-[#204d35] underline" href="/suppliers">거래처 관리</a>}
-    {canEdit && <Button disabled={locked} onClick={() => { close(); setEditor('create'); if (orders) setChoiceRevision(value => value + 1) }}>{label} 등록</Button>}
-    {orders && <OrderFilters items={apiOptions(choices.items ?? [], knownItems)} onApply={next => { setFilters(next); list.setPage(0) }} disabled={locked} />}
-    {orders && choices.error && <><FormError error={choices.error} /><Button secondary onClick={() => setChoiceRevision(value => value + 1)}>선택지 다시 조회</Button></>}
-    {editor && orders && choices.pending && <StatusMessage>활성 거래처·품목을 확인하는 중입니다.</StatusMessage>}
-    {editor && (!orders || choices.items) && (editor === 'create' || value) && (orders
-      ? <OrderForm key={`${editor}:${editor === 'edit' ? selected : ''}`} order={editor === 'edit' ? value : undefined}
-          suppliers={choices.suppliers} items={choices.items} disabled={locked || !canEdit || Boolean(choices.error) || choices.pending}
-          onSave={save} isMutationPending={isMutationPending} onCancel={() => setEditor(undefined)} />
-      : <SupplierForm key={`${editor}:${selected ?? ''}`} supplier={editor === 'edit' ? value : undefined}
-          disabled={locked || !canEdit} onSave={save} isMutationPending={isMutationPending} onCancel={() => setEditor(undefined)} />)}
-    <section className="panel"><h2 className="text-xl font-bold">{label} {orders ? '이력' : '목록'}</h2>
-      {list.pending && <StatusMessage>목록을 불러오는 중입니다.</StatusMessage>}
-      <FormError error={list.error} />
-      {list.error && <Button secondary onClick={list.refresh}>다시 조회</Button>}
-      {list.result && <>
-        {!list.result.items.length && <StatusMessage>{orders ? '조건에 맞는 발주 기록이 없습니다.' : '등록된 활성 거래처가 없습니다.'}</StatusMessage>}
-        {!!list.result.items.length && <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>
-          <th scope="col">{orders ? '발주일' : '이름'}</th><th scope="col">{orders ? '거래처' : '연락처'}</th>{orders && <th scope="col">품목별 수량</th>}
-        </tr></thead><tbody>{list.result.items.map(row => <tr key={row.id} className="border-t border-[#dce4dc]">
-          <td className="py-3"><button className="font-semibold text-[#204d35] underline" disabled={locked || list.pending} onClick={() => select(row.id)}>{orders ? row.orderedOn : row.name}</button></td>
-          <td>{orders ? row.supplierName : row.contact ?? '미등록'}</td>
-          {orders && <td>{row.items.map(item => `${item.itemName} ${item.quantity} ${item.baseUnit ?? '단위 확인 불가'}`).join(', ')}</td>}
-        </tr>)}</tbody></table></div>}
-        <nav aria-label={`${label} 목록 페이지`} className="flex items-center gap-3">
-          <Button secondary disabled={locked || list.pending || list.page === 0} onClick={() => list.setPage(list.page - 1)}>이전</Button>
-          <span>{list.page + 1} 페이지 · 총 {String(list.result.totalElements)}건</span>
-          <Button secondary disabled={locked || list.pending || list.page >= 21474836 || BigInt(list.result.totalElements) <= BigInt((list.page + 1) * 20)} onClick={() => list.setPage(list.page + 1)}>다음</Button>
-        </nav>
-      </>}
-    </section>
-    {detail.pending && <StatusMessage>상세를 불러오는 중입니다.</StatusMessage>}
-    <FormError error={detail.error} />
-    {detail.error && <Button secondary disabled={locked} onClick={() => setDetailRevision(value => value + 1)}>상세 다시 조회</Button>}
-    {value && <section className="panel"><h2 className="text-xl font-bold">{label} 상세</h2>
-      {orders ? <><p>발주일: {value.orderedOn}</p><p>거래처: {value.supplierName}</p>
-        <ul>{value.items.map(item => <li key={item.itemId}>{item.itemName} · {String(item.quantity)} {item.baseUnit ?? '단위 확인 불가'}</li>)}</ul></>
-        : <><p>이름: {value.name}</p><p>연락처: {value.contact ?? '미등록'}</p></>}
-      {canEdit && <div className="flex gap-3"><Button secondary disabled={locked} onClick={() => { setEditor('edit'); if (orders) setChoiceRevision(value => value + 1) }}>{label} 수정</Button>
-        <Button secondary disabled={locked} onClick={deleteSelected}>{label} 삭제</Button></div>}
-      <FormError error={remove.error} />
+  </>
+  const controls = {
+    disabled: locked || !canEdit, onSave: save, isMutationPending, deleteAction,
+    onCancel: () => { if (editor === 'edit') { setEditor(undefined); remove.clearError() } else close() },
+  }
+  /** 선택지 재조회 중에는 폼을 유지해 실패한 요청의 입력값을 보존한다. */
+  function orderFields(order) {
+    return <>
+      {choices.pending && <StatusMessage kind="loading">활성 거래처·품목을 확인하는 중입니다.</StatusMessage>}
+      {choices.error && <div className="grid gap-2"><FormError error={choices.error} />
+        <Button secondary onClick={() => setChoiceRevision(current => current + 1)}>선택지 다시 조회</Button></div>}
+      {choices.items && <OrderForm {...controls} order={order} storeId={storeId} suppliers={choices.suppliers} items={choices.items}
+        disabled={controls.disabled || choices.pending || Boolean(choices.error) || (!order && Boolean(dialog))} />}
+    </>
+  }
+
+  return <>
+    {orders ? <EntryLayout title="발주" history={
+      <OrderHistory list={list} items={apiOptions(choices.items ?? [], knownItems)} locked={locked}
+        onSearch={next => { setFilters(next); list.setPage(0) }} selected={selected} onSelect={select} />
+    }>
+      <EntryCard title="발주" icon="cart" tools={<div className="ml-auto flex flex-wrap items-center gap-x-2">
+        <a className="purchase-link" href={`/stores/${storeId}/recommendations`}>
+          <Icon name="spark" size={16} />발주 추천</a>
+        <a className="purchase-link" href={routes.suppliers}><Icon name="truck" size={16} />거래처 관리</a>
+      </div>}>
+        {!dialog && feedback}
+        {canChangePurchase(account) && orderFields()}
+      </EntryCard>
+    </EntryLayout> : <section className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="page-title">거래처</h1>
+        {canEdit && <Button aria-haspopup="dialog" className="supplier-create" disabled={locked}
+          onClick={() => { close(); setEditor('create') }}><Icon name="plus" size={16} />거래처 등록</Button>}
+      </header>
+      {!dialog && feedback}
+      <SupplierList list={list} onSelect={select} canEdit={canEdit} locked={locked} />
     </section>}
-  </section>
+
+    {dialog && <DetailDialog title={title} icon={<Icon name={orders ? 'cart' : 'truck'} />}
+      busy={locked} onClose={() => { if (!mutation.current) close() }}
+      focusSelector={editor && !orders && !detail.pending ? 'input[name="name"]' : 'h2'}
+      fallbackSelector={orders ? '.entry-filters summary' : '.supplier-create, .supplier-info'}>
+      <div className="grid min-w-0 gap-3">
+        {feedback}
+        {detail.pending && <StatusMessage kind="loading">상세를 불러오는 중입니다.</StatusMessage>}
+        {detail.error && <><FormError error={detail.error} />
+          <Button secondary onClick={() => setDetailRevision(current => current + 1)}>상세 다시 조회</Button></>}
+        {editor && (editor === 'create' || value) && (orders ? orderFields(value)
+          : <SupplierForm {...controls} supplier={value} />)}
+        {!editor && value && <PurchaseDetail value={value} orders={orders} label={label} canEdit={canEdit}
+          locked={locked} onEdit={edit} deleteAction={deleteAction} />}
+        <FormError error={remove.error} />
+      </div>
+    </DetailDialog>}
+  </>
 }
 
+/** 비활성화된 품목도 이미 확인한 이력에서는 계속 검색할 수 있다. */
 function apiOptions(active, known) {
   const merged = new Map(known.map(row => [String(row.id), row]))
   active.forEach(row => merged.set(String(row.id), row))
   return [...merged.values()]
-}
-function OrderFilters({ items, onApply, disabled }) {
-  const [values, setValues] = useState({ fromDate: '', toDate: '', itemId: '' })
-  const request = useRequestState()
-  function change(event) { setValues({ ...values, [event.target.name]: event.target.value }); request.clearError() }
-  function submit(event) {
-    event.preventDefault()
-    void request.run(() => {
-      const errors = {}
-      for (const field of ['fromDate', 'toDate']) if (values[field] && !validDate(values[field])) errors[field] = '올바른 날짜를 입력해 주세요.'
-      if (values.fromDate && values.toDate && values.fromDate > values.toDate) errors.fromDate = '시작일은 종료일보다 늦을 수 없습니다.'
-      if (Object.keys(errors).length) invalid(errors)
-      onApply({ ...values })
-    })
-  }
-  return <form className="panel" onSubmit={submit} noValidate><h2 className="text-xl font-bold">발주 이력 조회 조건</h2>
-    <fieldset disabled={disabled} className="grid gap-3 sm:grid-cols-2">
-      <TextField label="기간 시작" type="date" name="fromDate" value={values.fromDate} onChange={change} error={request.error?.fields?.fromDate} />
-      <TextField label="기간 끝" type="date" name="toDate" value={values.toDate} onChange={change} error={request.error?.fields?.toDate} />
-      <PurchaseSelect label="조회 품목" name="itemId" options={items} value={values.itemId} onChange={change} />
-      <Button type="submit">조회</Button>
-    </fieldset><FormError error={request.error} />
-  </form>
 }

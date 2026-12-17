@@ -1,0 +1,108 @@
+@layer components {
+  /* J안의 입력·이력 배치. 실제 본문 너비를 기준으로 두 열을 나눈다. */
+  .inventory-entry { @apply min-w-0 space-y-4 sm:space-y-5; container-type: inline-size; }
+  .inventory-entry.solo { @apply mx-auto min-[806px]:max-w-[630px]; }
+  .entry-columns { @apply grid min-w-0 grid-cols-1 items-start gap-4; }
+  @container (min-width: 770px) {
+    .inventory-entry:not(.solo) > .entry-columns { grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); }
+  }
+  .entry-card { @apply min-w-0 rounded-panel border border-line bg-surface shadow-xs; container-type: inline-size; }
+  .entry-heading {
+    @apply relative flex min-h-[52px] flex-wrap items-center gap-x-2 rounded-t-panel border-b border-line px-3.5 py-3 text-base font-bold;
+  }
+  .entry-heading > svg { @apply text-accent; }
+  .entry-fields { @apply grid min-w-0 grid-cols-1 gap-4 p-3.5; }
+  .entry-form { @apply grid min-w-0 grid-cols-1 gap-4 text-sm; }
+  .entry-form :is(label,.field) { @apply min-w-0; }
+  .entry-form :is(input,select) { @apply text-base font-medium; }
+  .entry-form .field { @apply h-11 py-2; }
+  .entry-form .entry-hint { @apply mt-1.5 text-[13px] leading-relaxed text-muted; }
+  .entry-balance {
+    @apply grid min-h-20 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 rounded-control bg-highlight px-2 py-3 text-center text-xs font-semibold text-accent;
+  }
+  .entry-balance strong { @apply mt-1 block text-xl font-bold leading-tight tracking-tight; }
+  .entry-actions { @apply mt-1 flex flex-wrap justify-end gap-2.5; }
+  .entry-actions .action { @apply px-3; }
+  .entry-actions .action-primary { @apply flex-1; }
+  .entry-confirm { @apply grid min-w-0 divide-y divide-line text-sm; }
+  .entry-confirm > span { @apply flex flex-wrap justify-between gap-x-3 gap-y-1 py-3; }
+  .entry-confirm strong { @apply ml-auto text-right text-ink; }
+  @container (min-width: 390px) {
+    .entry-heading { @apply min-h-14 px-5 text-[17px]; }
+    .entry-fields { @apply p-5; }
+    .entry-actions .action-primary { @apply flex-none; }
+    .entry-form :is(input,select) { @apply text-[15px]; }
+    .entry-balance strong { @apply text-[22px]; }
+  }
+
+  /* 이력 조회 조건은 접은 상태에서 최근 내역을 가리지 않는다. */
+  .entry-history .entry-heading { @apply grid grid-cols-[auto_minmax(0,1fr)]; }
+  .entry-count { @apply pr-24 text-xs font-medium text-muted; }
+  .entry-subtitle { @apply border-b border-line px-3.5 py-2 text-sm font-medium text-muted; }
+  .entry-filters { @apply col-span-full min-w-0 text-sm font-normal; }
+  .entry-filters[open] { @apply w-full; }
+  .entry-filters summary {
+    @apply absolute top-1.5 right-2 flex h-10 list-none items-center gap-1 rounded-control px-2 text-xs font-semibold text-accent hover:bg-highlight;
+  }
+  .entry-filters summary::-webkit-details-marker { display: none; }
+  .entry-filters[open] summary svg:last-child { transform: rotate(180deg); }
+  .entry-filters form { @apply mt-4 grid grid-cols-1 items-start gap-2 border-t border-line pt-3; }
+  .entry-filters form > * { @apply min-w-0; }
+  .entry-filters input { @apply h-11 px-2; }
+  @container (min-width: 380px) {
+    .entry-filters form { @apply grid-cols-2; }
+    .entry-filters .action { @apply mt-6; }
+    .entry-filters summary { @apply top-2 right-3 text-sm; }
+  }
+
+  /* 수량·금액은 좁은 화면에서도 같은 열에 맞추고 긴 이름과 정수는 셀 안에서 줄바꿈한다. */
+  .entry-table { @apply w-full table-fixed text-right text-[13px]; overflow-wrap: anywhere; }
+  .entry-table th, .entry-table td { @apply px-1 py-2 font-semibold; }
+  .entry-table tr > :first-child { @apply w-[39%] pl-2 text-left; }
+  .entry-table tr > :last-child { @apply w-[46px] pr-2; }
+  .entry-table thead th { @apply text-xs; }
+  .entry-table tbody tr { @apply h-16 border-t border-line; }
+  .entry-table time { @apply mt-1 block text-xs font-normal text-muted; }
+  .entry-table .item-glyph { @apply hidden; }
+  .entry-open { @apply inline-grid size-9 place-items-center rounded-control border border-line hover:border-accent hover:bg-highlight hover:text-accent; }
+  .entry-open[aria-pressed=true] { @apply bg-highlight text-accent; }
+  .entry-pager { @apply flex flex-wrap items-center justify-between gap-1 border-t border-line px-2 py-2 text-xs text-muted; }
+  .entry-pager .action { @apply min-h-9 px-2 py-1 text-xs; }
+  @container (min-width: 360px) {
+    .entry-table .item-glyph { @apply inline-grid size-6; }
+    .entry-table tr > :first-child { @apply w-[42%] pl-3; }
+    .entry-table tr > :last-child { @apply w-[56px] pr-3; }
+    .entry-pager { @apply px-3 text-sm; }
+    .entry-pager .action { @apply px-3 text-sm; }
+  }
+  @container (min-width: 460px) {
+    .entry-table { @apply text-sm; }
+    .entry-table tr > :first-child { @apply w-[43%] pl-4; }
+    .entry-table tr > :last-child { @apply w-[68px] pr-4; }
+    .entry-table time, .entry-table thead th { @apply text-[13px]; }
+  }
+
+  /* 다품목 실입고는 작은 화면에서 선택란 아래에 수량과 제거 버튼을 둔다. */
+  .receipt-line { @apply grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2; }
+  .receipt-line + .receipt-line { @apply border-t border-line pt-4; }
+  .receipt-line > div:first-of-type { @apply col-span-full; }
+  .receipt-line > div { @apply min-w-0; }
+  .receipt-line > button { @apply mt-6 h-11 px-2.5; }
+  .receipt-line .line-stock { @apply col-span-full text-[13px] text-muted; }
+  @container (min-width: 400px) {
+    .receipt-line { grid-template-columns: minmax(0,1.8fr) minmax(0,1fr) auto; }
+    .receipt-line > div:first-of-type { @apply col-auto; }
+  }
+
+  /* 상세의 원본과 유효 값 및 정정·취소 사유는 업무별로 같은 계층을 사용한다. */
+  .entry-detail { @apply grid min-w-0 grid-cols-1 gap-3 text-sm; }
+  .entry-facts { @apply grid min-w-0 grid-cols-2 gap-3 rounded-control bg-canvas p-3; }
+  .entry-facts dt { @apply text-xs text-muted; }
+  .entry-facts dd { @apply mt-1 font-semibold; }
+  .entry-revision { @apply rounded-control border border-line; }
+  .entry-revision summary { @apply flex min-h-11 list-none items-center justify-between gap-2 rounded-control px-3 py-2 font-semibold text-accent hover:bg-highlight; }
+  .entry-revision[open] summary svg { transform: rotate(45deg); }
+  .entry-revision form { @apply grid min-w-0 grid-cols-1 gap-3 border-t border-line p-3; }
+  .entry-revision.cancel { @apply border-danger-line; }
+  .entry-revision.cancel summary { @apply text-danger hover:bg-danger-soft; }
+}

@@ -3,6 +3,7 @@ import test from 'node:test'
 import React, { act } from 'react'
 import { JSDOM } from 'jsdom'
 import { createServer } from 'vite'
+import { dialogHarness } from './support/dialogs.js'
 
 const dom = new JSDOM('<div id="root"></div>', { url: 'https://localhost/stores/21/dashboard' })
 const { window } = dom
@@ -20,7 +21,10 @@ const [{ TurnoverPanel }, { App }, { signIn }, { StoreDashboardPage }] = await P
   vite.ssrLoadModule('/src/auth/session.js'),
   vite.ssrLoadModule('/src/pages/stores/StoreDashboardPage.jsx'),
 ])
+await dialogHarness(vite, window)
 const target = document.getElementById('root')
+const rateButtons = () => target.querySelectorAll('.turnover-value button')
+const openRate = async index => act(async () => rateButtons()[index].click())
 const owner = { accountId: 1, role: 'OWNER', ownerContext: { entitlementState: 'ACTIVE' } }
 const catalog = [{ id: 1, name: '품목 A', baseUnit: 'EA' }, { id: 2, name: '품목 B', baseUnit: 'G' }]
 const original = { templateCode: 'CUSTOM', customFormula: 'NET_SALES / 3' }
@@ -40,7 +44,7 @@ async function fill(label, value) {
 async function submit() {
   await act(async () => target.querySelector('form[aria-label="회전율 수식 편집"]').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
 }
-async function mount(t, { settings = false, staff = false, dashboard = false, save, list, turnover } = {}) {
+async function mount(t, { settings = false, staff = false, dashboard = false, save, list, turnover, monthly } = {}) {
   let account = staff ? { accountId: 2, role: 'STAFF', entitlementActive: true, staffContext: { storeId: 21, canViewDashboard: true } } : owner
   const calls = [], unexpected = []
   history.replaceState(null, '', '/stores/21/dashboard')
@@ -50,13 +54,10 @@ async function mount(t, { settings = false, staff = false, dashboard = false, sa
     if (url.endsWith('/login')) return ok({ accessToken: `test.${payload}.test`, expiresIn: 900 })
     if (url === '/api/auth/me') return ok(account)
     if (/\/api\/stores\/\d+\/items\?/.test(url)) return list ? list(url) : ok({ items: catalog, totalElements: 2 })
+    if (url.endsWith('/stock')) return ok({ itemId: url.split('/')[5], version: 3, unit: 'EA', quantity: 17 })
     if (url.endsWith('/turnover-settings')) return options.method === 'PUT' ? save(JSON.parse(options.body)) : ok(original)
     if (url.includes('/turnover?')) return turnover ? turnover(url) : ok({ turnover: 0, unit: 'EA', averageClosingStock: 10, netSales: 0, consumptionIssues: 0, numerator: 0, unavailableReason: null })
-    if (/\/api\/stores\/\d+\/dashboard/.test(url)) return ok({ months: [{ month: '2026-12', revenue: 123456, itemSales: [] }] })
-    const closure = url.match(/^\/api\/stores\/[1-9]\d*\/usage-days\/(\d{4}-\d{2}-\d{2})\/closure$/)
-    if (dashboard && !staff && closure && options.method === 'GET') {
-      return ok({ businessDate: closure[1], closed: false, closedAt: null })
-    }
+    if (/\/api\/stores\/\d+\/dashboard/.test(url)) return monthly ? monthly(url) : ok({ months: [{ month: '2026-12', revenue: 123456, itemSales: [] }] })
     unexpected.push(url); return fail('INTERNAL_ERROR', 500)
   })
   await signIn(staff ? 'staff' : 'owner', {})
@@ -66,7 +67,7 @@ async function mount(t, { settings = false, staff = false, dashboard = false, sa
     staff ? {} : { settings, storeId, account }))
   await act(async () => render('21'))
   const closureCalls = calls.filter(([url]) => url.includes('/usage-days/'))
-  assert.equal(closureCalls.length, dashboard && !staff ? 1 : 0)
+  assert.equal(closureCalls.length, 0)
   return { calls, account: value => { account = value }, current: () => account,
     store: async id => { await act(async () => render(id)) } }
 }
@@ -125,7 +126,7 @@ for (const source of ['목록', '회전율']) for (const expired of [false, true
     rejected = true
     if (source === '목록') {
       await act(async () => releaseList())
-    } else await fill('회전율 품목', '2')
+    } else await openRate(1)
     assert.doesNotMatch(target.textContent, /123,456/)
     assert.match(target.textContent, expired ? /이용권 만료/ : /권한 없음/)
     assert.equal(button('회전율 다시 시도'), undefined)
@@ -173,7 +174,7 @@ for (const staff of [false, true]) {
     broken = false
     await act(async () => button('회전율 다시 시도').click())
     assert.match(target.textContent, /123,456/)
-    assert.match(target.textContent, /회전율: 7/)
+    assert.equal(rateButtons()[0].textContent, '7회')
   })
   for (const empty of [false, true]) test(`품목404 ${role}: ${empty ? '전체 삭제 후 빈 상태' : '삭제된 품목 제거와 정상 품목 재조회'}에도 월별 통계를 유지한다`, async t => {
     let lists = 0
@@ -181,17 +182,16 @@ for (const staff of [false, true]) {
       list: () => ok({ items: ++lists === 1 ? catalog : empty ? [] : [catalog[0]], totalElements: lists === 1 ? 2 : empty ? 0 : 1 }),
       turnover: url => url.includes('/items/2/') ? fail('RESOURCE_NOT_FOUND', 404) : normalMetrics(),
     })
-    await fill('회전율 품목', '2')
     assert.match(target.textContent, /123,456/)
     assert.match(target.textContent, /품목 B 품목의 회전율을 조회할 수 없습니다/)
     assert.doesNotMatch(target.textContent, /화면을 찾을 수 없음/)
     if (empty) {
       assert.match(target.textContent, /등록된 품목이 없습니다/)
-      assert.equal(field('회전율 품목'), undefined)
+      assert.equal(rateButtons().length, 0)
     } else {
-      assert.equal(field('회전율 품목').options.length, 1)
-      assert.equal(field('회전율 품목').value, '1')
-      assert.match(target.textContent, /회전율: 7/)
+      assert.equal(rateButtons().length, 1)
+      assert.equal(rateButtons()[0].getAttribute('aria-label'), '품목 A 회전율 7회')
+      assert.equal(rateButtons()[0].textContent, '7회')
     }
   })
   for (const code of ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND']) {
@@ -201,9 +201,8 @@ for (const staff of [false, true]) {
         list: () => ++lists === 1 ? ok({ items: catalog, totalElements: 2 }) : fail(code, code === 'RESOURCE_NOT_FOUND' ? 404 : 403),
         turnover: url => url.includes('/items/2/') ? fail('RESOURCE_NOT_FOUND', 404) : normalMetrics(),
       })
-      await fill('회전율 품목', '2')
       assert.doesNotMatch(target.textContent, /123,456/)
-      assert.equal(field('회전율 품목'), undefined)
+      assert.equal(rateButtons().length, 0)
       assert.match(target.textContent, code === 'ACCESS_DENIED' ? /권한 없음/
         : code === 'RESOURCE_NOT_FOUND' ? /화면을 찾을 수 없음/ : staff ? /이용권 만료/ : /이용권 확인 필요/)
     })
@@ -214,23 +213,24 @@ for (const staff of [false, true]) {
       list: () => ++lists > 1 && broken ? fail('INTERNAL_ERROR', 500) : ok({ items: lists === 1 ? catalog : [catalog[0]], totalElements: lists === 1 ? 2 : 1 }),
       turnover: url => url.includes('/items/2/') ? fail('RESOURCE_NOT_FOUND', 404) : normalMetrics(),
     })
-    await fill('회전율 품목', '2')
     assert.match(target.textContent, /123,456/)
     assert.match(target.textContent, /활성 품목 목록을 다시 확인하지 못했습니다/)
     assert.ok(button('회전율 다시 시도'))
     broken = false
     await act(async () => button('회전율 다시 시도').click())
-    assert.equal(field('회전율 품목').value, '1')
-    assert.match(target.textContent, /회전율: 7/)
+    assert.equal(rateButtons()[0].getAttribute('aria-label'), '품목 A 회전율 7회')
+    assert.equal(rateButtons()[0].textContent, '7회')
   })
 }
 for (const staff of [false, true]) for (const change of staff ? ['품목', '기간'] : ['품목', '기간', '점포']) for (const late of ['성공', '접근 오류']) {
   test(`품목404 ${staff ? '점원' : '점주'} 재조회 중 ${change} 변경 후 늦은 ${late}를 폐기한다`, async t => {
-    let lists = 0, release
+    let lists = 0, release, removed = false
     const state = await mount(t, { staff, dashboard: true,
       list: () => ++lists === 2 ? new Promise(resolve => { release = () => resolve(late === '성공' ? ok({ items: [], totalElements: 0 }) : fail('RESOURCE_NOT_FOUND', 404)) }) : ok({ items: catalog, totalElements: 2 }),
-      turnover: url => url.includes('/items/2/') && !url.includes('fromDate=2000') ? fail('RESOURCE_NOT_FOUND', 404) : normalMetrics(),
+      turnover: url => removed && url.includes('/stores/21/items/2/') && !url.includes('fromDate=2000') ? fail('RESOURCE_NOT_FOUND', 404) : normalMetrics(),
     })
+    await openRate(0)
+    removed = true
     await fill('회전율 품목', '2')
     assert.ok(release)
     if (change === '품목') await fill('회전율 품목', '1')
@@ -238,8 +238,57 @@ for (const staff of [false, true]) for (const change of staff ? ['품목', '기�
     if (change === '점포') await state.store('22')
     await act(async () => release())
     assert.match(target.textContent, /123,456/)
-    assert.match(target.textContent, /회전율: 7/)
-    assert.equal(field('회전율 품목').options.length, 2)
+    assert.equal(rateButtons().length, 2)
+    assert.equal(rateButtons()[0].textContent, '7회')
+    if (change !== '점포') {
+      assert.match(target.textContent, /회전율: 7/)
+      assert.equal(field('회전율 품목').options.length, 2)
+    } else assert.equal(target.querySelector('dialog[open]'), null)
     assert.doesNotMatch(target.textContent, /화면을 찾을 수 없음|활성 품목 목록을 갱신했습니다|등록된 품목이 없습니다/)
   })
 }
+
+test('월별 상세에서 음수·빈 월·같은 이름의 두 수량과 전년 원본을 따로 유지한다', async t => {
+  const sales = [
+    { itemId: '9007199254740992', itemName: '동일 품목명', unit: 'EA', quantity: -3 },
+    { itemId: '9007199254740993', itemName: '동일 품목명', unit: 'EA', quantity: 5 },
+  ]
+  await mount(t, { dashboard: true, monthly: url => url.includes('fromMonth=') ?
+    ok({ months: [{ month: '2025-11', revenue: '9223372036854775807', itemSales: [] }] }) :
+    ok({ months: [{ month: '2026-11', revenue: -10000, itemSales: [] }, { month: '2026-12', revenue: 0, itemSales: sales }] }) })
+  await act(async () => button('상세 표').click())
+  const dialog = target.querySelector('dialog[open]')
+  assert.ok(dialog.textContent.includes('9,223,372,036,854,775,807'))
+  assert.ok(dialog.textContent.includes('—'))
+  await act(async () => {
+    const toggled = new Promise(resolve => dialog.querySelector('details').addEventListener('toggle', resolve, { once: true }))
+    dialog.querySelector('summary').click()
+    await toggled
+  })
+  const table = dialog.querySelector('[aria-label="월별 통계 표"]')
+  assert.deepEqual([...table.querySelectorAll('thead th')].map(th => th.textContent), ['월', '매출 (원)', '동일 품목명 (EA)', '동일 품목명 (EA)'])
+  assert.deepEqual([...table.querySelectorAll('tbody td')].map(td => td.textContent), ['-10,000', '0', '0', '0', '-3', '5'])
+})
+
+test('전년 자료가 실패해도 조회 기간을 유지하고 전년만 다시 가져온다', async t => {
+  let broken = true
+  const state = await mount(t, { dashboard: true, monthly: url => {
+    if (!url.includes('?')) return ok({ months: [{ month: '2026-12', revenue: 126789, itemSales: [] }] })
+    return broken ? fail('INTERNAL_ERROR', 500) : ok({ months: [{ month: '2025-12', revenue: 234567, itemSales: [] }] })
+  } })
+  assert.match(target.textContent, /126,789/)
+  assert.ok(button('전년 다시 조회'))
+  broken = false
+  await act(async () => button('전년 다시 조회').click())
+  assert.equal(state.calls.filter(([url]) => url.endsWith('/dashboard')).length, 1)
+  assert.equal(state.calls.filter(([url]) => url.endsWith('dashboard?fromMonth=2025-12&toMonth=2025-12')).length, 2)
+  await act(async () => button('상세 표').click())
+  assert.match(target.querySelector('dialog').textContent, /234,567/)
+})
+
+test('전년 비교에서 접근 거절이 확인되면 월별 수치와 회전율을 모두 지운다', async t => {
+  await mount(t, { dashboard: true, monthly: url => url.includes('?') ? fail('ACCESS_DENIED')
+    : ok({ months: [{ month: '2026-12', revenue: 126789, itemSales: [] }] }) })
+  assert.match(target.textContent, /권한 없음/)
+  assert.doesNotMatch(target.textContent, /126,789|판매 상위 품목|재고 회전율/)
+})
