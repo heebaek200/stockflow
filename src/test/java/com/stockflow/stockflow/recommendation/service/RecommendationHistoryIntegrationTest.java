@@ -33,18 +33,23 @@ import tools.jackson.databind.JsonNode;
 class RecommendationHistoryIntegrationTest extends RecommendationIntegrationSupport {
 
     /** 연도가 바뀌어도 양끝을 포함한 월 개수로 제한하며, 대시보드와 별개로 적용한다. */
-    @Test
-    void acceptsTwelveMonthsIncludingBothEnds() throws Exception {
+    @ParameterizedTest
+    @CsvSource({
+            "2025-12,2026-11,12",
+            "2025-12,2026-12,13",
+            "2025-01,2026-12,24"
+    })
+    void acceptsOrderTrendIncludingBothEnds(String fromMonth, String toMonth, int months) throws Exception {
         long itemId = createItem(storeId);
         AccountPrincipal principal = sessions.start(ownerId, AccountRole.OWNER).principal();
         try {
             mvc.perform(get("/api/stores/{storeId}/items/{itemId}/order-trend", storeId, itemId)
                             .header("Authorization", "Bearer " + tokens.issue(principal).accessToken())
-                            .param("fromMonth", "2025-12").param("toMonth", "2026-11"))
+                            .param("fromMonth", fromMonth).param("toMonth", toMonth))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.actualOrders.length()").value(12))
-                    .andExpect(jsonPath("$.data.actualOrders[0].month").value("2025-12"))
-                    .andExpect(jsonPath("$.data.actualOrders[11].month").value("2026-11"));
+                    .andExpect(jsonPath("$.data.actualOrders.length()").value(months))
+                    .andExpect(jsonPath("$.data.actualOrders[0].month").value(fromMonth))
+                    .andExpect(jsonPath("$.data.actualOrders[%d].month", months - 1).value(toMonth));
         } finally {
             sessions.revoke(principal);
         }
@@ -72,10 +77,10 @@ class RecommendationHistoryIntegrationTest extends RecommendationIntegrationSupp
         }
     }
 
-    /** 13개월과 DB 범위 밖의 연도, 한국 자정을 UTC로 바꿨을 때 전년으로 넘어가는 하한을 검사한다. */
+    /** 25개월과 DB 범위 밖의 연도, 한국 자정을 UTC로 바꿨을 때 전년으로 넘어가는 하한을 검사한다. */
     @ParameterizedTest
     @CsvSource({
-            "fromMonth=2025-12&toMonth=2026-12,toMonth",
+            "fromMonth=2024-12&toMonth=2026-12,toMonth",
             "fromMonth=0999-12&toMonth=1000-01,fromMonth",
             "fromDate=0000-01-01,fromDate",
             "fromDate=1000-01-01,fromDate",
