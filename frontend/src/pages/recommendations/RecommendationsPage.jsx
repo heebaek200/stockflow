@@ -1,0 +1,67 @@
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { listItems } from '../../api/inventoryApi.js'
+import { loadChoices } from '../../api/purchaseApi.js'
+import { requestRecommendation } from '../../api/recommendationApi.js'
+import { FormError } from '../../components/forms/FormError.jsx'
+import { TextField } from '../../components/forms/TextField.jsx'
+import { Button } from '../../components/ui/Button.jsx'
+import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
+import { AccessErrorPage } from '../AccessErrorPage.jsx'
+import { koreaBusinessDate } from '../stores/recommendationSettingsState.js'
+import { createTurnoverRequest } from '../stores/turnoverState.js'
+import { createRecommendationRequest } from './recommendationRequest.js'
+import { RecommendationResult } from './RecommendationResult.jsx'
+
+/** 점주 전용 페이지는 계정·점포가 달라지면 입력과 모든 요청 수명을 새로 시작한다. */
+export function RecommendationsPage(props) {
+  if (props.account?.role !== 'OWNER') return <AccessErrorPage error={{ code: 'ACCESS_DENIED' }} account={props.account} />
+  return <Recommendations key={`${props.account.accountId}:${props.storeId}`} {...props} />
+}
+
+function Recommendations({ account, storeId }) {
+  const catalog = useMemo(() => createTurnoverRequest(() => loadChoices(query => listItems(storeId, query))), [storeId])
+  const items = useSyncExternalStore(catalog.subscribe, catalog.getSnapshot, catalog.getSnapshot)
+  useEffect(() => { void catalog.load(); return catalog.cancel }, [catalog])
+  const request = useMemo(() => createRecommendationRequest(storeId, requestRecommendation), [storeId])
+  const state = useSyncExternalStore(request.subscribe, request.getSnapshot, request.getSnapshot)
+  useEffect(() => () => request.cancel(), [request])
+  const selected = items.data?.find(item => String(item.id) === state.fields.itemId)
+  const allowed = account.ownerContext?.entitlementState === 'ACTIVE' && !state.denied
+  const accessError = state.denied ?? (allowed ? null : { code: 'ENTITLEMENT_REQUIRED' })
+  const catalogDenied = ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(items.error?.code)
+  function change(event) { request.change(event.target.name, event.target.value) }
+  return <section className="min-w-0 space-y-6">
+    <div><h1 className="page-title">발주 추천</h1><p className="mt-2 text-sm text-[#5d6f62]">다음 달 수요 계획과 예정 입고일부터 필요한 추가 발주량을 확인합니다.</p></div>
+    {accessError && <AccessErrorPage error={accessError} account={account} />}
+    <form className="panel min-w-0 space-y-4" aria-label="추천 요청" onSubmit={event => { event.preventDefault(); if (allowed && selected) void request.run() }}>
+      <h2 className="text-xl font-bold">추천 요청</h2>
+      {items.pending && <StatusMessage>품목을 불러오는 중입니다.</StatusMessage>}
+      {items.error && <><FormError error={items.error} />
+        {catalogDenied ? <AccessErrorPage error={items.error} account={account} /> : <Button secondary onClick={() => { void catalog.load() }}>품목 다시 불러오기</Button>}</>}
+      {items.data?.length === 0 && <p>등록된 품목이 없습니다. <a className="underline" href={`/stores/${storeId}/items`}>품목 등록하기</a></p>}
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <label className="grid min-w-0 gap-1 text-sm font-semibold">추천 품목
+          <select className="w-full min-w-0 rounded-lg border border-[#c9d6cb] bg-white p-2.5" name="itemId" required value={selected ? state.fields.itemId : ''}
+            disabled={state.pending || items.pending || !items.data?.length} onChange={change} aria-invalid={Boolean(state.error?.fields?.itemId)}>
+            <option value="">품목을 선택해 주세요</option>{items.data?.map(item => <option key={item.id} value={item.id}>{item.name} · {item.baseUnit}</option>)}
+          </select>{state.error?.fields?.itemId && <span className="text-red-700">{state.error.fields.itemId}</span>}
+        </label>
+        <TextField label="예정 입고일 (한국)" name="expectedReceiptOn" type="date" required min={koreaBusinessDate()} value={state.fields.expectedReceiptOn} disabled={state.pending} onChange={change} error={state.error?.fields?.expectedReceiptOn} />
+      </div>
+      {selected && <p className="break-all text-sm">{selected.name} · 기준 단위 {selected.baseUnit}</p>}
+      <p className="text-sm text-[#5d6f62]">예정 입고일은 오늘부터 선택할 수 있습니다. 추천 요청은 실제 발주나 재고를 변경하지 않습니다.</p>
+      {!state.denied && <FormError error={state.error} />}
+      {state.pending && <StatusMessage>추천 결과를 산정하는 중입니다. 요청이 끝날 때까지 품목과 입고일 변경이 제한됩니다.</StatusMessage>}
+      <Button type="submit" disabled={!allowed || !selected || state.pending || items.pending}>{state.pending ? '추천 요청 중…' : '발주 추천 받기'}</Button>
+    </form>
+    {state.data ? <RecommendationResult result={state.data} itemName={selected?.name} />
+      : !state.pending && !state.error && <StatusMessage>품목과 예정 입고일을 선택한 뒤 추천을 요청해 주세요.</StatusMessage>}
+    <section className="panel min-w-0 space-y-3" aria-label="월별 실제 발주량 연결 영역"><h2 className="text-xl font-bold">월별 실제 발주량</h2>
+      <p className="text-sm">월별 실제 발주량과 발주 추세가 연결될 영역입니다. 실제 발주 수량과 추천 수량은 구분해 확인합니다.</p>
+      <a className="text-sm underline" href={`/stores/${storeId}/orders`}>실제 발주 기록 보기</a>
+    </section>
+    <section className="panel min-w-0 space-y-3" aria-label="추천 이력 연결 영역"><h2 className="text-xl font-bold">추천 이력</h2>
+      <p className="text-sm">산정 당시 수량과 계산 근거를 확인하는 추천 이력 화면이 연결될 영역입니다.</p>
+    </section>
+  </section>
+}

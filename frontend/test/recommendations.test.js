@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import React, { act } from 'react'
+import { JSDOM } from 'jsdom'
+import { createServer } from 'vite'
+import { createRecommendationRequest } from '../src/pages/recommendations/recommendationRequest.js'
+
+test('요청 중 중복 제출과 입력 변경을 차단하고 조건 변경 즉시 이전 결과를 제거한다', async () => {
+  let release, calls = 0
+  const r = createRecommendationRequest('21', async (storeId, fields) => { calls++; assert.equal(storeId, '21'); assert.equal(fields.itemId, '1'); return new Promise(resolve => { release = resolve }) })
+  await r.run(); assert.equal(calls, 0)
+  assert.ok(r.getSnapshot().error.fields.itemId)
+  r.change('itemId', '1'); r.change('expectedReceiptOn', '2026-12-20')
+  const work = r.run(); await r.run()
+  r.change('itemId', '2'); r.change('expectedReceiptOn', '2026-12-21')
+  assert.equal(calls, 1)
+  assert.deepEqual(r.getSnapshot().fields, { itemId: '1', expectedReceiptOn: '2026-12-20' })
+  release({ recommendedQuantity: '0' }); await work
+  assert.equal(r.getSnapshot().data.recommendedQuantity, '0')
+  r.change('expectedReceiptOn', '2026-12-21'); assert.equal(r.getSnapshot().data, null)
+})
+for (const failed of [false, true]) test(`점포 전환으로 취소한 요청의 늦은 ${failed ? '오류' : '결과'}를 폐기한다`, async () => {
+  let complete
+  const r = createRecommendationRequest('21', () => new Promise((resolve, reject) => { complete = () => failed ? reject(new Error('이전 점포 오류')) : resolve({ recommendedQuantity: '999' }) }))
+  r.change('itemId', '1')
+  const work = r.run(); r.cancel(); complete(); await work
+  assert.equal(r.getSnapshot().data, null); assert.equal(r.getSnapshot().error, null)
+})
+test('실패 후 입력을 유지하고 재시도하며 만료 판정은 조건 변경 후에도 유지한다', async () => {
+  let failure = true, calls = 0
+  const r = createRecommendationRequest('21', async () => { calls++; if (failure) throw { code: 'ENTITLEMENT_REQUIRED' }; return { recommendedQuantity: '10' } })
+  r.change('itemId', '1')
+  await r.run()
+  assert.equal(r.getSnapshot().fields.itemId, '1')
+  r.change('itemId', '2'); failure = false; await r.run()
+  assert.equal(calls, 1); assert.equal(r.getSnapshot().denied.code, 'ENTITLEMENT_REQUIRED')
+})
+
+const dom = new JSDOM('<div id="root"></div>', { url: 'https://localhost/stores/21/recommendations' })
+const { window } = dom
+for (const name of ['window', 'document', 'location', 'history', 'localStorage', 'sessionStorage']) {
+  Object.defineProperty(globalThis, name, { configurable: true, value: name === 'window' ? window : window[name] })
+}
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: window.navigator.userAgent, locks: { request: (_key, callback) => callback() } } })
+globalThis.BroadcastChannel = class { addEventListener() {} postMessage() {} }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+const { createRoot } = await import('react-dom/client')
+const vite = await createServer({ cacheDir: '../build/issue54-test-cache', server: { middlewareMode: true, ws: false, hmr: false }, appType: 'custom' })
+const [{ RecommendationsPage }, { signIn }, { requestRecommendation }] = await Promise.all([
+  vite.ssrLoadModule('/src/pages/recommendations/RecommendationsPage.jsx'),
+  vite.ssrLoadModule('/src/auth/session.js'),
+  vite.ssrLoadModule('/src/api/recommendationApi.js'),
+])
+test.after(async () => { await vite.close(); window.close() })
+const target = document.getElementById('root')
+const catalog = [{ id: 1, name: '품목 A 원두', baseUnit: 'G' }, { id: '9007199254740993', name: '품목 B 우유', baseUnit: 'ML' }]
+const settings = { lookbackDays: 28, coverageDays: 7, leadTimeDays: null, shelfLifeDays: 1, forecastBasis: 'DAILY_AVERAGE', safetyStockBasis: 'DAILY_CONSUMPTION_PERCENT', safetyStockRate: JSON.rawJSON('0.4000'), minimumOrderQuantity: 1, orderMultiple: 12 }
+const result = (overrides = {}) => ({ id: 1, itemId: 1, calculatedAt: '2026-12-17T03:00:00.123456Z', expectedReceiptOn: '2026-12-20', targetMonth: '2027-01', recommendedQuantity: 108, unit: 'G', sourceType: 'STORE_HISTORY',
+  dayTypeDemands: [{ dayType: 'WEEKDAY', estimatedQuantity: JSON.rawJSON('9007199254740993.1234567890123456789') }, { dayType: 'WEEKEND', estimatedQuantity: 0 }, { dayType: 'PUBLIC_HOLIDAY', estimatedQuantity: 10 }],
+  warnings: ['PRE_RECEIPT_SHORTAGE', 'EXPIRY_RISK'], explanation: '서버에서 확정한 기본 설명입니다.', aiExplanation: null,
+  calculation: { currentStock: 0, expectedCoverageConsumption: JSON.rawJSON('70.0000000000000000001'), expectedAvailableStock: JSON.rawJSON('-0.1234567890123456789'), safetyStock: 4, observedDays: 7, receiptCount: 10, settings, sourceKey: null }, ...overrides })
+const ok = (data, status = 200) => Response.json({ data }, { status })
+const error = (code, status = 403, errors = []) => Response.json({ code, message: code, errors }, { status })
+const field = label => [...target.querySelectorAll('label')].find(node => node.textContent.trim().startsWith(label))?.control
+const button = label => [...target.querySelectorAll('button')].find(node => node.textContent === label)
+async function fill(label, value) {
+  const el = field(label)
+  assert.ok(el, label)
+  await act(async () => {
+    const select = el instanceof window.HTMLSelectElement
+    Object.getOwnPropertyDescriptor((select ? window.HTMLSelectElement : window.HTMLInputElement).prototype, 'value').set.call(el, value)
+    el.dispatchEvent(new window.Event(select ? 'change' : 'input', { bubbles: true }))
+  })
+}
+async function submit() { await act(async () => target.querySelector('form[aria-label="추천 요청"]').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))) }
+async function mount(t, { entitlement = 'ACTIVE', role = 'OWNER', items = catalog, route } = {}) {
+  const account = { accountId: 1, role, ownerContext: { entitlementState: entitlement } }
+  const token = Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')
+  const calls = [], unexpected = []
+  t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+    if (url.endsWith('/login')) return ok({ accessToken: `test.${token}.test`, expiresIn: 900 })
+    if (url === '/api/auth/me') return ok(account)
+    calls.push({ url, method: options.method, body: options.body })
+    const custom = route?.(url, options)
+    if (custom !== undefined) return custom
+    if (url.includes('/items?')) return ok({ items, totalElements: items.length })
+    if (url.endsWith('/recommendations') && options.method === 'POST') return ok(result(), 201)
+    unexpected.push(url); return error('INTERNAL_ERROR', 500)
+  })
+  await signIn('owner', {})
+  const root = createRoot(target)
+  const render = storeId => root.render(React.createElement(RecommendationsPage, { storeId, account }))
+  t.after(async () => { await act(async () => root.unmount()); assert.deepEqual(unexpected, []) })
+  await act(async () => render('21'))
+  return { calls, store: async id => { await act(async () => render(id)) } }
+}
+
+test('서버의 큰 정수·소수 정밀도와 단위를 보존하고 수요 계획·커버 기간 수량을 분리한다', async t => {
+  const state = await mount(t, { route: (url, options) => url.endsWith('/recommendations') && options.method === 'POST'
+    ? ok(result({ recommendedQuantity: JSON.rawJSON('9223372036854775807') }), 201) : undefined })
+  await fill('추천 품목', '9007199254740993'); await fill('예정 입고일', '2026-12-20'); await submit()
+  assert.match(state.calls.find(call => call.method === 'POST').body, /"itemId":9007199254740993/)
+  const html = target.textContent
+  for (const text of ['9,223,372,036,854,775,807 G', '9,007,199,254,740,993.1234567890123456789 G', '70.0000000000000000001 G', '-0.1234567890123456789 G', '0.4000', '2027-01 수요 계획', '커버 기간 권장 추가 발주량', '매장 소비 이력', '재고 부족', '과잉·폐기 위험', 'AI 설명을 제공할 수 없습니다']) assert.ok(html.includes(text), text)
+  assert.equal(state.calls.filter(call => call.url.endsWith('/recommendations')).length, 1)
+  assert.ok(state.calls.every(call => !/history|order-trend|dashboard/.test(call.url)))
+})
+for (const unavailable of [false, true]) test(`추천 수량 ${unavailable ? '산출 불가' : '0'}를 구분하고 서버 사유를 표시한다`, async t => {
+  await mount(t, { route: (url, options) => url.endsWith('/recommendations') && options.method === 'POST'
+    ? ok(result(unavailable ? { id: null, recommendedQuantity: null, sourceType: 'NONE', dayTypeDemands: [], warnings: [], calculation: null, explanation: '매장 이력과 상권 자료가 부족합니다.' } : { recommendedQuantity: 0 }), unavailable ? 200 : 201) : undefined })
+  await fill('추천 품목', '1'); await submit()
+  const quantity = target.querySelector('[aria-label="권장 추가 발주량"]').textContent
+  assert.equal(quantity, unavailable ? '—' : '0 G')
+  assert.match(target.textContent, unavailable ? /매장 이력과 상권 자료가 부족/ : /추가 발주가 필요하지 않습니다/)
+  assert.equal(Boolean(target.querySelector('[aria-label="서버 계산 근거"]')), !unavailable)
+})
+test('AI 설명은 텍스트로 표시하며 상권 출처·경고와 기본 설명도 유지한다', async t => {
+  const ai = '<script>잘못된 수량을 계산하지 않음</script>\n서버 결과를 설명합니다.'
+  await mount(t, { route: (url, options) => url.endsWith('/recommendations') && options.method === 'POST'
+    ? ok(result({ sourceType: 'AREA_REFERENCE', warnings: ['AREA_ESTIMATE'], aiExplanation: ai }), 201) : undefined })
+  await fill('추천 품목', '1'); await submit()
+  assert.match(target.textContent, /상권 참고량/)
+  assert.ok(target.querySelector('[aria-label="AI 설명"]').textContent.includes(ai))
+  assert.match(target.textContent, /서버에서 확정한 기본 설명/)
+  assert.equal(target.querySelectorAll('script').length, 0)
+  assert.equal(target.querySelector('[aria-label="권장 추가 발주량"]').textContent, '108 G')
+})
+test('API 실패 시 이전 결과를 숨기고 입력·필드 오류를 유지하며 재시도한다', async t => {
+  let broken = false
+  await mount(t, { route: (url, options) => url.endsWith('/recommendations') && options.method === 'POST' && broken
+    ? error('VALIDATION_FAILED', 400, [{ field: 'expectedReceiptOn', message: '한국 업무일 기준 오늘 이후를 입력해 주세요.' }]) : undefined })
+  await fill('추천 품목', '1'); await fill('예정 입고일', '2026-12-20'); await submit()
+  await fill('예정 입고일', '2026-12-21')
+  assert.equal(target.querySelector('[aria-label="발주 추천 결과"]'), null)
+  broken = true; await submit()
+  assert.equal(field('예정 입고일').value, '2026-12-21')
+  assert.equal(field('추천 품목').value, '1')
+  assert.match(target.textContent, /한국 업무일 기준/)
+  assert.equal(target.querySelector('[aria-label="발주 추천 결과"]'), null)
+  broken = false; await submit(); assert.ok(target.querySelector('[aria-label="발주 추천 결과"]'))
+  await fill('추천 품목', '9007199254740993'); assert.equal(target.querySelector('[aria-label="발주 추천 결과"]'), null)
+})
+test('저장 중 중복 요청과 이벤트를 통한 대상 변경을 차단하고 실패 후 해제한다', async t => {
+  let release
+  t.after(async () => { if (release) await act(async () => release()) })
+  const state = await mount(t, { route: (url, options) => url.endsWith('/recommendations') && options.method === 'POST'
+    ? new Promise(resolve => { release = () => resolve(error('INTERNAL_ERROR', 500)) }) : undefined })
+  await fill('추천 품목', '1'); await submit(); await submit()
+  assert.equal(field('추천 품목').disabled, true); assert.equal(field('예정 입고일').disabled, true)
+  const date = field('예정 입고일').value
+  await fill('추천 품목', '9007199254740993')
+  await fill('예정 입고일', '2026-12-25')
+  assert.equal(field('추천 품목').value, '1'); assert.equal(field('예정 입고일').value, date)
+  assert.equal(state.calls.filter(call => call.method === 'POST').length, 1)
+  await act(async () => release())
+  assert.equal(field('추천 품목').disabled, false); assert.equal(field('예정 입고일').disabled, false)
+})
+for (const code of ['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED', 'RESOURCE_NOT_FOUND']) test(`${code} 응답을 구분해 안내하고 입력을 유지한다`, async t => {
+  const state = await mount(t, { route: (url, options) => url.endsWith('/recommendations') && options.method === 'POST' ? error(code, code === 'RESOURCE_NOT_FOUND' ? 404 : 403) : undefined })
+  await fill('추천 품목', '1'); await submit()
+  assert.equal(field('추천 품목').value, '1')
+  assert.match(target.textContent, new RegExp(code === 'ENTITLEMENT_REQUIRED' ? '이용권 확인 필요' : code === 'ACCESS_DENIED' ? '권한 없음' : 'RESOURCE_NOT_FOUND'))
+  if (code !== 'RESOURCE_NOT_FOUND') {
+    await fill('추천 품목', '9007199254740993'); await submit()
+    assert.equal(state.calls.filter(call => call.method === 'POST').length, 1)
+  }
+})
+for (const entitlement of ['NOT_PURCHASED', 'INACTIVE']) test(`${entitlement} 점주는 새 추천 요청을 할 수 없다`, async t => {
+  const state = await mount(t, { entitlement })
+  await fill('추천 품목', '1'); await submit()
+  assert.equal(state.calls.filter(call => call.method === 'POST').length, 0)
+  assert.equal(button('발주 추천 받기').disabled, true)
+})
+test('점원에게 추천 요청과 품목 API를 제공하지 않는다', async t => {
+  const state = await mount(t, { role: 'STAFF' })
+  assert.match(target.textContent, /권한 없음/)
+  assert.equal(target.querySelector('form'), null); assert.equal(state.calls.length, 0)
+})
+test('빈 품목 및 조회 실패에서 재시도·등록 경로를 제공한다', async t => {
+  let broken = true
+  const state = await mount(t, { items: [], route: url => url.includes('/items?') && broken ? error('INTERNAL_ERROR', 500) : undefined })
+  assert.match(target.textContent, /INTERNAL_ERROR/)
+  broken = false; await act(async () => button('품목 다시 불러오기').click())
+  assert.match(target.textContent, /등록된 품목이 없습니다/)
+  assert.ok(target.querySelector('a[href="/stores/21/items"]'))
+  assert.equal(state.calls.filter(call => call.method === 'POST').length, 0)
+})
+test('점포 변경 후 이전 추천 응답과 품목 목록을 새 점포에 표시하지 않는다', async t => {
+  let release
+  t.after(async () => { if (release) await act(async () => release()) })
+  const state = await mount(t, { route: (url, options) => url.startsWith('/api/stores/21/recommendations') && options.method === 'POST'
+    ? new Promise(resolve => { release = () => resolve(ok(result(), 201)) }) : undefined })
+  await fill('추천 품목', '1'); await submit()
+  await state.store('22'); await act(async () => release())
+  assert.equal(field('추천 품목').value, '')
+  assert.equal(target.querySelector('[aria-label="발주 추천 결과"]'), null)
+})
