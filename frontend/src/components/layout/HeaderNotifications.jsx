@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from '../../api/notificationApi.js'
 import { getStore } from '../../api/storeApi.js'
 import { getItem } from '../../api/inventoryApi.js'
@@ -26,21 +26,17 @@ function notificationTitle(type) {
   return Object.hasOwn(titles, type) ? titles[type] : '알림'
 }
 
-async function resolveNames(requests) {
-  const entries = await Promise.all([...requests].map(async ([key, { id, load }]) => {
-    const result = await load().catch(() => null)
-    const name = String(result?.id) === String(id) && typeof result.name === 'string' ? result.name.trim() : ''
-    return [key, name]
-  }))
-  return new Map(entries)
+async function resolveName({ id, load }) {
+  const result = await load().catch(() => null)
+  return String(result?.id) === String(id) && typeof result.name === 'string' ? result.name.trim() : ''
 }
 
-/** 패널을 열었을 때 현재 페이지의 점포·품목 이름만 중복 없이 조회한다. */
+/** 이름을 개별 응답 순서대로 표시하며 같은 페이지의 완료·진행 중 조회를 재사용한다. */
 function useNotificationNames(data, currentStoreId) {
+  const cache = useRef(null)
   const [result, setResult] = useState(null)
-  useEffect(() => {
-    if (!data) return
-    let active = true
+  const requests = useMemo(() => {
+    if (!data) return null
     const requests = new Map()
     for (const { storeId, itemId } of data.items) {
       if (storeId == null) continue
@@ -51,14 +47,40 @@ function useNotificationNames(data, currentStoreId) {
         requests.set(`item:${storeId}:${itemId}`, { id: itemId, load: () => getItem(storeId, itemId) })
       }
     }
-    void resolveNames(requests).then(names => {
-      if (active) setResult({ data, currentStoreId, names })
-    })
-    return () => { active = false }
+    return { byKey: requests, scope: `${data.page}:${[...requests.keys()].sort().join(',')}` }
   }, [data, currentStoreId])
 
-  if (!data || result?.data !== data || result.currentStoreId !== currentStoreId) return null
-  return result.names
+  useEffect(() => () => { cache.current = null }, [])
+
+  useEffect(() => {
+    if (!requests) return
+    if (cache.current?.scope !== requests.scope) {
+      cache.current = { scope: requests.scope, names: new Map(), pending: new Set() }
+    }
+    const current = cache.current
+    const publish = () => setResult({ scope: current.scope, names: new Map(current.names) })
+
+    for (const [key, request] of requests.byKey) {
+      if (current.names.get(key) || current.pending.has(key)) continue
+      current.names.delete(key)
+      current.pending.add(key)
+      void resolveName(request).then(name => {
+        if (cache.current !== current) return
+        current.pending.delete(key)
+        current.names.set(key, name)
+        publish()
+      })
+    }
+    publish()
+  }, [requests])
+
+  return result?.scope === requests?.scope ? result?.names : undefined
+}
+
+function displayName(names, key, label) {
+  const name = names?.get(key)
+  if (name === undefined) return `${label} 이름 확인 중`
+  return name || `${label} 이름 확인 불가`
 }
 
 function NotificationTitle({ item, disabled, onOpenStore }) {
@@ -84,6 +106,15 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
   const [navigationError, setNavigationError] = useState(null)
   const currentStoreId = store?.name ? String(store.id) : undefined
   const names = useNotificationNames(open ? view.data : undefined, currentStoreId)
+
+  /** 패널을 닫을 때 진행 중인 점포 이동의 응답을 무시하도록 한다. */
+  const closePanel = useCallback(() => {
+    if (pending.current?.kind === 'storeNavigation') {
+      pending.current = null
+      setBusy(false)
+    }
+    setOpen(false)
+  }, [])
 
   const loadPage = useCallback(async page => {
     const operation = Symbol()
@@ -111,11 +142,11 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
   useEffect(() => {
     if (!open) return
     function dismissOnOutsideClick(event) {
-      if (!container.current?.contains(event.target)) setOpen(false)
+      if (!container.current?.contains(event.target)) closePanel()
     }
     function dismissOnEscape(event) {
       if (event.key !== 'Escape' || event.defaultPrevented) return
-      setOpen(false)
+      closePanel()
       if (container.current?.contains(document.activeElement)) trigger.current?.focus()
     }
     document.addEventListener('pointerdown', dismissOnOutsideClick)
@@ -124,7 +155,7 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
       document.removeEventListener('pointerdown', dismissOnOutsideClick)
       document.removeEventListener('keydown', dismissOnEscape)
     }
-  }, [open])
+  }, [open, closePanel])
 
   async function markRead(saveRead) {
     if (pending.current || view.status !== 'ready') return
@@ -149,7 +180,7 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
 
   async function openStore(storeId) {
     if (pending.current) return
-    const operation = Symbol()
+    const operation = { kind: 'storeNavigation' }
     pending.current = operation
     setBusy(true)
     setNavigationError(null)
@@ -193,8 +224,9 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
         aria-expanded={open} aria-controls={panelId}
         className="relative flex h-10 min-w-10 items-center justify-center gap-1 rounded-lg border border-[#c9d6cb] px-2 text-[#204d35] hover:bg-[#f5f7f3]"
         onClick={() => {
-          if (!open && status === 'ready') changePage(0n)
-          setOpen(!open)
+          if (open) return closePanel()
+          if (status === 'ready') changePage(0n)
+          setOpen(true)
         }}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
           strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0">
@@ -226,9 +258,8 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
                     <NotificationTitle item={item} disabled={busy} onOpenStore={openStore} />
                     <p className="break-words text-xs text-[#405b48]">
                       {item.storeId == null ? '전체 점포' : String(item.storeId) === currentStoreId
-                        ? store.name : names?.get(`store:${item.storeId}`) || (names ? '점포 이름 확인 불가' : '점포 이름 확인 중')}
-                      {item.itemId != null && ` · ${names?.get(`item:${item.storeId}:${item.itemId}`)
-                        || (names ? '품목 이름 확인 불가' : '품목 이름 확인 중')}`}
+                        ? store.name : displayName(names, `store:${item.storeId}`, '점포')}
+                      {item.itemId != null && ` · ${displayName(names, `item:${item.storeId}:${item.itemId}`, '품목')}`}
                     </p>
                     <time dateTime={item.notifiedAt} className="text-xs text-[#405b48]">{dateTime.format(new Date(item.notifiedAt))}</time>
                   </div>
