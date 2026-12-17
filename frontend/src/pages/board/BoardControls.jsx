@@ -15,12 +15,16 @@ export function useRead(load) {
   const result = response.load === load && response.attempt === attempt ? response : {}
   useEffect(() => {
     let current = true
-    load().then(data => {
+    const controller = new AbortController()
+    load(controller.signal).then(data => {
       if (current) setResponse({ load, attempt, data })
     }, error => {
       if (current) setResponse({ load, attempt, error })
     })
-    return () => { current = false }
+    return () => {
+      current = false
+      controller.abort()
+    }
   }, [load, attempt])
   if (result.data) return result
   return { status: result.error ? <div className="space-y-3">

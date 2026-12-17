@@ -34,6 +34,7 @@ import { OrdersPage, SuppliersPage } from '../pages/purchase/PurchasePages.jsx'
 import { SalesPage } from '../pages/inventory/SalesPage.jsx'
 import { IssuesPage } from '../pages/inventory/IssuesPage.jsx'
 import { StocktakesPage } from '../pages/inventory/StocktakesPage.jsx'
+import { RecommendationsPage } from '../pages/recommendations/RecommendationsPage.jsx'
 
 const pages = {
   '/': LoginPage,
@@ -48,6 +49,7 @@ const pages = {
   [routes.suppliers]: SuppliersPage,
 }
 const storePages = {
+  recommendations: RecommendationsPage,
   orders: OrdersPage,
   dashboard: StoreDashboardPage,
   onboarding: StoreOnboardingGuidePage,
@@ -93,11 +95,11 @@ export function App() {
     || path === routes.suppliers || path === routes.staff || path === routes.billing || path === routes.billingReturn || path.startsWith(`${routes.billingReturn}/`) || Boolean(storeRoute)
 
   const staffRouteKey = `${auth.generation ?? ''}:${path}`
-  const refreshStaffAccount = useCallback(async () => {
+  const refreshStaffAccount = useCallback(async signal => {
     const routeKey = staffRouteKey
     setStaffAccountCheck({ routeKey, status: 'loading', account: null, error: null })
     try {
-      const currentAccount = await getCurrentAccount()
+      const currentAccount = await getCurrentAccount({ signal })
       if (location.pathname !== path || getSessionSnapshot().generation !== auth.generation) return null
       setStaffAccountCheck({ routeKey, status: 'loaded', account: currentAccount, error: null })
       return currentAccount
@@ -114,9 +116,11 @@ export function App() {
       setStaffAccountCheck(null)
       return
     }
-    void refreshStaffAccount().catch(error => {
-      if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(error?.code)) setAccessError(error)
+    const controller = new AbortController()
+    void refreshStaffAccount(controller.signal).catch(error => {
+      if (!controller.signal.aborted && ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(error?.code)) setAccessError(error)
     })
+    return () => controller.abort()
   }, [auth.account?.role, auth.status, isStoreBusinessPath, refreshStaffAccount, staffAccountRetry])
 
   const currentStaffAccount = staffAccountCheck?.routeKey === staffRouteKey ? staffAccountCheck.account : null

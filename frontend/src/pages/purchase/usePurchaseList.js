@@ -7,9 +7,10 @@ export function usePurchaseList(load, filters) {
   const [state, setState] = useState({ pending: true })
   useEffect(() => {
     let active = true
+    const controller = new AbortController()
     const source = { load, filters, page, revision }
     setState({ source, pending: true })
-    load({ ...filters, page, size: 20 }).then(result => {
+    load({ ...filters, page, size: 20, signal: controller.signal }).then(result => {
       if (!active) return
       if (!result.items.length && page > 0 && BigInt(result.totalElements) <= BigInt(page * 20)) {
         setPage(Number((BigInt(result.totalElements) > 0n ? BigInt(result.totalElements) - 1n : 0n) / 20n))
@@ -17,7 +18,10 @@ export function usePurchaseList(load, filters) {
       }
       setState({ source, result, pending: false })
     }).catch(error => { if (active) setState({ source, error, pending: false }) })
-    return () => { active = false }
+    return () => {
+      active = false
+      controller.abort()
+    }
   }, [load, filters, page, revision])
   const current = state.source?.load === load && state.source?.filters === filters
     && state.source?.page === page && state.source?.revision === revision

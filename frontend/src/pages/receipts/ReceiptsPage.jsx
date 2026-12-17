@@ -34,6 +34,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     const saving = useRef(false)
     const selectedReceiptIdRef = useRef('')
     const receiptDetailRequestRef = useRef(0)
+    const receiptRefreshControllerRef = useRef()
 
     const canCreate = account?.role === 'OWNER'
         ? account.ownerContext?.entitlementState === 'ACTIVE'
@@ -48,9 +49,11 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     const showCreateForm = canCreate && Boolean(catalog.items)
 
     useEffect(() => {
-        accessCheck.current = {pending: null, reported: false}
+        const controller = new AbortController()
+        accessCheck.current = {pending: null, reported: false, controller}
         return () => {
             accessCheck.current = null
+            controller.abort()
         }
     }, [storeId])
 
@@ -74,7 +77,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
 
         // 같은 점포의 목록이 열리면 개별 기록 또는 품목의 오류로 유지한다.
         if (!check.pending) {
-            check.pending = listReceipts(storeId, {page: 0, size: 1})
+            check.pending = listReceipts(storeId, {page: 0, size: 1, signal: check.controller.signal})
                 .finally(() => {
                     check.pending = null
                 })
@@ -89,6 +92,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
 
     useEffect(() => {
         let active = true
+        const controller = new AbortController()
         setCatalog({loading: true})
 
         async function loadCatalog() {
@@ -97,7 +101,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
             try {
                 // 첫 페이지를 넘는 활성 품목도 등록과 필터에서 선택할 수 있게 한다.
                 for (let page = 0; active; page += 1) {
-                    const result = await listItems(storeId, {page, size: catalogPageSize})
+                    const result = await listItems(storeId, {page, size: catalogPageSize, signal: controller.signal})
                     if (!active) return
                     assertAllPagesAccessible(result.totalElements, catalogPageSize)
                     items.push(...result.items)
@@ -118,14 +122,16 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         void loadCatalog()
         return () => {
             active = false
+            controller.abort()
         }
     }, [storeId, catalogRetry, reportReadError])
 
     useEffect(() => {
         let active = true
+        const controller = new AbortController()
         setListing({loading: true})
 
-        listReceipts(storeId, {...query.filters, page: query.page, size: pageSize}).then(result => {
+        listReceipts(storeId, {...query.filters, page: query.page, size: pageSize, signal: controller.signal}).then(result => {
             if (active) setListing({result})
         }).catch(error => {
             if (!active) return
@@ -136,6 +142,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         // 필터나 페이지를 바꾼 후 도착한 이전 결과는 표시하지 않는다.
         return () => {
             active = false
+            controller.abort()
         }
     }, [storeId, query, reportReadError])
 
@@ -148,9 +155,10 @@ export function ReceiptsPage({account, storeId, onApiError}) {
 
         const requestId = ++receiptDetailRequestRef.current
         let active = true
+        const controller = new AbortController()
         setDetail({loading: true})
 
-        getReceipt(storeId, selected.id).then(result => {
+        getReceipt(storeId, selected.id, { signal: controller.signal }).then(result => {
             if (active && requestId === receiptDetailRequestRef.current
                 && selectedReceiptIdRef.current === String(selected.id)) setDetail({result})
         }).catch(error => {
@@ -162,6 +170,9 @@ export function ReceiptsPage({account, storeId, onApiError}) {
 
         return () => {
             active = false
+            controller.abort()
+            receiptRefreshControllerRef.current?.abort()
+            receiptDetailRequestRef.current += 1
         }
     }, [storeId, selected, reportReadError])
 
@@ -183,8 +194,22 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     async function refreshReceiptDetail(receiptId) {
         const targetId = String(receiptId)
         const requestId = ++receiptDetailRequestRef.current
-        const current = await getReceipt(storeId, targetId)
-        const stocks = await Promise.all(current.items.map(line => getItemStock(storeId, line.itemId)))
+        receiptRefreshControllerRef.current?.abort()
+        const controller = new AbortController()
+        receiptRefreshControllerRef.current = controller
+        let current
+        let stocks
+        try {
+            current = await getReceipt(storeId, targetId, {signal: controller.signal})
+            stocks = await Promise.all(current.items.map(line =>
+                getItemStock(storeId, line.itemId, {signal: controller.signal})
+            ))
+        } catch (error) {
+            if (controller.signal.aborted) return
+            throw error
+        } finally {
+            if (receiptRefreshControllerRef.current === controller) receiptRefreshControllerRef.current = undefined
+        }
         if (selectedReceiptIdRef.current !== targetId || receiptDetailRequestRef.current !== requestId) return
         setDetail({result: current})
         setMutationStocks(stocks)

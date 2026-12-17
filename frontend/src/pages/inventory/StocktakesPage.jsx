@@ -45,6 +45,8 @@ export function StocktakesPage({ account, storeId, onApiError }) {
     const [history, setHistory] = useState({})
     const [historyReload, setHistoryReload] = useState(0)
     const stockRequest = useRef(0)
+    const conflictController = useRef()
+    const itemRecoveryController = useRef()
     const historyRequest = useRef(0)
     const itemIdRef = useRef('')
 
@@ -53,8 +55,9 @@ export function StocktakesPage({ account, storeId, onApiError }) {
 
     useEffect(() => {
         let active = true
+        const controller = new AbortController()
         setCatalog({ pending: true, items: [] })
-        loadAllItems(storeId).then(items => {
+        loadAllItems(storeId, controller.signal).then(items => {
             if (!active) return
             setCatalog({ pending: false, items })
             setItemId(current => {
@@ -65,7 +68,10 @@ export function StocktakesPage({ account, storeId, onApiError }) {
         }).catch(error => {
             if (active) setCatalog({ pending: false, error, items: [] })
         })
-        return () => { active = false }
+        return () => {
+            active = false
+            controller.abort()
+        }
     }, [storeId])
 
     useEffect(() => {
@@ -76,9 +82,10 @@ export function StocktakesPage({ account, storeId, onApiError }) {
         }
         const requestId = ++stockRequest.current
         let active = true
+        const controller = new AbortController()
         setStock(undefined)
         setStockError(undefined)
-        getItemStock(storeId, itemId).then(result => {
+        getItemStock(storeId, itemId, { signal: controller.signal }).then(result => {
             if (active && requestId === stockRequest.current && itemIdRef.current === itemId) setStock(result)
         }).catch(error => {
             if (active && requestId === stockRequest.current && itemIdRef.current === itemId) {
@@ -89,6 +96,9 @@ export function StocktakesPage({ account, storeId, onApiError }) {
         return () => {
             active = false
             stockRequest.current += 1
+            controller.abort()
+            conflictController.current?.abort()
+            itemRecoveryController.current?.abort()
         }
     }, [itemId, onApiError, selectedItem, storeId])
 
@@ -99,8 +109,9 @@ export function StocktakesPage({ account, storeId, onApiError }) {
         }
         const requestId = ++historyRequest.current
         let active = true
+        const controller = new AbortController()
         setHistory({ pending: true })
-        listStocktakes(storeId, { page: historyPage, size: pageSize, ...historyFilters }).then(result => {
+        listStocktakes(storeId, { page: historyPage, size: pageSize, ...historyFilters, signal: controller.signal, }).then(result => {
             if (active && requestId === historyRequest.current) setHistory({ result })
         }).catch(error => {
             if (active && requestId === historyRequest.current) {
@@ -108,7 +119,10 @@ export function StocktakesPage({ account, storeId, onApiError }) {
                 void onApiError?.(error)
             }
         })
-        return () => { active = false }
+        return () => {
+            active = false
+            controller.abort()
+        }
     }, [historyFilters, historyPage, historyReload, isOwner, onApiError, storeId])
 
     function changeItem(event) {
@@ -184,8 +198,12 @@ export function StocktakesPage({ account, storeId, onApiError }) {
     }
 
     async function handleUnavailableItem(targetItemId, error) {
+        itemRecoveryController.current?.abort()
+        const controller = new AbortController()
+        itemRecoveryController.current = controller
         try {
-            const items = await loadAllItems(storeId)
+            const items = await loadAllItems(storeId, controller.signal)
+            if (controller.signal.aborted) return
             if (itemIdRef.current !== targetItemId) return
             if (items.some(item => String(item.id) === targetItemId)) {
                 setCatalog({ pending: false, items })
@@ -204,27 +222,41 @@ export function StocktakesPage({ account, storeId, onApiError }) {
             setItemIssue('선택한 품목이 삭제되어 실사를 저장할 수 없습니다. 입력한 수량은 유지했으니 다른 활성 품목을 선택해 주세요.')
             setSaveError(undefined)
         } catch (probeError) {
+            if (controller.signal.aborted) return
             if (itemIdRef.current !== targetItemId) return
             if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(probeError?.code)) {
                 void onApiError?.(probeError)
             } else {
                 setSaveError(error)
             }
+        } finally {
+            if (itemRecoveryController.current === controller) itemRecoveryController.current = undefined
         }
     }
 
     async function loadConflict(targetItemId, afterVersion) {
         const requestId = ++stockRequest.current
+        conflictController.current?.abort()
+        const controller = new AbortController()
+        conflictController.current = controller
         setConflict({ loading: true, afterVersion })
         try {
-            const result = await listItemMovements(storeId, targetItemId, afterVersion)
+            const result = await listItemMovements(
+                storeId,
+                targetItemId,
+                afterVersion,
+                { signal: controller.signal },
+            )
             if (itemIdRef.current !== targetItemId || requestId !== stockRequest.current) return
             setStock(result.stock)
             setConflict({ afterVersion, latestStock: result.stock, movements: result.items })
         } catch (error) {
+            if (controller.signal.aborted) return
             if (itemIdRef.current !== targetItemId || requestId !== stockRequest.current) return
             setConflict({ afterVersion, error })
             void onApiError?.(error)
+        } finally {
+            if (conflictController.current === controller) conflictController.current = undefined
         }
     }
 
@@ -359,13 +391,18 @@ function ConflictPanel({ conflict, saving, onRetry, onReload }) {
 }
 
 /** 활성 품목 전체를 페이지 단위로 조회한다. */
-async function loadAllItems(storeId) {
-    const first = await listItems(storeId, { page: 0, size: catalogPageSize })
+async function loadAllItems(storeId, signal) {
+    const first = await listItems(storeId, {
+        page: 0, size: catalogPageSize, signal,
+    })
     assertAllPagesAccessible(first.totalElements, catalogPageSize)
     const items = [...first.items]
     const pageCount = Math.ceil(Number(first.totalElements) / catalogPageSize)
+
     for (let page = 1; page < pageCount; page += 1) {
-        const result = await listItems(storeId, { page, size: catalogPageSize })
+        const result = await listItems(storeId, {
+            page, size: catalogPageSize, signal,
+        })
         items.push(...result.items)
     }
     return items

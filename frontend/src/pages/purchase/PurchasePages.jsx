@@ -39,21 +39,31 @@ function PurchasePage({ account, storeId, orders = false }) {
   useEffect(() => {
     if (!orders || account?.role !== 'OWNER') return
     let active = true
+    const controller = new AbortController()
     setChoices(current => ({ ...current, pending: true, error: undefined }))
-    Promise.all([api.loadChoices(api.listSuppliers), api.loadChoices(query => listItems(storeId, query))])
+    Promise.all([api.loadChoices(api.listSuppliers, { signal: controller.signal }), api.loadChoices(query => listItems(storeId, query), { signal: controller.signal }), ])
       .then(([suppliers, items]) => { if (active) setChoices({ suppliers, items, pending: false }) })
       .catch(error => { if (active) setChoices(current => ({ ...current, pending: false, error })) })
-    return () => { active = false }
+    return () => {
+      active = false
+      controller.abort()
+    }
   }, [orders, storeId, account?.role, choiceRevision])
 
   useEffect(() => {
     if (!selected) return
     let active = true
+    const controller = new AbortController()
     setDetail({ pending: true })
-    const read = orders ? api.getOrder(storeId, selected) : api.getSupplier(selected)
+    const read = orders
+      ? api.getOrder(storeId, selected, { signal: controller.signal })
+      : api.getSupplier(selected, { signal: controller.signal })
     read.then(value => { if (active) setDetail({ value }) })
       .catch(error => { if (active) setDetail({ error }) })
-    return () => { active = false }
+    return () => {
+      active = false
+      controller.abort()
+    }
   }, [selected, orders, storeId, detailRevision])
 
   useEffect(() => {

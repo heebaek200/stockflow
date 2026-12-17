@@ -138,8 +138,9 @@ function ReceiptStockHint({storeId, itemId, onReadError, refreshToken}) {
 
     useEffect(() => {
         let active = true
+        const controller = new AbortController()
 
-        getItemStock(storeId, itemId).then(stock => {
+        getItemStock(storeId, itemId, { signal: controller.signal }).then(stock => {
             if (active) setState({stock})
         }).catch(error => {
             if (!active) return
@@ -149,6 +150,7 @@ function ReceiptStockHint({storeId, itemId, onReadError, refreshToken}) {
 
         return () => {
             active = false
+            controller.abort()
         }
     }, [storeId, itemId, onReadError, refreshToken])
 

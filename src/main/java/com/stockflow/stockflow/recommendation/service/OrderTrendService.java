@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class OrderTrendService {
 
     // 과도한 조회 범위와 응답 데이터 생성을 방지한다.
-    private static final int MAX_MONTHS = 12;
+    private static final int MAX_MONTHS = 24;
 
     private final RecommendationReadAccess readAccess;
     private final ItemRepository items;
@@ -82,7 +82,7 @@ public class OrderTrendService {
 
     /**
      * 공통 월 범위 검증 후 발주 추세 전용 조회 조건을 검사한다.
-     * 미래 월을 제외하고 시작 월과 종료 월을 포함해 최대 12개월만 허용한다.
+     * 미래 월을 제외하고 시작 월과 종료 월을 포함해 최대 24개월만 허용한다.
      */
     private MonthRange validateRange(String fromMonth, String toMonth) {
 
@@ -100,13 +100,13 @@ public class OrderTrendService {
                     "미래 월은 조회할 수 없습니다.");
         }
 
-        // 시작 월을 포함하므로 11개월 뒤까지가 최대 12개월이다.
+        // 시작 월을 첫 달로 세므로 허용 개월 수에서 1을 뺀다.
         // 연도가 달라져도 YearMonth가 자동으로 계산한다.
         if (range.to().isAfter(range.from().plusMonths(MAX_MONTHS - 1))) {
             throw new InvalidFieldException(
                     "toMonth",
                     FieldErrorCode.OUT_OF_RANGE,
-                    "발주 추세는 최대 12개월까지 조회할 수 있습니다.");
+                    "발주 추세는 최대 %d개월까지 조회할 수 있습니다.".formatted(MAX_MONTHS));
         }
 
         return range;

@@ -11,12 +11,12 @@ import { markStoreSelected } from './storeSelectionState.js'
 import { openStoreSelection } from './storeSelectionNavigation.js'
 import { assertAllPagesAccessible } from '../../utils/pagination.js'
 
-async function fetchStores() {
-  const first = await listStores({ page: 0, size: 100 })
+async function fetchStores(signal) {
+  const first = await listStores({ page: 0, size: 100, signal })
   let items = first.items ?? []
   assertAllPagesAccessible(first.totalElements ?? items.length, first.size)
   const count = Math.ceil((first.totalElements ?? items.length) / first.size)
-  for (let page = 1; page < count; page += 1) items = items.concat((await listStores({ page, size: first.size })).items ?? [])
+  for (let page = 1; page < count; page += 1) items = items.concat((await listStores({ page, size: first.size, signal })).items ?? [])
   return items
 }
 
@@ -36,7 +36,7 @@ export function StoresPage({ account }) {
 
   const load = useCallback(async signal => {
     setPending(true); setError(undefined)
-    try { const result = await fetchStores(); if (!signal.aborted) setStores(result) }
+    try { const result = await fetchStores(signal); if (!signal.aborted) setStores(result) }
     catch (failure) { if (!signal.aborted) setError(failure) }
     finally { if (!signal.aborted) setPending(false) }
   }, [])

@@ -37,7 +37,11 @@ export function TurnoverPanel(props) {
 
 function IndependentTurnoverItems(props) {
     const [retry, setRetry] = useState(0)
-    const state = useTurnoverRequest(() => loadChoices(query => listItems(props.storeId, query)), [], [props.storeId, retry])
+    const state = useTurnoverRequest(
+        signal => loadChoices(query => listItems(props.storeId, query), { signal }),
+        [],
+        [props.storeId, retry],
+    )
     return <TurnoverItems {...props} itemCatalog={{ ...state, retry: () => setRetry(value => value + 1) }} />
 }
 
@@ -113,14 +117,14 @@ function TurnoverMetrics({storeId, itemId, item, onApiError, onItemsRefreshed}) 
     const [retry, setRetry] = useState(0)
     const valid = range.fromDate && range.toDate && range.fromDate <= range.toDate && range.toDate <= initialTurnoverRange().toDate
     // 품목 404와 점포 접근 확인은 같은 요청 세대에 속한다. 조건 변경 시 둘 다 폐기한다.
-    const state = useTurnoverRequest(async () => {
+    const state = useTurnoverRequest(async signal => {
         if (!valid) return null
         try {
-            return {metrics: await getTurnover(storeId, itemId, range)}
+            return {metrics: await getTurnover(storeId, itemId, range, { signal })}
         } catch (error) {
             if (error.status !== 404 && error.code !== 'RESOURCE_NOT_FOUND') throw error
             try {
-                return {missing: true, items: await loadChoices(query => listItems(storeId, query))}
+                return {missing: true, items: await loadChoices(query => listItems(storeId, query), { signal })}
             } catch (recoveryError) {
                 return {missing: true, recoveryError}
             }
@@ -174,7 +178,7 @@ function TurnoverMetrics({storeId, itemId, item, onApiError, onItemsRefreshed}) 
 
 function TurnoverEditor({storeId, itemId, itemName, saveControl, onMissingItem}) {
     const [retry, setRetry] = useState(0)
-    const state = useTurnoverRequest(() => getTurnoverSettings(storeId, itemId), [], [storeId, itemId, retry])
+    const state = useTurnoverRequest(signal => getTurnoverSettings(storeId, itemId, { signal }), [], [storeId, itemId, retry])
     useEffect(() => {
         if (state.error?.code === 'RESOURCE_NOT_FOUND') onMissingItem?.(itemId, {
             section: 'turnover', itemName, action: '조회', message: state.error.message,

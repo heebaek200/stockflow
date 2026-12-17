@@ -32,7 +32,8 @@ test('재고 알림 설정은 점포별로 조회하고 채널과 한국 시각�
     if (options.method === 'GET') return Response.json({data: initial})
     if (JSON.parse(options.body).dailySendAt === '24:00') {
       return Response.json({
-        code: 'VALIDATION_FAILED', errors: [{field: 'dailySendAt', message: '시각 오류'}],
+        status: 400, code: 'VALIDATION_FAILED', message: '입력값을 확인해 주세요.', data: null,
+        errors: [{field: 'dailySendAt', code: 'INVALID_VALUE', message: '시각 오류'}], traceId: 'test',
       }, {status: 400})
     }
     return Response.json({data: changed})

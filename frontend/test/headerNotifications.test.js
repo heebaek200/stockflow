@@ -108,7 +108,7 @@ test('실패한 최초 조회는 건수를 표시하지 않고 재시도 성공 
   let attempts = 0
   const render = await mount(context, () => {
     attempts++
-    if (attempts === 1) return Response.json({ code: 'ACCESS_DENIED' }, { status: 403 })
+    if (attempts === 1) return Response.json({ status: 403, code: 'ACCESS_DENIED', message: '접근할 권한이 없습니다.', data: null, errors: [], traceId: 'test' }, { status: 403 })
     return Response.json({ data: { items: [], page: 0, size: 20, totalElements: 0, unreadCount: 0 } })
   })
   await render('STAFF')
@@ -148,7 +148,7 @@ test('다른 점포의 재고 알림은 서버 확인 후 이동하고, 거절�
     visitedStores.push(path)
     switch (path) {
       case '/api/stores/22': return Response.json({ data: { id: 22, name: '광안점' } })
-      case '/api/stores/23': return Response.json({ code: 'ACCESS_DENIED' }, { status: 403 })
+      case '/api/stores/23': return Response.json({ status: 403, code: 'ACCESS_DENIED', message: '접근할 권한이 없습니다.', data: null, errors: [], traceId: 'test' }, { status: 403 })
       default: throw new Error(`예상하지 않은 요청 ${path}`)
     }
   }, path => moves.push([path, getSelectedStoreId(1)]))
@@ -210,9 +210,13 @@ test('점포 응답 ID가 다르거나 이동이 실패하면 기존 선택을 �
   const item = `{"id":1,"type":"STOCK_SHORTAGE","storeId":${storeId},"itemId":null,"notifiedAt":"2026-12-16T00:00:00Z","readAt":null}`
   const render = await mount(context, (path, method) => {
     assert.equal(method, 'GET')
-    if (path === `/api/stores/${storeId}`) return new Response(`{"data":{"id":${returnedStoreId}}}`)
+    if (path === `/api/stores/${storeId}`) return new Response(`{"data":{"id":${returnedStoreId}}}`, {
+      headers: { 'Content-Type': 'application/json' },
+    })
     assert.equal(path, '/api/notifications?page=0&size=20')
-    return new Response(`{"data":{"page":0,"size":20,"totalElements":1,"unreadCount":1,"items":[${item}]}}`)
+    return new Response(`{"data":{"page":0,"size":20,"totalElements":1,"unreadCount":1,"items":[${item}]}}`, {
+      headers: { 'Content-Type': 'application/json' },
+    })
   }, path => {
     moves.push([path, getSelectedStoreId(1)])
     throw new Error('navigation failed')

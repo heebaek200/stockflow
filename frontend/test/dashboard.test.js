@@ -63,7 +63,9 @@ for (const failure of [{ status: 403, code: 'ACCESS_DENIED' }, { status: 403, co
     assert.equal(request.getSnapshot().data, null)
     error = null
     await request.load('2', range)
-    assert.deepEqual(calls[2], ['2', range])
+    assert.equal(calls[2][0], '2')
+    assert.deepEqual(calls[2][1], range)
+    assert.ok(calls[2][2] instanceof AbortSignal)
   })
 }
 

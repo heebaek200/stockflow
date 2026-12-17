@@ -39,13 +39,15 @@ test('알림 API는 인증을 적용하고 전체 미열람 건수와 큰 알림
             case `${base}?page=0&size=20`:
                 return Response.json({ data: { items: [], page: 0, size: 20, totalElements: 0, unreadCount: 0 } })
             case `${base}?page=1&size=1`:
-                return new Response(`{"data":{"items":[{"id":${notificationId},"type":"ENTITLEMENT_EXPIRY","storeId":null,"itemId":null,"notifiedAt":"2026-12-16T09:00:00+09:00","readAt":null}],"page":1,"size":1,"totalElements":5,"unreadCount":4}}`)
+                return new Response(`{"data":{"items":[{"id":${notificationId},"type":"ENTITLEMENT_EXPIRY","storeId":null,"itemId":null,"notifiedAt":"2026-12-16T09:00:00+09:00","readAt":null}],"page":1,"size":1,"totalElements":5,"unreadCount":4}}`, {
+                    headers: { 'Content-Type': 'application/json' },
+                })
             case `${base}/${notificationId}/read`:
                 return Response.json({ data: { unreadCount: 3 } })
             case `${base}/read-all`:
                 return Response.json({ data: { unreadCount: 0 } })
             default:
-                return Response.json({ code: 'ACCESS_DENIED' }, { status: 403 })
+                return Response.json({ status: 403, code: 'ACCESS_DENIED', message: '접근할 권한이 없습니다.', data: null, errors: [], traceId: 'test' }, { status: 403 })
         }
     })
 

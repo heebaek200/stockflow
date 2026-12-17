@@ -15,17 +15,21 @@ export function StoreRouteFrame({ account, path, storeId, page: Page, notice }) 
 
   useEffect(() => {
     let active = true
+    const controller = new AbortController()
     setStore(undefined)
     setError(undefined)
     setPending(true)
-    getStore(storeId).then(result => {
+    getStore(storeId, { signal: controller.signal }).then(result => {
       if (active) setStore(result)
     }).catch(failure => {
       if (active) setError(failure)
     }).finally(() => {
       if (active) setPending(false)
     })
-    return () => { active = false }
+    return () => {
+      active = false
+      controller.abort()
+    }
   }, [storeId, retryKey])
 
   function updateStore(updated) {
