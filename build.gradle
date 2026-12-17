@@ -27,6 +27,9 @@ dependencies {
 	implementation 'org.springframework.security:spring-security-oauth2-jose'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation platform('org.springframework.ai:spring-ai-bom:2.0.3')
+    implementation 'org.springframework.ai:spring-ai-client-chat'
+    implementation 'org.springframework.ai:spring-ai-openai'
 	compileOnly 'org.projectlombok:lombok'
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
 	runtimeOnly 'com.mysql:mysql-connector-j'
@@ -47,4 +50,11 @@ tasks.register('portOneSchema', JavaExec) {
 	description = 'Run the selected PortOne schema migration phase'
 	classpath = sourceSets.main.runtimeClasspath
 	mainClass = 'com.stockflow.stockflow._core.config.PortOneSchema'
+}
+
+tasks.register('demoSeedInputs', JavaExec) {
+	group = 'database'
+	description = 'Prepare local demo account inputs without connecting to a database'
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.stockflow.stockflow.demo.DemoSeedInputs'
 }

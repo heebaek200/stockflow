@@ -5,8 +5,8 @@
 시연·운영의 신규 DB에는 [초기 스키마](../../src/main/resources/db/schema.sql)와 [공통 제약 SQL](../../src/main/resources/db/constraints/)을 순서대로 적용한 뒤
 애플리케이션을 기동합니다. [DB 환경과 스키마 관리](../database-design.md#db-환경과-스키마-관리)
 
-점원 인증 버전 `staff.auth_version`은 신규 DB의 `schema.sql`에 포함되어 있으므로 신규 DB에는 V004를 추가 적용하지 않습니다.
-기존 DB는 컬럼 적용 여부를 확인하고, 없다면 [V004 SQL](../../src/main/resources/db/migration/V004__staff_auth_version.sql)을 한 번 적용합니다. V004는 자동 실행되지 않습니다.
+점원 인증 버전 `staff.auth_version`은 신규 DB의 `schema.sql`에 포함되어 있으므로 신규 DB에는 `migration/V004`를 추가 적용하지 않습니다.
+기존 DB에 해당 컬럼이 없다면 [migration/V004](../../src/main/resources/db/migration/V004__staff_auth_version.sql)를 한 번 수동 적용합니다.
 `ddl-auto=validate` 환경은 애플리케이션 기동 전에 선적용해야 합니다.
 인증 버전 정보가 없는 기존 점원 세션은 재로그인이 필요합니다. 구버전 서버가 인증 요청을 처리하지 않도록 전체 인증 서버를 새 코드로 교체해야 합니다.
 
@@ -19,6 +19,13 @@
 
 발주 단위 저장 기능을 배포할 때는 기존 시연·운영 DB에서 `purchase_order_line.base_unit` 컬럼과 `ck_purchase_order_line_base_unit` 제약의 존재·정의를 앱 기동 전에 확인합니다.
 [V006 SQL](https://github.com/heebaek200/stockflow/blob/a38f18fa37de2dd1c3ff7870c31bcbeeb4433cad/src/main/resources/db/migration/V006__purchase_order_line_base_unit.sql)에서 누락된 구문만 적용합니다. 이전 발주용 V005로 적용한 구문도 건너뜁니다. 기존 정의가 SQL과 다르면 적용을 중단하고 확인합니다.
+
+<a id="handover-board"></a>
+
+### 인수인계 게시판
+
+기존 DB에 `handover_post`와 `handover_post_comment`가 모두 없으면 [migration/V010__handover_board.sql](https://github.com/heebaek200/stockflow/blob/main/src/main/resources/db/migration/V010__handover_board.sql) → [constraints/V004__handover_board_checks.sql](https://github.com/heebaek200/stockflow/blob/main/src/main/resources/db/constraints/V004__handover_board_checks.sql) 순서로 적용합니다. 신규 DB는 `schema.sql`에 두 테이블이 있으므로 V010을 건너뛰고 공통 제약을 적용합니다.
+기동 전 두 테이블의 정의와 활성 CHECK 3개를 원본 SQL과 대조합니다. 일부만 적용됐거나 정의가 다르면 전체 파일을 재실행하지 말고 차이를 확인합니다.
 
 ## PortOne DB 전환
 

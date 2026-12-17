@@ -9,15 +9,17 @@ import { categories, lastPage, listContext, validateBoardInput } from './board.j
 import { actions, Author, ContentField, Disclosure, fieldStyle, Pager, primaryLink, useChange, useRead } from './BoardControls.jsx'
 import { Comments } from './Comments.jsx'
 
-/** 점주 권한과 경로에 맞는 게시판 화면을 표시한다. */
-export function OwnerBoardPage({ account, boardRoute }) {
-  if (account.role !== 'OWNER') return <Denied account={account} />
-  const list = listContext(location.search)
+const ownerContext = { api: ownerBoard, categories, base: '/owner-posts', title: '점주 게시판', requireOwner: true }
+
+/** 게시판 문맥의 API·말머리·공개 범위를 사용하고 경로에 맞는 글·댓글 화면을 표시한다. */
+export function OwnerBoardPage({ account, boardRoute, board = ownerContext }) {
+  if (board.requireOwner && account.role !== 'OWNER') return <Denied account={account} />
+  const list = listContext(location.search, board.base)
   return <section className="space-y-5 [overflow-wrap:anywhere]">
-    {boardRoute.screen === 'list' ? <PostList list={list} /> : <>
-      <a className="inline-block text-sm font-semibold text-[#204d35]" href={list.href()}>← 점주 게시판 목록</a>
-      {boardRoute.screen === 'new' ? <PostForm name={account.displayName} list={list} />
-        : <Post account={account} list={list} {...boardRoute} />}
+    {boardRoute.screen === 'list' ? <PostList list={list} board={board} /> : <>
+      <a className="inline-block text-sm font-semibold text-[#204d35]" href={list.href()}>← {board.title} 목록</a>
+      {boardRoute.screen === 'new' ? <PostForm name={account.displayName} list={list} board={board} />
+        : <Post board={board} account={account} list={list} {...boardRoute} />}
     </>}
   </section>
 }
@@ -28,10 +30,10 @@ function Denied({ account }) {
 }
 
 /** 검색 조건을 유지하며 목록을 조회하고 페이지를 보정한다. */
-function PostList({ list }) {
+function PostList({ list, board }) {
   const [field, setField] = useState(list.field)
   const [error, setError] = useState()
-  const load = useCallback(signal => ownerBoard.list(list.query, { signal }), [list.query])
+  const load = useCallback(signal => ownerBoard.list(list.query, { signal }), [list.query, board.api])
   const { data, status } = useRead(load)
   const correction = data && data.page > lastPage(data) ? list.href('', lastPage(data)) : null
   useEffect(() => {
@@ -42,12 +44,12 @@ function PostList({ list }) {
     event.preventDefault()
     const keyword = new FormData(event.currentTarget).get('keyword').trim()
     if ([...keyword].length > 100) return setError('검색어는 100자까지 입력해 주세요.')
-    location.assign(listContext(new URLSearchParams({ [field]: keyword })).href())
+    location.assign(listContext(new URLSearchParams({ [field]: keyword }), board.base).href())
   }
 
   return <>
     <div className="flex items-center justify-between">
-      <h1 className="page-title">점주 게시판</h1>
+      <h1 className="page-title">{board.title}</h1>
       <a href={list.href('/new')} className={primaryLink}>글쓰기</a>
     </div>
     <div className="panel">
@@ -67,7 +69,7 @@ function PostList({ list }) {
         <ul className="divide-y divide-[#dce4dc]">
           {data.items.map(item => <li key={item.id}>
             <a href={list.href('/' + item.id)} className="grid items-center gap-2 py-4 sm:grid-cols-[6rem_1fr_auto]">
-              <Category post={item} /><strong className="whitespace-pre-wrap">{item.title}</strong>
+              <Category post={item} categories={board.categories} /><strong className="whitespace-pre-wrap">{item.title}</strong>
               <Author item={item} />
             </a>
           </li>)}
@@ -79,27 +81,27 @@ function PostList({ list }) {
 }
 
 /** 말머리의 한국어 이름을 표시한다. */
-function Category({ post }) {
+function Category({ post, categories }) {
   return <span className="w-fit rounded-md bg-[#e8f2e8] px-2 py-1 text-xs font-bold text-[#204d35]">{categories[post.category]}</span>
 }
 
 /** 글 상세와 본인 변경 메뉴 및 댓글을 제공한다. */
-function Post({ postId, screen, list, account }) {
-  const load = useCallback(signal => ownerBoard.detail(postId, { signal }), [postId])
+function Post({ postId, screen, list, account, board }) {
+  const load = useCallback(signal => board.api.detail(postId, { signal }), [postId, board.api])
   const { data: post, status } = useRead(load)
   const change = useChange({ redirect: true })
   if (!post) return status
   if (screen === 'edit') return post.mine === true
-    ? <PostForm post={post} list={list} name={account.displayName} /> : <Denied account={account} />
+    ? <PostForm post={post} list={list} name={account.displayName} board={board} /> : <Denied account={account} />
 
   function remove() {
     if (window.confirm('글을 삭제하면 댓글도 함께 사라집니다. 삭제할까요?')) {
-      change.run(() => ownerBoard.remove(postId), () => location.replace(list.href()))
+      change.run(() => board.api.remove(postId), () => location.replace(list.href()))
     }
   }
   return <>
     <article className="panel">
-      <Category post={post} />
+      <Category post={post} categories={board.categories} />
       <h1 className="page-title whitespace-pre-wrap">{post.title}</h1>
       <Author item={post} />
       <p className="whitespace-pre-wrap border-t border-[#dce4dc] pt-5 leading-7">{post.content}</p>
@@ -109,12 +111,12 @@ function Post({ postId, screen, list, account }) {
       </div>}
       <FormError error={change.error} />
     </article>
-    <Comments postId={postId} name={account.displayName} />
+    <Comments key={postId} postId={postId} name={account.displayName} api={board.api} disclosure={board.disclosure} />
   </>
 }
 
 /** 작성·수정 입력을 유지하며 필드 검증 후 저장한다. */
-function PostForm({ name, list, post }) {
+function PostForm({ name, list, post, board }) {
   const change = useChange({ redirect: true })
   const [localFields, setLocalFields] = useState({})
   const fields = { ...change.error?.fields, ...localFields }
@@ -122,19 +124,19 @@ function PostForm({ name, list, post }) {
     event.preventDefault()
     const body = Object.fromEntries(new FormData(event.currentTarget))
     change.clear()
-    const errors = validateBoardInput(body)
+    const errors = validateBoardInput(body, false, board.categories)
     setLocalFields(errors)
     if (Object.keys(errors).length) return
-    change.run(() => ownerBoard.save(post?.id, body), saved => location.replace(list.href('/' + saved.id)))
+    change.run(() => board.api.save(post?.id, body), saved => location.replace(list.href('/' + saved.id)))
   }
   return <form onSubmit={submit} className="panel">
     <h1 className="page-title">{post ? '글 수정' : '글 작성'}</h1>
-    <Disclosure name={name} />
+    <Disclosure name={name} {...board.disclosure} />
     <fieldset className="grid min-w-0 gap-5" disabled={change.pending}>
       <label className="grid gap-1 text-sm font-semibold">말머리
         <select className={fieldStyle} name="category" required defaultValue={post?.category ?? ''} aria-invalid={!!fields?.category}>
           <option value="">말머리 선택</option>
-          {Object.entries(categories).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {Object.entries(board.categories).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
         <StatusMessage error>{fields?.category}</StatusMessage>
       </label>

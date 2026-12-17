@@ -6,7 +6,7 @@ import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.recommendation.dto.RecommendationRequest;
 import com.stockflow.stockflow.recommendation.dto.RecommendationResponse;
-import com.stockflow.stockflow.recommendation.service.RecommendationExecutionService;
+import com.stockflow.stockflow.recommendation.service.RecommendationFacade;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -26,7 +26,7 @@ import tools.jackson.databind.JsonNode;
         produces = MediaType.APPLICATION_JSON_VALUE)
 public class RecommendationApiController {
 
-    private final RecommendationExecutionService executionService;
+    private final RecommendationFacade recommendationFacade;
 
     /**
      * 예정 입고일을 기준으로 발주 추천을 실행한다.
@@ -54,7 +54,7 @@ public class RecommendationApiController {
         // 인증된 점주의 권한과 이용권을 검사하고 추천을 실행한다.
         // 수량 계산과 스냅샷 저장은 서비스의 트랜잭션에서 처리한다.
         RecommendationResponse result =
-                executionService.recommend(principal, storeId, request);
+                recommendationFacade.recommend(principal, storeId, request);
 
         // 추천 스냅샷이 생성되면 201을 반환한다.
         // 산출 근거가 부족하면 저장 없이 사유와 함께 200을 반환한다.

@@ -17,6 +17,7 @@ import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.store.dto.StoreRequest;
 import com.stockflow.stockflow.store.entity.Store;
+import com.stockflow.stockflow.store.enums.OnboardingStepCode;
 import com.stockflow.stockflow.store.repository.StoreOnboardingStepRepository;
 import com.stockflow.stockflow.store.repository.StoreRepository;
 import java.time.Clock;
@@ -140,14 +141,18 @@ class StoreServiceTests {
 
     @Test
     void updatesOnlyBasicFieldsOfOwnedStoreBeforeFirstEntitlement() {
+        long storeId = 70L;
         Store existing = store("기존 이름");
+        ReflectionTestUtils.setField(existing, "id", storeId);
         var ownerBefore = existing.getOwner();
         var alertTimeBefore = existing.getStockAlertTime();
         var headerAlertBefore = existing.getStockHeaderEnabled();
         var emailAlertBefore = existing.getStockEmailEnabled();
-        when(stores.findLockedByIdAndOwnerId(70L, OWNER_ID)).thenReturn(Optional.of(existing));
+        when(stores.findLockedByIdAndOwnerId(storeId, OWNER_ID)).thenReturn(Optional.of(existing));
+        when(onboardingSteps.findByStore_IdAndStepCode(storeId, OnboardingStepCode.STORE_REGISTRATION))
+                .thenReturn(Optional.empty());
 
-        Store updated = service.update(ownerPrincipal(), 70L,
+        Store updated = service.update(ownerPrincipal(), storeId,
                 new StoreRequest("변경 이름", "busan-haeundae", "HIGH", "LARGE"));
 
         assertThat(updated).isSameAs(existing);

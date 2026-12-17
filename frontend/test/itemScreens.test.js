@@ -19,7 +19,12 @@ test('등록 폼은 필수 품목 필드와 선택 단가를 제공한다', () =
   assert.ok(priceInput)
   assert.match(priceInput, /inputMode="numeric"/i)
   assert.doesNotMatch(priceInput, /\brequired\b/)
-  assert.doesNotMatch(html, /name="(?:shortageThreshold|overstockThreshold)"/)
+  for (const field of ['shortageThreshold', 'overstockThreshold']) {
+    const input = html.match(new RegExp(`<input[^>]*name="${field}"[^>]*>`))?.[0]
+    assert.match(input, /inputMode="numeric"/i)
+    assert.match(input, /value=""/)
+    assert.doesNotMatch(input, /\brequired\b/)
+  }
 })
 
 test('수정 폼은 상세 정보로 입력을 채우고 판매 단가 0을 빈칸으로 바꾸지 않는다', () => {

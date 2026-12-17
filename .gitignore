@@ -312,6 +312,7 @@ $RECYCLE.BIN/
 .gradle/
 build/
 frontend/node_modules/
+**/node_modules/
 frontend/dist/
 
 # 다른 컴퓨터에서도 별도 Gradle 설치 없이 실행할 수 있도록 Wrapper JAR는 포함합니다.

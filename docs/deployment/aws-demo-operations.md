@@ -1,5 +1,7 @@
 # AWS 시연 환경 운영 매뉴얼
 
+<a id="적용-환경"></a>
+
 ## 적용 환경
 
 | 항목 | 현재 대상 |
@@ -17,7 +19,30 @@
 공용 개발·시연·운영의 이메일 발송은 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`에 STARTTLS
 SMTP 접속 정보와 발신 주소를 설정합니다. [Spring Boot 메일 설정](https://docs.spring.io/spring-boot/reference/io/email.html)
 
-DB 변경 시 [배포 DB 스키마 운영](db-schema-operations.md)을 따릅니다.
+DB 변경 시 [배포 DB 스키마 운영](db-schema-operations.md)을 따릅니다. 공통 수동 테스트 전에는 [시연 서버 준비와 최초 적재](issue-88-demo-seed.md)를 진행합니다.
+
+<a id="시연-db-초기화"></a>
+
+## 시연 DB 초기화
+
+1. [공통 수동 테스트](../qa/README.md#환경과-증빙) 종료 후 인프라 담당자가 [조원·예비 계정의 임시 SSH·MySQL 접근을 회수](https://github.com/heebaek200/stockflow/blob/main/docs/deployment/issue-130-demo-db-access-setup.md#08-테스트-종료-후-접근-회수)하고 남은 QA 연결이 없는지 확인한다.
+2. 로그인·토큰 갱신·소셜 인증을 포함한 모든 외부 요청을 차단한다. 진행 중인 요청이 끝나면 A·B의 백엔드를 모두 중지하고 쓰기와 예약 작업이 종료됐는지 확인한다. A의 공유 Redis는 계속 가동한다.
+3. 대상이 [시연 RDS](#적용-환경)의 `stockflow` DB인지, A·B의 Redis 접속 주소가 같은 시연 전용 인스턴스와 논리 DB를 가리키는지 확인한다. 대상이 불명확하거나 미확정 결제·환불이 있으면 중단한다. RDS 백업 완료와 복구 방법을 확인한 뒤 다음 단계로 진행한다.
+4. 아래 표에 따라 Redis 인증 상태를 정리한다. 폐기 대상이 0건일 때만 초기화 전용 스크립트로 계정·점포·상권 자료를 포함한 업무 데이터를 비운다. 스키마·제약·적용 이력과 결제사 기준 코드(`payment_provider_code`)는 보존한다.
+5. 수동 테스트 전과 동일한 `accounts.sql`과 `data.sql`로 [초기 데이터를 재적재](../qa/README.md#초기-데이터-적재)한다. DB 전체 점주·매장 수와 조원별 배정이 초기 구성과 일치하고 테스트 중 추가한 기록이 없는지 확인한다.
+6. 외부 요청을 차단한 채 A·B에 같은 상권 품목 설정을 적용하고 두 백엔드를 기동한다. 양쪽에서 초기화 전 테스트 계정의 액세스 토큰 인증과 갱신 토큰 재발급이 각각 `401 UNAUTHENTICATED`로 거절되는지 확인한다. 점주·점원의 새 로그인, 권한, 매장 전환과 [추천 출처 세 가지](../database-design.md#초기-데이터-검증-기준)를 확인한 뒤 서비스를 재개한다.
+
+### 시연 Redis 초기화 범위
+
+| 대상 | 처리 |
+|---|---|
+| `stockflow:login:*` | 기존 점주·점원 로그인 세션 폐기 |
+| `stockflow:verify:*:challenge`, `stockflow:verify:*:proof:*` | 진행 중인 이메일 확인 코드와 가입 확인 토큰 폐기 |
+| `stockflow:social:*` | 진행 중인 소셜 로그인·가입 상태 폐기 |
+| `stockflow:verify:*:cooldown` | 이메일 재발송 제한의 기존 만료 시각 유지 |
+| 그 외 키와 다른 논리 DB | 보존 |
+
+정리·적재·검증이 실패하면 외부 요청을 계속 차단한다. 백업 복구 시에도 이전 인증 상태를 복원하지 않는다. 백엔드 기동 전 폐기 대상 0건을 다시 확인하고 6단계 검증을 통과한 뒤에만 서비스를 재개한다.
 
 ## 퇴근 직전 · 서비스 중지
 
@@ -128,3 +153,4 @@ Actions가 배포 실패 또는 서버 상태 미확인을 보고하면 Summary�
 | [#89](issue-89-demo-email-social-login.md) | 2026-12-09 | DuckDNS 시연 주소와 Certbot 갱신을 적용하고 CI/CD의 공개 HTTPS 검사 통과 확인 | [DuckDNS 적용 후 정상 배포](https://github.com/heebaek200/stockflow/actions/runs/48266774740) |
 | [#85](issue-85-aws-two-app-servers.md) | 2026-12-14 | 출근 직후 서비스 복구 절차에 따라 RDS와 A·B 두 서버의 시연 환경을 복구했다. | 운영자 복구 완료 확인 |
 | [#86](https://github.com/heebaek200/stockflow/issues/86) | 2026-12-15 | 내부 ALB 전환 후 A·B 모두 Healthy 확인. 중지 후 재기동 검증은 대기 중이다. | 대상 그룹 콘솔에서 정상 대상 2대 확인 |
+| [#88](https://github.com/heebaek200/stockflow/issues/88) | 2026-12-16 | 인수인계 스키마와 A·B 상권 매핑 적용, 순차 배포와 HTTPS 검사 통과. 최초 적재 후 DB·로그인·권한 표시·추천 API 검증 완료 | [시연 DB 조회와 배포 기록](issue-88-demo-seed.md#demo-record) |

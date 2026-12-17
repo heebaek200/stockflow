@@ -87,6 +87,7 @@ public class StoreService {
     public Store update(AccountPrincipal principal, long storeId, StoreRequest request) {
         Store store = lockOwnedStoreForSetup(principal, storeId);
         store.updateBasicInfo(request.name(), request.areaCode(), request.salesBand(), request.sizeBand());
+        completeStep(store, OnboardingStepCode.STORE_REGISTRATION);
         return store;
     }
 

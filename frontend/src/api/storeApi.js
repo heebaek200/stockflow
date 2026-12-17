@@ -24,6 +24,22 @@ export function updateStore(storeId, body) {
     }))
 }
 
+/** 점포의 재고 알림 채널과 한국 기준 일일 발송 시각을 조회한다. */
+export function getStockAlertSettings(storeId) {
+    return requestWithSession(accessToken => request(
+        `/api/stores/${encodeURIComponent(storeId)}/settings/stock-alerts`,
+        {accessToken},
+    ))
+}
+
+/** 두 채널의 사용 여부와 한국 시각(HH:mm)을 저장하고 서버 설정을 반환한다. */
+export function updateStockAlertSettings(storeId, {headerEnabled, emailEnabled, dailySendAt}) {
+    return requestWithSession(accessToken => request(
+        `/api/stores/${encodeURIComponent(storeId)}/settings/stock-alerts`,
+        {method: 'PUT', body: {headerEnabled, emailEnabled, dailySendAt}, accessToken},
+    ))
+}
+
 /** 로그인 세션으로 점포의 서버 저장 첫 설정 체크리스트를 조회한다. */
 export function getStoreOnboarding(storeId, {signal} = {}) {
     return requestWithSession((accessToken, requestSignal) => request(
