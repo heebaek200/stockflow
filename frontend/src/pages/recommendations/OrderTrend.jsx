@@ -9,6 +9,17 @@ import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { recentMonths } from '../stores/dashboardState.js'
 import { useRecommendationRead } from './useRecommendationRead.js'
 
+/** 월 입력을 텍스트로 처리하는 브라우저에서도 API의 한국 업무 월 범위를 적용한다. */
+function rangeError({ fromMonth, toMonth }, currentMonth) {
+  const month = /^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/
+  if (!month.test(fromMonth) || !month.test(toMonth)) return '시작 월과 종료 월은 1000-01부터 YYYY-MM 형식으로 입력해 주세요.'
+  if (fromMonth > currentMonth || toMonth > currentMonth) return '이번 달 이후의 발주 추세는 조회할 수 없습니다.'
+  if (fromMonth > toMonth) return '시작 월은 종료 월보다 늦을 수 없습니다.'
+  const months = (Number(toMonth.slice(0, 4)) - Number(fromMonth.slice(0, 4))) * 12
+    + Number(toMonth.slice(5)) - Number(fromMonth.slice(5))
+  return months >= 24 ? '발주 추세는 최대 24개월까지 조회할 수 있습니다.' : ''
+}
+
 /** 발주 당시의 단위와 추천 단위가 다를 수 있으므로 별도 영역에 표시한다. */
 export function OrderTrend({ storeId, item, result }) {
   const currentMonth = recentMonths().toMonth
@@ -17,9 +28,7 @@ export function OrderTrend({ storeId, item, result }) {
   const query = useMemo(() => ({ ...range, itemId: item.id }), [range, item.id])
   const { data, pending, error, retry } = useRecommendationRead(getOrderTrend, storeId, query)
   const change = event => setDraft({ ...draft, [event.target.name]: event.target.value })
-  const months = (Number(draft.toMonth.slice(0, 4)) - Number(draft.fromMonth.slice(0, 4))) * 12
-    + Number(draft.toMonth.slice(5)) - Number(draft.fromMonth.slice(5))
-  const invalid = draft.fromMonth && draft.toMonth && (months < 0 || months >= 24)
+  const invalid = rangeError(draft, currentMonth)
   return <div className="min-w-0 space-y-4">
     <p className="break-all font-semibold">{item.name} · {range.fromMonth} ~ {range.toMonth}</p>
     <p className="text-sm text-[#5d6f62]">이번 달까지 최대 24개월을 조회할 수 있습니다. 발주가 없는 달은 0으로 표시합니다.</p>
@@ -33,7 +42,7 @@ export function OrderTrend({ storeId, item, result }) {
       <TextField type="month" label="종료 월" name="toMonth" min="1000-01" max={currentMonth} required value={draft.toMonth} onChange={change} />
       <Button type="submit" secondary disabled={Boolean(invalid)}>발주 추세 조회</Button>
     </form>
-    {invalid && <StatusMessage error>{months < 0 ? '시작 월은 종료 월보다 늦을 수 없습니다.' : '발주 추세는 최대 24개월까지 조회할 수 있습니다.'}</StatusMessage>}
+    {invalid && <StatusMessage error>{invalid}</StatusMessage>}
     {pending && <StatusMessage>월별 발주량을 조회하고 있습니다.</StatusMessage>}
     {error && <div className="space-y-2">
       <FormError error={error} />
@@ -41,10 +50,11 @@ export function OrderTrend({ storeId, item, result }) {
       {error.fields?.itemId && <p>같은 단위로 발주한 기간으로 변경해 다시 조회해 주세요.</p>}
     </div>}
     {data && <ActualOrders data={data} currentMonth={currentMonth} />}
-    {result && <section aria-label="다음 달 권장 발주량" className="rounded-xl bg-[#edf1ec] p-4 [overflow-wrap:anywhere]">
-      <h3 className="font-semibold">다음 달 권장 추가 발주량 · {result.targetMonth}</h3>
+    {result && <section aria-label="발주 추세의 권장 추가 발주량" className="rounded-xl bg-[#edf1ec] p-4 [overflow-wrap:anywhere]">
+      <h3 className="font-semibold">권장 추가 발주량</h3>
       <p className="text-xl font-bold">{result.recommendedQuantity === null ? '—' : `${format(result.recommendedQuantity)} ${result.unit}`}</p>
-      <p className="text-sm">{result.recommendedQuantity === null ? result.explanation : '예정 입고일부터 커버 기간에 필요한 수량으로, 실제 발주량에 포함되지 않습니다.'}</p>
+      <p className="text-sm">{result.recommendedQuantity === null ? result.explanation : `예정 입고일 ${result.expectedReceiptOn}부터 ${result.calculation.settings.coverageDays}일간 필요한 수량입니다.`}</p>
+      <p className="text-sm">수요 계획 대상 월 · {result.targetMonth}</p>
     </section>}
   </div>
 }

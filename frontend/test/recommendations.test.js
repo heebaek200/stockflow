@@ -476,7 +476,7 @@ test('점포를 전환하면 이전 점포의 늦은 상세를 폐기한다', as
   assert.match(target.textContent, /조회 조건에 해당하는 추천 이력이 없습니다/)
 })
 
-for (const unavailable of [false, true]) test(`월별 실제 발주와 다음 달 권장량 ${unavailable ? '산출 불가 사유' : '0'}를 구분한다`, async t => {
+for (const unavailable of [false, true]) test(`월별 실제 발주와 입고일 기준 권장량 ${unavailable ? '산출 불가 사유' : '0'}를 구분한다`, async t => {
   await mount(t, { route: url => {
     if (url.endsWith('/recommendations')) return unavailable
       ? ok(result({ id: null, recommendedQuantity: null, sourceType: 'NONE', calculation: null, dayTypeDemands: [], explanation: '산출 자료 부족' }))
@@ -485,10 +485,64 @@ for (const unavailable of [false, true]) test(`월별 실제 발주와 다음 �
   } })
   await fill('추천 품목', '1')
   await submit()
-  const summary = target.querySelector('[aria-label="다음 달 권장 발주량"]')
+  const summary = target.querySelector('[aria-label="발주 추세의 권장 추가 발주량"]')
+  assert.match(summary.textContent, /수요 계획 대상 월 · 2027-01/)
+  if (!unavailable) assert.match(summary.textContent, /2026-12-20부터 7일간/)
   assert.match(summary.textContent, unavailable ? /—산출 자료 부족/ : /0 G/)
   assert.match(target.querySelector('table').textContent, /45 EA/)
   await fill('예정 입고일', '2027-02-01')
   assert.equal(target.contains(summary), false)
   assert.match(target.querySelector('table').textContent, /45 EA/)
+})
+
+test('삭제 품목 추세는 신규 추천 선택과 분리하고 다른 품목의 권장량을 숨긴다', async t => {
+  const deleted = { itemId: '9007199254740995', itemName: '과거 우유', itemDeletedAt: '2026-12-01T00:00:00Z', baseUnit: 'ML' }
+  const state = await mount(t, { route: url => {
+    if (url.includes('/recommendations/items?purpose=TREND')) return ok({ items: [deleted], size: 20, totalElements: 1 })
+    if (url.includes('/items/9007199254740995/order-trend')) return ok({ unit: 'ML', actualOrders: [{ month: '2026-01', quantity: 70 }] })
+  } })
+  await fill('추천 품목', '1')
+  await submit()
+  await click('발주 추세 품목 검색 (삭제 품목 포함)')
+  await fill('추세 품목', deleted.itemId)
+  assert.match(target.querySelector('table').textContent, /70 ML/)
+  assert.equal(field('추천 품목').value, '1')
+  assert.doesNotMatch(field('추천 품목').textContent, /과거 우유/)
+  assert.equal(target.querySelector('[aria-label="발주 추세의 권장 추가 발주량"]'), null)
+  assert.equal(state.calls.filter(call => call.method === 'POST').length, 1)
+  await fill('추세 품목', '')
+  assert.ok(target.querySelector('[aria-label="발주 추세의 권장 추가 발주량"]'))
+})
+
+test('이력 품목을 요청한 페이지만 조회하고 마지막 검색어로 첫 페이지부터 다시 찾는다', async t => {
+  const state = await mount(t, { Page: RecommendationHistoryPage, route: url => {
+    if (url.includes('/recommendations?')) return historyPage([])
+    if (url.includes('/recommendations/items?')) return ok({ items: [], size: 20, totalElements: 1000 })
+  } })
+  const choices = () => state.calls.filter(call => call.url.includes('/recommendations/items?'))
+  assert.equal(choices().length, 1)
+  await click('다음 품목')
+  assert.match(choices().at(-1).url, /purpose=HISTORY&page=1&size=20/)
+  await fill('검색할 품목명', '우')
+  await fill('검색할 품목명', '우유')
+  await act(async () => new Promise(resolve => setTimeout(resolve, 380)))
+  assert.equal(choices().length, 3)
+  assert.match(decodeURIComponent(choices().at(-1).url), /page=0&size=20&keyword=우유/)
+  await click('검색 조건 초기화')
+  assert.equal(field('검색할 품목명').value, '')
+})
+
+test('월 입력을 지원하지 않아도 잘못된 월과 미래 월은 요청하지 않는다', async t => {
+  const state = await mount(t)
+  await fill('추천 품목', '1')
+  const before = state.calls.length
+  for (const value of ['bad', '0999-12', '2025-13', '2025-00', '2025-1', '9999-12']) {
+    field('종료 월').type = 'text'
+    await fill('종료 월', value)
+    assert.ok(button('발주 추세 조회').disabled)
+    await act(async () => target.querySelector('form[aria-label="발주 추세 기간"]')
+      .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
+  }
+  assert.equal(state.calls.length, before)
+  assert.match(target.textContent, /이번 달 이후/)
 })

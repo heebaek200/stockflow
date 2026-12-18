@@ -16,18 +16,30 @@ import org.springframework.data.repository.query.Param;
 public interface RecommendationSnapshotRepository
         extends JpaRepository<RecommendationSnapshot, Long> {
 
-    /** 기간과 무관하게 활성 품목과 이력이 있는 삭제 품목을 한 번씩 반환한다. */
+    /** 품목명을 부분 검색하고 해당 조회의 이력이 있는 삭제 품목을 한 번씩 포함한다. */
     @Query("""
             SELECT i
               FROM Item i
              WHERE i.store.id = :storeId
                AND i.store.owner.id = :ownerId
-               AND (i.deletedAt IS NULL OR EXISTS (
-                    SELECT s.id FROM RecommendationSnapshot s WHERE s.item = i
-               ))
+               AND LOCATE(:keyword, i.name) > 0
+               AND (i.deletedAt IS NULL
+                    OR (:trend = FALSE AND EXISTS (
+                        SELECT s.id FROM RecommendationSnapshot s WHERE s.item = i
+                    ))
+                    OR (:trend = TRUE AND EXISTS (
+                        SELECT line.id FROM PurchaseOrderLine line
+                          JOIN line.purchaseOrder p
+                         WHERE line.item = i AND p.store.id = :storeId AND p.deletedAt IS NULL
+                    )))
              ORDER BY i.id DESC
             """)
-    Page<Item> findHistoryItems(@Param("ownerId") long ownerId, @Param("storeId") long storeId, Pageable pageable);
+    Page<Item> findHistoryItems(
+            @Param("ownerId") long ownerId,
+            @Param("storeId") long storeId,
+            @Param("trend") boolean trend,
+            @Param("keyword") String keyword,
+            Pageable pageable);
 
     /**
      * 소유 점주의 점포별 추천 이력을 조회한다.

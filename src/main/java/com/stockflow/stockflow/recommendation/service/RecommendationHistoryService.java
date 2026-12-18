@@ -42,10 +42,11 @@ public class RecommendationHistoryService {
     private final RecommendationSnapshotRepository snapshots;
     private final RecommendationSnapshotReader reader;
 
-    /** 추천 이력 검색만을 위한 품목 목록으로 신규 추천의 활성 품목 제한은 유지한다. */
-    public Choices choices(AccountPrincipal principal, long storeId, PaginationRequest pagination) {
+    /** 조회 목적에 따라 삭제 품목의 포함 기준을 구분한다. */
+    public Choices choices(
+            AccountPrincipal principal, long storeId, boolean trend, String keyword, PaginationRequest pagination) {
         long ownerId = readAccess.requireOwner(principal, storeId);
-        var page = snapshots.findHistoryItems(ownerId, storeId, pagination.toPageRequest());
+        var page = snapshots.findHistoryItems(ownerId, storeId, trend, keyword, pagination.toPageRequest());
         return new Choices(page.stream().map(Choice::from).toList(),
                 pagination.page(), pagination.size(), page.getTotalElements());
     }

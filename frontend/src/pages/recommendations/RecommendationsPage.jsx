@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { getItem, listItems } from '../../api/inventoryApi.js'
 import { loadChoices } from '../../api/purchaseApi.js'
 import { requestRecommendation } from '../../api/recommendationApi.js'
@@ -11,6 +11,7 @@ import { koreaBusinessDate } from '../stores/recommendationSettingsState.js'
 import { createRecommendationCatalog } from './recommendationCatalog.js'
 import { createRecommendationRequest } from './recommendationRequest.js'
 import { RecommendationResult } from './RecommendationResult.jsx'
+import { HistoryItemSearch, itemLabel } from './HistoryItemSearch.jsx'
 import { OrderTrend } from './OrderTrend.jsx'
 
 /** 점주 전용 페이지는 계정·점포가 달라지면 입력과 모든 요청 수명을 새로 시작한다. */
@@ -78,12 +79,27 @@ function Recommendations({ account, storeId }) {
     {state.data ? <RecommendationResult result={state.data} itemName={selected?.name} />
       : !state.pending && !state.error && <StatusMessage>품목과 예정 입고일을 선택한 뒤 추천을 요청해 주세요.</StatusMessage>}
     <section className="panel min-w-0 space-y-3" aria-label="월별 실제 발주량"><h2 className="text-xl font-bold">월별 실제 발주량</h2>
-      {selected ? <OrderTrend storeId={storeId} item={selected} result={state.data} />
-        : <p>추천 품목을 선택하면 월별 실제 발주량을 확인할 수 있습니다.</p>}
+      <TrendSelection key={selected?.id ?? ''} storeId={storeId} selected={selected} result={state.data} />
       <a className="text-sm underline" href={`/stores/${storeId}/orders`}>실제 발주 기록 보기</a>
     </section>
     <section className="panel min-w-0 space-y-3" aria-label="추천 이력"><h2 className="text-xl font-bold">추천 이력</h2>
       <a className="font-semibold underline" href={`/stores/${storeId}/recommendations/history`}>이전 추천과 산정 당시 계산 근거 보기</a>
     </section>
   </section>
+}
+
+/** 추천 품목을 기본으로 표시하되 삭제 품목 조회는 신규 추천 요청과 분리한다. */
+function TrendSelection({ storeId, selected, result }) {
+  const [open, setOpen] = useState(false)
+  const [choice, setChoice] = useState(null)
+  const item = choice ? { id: choice.itemId, name: itemLabel(choice) } : selected
+  return <>
+    <Button secondary aria-expanded={open} onClick={() => setOpen(!open)}>
+      {open ? '품목 검색 닫기' : '발주 추세 품목 검색 (삭제 품목 포함)'}
+    </Button>
+    {open && <HistoryItemSearch storeId={storeId} purpose="TREND" value={choice} onSelect={setChoice} />}
+    {item ? <OrderTrend storeId={storeId} item={item}
+      result={String(item.id) === String(selected?.id) ? result : null} />
+      : <p>추천 품목을 선택하거나 발주 추세를 조회할 품목을 검색해 주세요.</p>}
+  </>
 }

@@ -41,15 +41,24 @@ public class RecommendationHistoryApiController {
     private final RecommendationHistoryService historyService;
     private final OrderTrendService orderTrendService;
 
-    /** 추천 이력의 품목 검색 선택지를 조회한다. */
+    /** 추천 이력과 실제 발주 추세의 품목 검색 선택지를 조회한다. */
     @GetMapping("/recommendations/items")
     public ApiResponse<Choices> choices(
             @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable long storeId,
+            @RequestParam(defaultValue = "HISTORY") String purpose,
+            @RequestParam(defaultValue = "") String keyword,
             @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
             @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
-        return ApiResponse.success(200, historyService.choices(principal, storeId, new PaginationRequest(page, size)));
+        if (!purpose.equals("HISTORY") && !purpose.equals("TREND")) {
+            throw new InvalidFieldException("purpose", FieldErrorCode.INVALID_VALUE, "조회 목적을 확인해 주세요.");
+        }
+        if (keyword.length() > 150) {
+            throw new InvalidFieldException("keyword", FieldErrorCode.OUT_OF_RANGE, "품목명은 150자까지 입력해 주세요.");
+        }
+        return ApiResponse.success(200, historyService.choices(
+                principal, storeId, purpose.equals("TREND"), keyword.strip(), new PaginationRequest(page, size)));
     }
 
     /** 기간과 품목 조건에 해당하는 추천 이력 목록을 조회한다. */

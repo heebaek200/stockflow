@@ -403,6 +403,51 @@ class RecommendationHistoryIntegrationTest extends RecommendationIntegrationSupp
         }
     }
 
+    @Test
+    void searchesDeletedOrderItemsWithoutRecommendationsByLiteralName() throws Exception {
+        long item = createItem(storeId, "우유 100%");
+        createItem(storeId, "우유 1000");
+        createItem(otherStoreId, "우유 100%");
+        jdbc.update("""
+                INSERT INTO supplier (owner_id, name, created_at, updated_at)
+                VALUES (?, '추세 거래처', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, ownerId);
+        jdbc.update("""
+                INSERT INTO purchase_order (store_id, supplier_id, ordered_on, created_at, updated_at)
+                SELECT ?, id, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6) FROM supplier WHERE owner_id = ?
+                """, storeId, TODAY, ownerId);
+        jdbc.update("""
+                INSERT INTO purchase_order_line (purchase_order_id, item_id, quantity, base_unit)
+                SELECT id, ?, 7, 'EA' FROM purchase_order WHERE store_id = ?
+                """, item, storeId);
+        jdbc.update("UPDATE item SET deleted_at = UTC_TIMESTAMP(6) WHERE id = ?", item);
+        entityManager.clear();
+        AccountPrincipal principal = sessions.start(ownerId, AccountRole.OWNER).principal();
+        try {
+            String bearer = "Bearer " + tokens.issue(principal).accessToken();
+            String path = "/api/stores/{storeId}/recommendations/items";
+            mvc.perform(get(path, storeId).header("Authorization", bearer)
+                            .param("purpose", "TREND").param("keyword", " 100% "))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.totalElements").value(1))
+                    .andExpect(jsonPath("$.data.items[0].itemId").value(item))
+                    .andExpect(jsonPath("$.data.items[0].itemDeletedAt").isNotEmpty());
+            assertTrend(bearer, item, 7);
+            mvc.perform(get(path, storeId).header("Authorization", bearer).param("keyword", "100%"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(0));
+            mvc.perform(get(path, storeId).header("Authorization", bearer).param("purpose", "UNKNOWN"))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(get(path, storeId).header("Authorization", bearer).param("keyword", "가".repeat(151)))
+                    .andExpect(status().isBadRequest());
+            jdbc.update("UPDATE purchase_order SET deleted_at = UTC_TIMESTAMP(6) WHERE store_id = ?", storeId);
+            mvc.perform(get(path, storeId).header("Authorization", bearer).param("purpose", "TREND"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(1))
+                    .andExpect(jsonPath("$.data.items[0].itemName").value("우유 1000"));
+        } finally {
+            sessions.revoke(principal);
+        }
+    }
+
     /** 같은 이름의 재등록 품목과 삭제된 두 품목을 구분하며 이력이 없는 삭제 품목은 제외한다. */
     @Test
     void searchesDeletedItemsAcrossPagesWithoutDuplicatingSnapshots() throws Exception {

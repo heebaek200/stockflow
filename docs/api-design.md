@@ -2003,9 +2003,12 @@
 
 ### `GET /api/stores/{storeId}/recommendations/items`
 
-소유 점주가 추천 이력 검색에 사용할 활성 품목과 추천 이력이 있는 삭제 품목을 품목 ID 내림차순으로 한 번씩 조회한다.
+소유 점주가 활성 품목과 조회 목적에 맞는 삭제 품목을 품목 ID 내림차순으로 한 번씩 조회한다.
 
-[추천 이력 목록](#get-api-stores-storeid-recommendations)의 인증·경로·페이지(`page`, `size`)·응답 형식·실패 코드를 적용한다. 검색 조건은 받지 않으며 `data.items[]`의 필드는 다음과 같다.
+- `purpose`(선택) · `HISTORY`(기본)는 추천 이력, `TREND`는 취소·삭제되지 않은 발주 이력이 있는 삭제 품목을 포함한다.
+- `keyword`(선택) · 최대 150자. 앞뒤 공백을 제거해 품목명을 부분 일치로 검색한다. 빈 값은 전체 검색이다.
+
+[추천 이력 목록](#get-api-stores-storeid-recommendations)의 인증·경로·페이지(`page`, `size`)·응답 형식·실패 코드를 적용한다. `data.items[]`의 필드는 다음과 같다.
 
 | 필드 | 타입 | 반환 조건 | 값과 의미 |
 |---|---|---|---|

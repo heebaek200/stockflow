@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { loadChoices } from '../../api/purchaseApi.js'
-import { getRecommendation, listHistoryItems, listRecommendations } from '../../api/recommendationApi.js'
+import { HistoryItemSearch, itemLabel, koreanTime } from './HistoryItemSearch.jsx'
+import { getRecommendation, listRecommendations } from '../../api/recommendationApi.js'
 import { formatTurnoverMetric as format } from '../../api/turnoverJson.js'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
@@ -11,19 +11,7 @@ import { AccessErrorPage } from '../AccessErrorPage.jsx'
 import { RecommendationResult, sources } from './RecommendationResult.jsx'
 import { useRecommendationRead } from './useRecommendationRead.js'
 
-const initialFilters = { itemId: '', fromDate: '', toDate: '', page: 0 }
-const koreanTime = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'medium' })
-
-/** 기간이나 현재 이력 페이지에 관계없이 검색할 수 있는 품목을 읽는다. */
-function loadCatalog(storeId, _, signal) {
-  return loadChoices(query => listHistoryItems(storeId, query), { signal })
-}
-
-/** 같은 이름으로 다시 등록한 품목과 과거 품목을 삭제 시각으로 구분한다. */
-function itemLabel({ itemName, itemDeletedAt }) {
-  return itemDeletedAt ? `${itemName} (삭제됨 · ${koreanTime.format(new Date(itemDeletedAt))})` : itemName
-}
-
+const initialFilters = { itemId: '', item: null, fromDate: '', toDate: '', page: 0 }
 /** 이용권이 만료된 점주도 자신의 점포 이력을 열람할 수 있다. */
 export function RecommendationHistoryPage({ account, storeId }) {
   if (account?.role !== 'OWNER') return <AccessErrorPage error={{ code: 'ACCESS_DENIED' }} account={account} />
@@ -33,7 +21,7 @@ export function RecommendationHistoryPage({ account, storeId }) {
 /** 필터 변경 시 첫 페이지로 돌아가고 페이지 이동 시 검색 조건을 보존한다. */
 function History({ storeId }) {
   const [filters, setFilters] = useState(initialFilters)
-  const catalog = useRecommendationRead(loadCatalog, storeId)
+  const [reset, setReset] = useState(0)
   const invalid = filters.fromDate && filters.toDate && filters.fromDate > filters.toDate
   function change(event) {
     setFilters({ ...filters, [event.target.name]: event.target.value, page: 0 })
@@ -45,20 +33,13 @@ function History({ storeId }) {
     </div>
     <section aria-label="추천 이력 검색" className="panel space-y-3">
       <div className="grid gap-3 md:grid-cols-3">
-        <label className="grid min-w-0 gap-1 text-sm font-semibold">품목
-          <select name="itemId" value={filters.itemId} onChange={change} disabled={!catalog.data?.length}
-            className="w-full min-w-0 rounded-lg border border-[#c9d6cb] bg-white p-2.5">
-            <option value="">전체 품목</option>
-            {catalog.data?.map(item => <option key={item.itemId} value={item.itemId}>{itemLabel(item)} · {item.baseUnit}</option>)}
-          </select>
-        </label>
+        <HistoryItemSearch key={reset} storeId={storeId} purpose="HISTORY" value={filters.item}
+          onSelect={item => setFilters({ ...filters, item, itemId: item?.itemId ?? '', page: 0 })} />
         <TextField label="산정 시작일 (한국)" type="date" name="fromDate" value={filters.fromDate} onChange={change} />
         <TextField label="산정 종료일 (한국)" type="date" name="toDate" value={filters.toDate} onChange={change}
           error={invalid ? '종료일은 시작일보다 빠를 수 없습니다.' : undefined} />
       </div>
-      <Button secondary onClick={() => setFilters(initialFilters)}>검색 조건 초기화</Button>
-      {catalog.pending && <StatusMessage>품목을 불러오는 중입니다.</StatusMessage>}
-      {catalog.error && <><FormError error={catalog.error} /><Button secondary onClick={catalog.retry}>품목 다시 불러오기</Button></>}
+      <Button secondary onClick={() => { setFilters(initialFilters); setReset(reset + 1) }}>검색 조건 초기화</Button>
     </section>
     {!invalid && <HistoryList storeId={storeId} filters={filters}
       move={page => setFilters({ ...filters, page })} />}
