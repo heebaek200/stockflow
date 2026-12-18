@@ -162,7 +162,7 @@ export function PaymentHistory({ payments, page, size, totalElements, loading, l
                                 pending={pending} onDetail={onDetail} onReconcile={onReconcile} />)}</tbody>
                         </table>
                     </>}
-        {loaded && <EntryPager label="결제 내역 페이지" page={page} result={{ size, totalElements }}
+        {loaded && <EntryPager label="결제 내역 페이지" page={page} result={{ size, totalElements }} showPageCount
             pending={pending || loading} onPage={onPage} />}
     </EntryCard>
 }

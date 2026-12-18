@@ -4,6 +4,7 @@ import { TextField } from '../../components/forms/TextField.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
+import { MAX_PAGE, isMaxPage } from '../../utils/pagination.js'
 import { ItemGlyph } from '../items/ItemGlyph.jsx'
 import { formatAmount } from '../items/itemDisplay.js'
 import { validateReceiptFilters } from '../receipts/receiptForm.js'
@@ -94,13 +95,17 @@ export function EntryHistory({ title, listing, page, items, receiptIds, onSearch
     </section>
 }
 
-/** 재고·구매 목록의 페이지 이동은 서버에서 받은 전체 건수를 정수로 비교한다. */
-export function EntryPager({ label, page, result, pending, onPage, always = false }) {
-    const next = page < 21_474_836 && BigInt(page + 1) * BigInt(result.size ?? 20) < BigInt(result.totalElements)
-    if (!always && !page && !next) return null
+/** 전체 건수는 그대로 유지하고 페이지 이동과 전체 페이지 표시에 같은 서버 상한을 적용한다. */
+export function EntryPager({ label, page, result, pending, onPage, always = false, showPageCount = false }) {
+    const size = result.size ?? 20
+    const total = BigInt(result.totalElements)
+    const next = !isMaxPage(page) && BigInt(page + 1) * BigInt(size) < total
+    if (!always && !showPageCount && !page && !next) return null
+    const pages = Math.min(MAX_PAGE + 1, Math.ceil(Number(total) / size))
     return <nav className="entry-pager" aria-label={label}>
         <Button secondary disabled={page === 0 || pending} onClick={() => onPage(page - 1)}>이전</Button>
-        <span>{page + 1} 페이지 · 총 {formatAmount(result.totalElements, '건')}</span>
+        {showPageCount ? <span>{pages ? page + 1 : 0} / {pages} 페이지</span>
+            : <span>{page + 1} 페이지 · 총 {formatAmount(total, '건')}</span>}
         <Button secondary disabled={!next || pending} onClick={() => onPage(page + 1)}>다음</Button>
     </nav>
 }

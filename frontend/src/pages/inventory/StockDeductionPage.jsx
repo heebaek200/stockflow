@@ -10,6 +10,7 @@ import { BalancePreview, EntryActions, EntryCard, EntryLayout, useConfirmEntry }
 import { canRecordInventory, deductionInput } from './inventoryEntry.js'
 import { SaleHistory } from './SaleHistory.jsx'
 import { IssueHistory } from './IssueHistory.jsx'
+import { assertAllPagesAccessible } from '../../utils/pagination.js'
 
 const pageSize = 20
 
@@ -331,6 +332,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
 /** 결과가 여러 페이지면 전부 가져와 선택 목록과 필터의 품목을 완성한다. */
 async function loadAllItems(storeId, signal) {
     const first = await listItems(storeId, { page: 0, size: 100, signal })
+    assertAllPagesAccessible(first.totalElements, 100)
     const items = [...first.items]
     const pageCount = Math.ceil(Number(first.totalElements) / 100)
 

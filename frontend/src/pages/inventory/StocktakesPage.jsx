@@ -10,6 +10,7 @@ import { BalancePreview, EntryActions, EntryCard, EntryLayout, useConfirmEntry }
 import { EntryHistory, EntryRow, EntryTime } from './EntryHistory.jsx'
 import { canRecordInventory } from './inventoryEntry.js'
 import { validateStocktakeQuantity } from './stocktakeForm.js'
+import { assertAllPagesAccessible } from '../../utils/pagination.js'
 
 const pageSize = 20
 const catalogPageSize = 100
@@ -365,6 +366,7 @@ async function loadAllItems(storeId, signal) {
     const first = await listItems(storeId, {
         page: 0, size: catalogPageSize, signal,
     })
+    assertAllPagesAccessible(first.totalElements, catalogPageSize)
     const items = [...first.items]
     const pageCount = Math.ceil(Number(first.totalElements) / catalogPageSize)
 

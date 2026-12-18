@@ -1,6 +1,7 @@
 package com.stockflow.stockflow.board.controller;
 
 import com.stockflow.stockflow._core.error.*;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.board.dto.*;
 import com.stockflow.stockflow.board.service.OwnerBoardService;
@@ -19,8 +20,8 @@ public class OwnerBoardApiController {
 
     @GetMapping
     public ResponseEntity<?> list(@AuthenticationPrincipal AccountPrincipal principal,
-            @RequestParam(name = "page", defaultValue = "0") long page,
-            @RequestParam(name = "size", defaultValue = "20") long size,
+            @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+            @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) String size,
             @RequestParam(name = "title", required = false) String title,
             @RequestParam(name = "authorName", required = false) String authorName) {
         OwnerBoardService.requireOwner(principal);
@@ -28,7 +29,7 @@ public class OwnerBoardApiController {
         if (search.duplicated()) return ResponseEntity.badRequest().body(ApiResponse.failure(ErrorCode.VALIDATION_FAILED,
                 List.of(new ApiResponse.FieldError("title", FieldErrorCode.INVALID_VALUE, "검색 조건은 하나만 입력해 주세요."),
                         new ApiResponse.FieldError("authorName", FieldErrorCode.INVALID_VALUE, "검색 조건은 하나만 입력해 주세요."))));
-        return ResponseEntity.ok(ApiResponse.success(200, board.list(principal, BoardRequest.page(page, size), search)));
+        return ResponseEntity.ok(ApiResponse.success(200, board.list(principal, new PaginationRequest(page, size), search)));
     }
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> create(@AuthenticationPrincipal AccountPrincipal p, @RequestBody JsonNode body) {
@@ -50,10 +51,10 @@ public class OwnerBoardApiController {
     }
     @GetMapping("/{postId}/comments")
     public ApiResponse<?> comments(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("postId") long id,
-            @RequestParam(name = "page", defaultValue = "0") long page,
-            @RequestParam(name = "size", defaultValue = "20") long size) {
+            @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+            @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
         OwnerBoardService.requireOwner(p);
-        return ApiResponse.success(200, board.comments(p, id, BoardRequest.page(page, size)));
+        return ApiResponse.success(200, board.comments(p, id, new PaginationRequest(page, size)));
     }
     @PostMapping(path = "/{postId}/comments", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> addComment(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("postId") long id, @RequestBody JsonNode body) {

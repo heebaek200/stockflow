@@ -4,6 +4,7 @@ import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.inventory.repository.ItemRepository;
 import com.stockflow.stockflow.recommendation.dto.RecommendationHistoryResponse;
@@ -17,7 +18,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,8 +47,7 @@ public class RecommendationHistoryService {
             LocalDate fromDate,
             LocalDate toDate,
             Long itemId,
-            int page,
-            int size) {
+            PaginationRequest pagination) {
 
         // 점주 역할과 점포 소유권을 확인한다.
         long ownerId = readAccess.requireOwner(principal, storeId);
@@ -85,7 +84,7 @@ public class RecommendationHistoryService {
                 itemId,
                 fromAt,
                 toAt,
-                PageRequest.of(page, size));
+                pagination.toPageRequest());
 
         // 저장 당시의 계산 근거와 AI 설명을 그대로 복원한다.
         List<RecommendationResponse> history = result.getContent()
@@ -96,8 +95,8 @@ public class RecommendationHistoryService {
         // 조회 결과가 없는 페이지도 전체 검색 건수는 유지한다.
         return new RecommendationHistoryResponse(
                 history,
-                page,
-                size,
+                pagination.page(),
+                pagination.size(),
                 result.getTotalElements());
     }
 

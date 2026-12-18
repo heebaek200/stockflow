@@ -1,6 +1,7 @@
 package com.stockflow.stockflow.ordering.service;
 
 import com.stockflow.stockflow._core.error.*;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.repository.OwnerRepository;
 import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.account.security.*;
@@ -16,7 +17,6 @@ import com.stockflow.stockflow.store.repository.StoreRepository;
 import java.time.*;
 import java.util.*;
 
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -108,10 +108,10 @@ public class PurchaseService {
 
     /** 활성 거래처를 ID 내림차순 페이지로 조회한다. */
     @Transactional(readOnly = true)
-    public PageView<SupplierView> suppliers(AccountPrincipal principal, int page, int size) {
+    public PageView<SupplierView> suppliers(AccountPrincipal principal, PaginationRequest pagination) {
         owner(principal);
-        Page<Supplier> result = suppliers.findByOwner_IdAndDeletedAtIsNullOrderByIdDesc(principal.accountId(), PageRequest.of(page, size));
-        return new PageView<>(result.getContent().stream().map(this::view).toList(), page, size, result.getTotalElements());
+        Page<Supplier> result = suppliers.findByOwner_IdAndDeletedAtIsNullOrderByIdDesc(principal.accountId(), pagination.toPageRequest());
+        return new PageView<>(result.getContent().stream().map(this::view).toList(), pagination.page(), pagination.size(), result.getTotalElements());
     }
 
     /** 활성 거래처 상세를 소유 범위에서 조회한다. */
@@ -153,12 +153,12 @@ public class PurchaseService {
 
     /** 발주 헤더 페이지와 상세를 일괄 조회하고 입력 순서로 조립한다. */
     @Transactional(readOnly = true)
-    public PageView<OrderView> orders(AccountPrincipal principal, long storeId, LocalDate from, LocalDate to, Long itemId, int page, int size) {
+    public PageView<OrderView> orders(AccountPrincipal principal, long storeId, LocalDate from, LocalDate to, Long itemId, PaginationRequest pagination) {
         scope(principal, storeId, false);
         if (from != null && to != null && from.isAfter(to))
             PurchaseValidation.fail("fromDate", FieldErrorCode.INVALID_VALUE);
         if (itemId != null && itemId <= 0) PurchaseValidation.fail("itemId", FieldErrorCode.OUT_OF_RANGE);
-        Page<PurchaseOrder> result = orders.search(storeId, from, to, itemId, PageRequest.of(page, size));
+        Page<PurchaseOrder> result = orders.search(storeId, from, to, itemId, pagination.toPageRequest());
         // 헤더는 거래처를 함께 읽고 상세는 품목을 함께 읽어 지연 로딩 추가 조회도 막는다.
         Map<Long, List<PurchaseOrderLine>> grouped = new HashMap<>();
         if (!result.isEmpty()) {
@@ -167,7 +167,7 @@ public class PurchaseService {
                 grouped.computeIfAbsent(line.getPurchaseOrder().getId(), ignored -> new ArrayList<>()).add(line);
             }
         }
-        return new PageView<>(result.getContent().stream().map(order -> view(order, grouped.getOrDefault(order.getId(), List.of()))).toList(), page, size, result.getTotalElements());
+        return new PageView<>(result.getContent().stream().map(order -> view(order, grouped.getOrDefault(order.getId(), List.of()))).toList(), pagination.page(), pagination.size(), result.getTotalElements());
     }
 
     /** 소유 점포의 활성 발주 상세를 조회한다. */

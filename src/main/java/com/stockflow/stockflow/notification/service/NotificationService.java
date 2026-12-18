@@ -2,9 +2,9 @@ package com.stockflow.stockflow.notification.service;
 
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.AccountRole;
-import com.stockflow.stockflow.notification.dto.NotificationPageRequest;
 import com.stockflow.stockflow.notification.dto.NotificationResponse;
 import com.stockflow.stockflow.notification.entity.Notification;
 import com.stockflow.stockflow.notification.repository.NotificationRepository;
@@ -28,7 +28,7 @@ public class NotificationService {
 
     /** 전체 건수와 미열람 건수를 포함한 헤더 알림 페이지를 조회한다. */
     @Transactional(readOnly = true)
-    public NotificationResponse.Page list(AccountPrincipal principal, NotificationPageRequest request) {
+    public NotificationResponse.Page list(AccountPrincipal principal, PaginationRequest request) {
         long ownerId = requireOwner(principal);
         // 목록은 현재 페이지 분량만 가져오고, 전체 건수와 미열람 건수는 페이지와 별도로 센다.
         long total = notifications.countByOwner_IdAndHeaderVisibleTrue(ownerId);
@@ -36,12 +36,12 @@ public class NotificationService {
         long page = request.page();
         long size = request.size();
 
-        // 빈 페이지를 먼저 판단해 page * size의 오버플로를 피한다.
-        if (total == 0 || page > (total - 1) / size) {
+        long offset = request.offset();
+        if (offset >= total) {
             return new NotificationResponse.Page(List.of(), page, size, total, unread);
         }
 
-        List<NotificationResponse.Item> items = notifications.findHeaderPage(ownerId, size, page * size)
+        List<NotificationResponse.Item> items = notifications.findHeaderPage(ownerId, size, offset)
                 .stream()
                 .map(NotificationService::toItem)
                 .toList();

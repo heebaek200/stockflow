@@ -1,4 +1,5 @@
 import { routes } from '../../app/routes.js'
+import { MAX_PAGE } from '../../utils/pagination.js'
 
 export const categories = { QUESTION: '질문', INFO: '정보 공유', FREE: '자유' }
 
@@ -8,7 +9,7 @@ export function listContext(search, base = routes.ownerPosts) {
   const field = params.has('authorName') ? 'authorName' : 'title'
   const keyword = params.get(field)?.trim() ?? ''
   const value = Number(params.get('page'))
-  const page = Number.isInteger(value) && value >= 0 && value <= 21474836 ? value : 0
+  const page = Number.isInteger(value) && value >= 0 && value <= MAX_PAGE ? value : 0
   function query(number) {
     const result = new URLSearchParams({ page: number, size: 20 })
     if (keyword) result.set(field, keyword)
@@ -22,7 +23,7 @@ export function listContext(search, base = routes.ownerPosts) {
 
 /** 전체 건수와 크기로 마지막 유효 페이지를 계산하며 빈 목록은 0을 반환한다. */
 export function lastPage({ totalElements, size }) {
-  return Math.max(0, Math.ceil(totalElements / size) - 1)
+  return Math.min(MAX_PAGE, Math.max(0, Math.ceil(totalElements / size) - 1))
 }
 
 /** Java String.strip()과 같은 Character.isWhitespace 범위의 앞뒤 공백을 제거한다. */

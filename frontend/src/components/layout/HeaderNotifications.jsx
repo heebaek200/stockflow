@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { listNotifications, markAllNotificationsRead, markNotificationRead } from '../../api/notificationApi.js'
+import { hasNextNotificationPage, listNotifications, markAllNotificationsRead, markNotificationRead } from '../../api/notificationApi.js'
 import { getStore } from '../../api/storeApi.js'
 import { getItem } from '../../api/inventoryApi.js'
 import { routes } from '../../app/routes.js'
@@ -244,7 +244,7 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
   const hasUnread = unreadCount != null && BigInt(unreadCount) > 0n
   const { data, page, status } = view
   const countDescription = status === 'failed' ? '마지막 확인 미열람' : '미열람'
-  const hasNextPage = data && (page + 1n) * BigInt(data.size) < BigInt(data.totalElements)
+  const hasNextPage = hasNextNotificationPage(data)
 
   return (
     <div ref={container} className="relative">

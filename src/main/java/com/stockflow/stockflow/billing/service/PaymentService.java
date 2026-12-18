@@ -2,8 +2,7 @@ package com.stockflow.stockflow.billing.service;
 
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
-import com.stockflow.stockflow._core.error.FieldErrorCode;
-import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.billing.client.PaymentProviderChannel;
 import com.stockflow.stockflow.billing.client.dto.PortOnePaymentResponse;
 import com.stockflow.stockflow.billing.client.dto.PortOneCancellationResponse;
@@ -39,7 +38,6 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClientException;
@@ -52,8 +50,6 @@ public class PaymentService {
     private static final String ORDER_NAME = "StockFlow 이용권 30일";
     private static final String CURRENCY = "KRW";
     private static final String CHECKOUT_CURRENCY = "CURRENCY_KRW";
-    private static final int MAX_PAGE_SIZE = 100;
-    private static final int MAX_PAGE = Integer.MAX_VALUE / MAX_PAGE_SIZE;
     private static final Set<String> PROVIDER_PAYMENT_ID_CONSTRAINTS = Set.of(
             "uq_payment_provider_code_provider_payment_id",
             "uq_payment_provider_code"
@@ -193,16 +189,10 @@ public class PaymentService {
 
     /** 점주의 결제 목록을 계약된 최신 요청 순서로 반환 */
     @Transactional(readOnly = true)
-    public PaymentListResponse list(long ownerId, int page, int size) {
-        if (page < 0 || page > MAX_PAGE) {
-            throw new InvalidFieldException("page", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
-        }
-        if (size < 1 || size > MAX_PAGE_SIZE) {
-            throw new InvalidFieldException("size", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
-        }
+    public PaymentListResponse list(long ownerId, PaginationRequest pagination) {
         Page<Payment> result = payments.findAllByOwner_IdOrderByRequestedAtDescIdDesc(
                 ownerId,
-                PageRequest.of(page, size)
+                pagination.toPageRequest()
         );
         List<Payment> pagePayments = result.getContent();
         List<Long> paymentIds = pagePayments.stream().map(Payment::getId).toList();

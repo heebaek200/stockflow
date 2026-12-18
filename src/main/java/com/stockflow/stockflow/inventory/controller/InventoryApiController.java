@@ -3,6 +3,7 @@ package com.stockflow.stockflow.inventory.controller;
 import com.stockflow.stockflow._core.error.ApiResponse;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.inventory.dto.InventoryRequest.InitialStockBody;
 import com.stockflow.stockflow.inventory.dto.InventoryRequest.ItemBody;
@@ -28,7 +29,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 @RequestMapping(path = "/api/stores/{storeId}/items", produces = MediaType.APPLICATION_JSON_VALUE)
 public class InventoryApiController {
-    private static final int MAX_PAGE = 21_474_836;
 
     private final InventoryService inventory;
 
@@ -36,11 +36,10 @@ public class InventoryApiController {
     @GetMapping
     public ApiResponse<InventoryResponse.ItemPage> list(
             @AuthenticationPrincipal AccountPrincipal principal, @PathVariable long storeId,
-            @RequestParam(defaultValue = "0") long page, @RequestParam(defaultValue = "20") long size) {
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
-        requireRange("page", page, 0, MAX_PAGE);
-        requireRange("size", size, 1, 100);
-        return ApiResponse.success(200, inventory.list(principal, storeId, (int) page, (int) size));
+        var pagination = new PaginationRequest(page, size);
+        return ApiResponse.success(200, inventory.list(principal, storeId, pagination));
     }
 
     /** 품목을 등록하고 생성한 품목 정보를 반환한다. */
