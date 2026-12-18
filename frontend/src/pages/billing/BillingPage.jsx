@@ -21,6 +21,7 @@ import {
     refundAttemptStorageKey,
     saveRefundAttemptMode,
 } from './refundAttemptStorage.js'
+import { MAX_PAGE, isMaxPage } from '../../utils/pagination.js'
 
 const PRICE = 9900
 const PAGE_SIZE = 20
@@ -695,7 +696,10 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
         )
     }
 
-    const totalPages = Math.ceil(totalElements / PAGE_SIZE)
+    const totalPages = Math.min(
+        MAX_PAGE + 1,
+        Math.ceil(totalElements / PAGE_SIZE)
+    )
 
     return (
         <section className="space-y-6">
@@ -876,7 +880,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
                     <button
                         type="button"
                         className="rounded-lg border border-[#9cb6a3] bg-white px-3 py-2 text-sm text-[#204d35] disabled:opacity-50"
-                        disabled={page + 1 >= totalPages || pending}
+                        disabled={page + 1 >= totalPages || isMaxPage(page) || pending}
                         onClick={() => {
                             void refreshPage(page + 1).catch(setError)
                         }}

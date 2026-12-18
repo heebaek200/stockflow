@@ -4,6 +4,7 @@ import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.service.StoreAuthorization;
@@ -23,7 +24,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -80,7 +80,7 @@ public class StockDeductionService {
     @Transactional(readOnly = true)
     public StockDeductionResponse.History listSales(AccountPrincipal principal, long storeId,
                                                     LocalDate fromDate, LocalDate toDate, Long itemId,
-                                                    int page, int size) {
+                                                    PaginationRequest pagination) {
         requireOwnerRead(principal, storeId);
         if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
             throw new InvalidFieldException("toDate", FieldErrorCode.INVALID_VALUE,
@@ -89,9 +89,9 @@ public class StockDeductionService {
 
         // 페이지와 전체 건수는 원본 SALE을 기준으로 계산한다.
         var result = movements.findSales(storeId, MovementType.SALE, fromDate, toDate,
-                itemId, PageRequest.of(page, size));
+                itemId, pagination.toPageRequest());
         return new StockDeductionResponse.History(toSales(result.getContent()),
-                page, size, result.getTotalElements());
+                pagination.page(), pagination.size(), result.getTotalElements());
     }
 
     /** 소유 점포에 속하는 판매 한 건의 최초 값과 유효 값을 반환한다. */

@@ -4,6 +4,7 @@ import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.service.StoreAuthorization;
@@ -19,7 +20,6 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,7 +67,7 @@ public class StocktakeService {
     @Transactional(readOnly = true)
     public StocktakeResponse.History list(AccountPrincipal principal, long storeId,
                                           LocalDate fromDate, LocalDate toDate, Long itemId,
-                                          int page, int size) {
+                                          PaginationRequest pagination) {
         if (principal.role() != AccountRole.OWNER) {
             throw new BusinessException(ErrorCode.ACCESS_DENIED);
         }
@@ -82,11 +82,11 @@ public class StocktakeService {
         // 종료일 다음 날의 한국 시간 자정 미만으로 조회해 종료일 전체를 포함한다.
         LocalDateTime toUtc = toDate == null ? null : dayStartUtc(toDate.plusDays(1));
         var result = stocktakes.findHistory(storeId, fromUtc, toUtc, itemId,
-                PageRequest.of(page, size));
+                pagination.toPageRequest());
 
         return new StocktakeResponse.History(
                 result.map(StocktakeResponse.Entry::from).getContent(),
-                page, size, result.getTotalElements());
+                pagination.page(), pagination.size(), result.getTotalElements());
     }
 
     /** 한국 업무일의 시작을 DB 조회 기준인 UTC 시각으로 변환한다. */

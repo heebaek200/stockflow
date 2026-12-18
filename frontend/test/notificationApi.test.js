@@ -15,7 +15,15 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 
 const { signIn } = await import('../src/auth/session.js')
-const { listNotifications, markNotificationRead, markAllNotificationsRead } = await import('../src/api/notificationApi.js')
+const { hasNextNotificationPage, listNotifications, markNotificationRead, markAllNotificationsRead } = await import('../src/api/notificationApi.js')
+
+test('알림의 다음 페이지는 결과 건수와 API의 최대 페이지를 모두 적용한다', () => {
+    assert.equal(hasNextNotificationPage(null), false)
+    assert.equal(hasNextNotificationPage({ page: 0, size: 20, totalElements: 20 }), false)
+    assert.equal(hasNextNotificationPage({ page: 0, size: 20, totalElements: 21 }), true)
+    assert.equal(hasNextNotificationPage({ page: 21_474_835, size: 20, totalElements: 429_496_741 }), true)
+    assert.equal(hasNextNotificationPage({ page: 21_474_836, size: 20, totalElements: 429_496_741 }), false)
+})
 
 test('알림 API는 인증을 적용하고 전체 미열람 건수와 큰 알림 ID를 보존한다', async context => {
     const accessToken = `test.${Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')}.test`

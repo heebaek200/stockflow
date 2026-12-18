@@ -1,30 +1,13 @@
 package com.stockflow.stockflow.notification;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.is;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
+import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.account.security.AccessTokens;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.security.LoginSessions;
-import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.notification.enums.NotificationType;
 import com.stockflow.stockflow.notification.repository.EmailDeliveryRepository;
 import com.stockflow.stockflow.notification.repository.NotificationRepository;
 import com.stockflow.stockflow.notification.service.NotificationCreationService;
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.AfterEach;
@@ -43,6 +26,20 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.is;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = "stockflow.auth.mail-from=stockflow-test@example.test")
 @AutoConfigureMockMvc
@@ -100,11 +97,19 @@ class NotificationApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].id").value(is(expiry), Long.class))
                 .andExpect(jsonPath("$.data.items[1].id").value(is(excess), Long.class))
                 .andExpect(jsonPath("$.data.unreadCount").value(3));
-        mvc.perform(get(PATH).param("page", Long.toString(Long.MAX_VALUE))
+        mvc.perform(get(PATH).param("page", "21474836")
                         .param("size", "100").header(HttpHeaders.AUTHORIZATION, authorization))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty())
                 .andExpect(jsonPath("$.data.totalElements").value(4))
                 .andExpect(jsonPath("$.data.unreadCount").value(3));
+        for (String page : List.of("21474837", "2147483648", Long.toString(Long.MAX_VALUE))) {
+            mvc.perform(get(PATH).param("page", page).param("size", "1")
+                            .header(HttpHeaders.AUTHORIZATION, authorization))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors[0].field").value("page"))
+                    .andExpect(jsonPath("$.errors[0].code").value("OUT_OF_RANGE"));
+        }
 
         mvc.perform(patch(PATH + "/read-all").header(HttpHeaders.AUTHORIZATION, authorization))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.unreadCount").value(0));

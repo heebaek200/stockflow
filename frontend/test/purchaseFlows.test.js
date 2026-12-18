@@ -30,6 +30,14 @@ test('활성 선택지가 100개를 넘으면 다음 페이지도 조회한다',
   assert.equal(result.length, 101)
   assert.deepEqual(pages, [{ page: 0, size: 100 }, { page: 1, size: 100 }])
 })
+test('서버 상한을 넘는 전체 선택지는 부분 성공 대신 오류를 반환한다', async () => {
+  const pages = []
+  await assert.rejects(loadChoices(async ({ page }) => {
+    pages.push(page)
+    return { items: [{ id: 1 }], totalElements: '2147483701', size: 100 }
+  }), /전체 목록을 불러올 수 없습니다/)
+  assert.deepEqual(pages, [0])
+})
 async function mount(t, { orders = false, account = owner, handler }) {
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url.endsWith('/login')) return ok({ accessToken: `test.${Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')}.test`, expiresIn: 900 })

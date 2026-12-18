@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { AdjustmentForm } from './AdjustmentForm.jsx'
+import { assertAllPagesAccessible, isMaxPage } from '../../utils/pagination.js'
 
 const pageSize = 20
 const unitLabels = { EA: '개', G: 'g', ML: 'mL' }
@@ -252,7 +253,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
     const shortage = formError?.code === 'INSUFFICIENT_STOCK'
     const historyResult = history.result
     const historyFields = history.error?.fields
-    const hasNextPage = historyResult && BigInt(historyResult.totalElements) > BigInt((historyPage + 1) * pageSize)
+    const hasNextPage = historyResult && !isMaxPage(historyPage) && BigInt(historyResult.totalElements) > BigInt((historyPage + 1) * pageSize)
 
     return (
         <section className="space-y-6">
@@ -418,6 +419,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
 /** 결과가 여러 페이지면 전부 가져와 선택 목록과 필터의 품목을 완성한다. */
 async function loadAllItems(storeId, signal) {
     const first = await listItems(storeId, { page: 0, size: 100, signal })
+    assertAllPagesAccessible(first.totalElements, 100)
     const items = [...first.items]
     const pageCount = Math.ceil(Number(first.totalElements) / 100)
 

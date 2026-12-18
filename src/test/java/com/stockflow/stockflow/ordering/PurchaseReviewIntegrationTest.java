@@ -1,5 +1,6 @@
 package com.stockflow.stockflow.ordering;
 
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import com.stockflow.stockflow.account.security.*;
 import com.stockflow.stockflow.ordering.service.PurchaseService;
@@ -111,7 +112,7 @@ class PurchaseReviewIntegrationTest {
         else assertThat(statuses).containsOnly(201);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM purchase_order_line l JOIN purchase_order o ON o.id=l.purchase_order_id WHERE o.store_id=?",Long.class,store)).isEqualTo(baseline?2:4);
         if(!baseline) {
-            PurchaseService.OrderView result=purchases.orders(principal,store,null,null,null,0,20).items().stream().filter(o->o.supplierId()==supplierA).findFirst().orElseThrow();
+            PurchaseService.OrderView result=purchases.orders(principal,store,null,null,null, new PaginationRequest("0", "20")).items().stream().filter(o->o.supplierId()==supplierA).findFirst().orElseThrow();
             assertThat(result.items()).extracting(PurchaseService.Line::itemId).containsExactly(high,low);
             assertThat(result.items()).extracting(PurchaseService.Line::quantity).containsExactly(3L,7L);
         }
@@ -147,7 +148,7 @@ class PurchaseReviewIntegrationTest {
         assertThat(statuses.get(1)).isIn(201,400);
         long count=jdbc.queryForObject("SELECT COUNT(*) FROM purchase_order WHERE store_id=?",Long.class,store);
         assertThat(count).isEqualTo(statuses.get(1)==201?1:0);
-        if(count==1) assertThat(purchases.orders(principal,store,null,null,null,0,20).items().getFirst().supplierName()).isEqualTo("거래처 A");
+        if(count==1) assertThat(purchases.orders(principal,store,null,null,null, new PaginationRequest("0", "20")).items().getFirst().supplierName()).isEqualTo("거래처 A");
         System.out.println("거래처 삭제·발주 생성 상태="+statuses);
     }
     @Test
@@ -158,7 +159,7 @@ class PurchaseReviewIntegrationTest {
         }
         org.hibernate.stat.Statistics statistics=factory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
-        PurchaseService.PageView<PurchaseService.OrderView> page=purchases.orders(principal,store,LocalDate.of(2026,12,8),LocalDate.of(2026,12,8),low,0,20);
+        PurchaseService.PageView<PurchaseService.OrderView> page=purchases.orders(principal,store,LocalDate.of(2026,12,8),LocalDate.of(2026,12,8),low, new PaginationRequest("0", "20"));
         long count=statistics.getPrepareStatementCount();
         assertThat(page.items()).hasSize(20);
         assertThat(page.totalElements()).isEqualTo(20);

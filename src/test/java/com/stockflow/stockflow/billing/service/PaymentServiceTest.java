@@ -1,5 +1,6 @@
 package com.stockflow.stockflow.billing.service;
 
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,8 +14,6 @@ import static org.mockito.Mockito.when;
 
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
-import com.stockflow.stockflow._core.error.FieldErrorCode;
-import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.billing.client.KakaoPayChannel;
 import com.stockflow.stockflow.billing.client.dto.PortOneCancellationResponse;
@@ -311,15 +310,6 @@ class PaymentServiceTest {
     }
 
     @Test
-    void 잘못된_페이지_요청은_입력_오류로_거절한다() {
-        assertThatThrownBy(() -> service.list(OWNER_ID, -1, 20))
-                .isInstanceOf(InvalidFieldException.class)
-                .extracting(exception -> ((InvalidFieldException) exception).error())
-                .extracting(error -> error.field(), error -> error.code())
-                .containsExactly("page", FieldErrorCode.OUT_OF_RANGE);
-    }
-
-    @Test
     void 결제_상세에서_다른_점주의_결제는_찾을_수_없음으로_처리한다() {
         when(payments.findByIdAndOwner_Id(PAYMENT_ID, OWNER_ID)).thenReturn(Optional.empty());
 
@@ -351,7 +341,7 @@ class PaymentServiceTest {
         when(payments.findAllByOwner_IdOrderByRequestedAtDescIdDesc(eq(OWNER_ID), any(PageRequest.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(2, 25), 0));
 
-        PaymentListResponse result = service.list(OWNER_ID, 2, 25);
+        PaymentListResponse result = service.list(OWNER_ID, new PaginationRequest("2", "25"));
 
         assertThat(result.items()).isEmpty();
         assertThat(result.page()).isEqualTo(2);
@@ -370,7 +360,7 @@ class PaymentServiceTest {
         when(refunds.findAllByPayment_IdInOrderByPayment_IdAscRequestedAtDescIdDesc(List.of(PAYMENT_ID, 43L)))
                 .thenReturn(List.of());
 
-        PaymentListResponse result = service.list(OWNER_ID, 0, 20);
+        PaymentListResponse result = service.list(OWNER_ID, new PaginationRequest("0", "20"));
 
         assertThat(result.items()).hasSize(2);
         assertThat(result.items()).extracting(PaymentResponse::status)
@@ -405,13 +395,13 @@ class PaymentServiceTest {
         when(entitlementService.responseFor(entitlement)).thenReturn(entitlementResponse);
         when(entitlementService.latestUnrefunded(OWNER_ID)).thenReturn(entitlement);
 
-        PaymentResponse response = service.list(OWNER_ID, 0, 20).items().getFirst();
+        PaymentResponse response = service.list(OWNER_ID, new PaginationRequest("0", "20")).items().getFirst();
 
         assertThat(response.refundStatus()).isEqualTo(RefundStatus.SUCCEEDED);
         assertThat(response.entitlement()).isEqualTo(entitlementResponse);
         assertThat(response.refundable()).isFalse();
 
-        PaymentResponse failedRefundResponse = service.list(OWNER_ID, 0, 20).items().getFirst();
+        PaymentResponse failedRefundResponse = service.list(OWNER_ID, new PaginationRequest("0", "20")).items().getFirst();
 
         assertThat(failedRefundResponse.refundStatus()).isEqualTo(RefundStatus.FAILED);
         assertThat(failedRefundResponse.entitlement()).isEqualTo(entitlementResponse);
