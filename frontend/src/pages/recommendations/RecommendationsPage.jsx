@@ -11,6 +11,7 @@ import { koreaBusinessDate } from '../stores/recommendationSettingsState.js'
 import { createRecommendationCatalog } from './recommendationCatalog.js'
 import { createRecommendationRequest } from './recommendationRequest.js'
 import { RecommendationResult } from './RecommendationResult.jsx'
+import { OrderTrendPanel } from './OrderTrendPanel.jsx'
 
 /** 점주 전용 페이지는 계정·점포가 달라지면 입력과 모든 요청 수명을 새로 시작한다. */
 export function RecommendationsPage(props) {
@@ -76,12 +77,9 @@ function Recommendations({ account, storeId }) {
     </form>
     {state.data ? <RecommendationResult result={state.data} itemName={selected?.name} />
       : !state.pending && !state.error && <StatusMessage>품목과 예정 입고일을 선택한 뒤 추천을 요청해 주세요.</StatusMessage>}
-    <section className="panel min-w-0 space-y-3" aria-label="월별 실제 발주량 연결 영역"><h2 className="text-xl font-bold">월별 실제 발주량</h2>
-      <p className="text-sm">월별 실제 발주량과 발주 추세가 연결될 영역입니다. 실제 발주 수량과 추천 수량은 구분해 확인합니다.</p>
-      <a className="text-sm underline" href={`/stores/${storeId}/orders`}>실제 발주 기록 보기</a>
-    </section>
+    <OrderTrendPanel storeId={storeId} account={account} items={items.data} recommendation={state.data} />
     <section className="panel min-w-0 space-y-3" aria-label="추천 이력 연결 영역"><h2 className="text-xl font-bold">추천 이력</h2>
-      <p className="text-sm">산정 당시 수량과 계산 근거를 확인하는 추천 이력 화면이 연결될 영역입니다.</p>
+      <a className="underline" href={`/stores/${storeId}/recommendations/history`}>저장된 추천 이력과 계산 근거 보기</a>
     </section>
   </section>
 }

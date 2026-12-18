@@ -83,6 +83,7 @@ async function mount(t, { entitlement = 'ACTIVE', role = 'OWNER', items = catalo
     calls.push({ url, method: options.method, body: options.body })
     const custom = route?.(url, options)
     if (custom !== undefined) return custom
+    if (url.includes('/order-trend')) return error('INTERNAL_ERROR', 500)
     if (url.includes('/items?')) return ok({ items, totalElements: items.length })
     if (url.endsWith('/recommendations') && options.method === 'POST') return ok(result(), 201)
     unexpected.push(url); return error('INTERNAL_ERROR', 500)
@@ -103,7 +104,7 @@ test('서버의 큰 정수·소수 정밀도와 단위를 보존하고 수요 �
   const html = target.textContent
   for (const text of ['9,223,372,036,854,775,807 ML', '9,007,199,254,740,993.1234567890123456789 ML', '70.0000000000000000001 ML', '-0.1234567890123456789 ML', '0.4000', '2027-01 수요 계획', '커버 기간 권장 추가 발주량', '매장 소비 이력', '재고 부족', '과잉·폐기 위험', 'AI 설명을 제공할 수 없습니다']) assert.ok(html.includes(text), text)
   assert.equal(state.calls.filter(call => call.url.endsWith('/recommendations')).length, 1)
-  assert.ok(state.calls.every(call => !/history|order-trend|dashboard/.test(call.url)))
+  assert.ok(state.calls.every(call => !/history|dashboard/.test(call.url)))
 })
 for (const unavailable of [false, true]) test(`추천 수량 ${unavailable ? '산출 불가' : '0'}를 구분하고 서버 사유를 표시한다`, async t => {
   await mount(t, { route: (url, options) => url.endsWith('/recommendations') && options.method === 'POST'

@@ -35,6 +35,7 @@ import { SalesPage } from '../pages/inventory/SalesPage.jsx'
 import { IssuesPage } from '../pages/inventory/IssuesPage.jsx'
 import { StocktakesPage } from '../pages/inventory/StocktakesPage.jsx'
 import { RecommendationsPage } from '../pages/recommendations/RecommendationsPage.jsx'
+import { RecommendationHistoryPage } from '../pages/recommendations/RecommendationHistoryPage.jsx'
 
 const pages = {
   '/': LoginPage,
@@ -49,6 +50,7 @@ const pages = {
   [routes.suppliers]: SuppliersPage,
 }
 const storePages = {
+  recommendationHistory: RecommendationHistoryPage,
   recommendations: RecommendationsPage,
   orders: OrdersPage,
   dashboard: StoreDashboardPage,

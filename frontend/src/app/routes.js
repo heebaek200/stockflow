@@ -1,5 +1,7 @@
 /** 점포 경로에서 화면과 점포 식별자를 읽는다. */
 export function resolveStoreRoute(pathname) {
+  const recommendation = /^\/stores\/([1-9]\d*)\/recommendations\/history(?:\/[1-9]\d*)?$/.exec(pathname)
+  if (recommendation) return { storeId: recommendation[1], screen: 'recommendationHistory' }
   const board = resolveHandoverRoute(pathname)
   if (board) return { storeId: board.storeId, screen: 'handover', boardRoute: board }
   const match = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations|settings)$/.exec(pathname)
