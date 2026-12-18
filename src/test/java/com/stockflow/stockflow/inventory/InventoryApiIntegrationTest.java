@@ -41,6 +41,7 @@ import com.stockflow.stockflow.recommendation.enums.ForecastBasis;
 import com.stockflow.stockflow.recommendation.enums.SafetyStockBasis;
 import com.stockflow.stockflow.recommendation.service.ItemReorderSettingService;
 import com.stockflow.stockflow.recommendation.service.ItemReorderSettingService.Settings;
+import com.zaxxer.hikari.HikariDataSource;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -53,6 +54,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -119,14 +121,20 @@ class InventoryApiIntegrationTest {
 
     public static class AccessOrderInspector implements StatementInspector {
         private static final ThreadLocal<List<String>> STATEMENTS = new ThreadLocal<>();
+        private static final ThreadLocal<Runnable> BEFORE_ITEM_LOCK = new ThreadLocal<>();
 
         @Override
         public String inspect(String sql) {
             List<String> statements = STATEMENTS.get();
-            if (statements != null) {
+            Runnable beforeItemLock = BEFORE_ITEM_LOCK.get();
+            if (statements != null || beforeItemLock != null) {
                 String normalized = sql.toLowerCase(Locale.ROOT);
-                if (normalized.contains(" for update") || normalized.contains(" from entitlement ")) {
+                boolean locksRows = normalized.contains(" for update");
+                if (statements != null && (locksRows || normalized.contains(" from entitlement "))) {
                     statements.add(normalized);
+                }
+                if (beforeItemLock != null && locksRows && normalized.contains(" from item ")) {
+                    beforeItemLock.run();
                 }
             }
             return sql;
@@ -1291,6 +1299,34 @@ class InventoryApiIntegrationTest {
         assertThat(movementCount(item)).isZero();
     }
 
+    /** 품목 화면의 병렬 현재고 요청이 커넥션 풀을 모두 점유한 채 서로 대기하지 않는지 검증한다. */
+    @Test
+    void completesTwentyConcurrentStockReads() throws Exception {
+        StoreFixture fixture = createStore();
+        int requestCount = 20;
+        CyclicBarrier start = new CyclicBarrier(requestCount);
+        List<Callable<Void>> requests = new ArrayList<>();
+
+        for (int i = 0; i < requestCount; i++) {
+            long itemId = createReceiptItem(fixture, "동시 조회 품목 " + i);
+            requests.add(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                mvc.perform(get(items(fixture) + "/{itemId}/stock", itemId)
+                                .header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.itemId").value(is(itemId), Long.class))
+                        .andExpect(jsonPath("$.data.quantity").value(0));
+                return null;
+            });
+        }
+
+        try (ExecutorService workers = Executors.newFixedThreadPool(requestCount)) {
+            for (Future<Void> result : workers.invokeAll(requests, 20, TimeUnit.SECONDS)) {
+                result.get();
+            }
+        }
+    }
+
     /** 권한·배정 회수와 계정 삭제가 커밋되면 기존 JWT의 업무 API 접근에 반영된다. */
     @Test
     void staffRevocationsAndDeletionPreserveBusinessApiResponses() throws Exception {
@@ -1362,17 +1398,7 @@ class InventoryApiIntegrationTest {
         }
 
         Instant now = clock.instant();
-        LocalDateTime nowUtc = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
-        if (refunded) {
-            long paymentId = jdbc.queryForObject("SELECT payment_id FROM entitlement WHERE owner_id = ?", Long.class, ownerId);
-            String requestKey = UUID.randomUUID().toString();
-            var pending = paymentTransactions.prepareRefund(ownerId, paymentId, requestKey, requestKey, nowUtc);
-            paymentTransactions.resolveRefund(ownerId, paymentId, pending.refund().getId(), RefundStatus.SUCCEEDED,
-                    "cancel-" + requestKey, nowUtc);
-        } else {
-            assertThat(jdbc.update("UPDATE entitlement SET expires_at = ? WHERE owner_id = ?", nowUtc, ownerId))
-                    .isEqualTo(1);
-        }
+        expireOrRefundEntitlement(ownerId, refunded, now);
 
         for (String path : readPaths) {
             mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization())).andExpect(status().isOk());
@@ -1917,28 +1943,111 @@ class InventoryApiIntegrationTest {
         assertThat(reorderSettings.get(principal, fixture.storeId(), item).coverageDays()).isEqualTo((short) 22);
     }
 
-    /** 품목 조회 전 스냅샷에 활성 이용권이 있어도 저장할 때는 커밋된 만료 상태를 반영한다. */
-    @Test
-    void reorderSettingsRejectEntitlementExpiredAfterTransactionSnapshot() throws Exception {
+    /** 품목 잠금 대기 중 만료·환불이 커밋되면 API가 설정 변경을 거절한다. */
+    @ParameterizedTest(name = "잠금 대기 중 환불 확정 여부: {0}")
+    @ValueSource(booleans = {false, true})
+    void reorderSettingsRejectEntitlementChangedWhileWaitingForItemLock(boolean refunded) throws Exception {
         StoreFixture fixture = createStore();
         long item = createItem(fixture);
         long ownerId = fixture.login().principal().accountId();
         grantEntitlement(ownerId);
-        LocalDateTime nowUtc = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        Settings values = new Settings((short) 56, (short) 21, null, null, ForecastBasis.MONTHLY_AVERAGE,
-                SafetyStockBasis.DAILY_CONSUMPTION_PERCENT, new BigDecimal("0.50"), 10, 5);
-        TransactionTemplate repeatableRead = new TransactionTemplate(transactionManager);
-        repeatableRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        String path = items(fixture) + "/" + item + "/reorder-settings";
+        saveReorderSettings(fixture, path, reorderRequest()).andExpect(status().isOk());
+        CountDownLatch itemLocked = new CountDownLatch(1);
+        CountDownLatch lockAttempted = new CountDownLatch(1);
+        CountDownLatch releaseItem = new CountDownLatch(1);
 
-        assertThatThrownBy(() -> repeatableRead.executeWithoutResult(status -> {
-            assertThat(entitlements.hasActiveUnrefundedEntitlement(ownerId, nowUtc)).isTrue();
-            independentTransaction().executeWithoutResult(other ->
-                    jdbc.update("UPDATE entitlement SET expires_at = ? WHERE owner_id = ?", nowUtc, ownerId));
-            reorderSettings.save(fixture.login().principal(), fixture.storeId(), item, values);
-        })).isInstanceOfSatisfying(BusinessException.class,
-                error -> assertThat(error.code()).isEqualTo(ErrorCode.ENTITLEMENT_REQUIRED));
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            Future<?> itemLock = workers.submit(() -> transaction.executeWithoutResult(status -> {
+                jdbc.queryForObject("SELECT id FROM item WHERE id = ? FOR UPDATE", Long.class, item);
+                itemLocked.countDown();
+                awaitReorderLock(releaseItem);
+            }));
+            Future<?> save = workers.submit(() -> {
+                awaitReorderLock(itemLocked);
+                AccessOrderInspector.BEFORE_ITEM_LOCK.set(lockAttempted::countDown);
+                try {
+                    saveReorderSettings(fixture, path, reorderRequest().put("coverageDays", 22))
+                            .andExpect(status().isForbidden())
+                            .andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+                } finally {
+                    AccessOrderInspector.BEFORE_ITEM_LOCK.remove();
+                }
+                return null;
+            });
 
-        assertThat(settingCount(item)).isZero();
+            try {
+                awaitReorderLock(lockAttempted);
+                expireOrRefundEntitlement(ownerId, refunded, clock.instant());
+            } finally {
+                releaseItem.countDown();
+            }
+            itemLock.get(20, TimeUnit.SECONDS);
+            save.get(20, TimeUnit.SECONDS);
+        }
+
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.coverageDays").value(21));
+        assertThat(settingCount(item)).isEqualTo(1);
+    }
+
+    /** 모든 커넥션에 저장 요청이 걸려 있어도 같은 품목의 설정 저장을 순차적으로 완료한다. */
+    @Test
+    void concurrentReorderSettingsSavesCompleteWithAllPoolConnectionsInUse(
+            @Autowired HikariDataSource dataSource) throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        grantEntitlement(fixture.login().principal().accountId());
+        String path = items(fixture) + "/" + item + "/reorder-settings";
+        int requestCount = dataSource.getMaximumPoolSize();
+        CountDownLatch lockAttempts = new CountDownLatch(requestCount);
+        List<Callable<Void>> requests = new ArrayList<>();
+
+        for (int i = 0; i < requestCount; i++) {
+            requests.add(() -> {
+                AccessOrderInspector.BEFORE_ITEM_LOCK.set(() -> {
+                    lockAttempts.countDown();
+                    awaitReorderLock(lockAttempts);
+                });
+                try {
+                    saveReorderSettings(fixture, path, reorderRequest()).andExpect(status().isOk());
+                } finally {
+                    AccessOrderInspector.BEFORE_ITEM_LOCK.remove();
+                }
+                return null;
+            });
+        }
+
+        try (ExecutorService workers = Executors.newFixedThreadPool(requestCount)) {
+            for (Future<Void> result : workers.invokeAll(requests, 20, TimeUnit.SECONDS)) {
+                result.get();
+            }
+        }
+        assertThat(settingCount(item)).isEqualTo(1);
+    }
+
+    private static void awaitReorderLock(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(10, TimeUnit.SECONDS)).as("추천 설정 품목 잠금 진행 신호").isTrue();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("추천 설정 품목 잠금 대기가 중단됐습니다.", interrupted);
+        }
+    }
+
+    private void expireOrRefundEntitlement(long ownerId, boolean refunded, Instant now) {
+        LocalDateTime nowUtc = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+        if (refunded) {
+            long paymentId = jdbc.queryForObject("SELECT payment_id FROM entitlement WHERE owner_id = ?", Long.class, ownerId);
+            String requestKey = UUID.randomUUID().toString();
+            PaymentTransactions.PreparedRefund pending =
+                    paymentTransactions.prepareRefund(ownerId, paymentId, requestKey, requestKey, nowUtc);
+            paymentTransactions.resolveRefund(ownerId, paymentId, pending.refund().getId(), RefundStatus.SUCCEEDED,
+                    "cancel-" + requestKey, nowUtc);
+        } else {
+            assertThat(jdbc.update("UPDATE entitlement SET expires_at = ? WHERE owner_id = ?", nowUtc, ownerId))
+                    .isEqualTo(1);
+        }
     }
 
     /** 같은 점주의 두 점포라도 경로의 점포와 품목이 일치해야 추천 설정에 접근할 수 있다. */

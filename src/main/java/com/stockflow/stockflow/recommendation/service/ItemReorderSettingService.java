@@ -14,6 +14,7 @@ import com.stockflow.stockflow.store.service.OwnedStoreAccess;
 import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 소유 점포의 활성 품목에 대한 발주 추천 설정을 관리한다. */
@@ -45,7 +46,7 @@ public class ItemReorderSettingService {
     }
 
     /** 첫 결제 전이거나 유효 이용권이 있는 소유 점주의 설정을 저장한다. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Settings save(AccountPrincipal principal, long storeId, long itemId, Settings values) {
         ownedStores.requireStore(principal, storeId);
 
@@ -54,7 +55,8 @@ public class ItemReorderSettingService {
                 .filter(candidate -> candidate.getDeletedAt() == null)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
 
-        entitlements.requireCurrentInitialSetupAccess(principal.accountId());
+        // 품목 잠금 대기 중 커밋된 이용권 변경을 같은 트랜잭션에서 읽는다.
+        entitlements.requireInitialSetupAccess(principal.accountId());
 
         // 품목을 잠근 뒤 설정 행도 잠금 조회해 다른 요청이 먼저 커밋한 설정을 확인한다.
         ItemReorderSetting setting = settings.findLockedByItem_Id(itemId)

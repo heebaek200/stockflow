@@ -5,7 +5,6 @@ import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.billing.enums.EntitlementState;
 import java.time.LocalDateTime;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 다른 기능에서 재사용할 이용권 상태 및 접근 판정을 제공 */
@@ -52,12 +51,6 @@ public class EntitlementAccessService {
     @Transactional(readOnly = true)
     public void requireInitialSetupAccess(long ownerId) {
         requireAllowed(canAccessInitialSetup(ownerId));
-    }
-
-    /** 품목 잠금 전에 만들어진 업무 트랜잭션의 스냅샷과 분리해 현재 이용권을 확인한다. */
-    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
-    public void requireCurrentInitialSetupAccess(long ownerId) {
-        requireInitialSetupAccess(ownerId);
     }
 
     private static void requireAllowed(boolean allowed) {

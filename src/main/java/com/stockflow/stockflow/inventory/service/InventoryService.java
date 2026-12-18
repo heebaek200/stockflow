@@ -2,8 +2,6 @@ package com.stockflow.stockflow.inventory.service;
 
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
-import com.stockflow.stockflow._core.error.FieldErrorCode;
-import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.service.StoreAuthorization;
@@ -22,16 +20,16 @@ import com.stockflow.stockflow.store.entity.StoreOnboardingStep;
 import com.stockflow.stockflow.store.enums.OnboardingStepCode;
 import com.stockflow.stockflow.store.repository.StoreOnboardingStepRepository;
 import com.stockflow.stockflow.store.service.OwnedStoreAccess;
-import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 @Service
 @RequiredArgsConstructor
@@ -47,21 +45,13 @@ public class InventoryService {
     private final EntitlementAccessService entitlements;
     private final StockChangeService changes;
     private final Clock clock;
+    private final InventoryQueryService queries;
 
     /** 요청 점포의 활성 품목만 조회하고 페이지 적용 전 건수를 돌려준다. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public InventoryResponse.ItemPage list(AccountPrincipal principal, long storeId, PaginationRequest pagination) {
-        authorization.requireInventoryRead(principal, storeId);
-        long total = items.countByStore_IdAndDeletedAtIsNull(storeId);
-
-        // 결과 범위 밖의 유효한 페이지는 목록 쿼리 없이 전체 건수를 유지해 반환한다.
-        if (pagination.offset() >= total) {
-            return new InventoryResponse.ItemPage(List.of(), pagination.page(), pagination.size(), total);
-        }
-        List<InventoryResponse.ItemView> result = items
-                .findByStore_IdAndDeletedAtIsNullOrderByIdDesc(storeId, pagination.toPageRequest()).stream()
-                .map(InventoryResponse.ItemView::from).toList();
-        return new InventoryResponse.ItemPage(result, pagination.page(), pagination.size(), total);
+    public InventoryResponse.ItemPage list(
+            AccountPrincipal principal, long storeId, PaginationRequest pagination) {
+        StoreAuthorization.Scope scope = authorization.requireInventoryRead(principal, storeId);
+        return queries.list(scope.storeId(), pagination);
     }
 
     /** 품목과 수량 0의 현재고를 함께 만들고 첫 품목 등록 단계를 완료한다. */
@@ -82,13 +72,12 @@ public class InventoryService {
     }
 
     /** 소유 범위에 있는 활성 품목의 기본 정보와 경고 기준을 조회한다. */
-    @Transactional(readOnly = true)
+
     public InventoryResponse.ItemView get(AccountPrincipal principal, long storeId, long itemId) {
-        authorization.requireInventoryRead(principal, storeId);
-        Item item = items.findByStore_IdAndIdAndDeletedAtIsNull(storeId, itemId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        return InventoryResponse.ItemView.from(item);
+        StoreAuthorization.Scope scope = authorization.requireInventoryRead(principal, storeId);
+        return queries.get(scope.storeId(), itemId);
     }
+
 
     /** 재고 이력이 있으면 단위 변경만 잠그고 다른 품목 정보는 수정할 수 있게 한다. */
     @Transactional
@@ -125,29 +114,16 @@ public class InventoryService {
     }
 
     /** 요청 점포에 속한 품목의 현재고와 버전을 조회한다. */
-    @Transactional(readOnly = true)
     public InventoryResponse.Stock stock(AccountPrincipal principal, long storeId, long itemId) {
-        authorization.requireInventoryRead(principal, storeId);
-        return InventoryResponse.Stock.from(findBalance(storeId, itemId));
+        StoreAuthorization.Scope scope = authorization.requireInventoryRead(principal, storeId);
+        return queries.stock(scope.storeId(), itemId);
     }
 
     /** 조회한 현재고 버전까지의 변동만 버전 오름차순으로 반환한다. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public InventoryResponse.Movements movements(
             AccountPrincipal principal, long storeId, long itemId, long afterVersion) {
-        authorization.requireInventoryRead(principal, storeId);
-        StockBalance balance = findBalance(storeId, itemId);
-        long currentVersion = balance.getVersion();
-        if (afterVersion > currentVersion) {
-            throw new InvalidFieldException("afterVersion", FieldErrorCode.OUT_OF_RANGE,
-                    "현재 재고 버전 이하를 입력해 주세요.");
-        }
-
-        List<InventoryResponse.Movement> result = movements
-                .findByStockBalance_IdAndBalanceVersionGreaterThanAndBalanceVersionLessThanEqualOrderByBalanceVersionAsc(
-                        balance.getId(), afterVersion, currentVersion)
-                .stream().map(InventoryResponse.Movement::from).toList();
-        return new InventoryResponse.Movements(InventoryResponse.Stock.from(balance), result);
+        StoreAuthorization.Scope scope = authorization.requireInventoryRead(principal, storeId);
+        return queries.movements(scope.storeId(), itemId, afterVersion);
     }
 
     /** 수량이 0이어도 초기 변동을 기록하고 체크리스트를 같은 트랜잭션에서 갱신한다. */
@@ -173,12 +149,6 @@ public class InventoryService {
     private Item lockActiveItem(long storeId, long itemId) {
         return items.findLockedByStore_IdAndId(storeId, itemId)
                 .filter(item -> item.getDeletedAt() == null)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-    }
-
-    /** 과거 변동 조회를 위해 논리 삭제된 품목의 현재고 참조도 유지한다. */
-    private StockBalance findBalance(long storeId, long itemId) {
-        return balances.findByStore_IdAndItem_Id(storeId, itemId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
     }
 
