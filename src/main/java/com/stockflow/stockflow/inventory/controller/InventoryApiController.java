@@ -4,6 +4,7 @@ import com.stockflow.stockflow._core.error.ApiResponse;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow._core.pagination.PaginationRequest;
+import com.stockflow.stockflow._core.validation.RequestParameter;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.inventory.dto.InventoryRequest.InitialStockBody;
 import com.stockflow.stockflow.inventory.dto.InventoryRequest.ItemBody;
@@ -38,7 +39,7 @@ public class InventoryApiController {
             @AuthenticationPrincipal AccountPrincipal principal, @PathVariable long storeId,
             @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
-        var pagination = new PaginationRequest(page, size);
+        PaginationRequest pagination = new PaginationRequest(page, size);
         return ApiResponse.success(200, inventory.list(principal, storeId, pagination));
     }
 
@@ -119,10 +120,11 @@ public class InventoryApiController {
         requireRange("itemId", itemId, 1, Long.MAX_VALUE);
     }
 
-    /** 숫자로 해석됐지만 범위를 벗어난 요청을 공통 입력 오류로 변환한다. */
-    private static void requireRange(String field, long value, long minimum, long maximum) {
-        if (value < minimum || value > maximum) {
-            throw new InvalidFieldException(field, FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
-        }
+    /** 품목 API의 기존 필드 오류 메시지를 유지하며 범위를 검사한다. */
+    private static void requireRange(
+            String field, long value, long minimum, long maximum) {
+        // 리소스 ID는 1 이상, 재고 버전은 0 이상을 허용한다.
+        RequestParameter.requireRange(
+                field, value, minimum, maximum, "입력값을 확인해 주세요.");
     }
 }

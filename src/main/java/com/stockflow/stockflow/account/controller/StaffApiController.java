@@ -1,7 +1,8 @@
 package com.stockflow.stockflow.account.controller;
 
-import com.stockflow.stockflow._core.error.*;
+import com.stockflow.stockflow._core.error.ApiResponse;
 import com.stockflow.stockflow._core.pagination.PaginationRequest;
+import com.stockflow.stockflow._core.validation.RequestParameter;
 import com.stockflow.stockflow.account.dto.StaffRequests.*;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.service.StaffService;
@@ -22,8 +23,11 @@ public class StaffApiController {
     public ResponseEntity<ApiResponse<StaffPage>> list(@AuthenticationPrincipal AccountPrincipal principal,
             @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size,
             @RequestParam(required = false) Long storeId) {
-        var pagination = new PaginationRequest(page, size);
-        if (storeId != null && storeId <= 0) throw new InvalidFieldException("storeId", FieldErrorCode.OUT_OF_RANGE, "양의 식별자를 입력해 주세요.");
+        PaginationRequest pagination = new PaginationRequest(page, size);
+        // 점포 검색 조건은 선택 사항이므로 입력된 경우에만 검사한다.
+        if (storeId != null) {
+            RequestParameter.requirePositiveId("storeId", storeId, "양의 식별자를 입력해 주세요.");
+        }
         return ResponseEntity.ok(ApiResponse.success(200, staff.list(principal, storeId, pagination)));
     }
 
@@ -78,8 +82,9 @@ public class StaffApiController {
         return ResponseEntity.noContent().build();
     }
 
+    /** 점원 ID를 검사하고 서비스에 전달할 값을 반환한다. */
     private static long positive(long id) {
-        if (id <= 0) throw new InvalidFieldException("staffId", FieldErrorCode.OUT_OF_RANGE, "양의 식별자를 입력해 주세요.");
+        RequestParameter.requirePositiveId("staffId", id, "양의 식별자를 입력해 주세요.");
         return id;
     }
 }
