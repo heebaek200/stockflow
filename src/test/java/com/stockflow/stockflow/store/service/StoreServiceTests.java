@@ -39,7 +39,7 @@ class StoreServiceTests {
     private final OwnerRepository owners = mock(OwnerRepository.class);
     private final EntitlementAccessService entitlements = mock(EntitlementAccessService.class);
     private final StoreService service = new StoreService(
-            stores, onboardingSteps, owners, entitlements, Clock.systemUTC());
+            stores, new OwnedStoreAccess(stores), onboardingSteps, owners, entitlements, Clock.systemUTC());
 
     @Test
     void createsStoreForOwnerBeforeFirstEntitlement() {
