@@ -1,5 +1,6 @@
 package com.stockflow.stockflow.inventory;
 
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,6 +14,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.stockflow.stockflow.inventory.dto.StockReceiptResponse;
+import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.account.security.AccessTokens;
@@ -43,6 +46,7 @@ import com.stockflow.stockflow.recommendation.service.ItemReorderSettingService;
 import com.stockflow.stockflow.recommendation.service.ItemReorderSettingService.Settings;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.persistence.EntityManager;
+import java.util.Map;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -62,6 +66,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -781,9 +786,9 @@ class InventoryApiIntegrationTest {
         grantEntitlement(firstStore.login().principal().accountId());
         grantEntitlement(secondStore.login().principal().accountId());
         enableHeaderOnly(firstStore, secondStore);
-        var firstRequest = new StockReceiptRequest.Create(Instant.parse("2026-12-14T01:00:00Z"),
+        StockReceiptRequest.Create firstRequest = new StockReceiptRequest.Create(Instant.parse("2026-12-14T01:00:00Z"),
                 List.of(new StockReceiptRequest.Line(0, firstItem, 2)));
-        var secondRequest = new StockReceiptRequest.Create(Instant.parse("2026-12-14T01:00:00Z"),
+        StockReceiptRequest.Create secondRequest = new StockReceiptRequest.Create(Instant.parse("2026-12-14T01:00:00Z"),
                 List.of(new StockReceiptRequest.Line(0, secondItem, 2)));
 
         runAtNotificationSaveBarrier(
@@ -830,10 +835,10 @@ class InventoryApiIntegrationTest {
         initialStock(secondStore, secondItem, 4).andExpect(status().isCreated());
         grantEntitlement(firstStore.login().principal().accountId());
         grantEntitlement(secondStore.login().principal().accountId());
-        var firstReceipt = receipts.create(firstStore.login().principal(), firstStore.storeId(), null,
+        StockReceiptResponse.Created firstReceipt = receipts.create(firstStore.login().principal(), firstStore.storeId(), null,
                 new StockReceiptRequest.Create(Instant.parse("2026-12-14T01:00:00Z"),
                         List.of(new StockReceiptRequest.Line(0, firstItem, 1))));
-        var secondReceipt = receipts.create(secondStore.login().principal(), secondStore.storeId(), null,
+        StockReceiptResponse.Created secondReceipt = receipts.create(secondStore.login().principal(), secondStore.storeId(), null,
                 new StockReceiptRequest.Create(Instant.parse("2026-12-14T01:00:00Z"),
                         List.of(new StockReceiptRequest.Line(0, secondItem, 1))));
         long firstLine = receiptLineId(firstReceipt.id(), firstItem);
@@ -1104,7 +1109,7 @@ class InventoryApiIntegrationTest {
         grantEntitlement(store.login().principal().accountId());
         String auth = store.authorization();
 
-        var initial = mvc.perform(get(items(store) + "/{id}/stock", item).header(HttpHeaders.AUTHORIZATION, auth))
+        ResultActions initial = mvc.perform(get(items(store) + "/{id}/stock", item).header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(1));
         long originalVersion = json.readTree(initial.andReturn().getResponse().getContentAsByteArray())
                 .get("data").get("version").asLong();
@@ -1119,7 +1124,7 @@ class InventoryApiIntegrationTest {
         assertThat(movementCount(item)).isEqualTo(2);
 
         // 화면과 동일하게 실사 시작 버전 이후의 변동과 최신 현재고를 함께 조회한다.
-        var changesSinceStart = mvc.perform(get(items(store) + "/{id}/stock/movements", item)
+        ResultActions changesSinceStart = mvc.perform(get(items(store) + "/{id}/stock/movements", item)
                         .header(HttpHeaders.AUTHORIZATION, auth).param("afterVersion", Long.toString(originalVersion)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.stock.quantity").value(4))
@@ -1192,7 +1197,7 @@ class InventoryApiIntegrationTest {
         recordStocktakeAt(store, item, 3, "2024-02-29T15:00:00Z");
 
         for (int page = 0; page <= 2; page++) {
-            var result = mvc.perform(get(stocktakes(store)).header(HttpHeaders.AUTHORIZATION, store.authorization())
+            ResultActions result = mvc.perform(get(stocktakes(store)).header(HttpHeaders.AUTHORIZATION, store.authorization())
                             .param("fromDate", "2024-02-29").param("toDate", "2024-02-29")
                             .param("itemId", Long.toString(item)).param("size", "1")
                             .param("page", Integer.toString(page)))
@@ -1923,7 +1928,7 @@ class InventoryApiIntegrationTest {
     void updatesTheRowCommittedAfterTheTransactionSnapshot() throws Exception {
         StoreFixture fixture = createStore();
         long item = createItem(fixture);
-        var principal = fixture.login().principal();
+        AccountPrincipal principal = fixture.login().principal();
         Settings first = new Settings((short) 56, (short) 21, null, null, ForecastBasis.MONTHLY_AVERAGE,
                 SafetyStockBasis.DAILY_CONSUMPTION_PERCENT, new BigDecimal("0.50"), 10, 5);
         Settings second = new Settings((short) 56, (short) 22, null, null, ForecastBasis.MONTHLY_AVERAGE,
@@ -2323,7 +2328,7 @@ class InventoryApiIntegrationTest {
         mvc.perform(put(items(store) + "/{id}", item).header(HttpHeaders.AUTHORIZATION, store.authorization())
                         .contentType(MediaType.APPLICATION_JSON).content(saleItemBody("병 음료", 2000)))
                 .andExpect(status().isOk());
-        var first = getSale(store, sale).andExpect(status().isOk());
+        ResultActions first = getSale(store, sale).andExpect(status().isOk());
         first.andExpect(jsonPath("$.data.quantity").value(2))
                 .andExpect(jsonPath("$.data.amount").value(0))
                 .andExpect(jsonPath("$.data.effectiveAmount").value(0));
@@ -2392,8 +2397,8 @@ class InventoryApiIntegrationTest {
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
         try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
-            var first = workers.submit(() -> attemptLastUnitSale(store, item, ready, start));
-            var second = workers.submit(() -> attemptLastUnitSale(store, item, ready, start));
+            Future<Integer> first = workers.submit(() -> attemptLastUnitSale(store, item, ready, start));
+            Future<Integer> second = workers.submit(() -> attemptLastUnitSale(store, item, ready, start));
             boolean bothReady = ready.await(10, TimeUnit.SECONDS);
             start.countDown();
             assertThat(bothReady).isTrue();
@@ -2466,7 +2471,7 @@ class InventoryApiIntegrationTest {
         recordSaleAt(store, item, "2026-12-08T15:00:00Z");
 
         for (int page = 0; page < 3; page++) {
-            var response = mvc.perform(get(deductionPath(store, "sales"))
+            ResultActions response = mvc.perform(get(deductionPath(store, "sales"))
                             .header(HttpHeaders.AUTHORIZATION, store.authorization())
                             .param("fromDate", "2026-12-08").param("toDate", "2026-12-08")
                             .param("itemId", Long.toString(item)).param("size", "1")
@@ -2519,7 +2524,7 @@ class InventoryApiIntegrationTest {
         if (!start.await(10, TimeUnit.SECONDS)) {
             throw new IllegalStateException("동시 판매 시작 신호가 도착하지 않았습니다.");
         }
-        var response = postDeduction(store, "sales", store.authorization(), item, ",\"quantity\":1")
+        MockHttpServletResponse response = postDeduction(store, "sales", store.authorization(), item, ",\"quantity\":1")
                 .andReturn().getResponse();
         if (response.getStatus() == 409) {
             assertThat(json.readTree(response.getContentAsByteArray()).get("code").stringValue())
@@ -2899,7 +2904,7 @@ class InventoryApiIntegrationTest {
         long beans = createItem(store);
         long milk = createReceiptItem(store, "우유");
 
-        var result = postReceipt(store, store.authorization(), "2026-12-08T09:30:00+09:00",
+        ResultActions result = postReceipt(store, store.authorization(), "2026-12-08T09:30:00+09:00",
                 receiptInput(milk, 4) + "," + receiptInput(beans, 10))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value(201))
@@ -3047,7 +3052,7 @@ class InventoryApiIntegrationTest {
         postReceipt(store, auth, "2026-12-09T00:00:00+09:00", beansLine).andExpect(status().isCreated());
 
         for (int page = 0; page <= 2; page++) {
-            var result = mvc.perform(get(receipts(store)).header(HttpHeaders.AUTHORIZATION, auth)
+            ResultActions result = mvc.perform(get(receipts(store)).header(HttpHeaders.AUTHORIZATION, auth)
                             .param("fromDate", "2026-12-08").param("toDate", "2026-12-08")
                             .param("itemId", Long.toString(beans)).param("size", "1")
                             .param("page", Integer.toString(page)))
@@ -3115,7 +3120,7 @@ class InventoryApiIntegrationTest {
     }
 
     private long createReceiptItem(StoreFixture store, String name) throws Exception {
-        var response = postItem(store, ITEM_JSON.replace("원두", name)).andExpect(status().isCreated());
+        ResultActions response = postItem(store, ITEM_JSON.replace("원두", name)).andExpect(status().isCreated());
         return createdId(response);
     }
 
@@ -3270,7 +3275,7 @@ class InventoryApiIntegrationTest {
                                      long targetQuantity, long targetAmount) {
         return transaction.execute(status -> changes.applyRevision(fixture.login().principal(), fixture.storeId(),
                 item, MovementType.CORRECTION, original, "실판매 수량 확인", Instant.now(), reference -> {
-                    var effectiveChanges = jdbc.queryForList("""
+                    List<Map<String,Object>> effectiveChanges = jdbc.queryForList("""
                             SELECT quantity_delta, sales_amount_delta FROM stock_movement
                             WHERE id = ? OR revises_movement_id = ?
                             FOR UPDATE

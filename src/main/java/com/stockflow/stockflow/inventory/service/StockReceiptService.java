@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.inventory.service;
 
+
+import com.stockflow.stockflow._core.error.ApiResponse;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
@@ -43,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -94,7 +97,7 @@ public class StockReceiptService {
         }
 
         Set<Long> seenItemIds = new HashSet<>();
-        for (var input : request.items()) {
+        for (StockReceiptRequest.Line input : request.items()) {
             // 정렬 전에 검사해 중복 품목의 원래 요청 위치를 오류에 담는다.
             if (!seenItemIds.add(input.itemId())) {
                 throw new InvalidFieldException(input.itemField(), FieldErrorCode.INVALID_VALUE,
@@ -119,12 +122,12 @@ public class StockReceiptService {
                 LocalDateTime.ofInstant(receivedAt, ZoneOffset.UTC), actorType, owner, staff));
 
         // 모든 요청이 품목 ID 오름차순으로 잠금을 얻어, 같은 두 품목을 역순으로 잠그는 상황을 피한다.
-        var orderedInputs = request.items().stream()
+        List<StockReceiptRequest.Line> orderedInputs = request.items().stream()
                 .sorted(Comparator.comparingLong(StockReceiptRequest.Line::itemId))
                 .toList();
-        var stocks = new InventoryResponse.Stock[orderedInputs.size()];
+        InventoryResponse.Stock[] stocks = new InventoryResponse.Stock[orderedInputs.size()];
 
-        for (var input : orderedInputs) {
+        for (StockReceiptRequest.Line input : orderedInputs) {
             // 상세를 먼저 INSERT하면 외래키 검사가 품목 행의 공유 잠금을 잡을 수 있다.
             boolean active = items.findLockedDeletionFlag(storeId, input.itemId()).orElse(1) == 0;
             if (!active) {
@@ -132,17 +135,17 @@ public class StockReceiptService {
                         "이 점포의 활성 품목을 선택해 주세요.");
             }
 
-            var item = entityManager.getReference(Item.class, input.itemId());
-            var line = receiptLines.save(StockReceiptLine.record(receipt, item, input.quantity()));
+            Item item = entityManager.getReference(Item.class, input.itemId());
+            StockReceiptLine line = receiptLines.save(StockReceiptLine.record(receipt, item, input.quantity()));
             // 변동 이력의 receipt_line_id에 원본 상세를 연결해, 어떤 입고가 재고를 늘렸는지 추적할 수 있게 한다.
-            var source = new StockMovement.Source(line, null, null, null, null, null);
+            StockMovement.Source source = new StockMovement.Source(line, null, null, null, null, null);
             StockMovement movement;
             try {
                 // 공통 서비스가 현재고를 갱신하고 원본 입고 상세를 변동 이력에 연결한다.
                 movement = changes.apply(principal, storeId, input.itemId(), MovementType.RECEIPT,
                         input.quantity(), receivedAt, source);
             } catch (InvalidFieldException exception) {
-                var error = exception.error();
+                ApiResponse.FieldError error = exception.error();
                 if (!"quantity".equals(error.field())) {
                     throw exception;
                 }
@@ -189,7 +192,7 @@ public class StockReceiptService {
         LocalDateTime fromUtc = fromDate == null ? null : dayStartUtc(fromDate);
         // 종료일 다음 날 00:00 미만으로 조회해 종료일 전체를 포함한다.
         LocalDateTime toUtc = toDate == null ? null : dayStartUtc(toDate.plusDays(1));
-        var result = receipts.findHistory(storeId, fromUtc, toUtc, itemId, pagination.toPageRequest());
+        Page<StockReceipt> result = receipts.findHistory(storeId, fromUtc, toUtc, itemId, pagination.toPageRequest());
         // 현재 페이지가 비어 있어도 totalElements는 조건에 맞는 전체 입고 건수를 반환한다.
         return new StockReceiptResponse.History(toDetails(result.getContent()),
                 pagination.page(), pagination.size(), result.getTotalElements());
@@ -200,7 +203,7 @@ public class StockReceiptService {
     public StockReceiptResponse.Detail get(AccountPrincipal principal, long storeId, long receiptId) {
         authorization.require(principal, storeId, StoreAuthorization.Permission.STORE_READ);
         // 입고 ID가 존재하더라도 요청한 점포 소속이 아니면 조회 결과를 반환하지 않는다.
-        var receipt = receipts.findByStore_IdAndId(storeId, receiptId)
+        StockReceipt receipt = receipts.findByStore_IdAndId(storeId, receiptId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         return toDetails(List.of(receipt)).getFirst();
     }
@@ -213,18 +216,18 @@ public class StockReceiptService {
         }
 
         // 페이지에 들어온 헤더 ID로 상세를 일괄 조회한다. 품목 필터에 걸린 입고도 소속 상세를 모두 반환한다.
-        var receiptIds = headers.stream().map(StockReceipt::getId).toList();
-        var lines = receiptLines.findByStockReceipt_IdInOrderByIdAsc(receiptIds);
+        List<Long> receiptIds = headers.stream().map(StockReceipt::getId).toList();
+        List<StockReceiptLine> lines = receiptLines.findByStockReceipt_IdInOrderByIdAsc(receiptIds);
         Map<Long, Long> effectiveQuantities = new HashMap<>();
         Set<Long> cancelledReceipts = new HashSet<>();
 
         if (!lines.isEmpty()) {
-            var lineIds = lines.stream().map(StockReceiptLine::getId).toList();
-            var revisions = receiptLines.findRevisions(lineIds, MovementType.RECEIPT,
+            List<Long> lineIds = lines.stream().map(StockReceiptLine::getId).toList();
+            List<StockMovement> revisions = receiptLines.findRevisions(lineIds, MovementType.RECEIPT,
                     List.of(MovementType.CORRECTION, MovementType.CANCELLATION));
-            for (var revision : revisions) {
+            for (StockMovement revision : revisions) {
                 // 정정·취소 행에서 원본 입고 변동을 거쳐 해당 입고 상세를 찾는다.
-                var originalLine = revision.getRevisesMovement().getReceiptLine();
+                StockReceiptLine originalLine = revision.getRevisesMovement().getReceiptLine();
                 // 첫 변경은 최초 수량에서 시작하고, 이후 변경은 직전 유효 수량에 증감량을 더한다.
                 long previous = effectiveQuantities.getOrDefault(
                         originalLine.getId(), originalLine.getQuantity());
@@ -239,10 +242,10 @@ public class StockReceiptService {
         }
 
         Map<Long, List<StockReceiptResponse.Line>> linesByReceipt = new HashMap<>();
-        for (var line : lines) {
+        for (StockReceiptLine line : lines) {
             // 최초 수량은 입고 상세에서 읽고, 유효 수량은 정정·취소 이력이 없으면 최초 수량과 같다.
             long quantity = line.getQuantity();
-            var response = new StockReceiptResponse.Line(line.getId(), line.getItem().getId(),
+            StockReceiptResponse.Line response = new StockReceiptResponse.Line(line.getId(), line.getItem().getId(),
                     quantity, effectiveQuantities.getOrDefault(line.getId(), quantity));
             linesByReceipt.computeIfAbsent(line.getStockReceipt().getId(), id -> new ArrayList<>())
                     .add(response);

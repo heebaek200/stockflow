@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.account.security;
 
+
+import java.util.List;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -15,7 +17,7 @@ public class StaffAuthentication {
     /** 삭제·부재 계정은 null이며 DB 장애는 호출자에게 전파해 인증을 닫는다. */
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public Long currentVersion(long id) {
-        var versions = entities.createQuery("""
+        List<Long> versions = entities.createQuery("""
                 SELECT s.authVersion FROM Staff s WHERE s.id = :id AND s.deletedAt IS NULL
                 """, Long.class).setParameter("id", id).getResultList();
         return versions.isEmpty() ? null : versions.getFirst();

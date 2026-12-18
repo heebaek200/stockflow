@@ -41,7 +41,7 @@ public class SocialAuthApiController {
             @CookieValue(name = SocialCookies.SIGNUP, required = false) String cookie,
             @Valid @RequestBody CompleteRequest request) {
         if (!origin.equals(requestOrigin)) throw new BusinessException(ErrorCode.ACCESS_DENIED);
-        var completed = accounts.complete(cookie, request.email(), request.verificationToken());
+        SocialAccounts.Completed completed = accounts.complete(cookie, request.email(), request.verificationToken());
         if (!flows.current(completed.context(), "done")) {
             accounts.revoke(completed.login());
             throw new BusinessException(ErrorCode.UNAUTHENTICATED);

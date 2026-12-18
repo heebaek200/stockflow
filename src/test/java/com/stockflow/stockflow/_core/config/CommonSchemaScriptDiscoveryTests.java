@@ -38,7 +38,7 @@ class CommonSchemaScriptDiscoveryTests {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
         Thread thread = Thread.currentThread();
         ClassLoader parent = thread.getContextClassLoader();
-        try (var loader = new URLClassLoader(new URL[]{fixtures.toUri().toURL()}, parent)) {
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{fixtures.toUri().toURL()}, parent)) {
             thread.setContextClassLoader(loader);
             assertThatThrownBy(new CommonSchema(jdbc, new MockEnvironment())::afterPropertiesSet)
                     .isInstanceOf(IllegalStateException.class)

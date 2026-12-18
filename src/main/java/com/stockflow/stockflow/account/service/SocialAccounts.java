@@ -1,5 +1,6 @@
 package com.stockflow.stockflow.account.service;
 
+
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.account.entity.Owner;
@@ -11,6 +12,7 @@ import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.security.LoginSessions;
 import com.stockflow.stockflow.account.security.social.SocialFlows;
 import com.stockflow.stockflow.account.security.social.SocialProfile;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -39,14 +41,14 @@ public class SocialAccounts {
     }
 
     public Completed complete(String cookie, String email, String proof) {
-        var pending = flows.reserve(cookie);
+        SocialFlows.Reservation pending = flows.reserve(cookie);
         EmailVerification.Reservation reservedProof = null;
         try {
             reservedProof = verification.reserve(proof, email);
-            var profile = pending.profile();
-            var confirmed = new SocialProfile(profile.provider(), profile.subject(), email, profile.name());
+            SocialProfile profile = pending.profile();
+            SocialProfile confirmed = new SocialProfile(profile.provider(), profile.subject(), email, profile.name());
             if (confirmed.email() == null) throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_INVALID);
-            var login = authenticate(confirmed, pending.context(), pending.id());
+            LoginSessions.Login login = authenticate(confirmed, pending.context(), pending.id());
             finishProof(reservedProof, true);
             return new Completed(login, pending.context());
         } catch (BusinessException | DataIntegrityViolationException error) {
@@ -67,11 +69,11 @@ public class SocialAccounts {
     }
 
     private LoginSessions.Login transaction(SocialProfile profile, SocialFlows.Context context, String reservation) {
-        var createdLogin = new AtomicReference<LoginSessions.Login>();
+        AtomicReference<LoginSessions.Login> createdLogin = new AtomicReference<>();
         try {
             return transactions.execute(status -> {
                 if (!flows.current(context, reservation == null ? "callback" : "reserved")) throw invalid();
-                var identity = identities.findByProviderCodeAndProviderSubject(profile.provider(), profile.subject());
+                Optional<OwnerSocialIdentity> identity = identities.findByProviderCodeAndProviderSubject(profile.provider(), profile.subject());
                 Owner owner;
                 if (identity.isPresent()) owner = identity.get().getOwner();
                 else {

@@ -1,5 +1,7 @@
 package com.stockflow.stockflow._core.pagination;
 
+
+
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
@@ -22,7 +24,7 @@ class PaginationRequestTest {
     @ParameterizedTest
     @CsvSource({"0, 1, 0", "2, 20, 40", "21474836, 1, 21474836", "21474836, 100, 2147483600"})
     void createsPageRequestAndOffset(int page, int size, long offset) {
-        var pagination = new PaginationRequest(Integer.toString(page), Integer.toString(size));
+        PaginationRequest pagination = new PaginationRequest(Integer.toString(page), Integer.toString(size));
 
         assertThat(pagination.page()).isEqualTo(page);
         assertThat(pagination.size()).isEqualTo(size);
@@ -63,7 +65,7 @@ class PaginationRequestTest {
 
     @Test
     void acceptsSignsAndLeadingZeros() {
-        var pagination = new PaginationRequest("+0000000000000000000002", "00020");
+        PaginationRequest pagination = new PaginationRequest("+0000000000000000000002", "00020");
         assertThat(pagination.page()).isEqualTo(2);
         assertThat(pagination.size()).isEqualTo(20);
     }

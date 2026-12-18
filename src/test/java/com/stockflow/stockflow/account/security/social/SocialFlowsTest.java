@@ -1,9 +1,12 @@
 package com.stockflow.stockflow.account.security.social;
 
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.stockflow.stockflow.account.enums.SocialProvider;
+import java.util.concurrent.Future;
+import java.util.concurrent.ExecutorService;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
@@ -51,12 +54,12 @@ class SocialFlowsTest {
     void anotherServerConsumesTheRequestOnceAndPreservesOidcAttributes() throws Exception {
         first.start(browser, "google", request("first-state"));
         assertThat(redis.getExpire(SocialFlows.key(browser))).isBetween(595L, 600L);
-        try (var pool = Executors.newFixedThreadPool(2)) {
-            var a = pool.submit(() -> first.take(browser, "google", "first-state"));
-            var b = pool.submit(() -> second.take(browser, "google", "first-state"));
-            var one = a.get(); var two = b.get();
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<SocialFlows.Taken> a = pool.submit(() -> first.take(browser, "google", "first-state"));
+            Future<SocialFlows.Taken> b = pool.submit(() -> second.take(browser, "google", "first-state"));
+            SocialFlows.Taken one = a.get(); SocialFlows.Taken two = b.get();
             assertThat((one == null) != (two == null)).isTrue();
-            var winner = one == null ? two : one;
+            SocialFlows.Taken winner = one == null ? two : one;
             assertThat(winner.request().<String>getAttribute("nonce")).isEqualTo("private-nonce");
             assertThat(winner.request().<String>getAttribute("code_verifier")).isEqualTo("private-verifier");
             assertThat(winner.request().getAdditionalParameters()).containsEntry("nonce", "hashed-nonce");
@@ -65,7 +68,7 @@ class SocialFlowsTest {
 
     @Test
     void olderCallbackCannotConsumeOrFinishTheLatestFlow() {
-        var old = first.start(browser, "google", request("old-state"));
+        SocialFlows.Context old = first.start(browser, "google", request("old-state"));
         first.take(browser, "google", "old-state");
         first.start(browser, "google", request("new-state"));
         assertThat(first.finish(old, null)).isFalse();
@@ -76,14 +79,14 @@ class SocialFlowsTest {
 
     @Test
     void pendingSignupIsReservedOnceAndANewStartInvalidatesIt() {
-        var flow = first.start(browser, "google", request("pending-state"));
+        SocialFlows.Context flow = first.start(browser, "google", request("pending-state"));
         first.take(browser, "google", "pending-state");
         first.pending(flow, new SocialProfile(SocialProvider.GOOGLE, "subject", null, "점주"));
         assertThat(redis.getExpire(SocialFlows.key(browser))).isBetween(1195L, 1200L);
-        var reservation = second.reserve(flow.signupCookie());
+        SocialFlows.Reservation reservation = second.reserve(flow.signupCookie());
         assertThatThrownBy(() -> first.reserve(flow.signupCookie())).isInstanceOf(RuntimeException.class);
         first.release(reservation);
-        var again = first.reserve(flow.signupCookie());
+        SocialFlows.Reservation again = first.reserve(flow.signupCookie());
         second.start(browser, "naver", request("replacement-state"));
         assertThat(first.finish(flow, again.id())).isFalse();
         first.release(again);

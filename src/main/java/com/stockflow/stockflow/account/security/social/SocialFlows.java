@@ -97,7 +97,7 @@ public class SocialFlows {
     public static boolean validFlow(String value) { return value != null && value.matches("[A-Za-z0-9_=-]{1,512}"); }
 
     public Context start(String browser, String provider, OAuth2AuthorizationRequest request) {
-        var context = new Context(browser, request.getState(), provider);
+        Context context = new Context(browser, request.getState(), provider);
         redis.execute(START, List.of(key(browser)), context.flow(), provider, json.writeValueAsString(SavedRequest.of(request)));
         return context;
     }

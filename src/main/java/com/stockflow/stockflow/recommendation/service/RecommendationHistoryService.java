@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.recommendation.service;
 
+
+import com.stockflow.stockflow.inventory.entity.Item;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
@@ -46,7 +48,7 @@ public class RecommendationHistoryService {
     public Choices choices(
             AccountPrincipal principal, long storeId, boolean trend, String keyword, PaginationRequest pagination) {
         long ownerId = readAccess.requireOwner(principal, storeId);
-        var page = snapshots.findHistoryItems(ownerId, storeId, trend, keyword, pagination.toPageRequest());
+        Page<Item> page = snapshots.findHistoryItems(ownerId, storeId, trend, keyword, pagination.toPageRequest());
         return new Choices(page.stream().map(Choice::from).toList(),
                 pagination.page(), pagination.size(), page.getTotalElements());
     }

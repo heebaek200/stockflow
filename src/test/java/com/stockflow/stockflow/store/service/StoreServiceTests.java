@@ -1,5 +1,6 @@
 package com.stockflow.stockflow.store.service;
 
+
 import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -21,6 +22,7 @@ import com.stockflow.stockflow.store.entity.Store;
 import com.stockflow.stockflow.store.enums.OnboardingStepCode;
 import com.stockflow.stockflow.store.repository.StoreOnboardingStepRepository;
 import com.stockflow.stockflow.store.repository.StoreRepository;
+import java.time.LocalTime;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
@@ -145,10 +147,10 @@ class StoreServiceTests {
         long storeId = 70L;
         Store existing = store("기존 이름");
         ReflectionTestUtils.setField(existing, "id", storeId);
-        var ownerBefore = existing.getOwner();
-        var alertTimeBefore = existing.getStockAlertTime();
-        var headerAlertBefore = existing.getStockHeaderEnabled();
-        var emailAlertBefore = existing.getStockEmailEnabled();
+        Owner ownerBefore = existing.getOwner();
+        LocalTime alertTimeBefore = existing.getStockAlertTime();
+        Boolean headerAlertBefore = existing.getStockHeaderEnabled();
+        Boolean emailAlertBefore = existing.getStockEmailEnabled();
         when(stores.findLockedByIdAndOwnerId(storeId, OWNER_ID)).thenReturn(Optional.of(existing));
         when(onboardingSteps.findByStore_IdAndStepCode(storeId, OnboardingStepCode.STORE_REGISTRATION))
                 .thenReturn(Optional.empty());

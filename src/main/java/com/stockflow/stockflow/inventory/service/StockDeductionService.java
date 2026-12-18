@@ -1,5 +1,6 @@
 package com.stockflow.stockflow.inventory.service;
 
+
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
@@ -17,6 +18,8 @@ import com.stockflow.stockflow.inventory.enums.MovementType;
 import com.stockflow.stockflow.inventory.repository.ItemRepository;
 import com.stockflow.stockflow.inventory.repository.StockMovementRepository;
 import jakarta.persistence.EntityManager;
+import java.util.Map;
+import java.time.Instant;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -24,6 +27,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,7 +58,7 @@ public class StockDeductionService {
         Item item = lockActiveItem(storeId, request.itemId());
 
         // 당시 제안 단가와 사용자가 입력한 실제 판매 금액을 각각 보존한다.
-        var source = new StockMovement.Source(
+        StockMovement.Source source = new StockMovement.Source(
                 null, null, null, null, item.getDefaultSaleUnitPrice(), request.amount());
 
         // 차감량은 음수로 전달한다. 재고가 부족하면 공통 서비스가 저장 전에 거절한다.
@@ -88,7 +92,7 @@ public class StockDeductionService {
         }
 
         // 페이지와 전체 건수는 원본 SALE을 기준으로 계산한다.
-        var result = movements.findSales(storeId, MovementType.SALE, fromDate, toDate,
+        Page<StockMovement> result = movements.findSales(storeId, MovementType.SALE, fromDate, toDate,
                 itemId, pagination.toPageRequest());
         return new StockDeductionResponse.History(toSales(result.getContent()),
                 pagination.page(), pagination.size(), result.getTotalElements());
@@ -100,7 +104,7 @@ public class StockDeductionService {
         requireOwnerRead(principal, storeId);
 
         // 같은 점포의 변동이라도 SALE 유형이 아니면 판매 상세로 반환하지 않는다.
-        var original = movements.findByIdAndStockBalance_Store_IdAndMovementType(
+        StockMovement original = movements.findByIdAndStockBalance_Store_IdAndMovementType(
                         saleId, storeId, MovementType.SALE)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         return toSales(List.of(original)).getFirst();
@@ -130,8 +134,8 @@ public class StockDeductionService {
                                                   StockMovement.Source source) {
         // 판매와 출고 모두 품목 잠금을 획득한 뒤 이 지점에서 기록 시각을 정한다.
         // 시각은 DATETIME(6)의 정밀도에 맞추고, 한국 업무일은 공통 서비스에서 계산한다.
-        var occurredAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        var movement = changes.apply(principal, storeId, itemId, type, -quantity, occurredAt, source);
+        Instant occurredAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        StockMovement movement = changes.apply(principal, storeId, itemId, type, -quantity, occurredAt, source);
 
         return new StockDeductionResponse.Created(
                 movement.getId(), InventoryResponse.Stock.from(movement.getStockBalance()));
@@ -153,10 +157,10 @@ public class StockDeductionService {
         }
 
         // 현재 페이지의 원본 ID만 조회하고, 정정·취소를 원본별로 묶는다.
-        var ids = originals.stream().map(StockMovement::getId).toList();
-        var revisions = movements.findByRevisesMovement_IdInAndMovementTypeInOrderByBalanceVersionAsc(
+        List<Long> ids = originals.stream().map(StockMovement::getId).toList();
+        List<StockMovement> revisions = movements.findByRevisesMovement_IdInAndMovementTypeInOrderByBalanceVersionAsc(
                 ids, List.of(MovementType.CORRECTION, MovementType.CANCELLATION));
-        var revisionsByOriginal = revisions.stream().collect(
+        Map<Long, List<StockMovement>> revisionsByOriginal = revisions.stream().collect(
                 Collectors.groupingBy(revision -> revision.getRevisesMovement().getId()));
 
         return originals.stream()
@@ -173,7 +177,7 @@ public class StockDeductionService {
         long effectiveAmount = amount;
         boolean cancelled = false;
 
-        for (var revision : revisions) {
+        for (StockMovement revision : revisions) {
             // 재고가 2개 되돌아오면 유효 판매량은 2개 줄어든다.
             effectiveQuantity = Math.subtractExact(effectiveQuantity, revision.getQuantityDelta());
             // 매출 증감액은 실제 매출의 증감 방향으로 저장되므로 그대로 더한다.

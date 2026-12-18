@@ -242,7 +242,7 @@ class PaymentTransactionsTest {
         when(saved.getId()).thenReturn(501L);
         when(refunds.saveAndFlush(any(Refund.class))).thenReturn(saved);
 
-        var result = transactions.prepareRefund(
+        PaymentTransactions.PreparedRefund result = transactions.prepareRefund(
                 OWNER_ID, PAYMENT_ID, "refund-key", "portone-key",
                 LocalDateTime.of(2026, 12, 8, 12, 0));
 
@@ -266,7 +266,7 @@ class PaymentTransactionsTest {
         when(refunds.findByPaymentAndRequestKeyForUpdate(PAYMENT_ID, "same-key"))
                 .thenReturn(Optional.of(existing));
 
-        var result = transactions.prepareRefund(
+        PaymentTransactions.PreparedRefund result = transactions.prepareRefund(
                 OWNER_ID, PAYMENT_ID, "same-key", "unused-new-portone-key",
                 LocalDateTime.of(2026, 12, 8, 12, 0));
 
@@ -342,7 +342,7 @@ class PaymentTransactionsTest {
         when(failed.getStatus()).thenReturn(RefundStatus.FAILED);
         when(refunds.saveAndFlush(any(Refund.class))).thenReturn(failed);
 
-        var result = transactions.prepareRefund(
+        PaymentTransactions.PreparedRefund result = transactions.prepareRefund(
                 OWNER_ID, PAYMENT_ID, "retry-key", "new-portone-key",
                 LocalDateTime.of(2026, 12, 8, 12, 0));
 

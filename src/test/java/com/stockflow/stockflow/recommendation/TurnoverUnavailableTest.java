@@ -1,8 +1,11 @@
 package com.stockflow.stockflow.recommendation;
 
+
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.stockflow.stockflow.recommendation.dto.TurnoverResponse;
+import com.stockflow.stockflow.inventory.repository.StockMovementRepository;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.service.StoreAuthorization;
 import com.stockflow.stockflow.inventory.entity.Item;
@@ -55,7 +58,7 @@ class TurnoverUnavailableTest {
     @Test void 마감자료없음은영평균과영분모보다우선한다() {
         custom("1 / 0");
         when(item.getCreatedAt()).thenReturn(LocalDateTime.of(2026, 12, 14, 0, 0));
-        var result = read();
+        TurnoverResponse.Metrics result = read();
         assertThat(result.unavailableReason()).isEqualTo("NO_CLOSING_STOCK_DATA");
         assertThat(result.turnover()).isNull();
         assertThat(result.averageClosingStock()).isNull();
@@ -78,12 +81,12 @@ class TurnoverUnavailableTest {
         assertThat(read().unavailableReason()).isNull();
     }
     @Test void 반올림하면영인평균도정확한값으로계산한다() {
-        var movement = mock(StockMovementRepository.TurnoverMovement.class);
+        StockMovementRepository.TurnoverMovement movement = mock(StockMovementRepository.TurnoverMovement.class);
         when(movement.getBusinessDate()).thenReturn(LocalDate.of(2026, 12, 13));
         when(movement.getQuantityDelta()).thenReturn(1L);
         when(movements.findTurnoverMovements(eq(3L), anyLong(), any(), any())).thenReturn(List.of(movement));
         custom("1 / AVERAGE_CLOSING_STOCK");
-        var result = service.get(mock(AccountPrincipal.class), 1, 2, "1900-01-01", "2026-12-13");
+        TurnoverResponse.Metrics result = service.get(mock(AccountPrincipal.class), 1, 2, "1900-01-01", "2026-12-13");
         assertThat(result.averageClosingStock()).isEqualByComparingTo("0");
         assertThat(result.turnover()).isPositive();
         assertThat(result.unavailableReason()).isNull();
@@ -95,16 +98,16 @@ class TurnoverUnavailableTest {
         assertThat(read().numerator()).isEqualByComparingTo("0");
     }
     @Test void 판매분자와반올림전평균으로기존회전율을유지한다() {
-        var sale = mock(StockMovementRepository.TurnoverMovement.class);
+        StockMovementRepository.TurnoverMovement sale = mock(StockMovementRepository.TurnoverMovement.class);
         when(sale.getBusinessDate()).thenReturn(LocalDate.of(2026, 12, 1));
         when(sale.getMovementType()).thenReturn(com.stockflow.stockflow.inventory.enums.MovementType.SALE);
         when(sale.getQuantityDelta()).thenReturn(-10L);
-        var issue = mock(StockMovementRepository.TurnoverMovement.class);
+        StockMovementRepository.TurnoverMovement issue = mock(StockMovementRepository.TurnoverMovement.class);
         when(issue.getBusinessDate()).thenReturn(LocalDate.of(2026, 12, 3));
         when(issue.getQuantityDelta()).thenReturn(-2L);
         when(movements.sumTurnoverOpeningQuantity(eq(3L), anyLong(), any())).thenReturn(BigDecimal.valueOf(14));
         when(movements.findTurnoverMovements(eq(3L), anyLong(), any(), any())).thenReturn(List.of(sale, issue));
-        var result = service.get(mock(AccountPrincipal.class), 1, 2, "2026-12-01", "2026-12-03");
+        TurnoverResponse.Metrics result = service.get(mock(AccountPrincipal.class), 1, 2, "2026-12-01", "2026-12-03");
         assertThat(result.averageClosingStock()).isEqualByComparingTo("3.3333");
         assertThat(result.turnover()).isEqualByComparingTo("3");
         assertThat(result.netSales()).isEqualTo(10);

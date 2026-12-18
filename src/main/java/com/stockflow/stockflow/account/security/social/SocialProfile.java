@@ -1,8 +1,10 @@
 package com.stockflow.stockflow.account.security.social;
 
+
 import com.stockflow.stockflow.account.enums.SocialProvider;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -21,7 +23,7 @@ public record SocialProfile(SocialProvider provider, String subject, String emai
 
     /** Google의 검증된 ID 토큰만 이메일 확인의 근거로 사용한다. */
     public static SocialProfile google(OidcUser user) {
-        var token = user.getIdToken();
+        OidcIdToken token = user.getIdToken();
         String email = Boolean.TRUE.equals(token.getClaims().get("email_verified")) ? token.getEmail() : null;
         return new SocialProfile(SocialProvider.GOOGLE, token.getSubject(), email, user.getFullName());
     }

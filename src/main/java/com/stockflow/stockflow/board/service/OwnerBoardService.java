@@ -7,6 +7,7 @@ import com.stockflow.stockflow.account.security.*;
 import com.stockflow.stockflow.board.dto.*;
 import com.stockflow.stockflow.board.entity.*;
 import com.stockflow.stockflow.board.repository.*;
+import java.util.Map;
 import java.time.*;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -40,7 +41,7 @@ public class OwnerBoardService {
         long count;
         List<OwnerPostRepository.PostRow> rows;
         if (search.authorName() != null) {
-            var ids = posts.findAuthorIds(search.authorName());
+            List<Long> ids = posts.findAuthorIds(search.authorName());
             if (ids.isEmpty()) return new BoardResponse.Page<>(List.of(), page.page(), page.size(), 0);
             count = posts.countByAuthors(ids);
             rows = offset >= count ? List.of() : posts.findAuthorPage(ids, page.size(), offset);
@@ -54,10 +55,10 @@ public class OwnerBoardService {
         }
         if (rows.isEmpty()) return new BoardResponse.Page<>(List.of(), page.page(), page.size(), count);
 
-        var authorIds = rows.stream().map(OwnerPostRepository.PostRow::getOwnerId).distinct().toList();
-        var names = posts.findAuthors(authorIds).stream().collect(Collectors.toMap(
+        List<Long> authorIds = rows.stream().map(OwnerPostRepository.PostRow::getOwnerId).distinct().toList();
+        Map<Long, String> names = posts.findAuthors(authorIds).stream().collect(Collectors.toMap(
                 OwnerPostRepository.AuthorRow::getId, OwnerPostRepository.AuthorRow::getDisplayName));
-        var items = rows.stream().map(p -> new BoardResponse.Summary(p.getId(), names.get(p.getOwnerId()),
+        List<BoardResponse.Summary> items = rows.stream().map(p -> new BoardResponse.Summary(p.getId(), names.get(p.getOwnerId()),
                 p.getOwnerId() == owner, p.getCreatedAt().atOffset(ZoneOffset.UTC), p.getCategory(), p.getTitle())).toList();
         return new BoardResponse.Page<>(items, page.page(), page.size(), count);
     }
@@ -93,7 +94,7 @@ public class OwnerBoardService {
         active(id, false);
         long count = comments.countByPost_IdAndDeletedAtIsNull(id);
         long offset = page.offset();
-        var items = offset >= count ? List.<BoardResponse.Comment>of() : comments.findPage(id, page.size(), offset)
+        List<BoardResponse.Comment> items = offset >= count ? List.<BoardResponse.Comment>of() : comments.findPage(id, page.size(), offset)
                 .stream().map(c -> commentResponse(c, owner)).toList();
         return new BoardResponse.Page<>(items, page.page(), page.size(), count);
     }
@@ -122,7 +123,7 @@ public class OwnerBoardService {
     }
     private OwnerPost active(long id, boolean lock) {
         BoardRequest.id(id, "postId");
-        var post = (lock ? posts.lockById(id) : posts.findById(id))
+        OwnerPost post = (lock ? posts.lockById(id) : posts.findById(id))
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if (post.getDeletedAt() != null) throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
         return post;

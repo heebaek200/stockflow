@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.account.security.social;
 
+
+import com.stockflow.stockflow.account.security.LoginSessions;
 import com.stockflow.stockflow._core.error.ApiResponse;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
@@ -30,13 +32,13 @@ public final class SocialLoginHandlers {
         this.accounts = accounts; this.flows = flows; this.json = json;
     }
     public void success(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException {
-        var context = (SocialFlows.Context) request.getAttribute(SocialAuthorizationRequests.CONTEXT);
+        SocialFlows.Context context = (SocialFlows.Context) request.getAttribute(SocialAuthorizationRequests.CONTEXT);
         if (context == null || !flows.current(context, "callback")) { redirect(response, "failed"); return; }
-        var token = (OAuth2AuthenticationToken) authentication;
+        OAuth2AuthenticationToken token = (OAuth2AuthenticationToken) authentication;
         try {
             SocialProfile profile = "google".equals(token.getAuthorizedClientRegistrationId())
                     ? SocialProfile.google((OidcUser) token.getPrincipal()) : SocialProfile.naver(token.getPrincipal().getAttributes());
-            var login = accounts.login(profile, context);
+            LoginSessions.Login login = accounts.login(profile, context);
             if (login == null) {
                 flows.pending(context, profile);
                 if (!flows.current(context, "signup")) { redirect(response, "failed"); return; }
@@ -57,7 +59,7 @@ public final class SocialLoginHandlers {
         }
     }
     public void failure(HttpServletRequest request, HttpServletResponse response, AuthenticationException error) throws IOException {
-        var context = (SocialFlows.Context) request.getAttribute(SocialAuthorizationRequests.CONTEXT);
+        SocialFlows.Context context = (SocialFlows.Context) request.getAttribute(SocialAuthorizationRequests.CONTEXT);
         boolean consumed = context != null && flows.fail(context);
         if (consumed) response.addHeader(HttpHeaders.SET_COOKIE, SocialCookies.expireStart().toString());
         redirect(response, consumed && "access_denied".equals(request.getParameter("error")) ? "cancelled" : "failed");

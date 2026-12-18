@@ -41,11 +41,11 @@ public final class SocialAuthorizationRequests implements OAuth2AuthorizationReq
         if (SocialCookies.read(request, SocialCookies.SIGNUP) != null) response.addHeader(HttpHeaders.SET_COOKIE, SocialCookies.expireSignup().toString());
     }
     @Override public OAuth2AuthorizationRequest loadAuthorizationRequest(HttpServletRequest request) {
-        var value = flows.load(SocialCookies.read(request, SocialCookies.START), provider(request, "callback"), request.getParameter("state"));
+        SocialFlows.Taken value = flows.load(SocialCookies.read(request, SocialCookies.START), provider(request, "callback"), request.getParameter("state"));
         return value == null ? null : value.request();
     }
     @Override public OAuth2AuthorizationRequest removeAuthorizationRequest(HttpServletRequest request, HttpServletResponse response) {
-        var value = flows.take(SocialCookies.read(request, SocialCookies.START), provider(request, "callback"), request.getParameter("state"));
+        SocialFlows.Taken value = flows.take(SocialCookies.read(request, SocialCookies.START), provider(request, "callback"), request.getParameter("state"));
         if (value == null) return null;
         request.setAttribute(CONTEXT, value.context());
         return value.request();
