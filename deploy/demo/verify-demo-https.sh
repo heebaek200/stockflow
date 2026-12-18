@@ -48,6 +48,10 @@ class EntryAssets(HTMLParser):
             kind, reference = "css", attrs["href"]
         elif tag == "link" and attrs.get("href") and "modulepreload" in rel:
             kind, reference = "js", attrs["href"]
+        elif tag == "link" and attrs.get("href") and "icon" in rel:
+            kind, reference = "icon", attrs["href"]
+        elif tag == "link" and attrs.get("href") and "preload" in rel and attrs.get("as") == "font":
+            kind, reference = "font", attrs["href"]
         else:
             return
 
@@ -62,7 +66,7 @@ class EntryAssets(HTMLParser):
 
 parser = EntryAssets(sys.argv[2])
 parser.feed(Path(sys.argv[1]).read_text(encoding="utf-8"))
-if {kind for kind, _ in parser.assets} != {"js", "css"}:
+if not {"js", "css"} <= {kind for kind, _ in parser.assets}:
     sys.exit(1)
 sys.stdout.reconfigure(newline="\n")
 for kind, url in sorted(parser.assets):
@@ -86,7 +90,10 @@ PY
       return 1
     fi
     case "$kind:$mime" in
-      js:application/javascript|js:text/javascript|css:text/css) ;;
+      js:application/javascript|js:text/javascript|css:text/css|icon:image/svg+xml) ;;
+      font:font/woff2|font:application/octet-stream)
+        # Some Nginx installations use the default binary MIME type for WOFF2.
+        [[ $(head -c 4 "$work/body") == wOF2 ]] || { echo 'Invalid WOFF2 font.'; return 1; } ;;
       *) echo "HTTPS $kind asset returned an unexpected Content-Type."; return 1 ;;
     esac
     if head -c 512 "$work/body" | grep -aiEq '^[[:space:]]*<(html([[:space:]>])|!doctype[[:space:]]+html)'; then
