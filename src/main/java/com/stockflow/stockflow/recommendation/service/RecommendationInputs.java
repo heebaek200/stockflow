@@ -63,7 +63,8 @@ class RecommendationInputs {
         // 저장된 추천 설정이 없으면 기존 설정 서비스의 공통 기본값을 사용한다.
         Settings settings = reorderSettings.getForItem(item);
 
-        // 정정 이력을 신규 입고로 중복 집계하지 않고 원본 실입고 건수를 조회한다.
+        // 전체 취소된 입고를 제외하고 원본 입고 ID별로 한 번씩 집계한다.
+        // 수량 정정은 횟수를 유지하며 출처 판정과 응답·스냅샷에 같은 값을 사용한다.
         long receiptCount = receiptLines.countOriginalReceipts(storeId, itemId);
 
         // 설정된 참조 기간 안에서 어제까지의 유효 소비량과 마감된 0일을 조회한다.

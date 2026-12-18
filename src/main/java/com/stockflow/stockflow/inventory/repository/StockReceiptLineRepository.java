@@ -38,11 +38,31 @@ public interface StockReceiptLineRepository extends JpaRepository<StockReceiptLi
      */
     Optional<StockReceiptLine> findByIdAndStockReceipt_Id(long lineId, long receiptId);
 
-    /** 지정한 점포와 품목의 실입고 원본 헤더 수를 센다. */
+    /**
+     * 발주 추천에 사용할 점포·품목별 유효 실입고 횟수를 조회한다.
+     *
+     * 같은 원본 입고 ID는 한 번만 집계한다.
+     * 수량 정정은 기존 입고 횟수를 유지하고,
+     * 원본 입고 변동을 참조하는 전체 취소가 있으면 제외한다.
+     */
     @Query("""
         SELECT COUNT(DISTINCT receipt.id)
-        FROM StockReceiptLine line JOIN line.stockReceipt receipt
-        WHERE receipt.store.id = :storeId AND line.item.id = :itemId
+        FROM StockReceiptLine line
+        JOIN line.stockReceipt receipt
+        WHERE receipt.store.id = :storeId
+          AND line.item.id = :itemId
+          AND NOT EXISTS (
+              SELECT cancellation.id
+              FROM StockMovement cancellation
+              JOIN cancellation.revisesMovement original
+              WHERE original.receiptLine.id = line.id
+                AND original.movementType =
+                    com.stockflow.stockflow.inventory.enums.MovementType.RECEIPT
+                AND cancellation.movementType =
+                    com.stockflow.stockflow.inventory.enums.MovementType.CANCELLATION
+          )
         """)
-    long countOriginalReceipts(long storeId, long itemId);
+    long countOriginalReceipts(
+            @Param("storeId") long storeId,
+            @Param("itemId") long itemId);
 }
