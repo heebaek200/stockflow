@@ -1,9 +1,10 @@
 package com.stockflow.stockflow.inventory.dto;
 
-import com.stockflow.stockflow._core.error.BusinessException;
-import com.stockflow.stockflow._core.error.ErrorCode;
+import static com.stockflow.stockflow._core.validation.JsonInput.integer;
+
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.validation.JsonInput;
 import jakarta.validation.constraints.NotNull;
 import tools.jackson.databind.JsonNode;
 
@@ -66,15 +67,7 @@ public final class StockRevisionRequest {
 
     /** 사유는 문자열만 받고, 공백을 제거한 값을 감사 이력에 남긴다. */
     private static String validatedReason(JsonNode node) {
-        if (node == null || node.isNull()) {
-            throw new InvalidFieldException("reason", FieldErrorCode.REQUIRED,
-                    "정정·취소 사유를 입력해 주세요.");
-        }
-        if (!node.isString()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-
-        String value = node.stringValue().strip();
+        String value = JsonInput.requiredText(node, "reason", "정정·취소 사유를 입력해 주세요.").strip();
         if (value.isEmpty()) {
             throw new InvalidFieldException("reason", FieldErrorCode.REQUIRED,
                     "정정·취소 사유를 입력해 주세요.");
@@ -86,21 +79,5 @@ public final class StockRevisionRequest {
                     "정정·취소 사유는 255자 이하여야 합니다.");
         }
         return value;
-    }
-
-    /** 누락, JSON 타입 오류, 64비트 정수 범위 오류를 구분한다. */
-    private static long integer(JsonNode node, String field, long minimum) {
-        if (node == null || node.isNull()) {
-            throw new InvalidFieldException(field, FieldErrorCode.REQUIRED,
-                    "값을 입력해 주세요.");
-        }
-        if (!node.isIntegralNumber()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-        if (!node.canConvertToLong() || node.longValue() < minimum) {
-            throw new InvalidFieldException(field, FieldErrorCode.OUT_OF_RANGE,
-                    "허용 범위의 정수를 입력해 주세요.");
-        }
-        return node.longValue();
     }
 }

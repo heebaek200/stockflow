@@ -1,10 +1,8 @@
 package com.stockflow.stockflow.recommendation.controller;
 
 import com.stockflow.stockflow._core.error.ApiResponse;
-import com.stockflow.stockflow._core.error.BusinessException;
-import com.stockflow.stockflow._core.error.ErrorCode;
-import com.stockflow.stockflow._core.error.FieldErrorCode;
-import com.stockflow.stockflow._core.error.InvalidFieldException;
+import static com.stockflow.stockflow._core.validation.RequestParameter.parseDate;
+import static com.stockflow.stockflow._core.validation.RequestParameter.requireRange;
 import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.recommendation.dto.OrderTrendResponse;
@@ -12,9 +10,6 @@ import com.stockflow.stockflow.recommendation.dto.RecommendationHistoryResponse;
 import com.stockflow.stockflow.recommendation.dto.RecommendationResponse;
 import com.stockflow.stockflow.recommendation.service.OrderTrendService;
 import com.stockflow.stockflow.recommendation.service.RecommendationHistoryService;
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,11 +27,6 @@ import org.springframework.web.bind.annotation.RestController;
         produces = MediaType.APPLICATION_JSON_VALUE)
 public class RecommendationHistoryApiController {
 
-
-    // 한국 업무일은 YYYY-MM-DD 형식만 허용한다.
-    private static final Pattern BUSINESS_DATE_FORMAT =
-            Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
-
     private final RecommendationHistoryService historyService;
     private final OrderTrendService orderTrendService;
 
@@ -53,7 +43,7 @@ public class RecommendationHistoryApiController {
 
         // 점포 ID와 공통 페이지 허용 범위를 검사한다.
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
-        var pagination = new PaginationRequest(page, size);
+        PaginationRequest pagination = new PaginationRequest(page, size);
 
         // 품목 필터를 지정한 경우에만 양수 ID를 검사한다.
         if (itemId != null) {
@@ -108,41 +98,5 @@ public class RecommendationHistoryApiController {
                 principal, storeId, itemId, fromMonth, toMonth);
 
         return ApiResponse.success(200, result);
-    }
-
-    /** 생략한 날짜는 조건 없이 처리하고 입력한 날짜의 형식과 실재 여부를 검사한다. */
-    private static LocalDate parseDate(String value) {
-
-        // 날짜 필터를 생략하면 해당 방향의 기간 제한을 적용하지 않는다.
-        if (value == null) {
-            return null;
-        }
-
-        // 연도 4자리, 월과 일 2자리 형식을 검사한다.
-        if (!BUSINESS_DATE_FORMAT.matcher(value).matches()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-
-        try {
-            // 윤년을 포함하여 실제 달력에 존재하는 날짜인지 검사한다.
-            return LocalDate.parse(value);
-        } catch (DateTimeParseException exception) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-    }
-
-    /** 정수 입력이 API 계약의 허용 범위를 벗어나면 해당 필드 오류를 반환한다. */
-    private static void requireRange(
-            String field,
-            long value,
-            long minimum,
-            long maximum) {
-
-        if (value < minimum || value > maximum) {
-            throw new InvalidFieldException(
-                    field,
-                    FieldErrorCode.OUT_OF_RANGE,
-                    "입력값이 허용 범위를 벗어났습니다.");
-        }
     }
 }

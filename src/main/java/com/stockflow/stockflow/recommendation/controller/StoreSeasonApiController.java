@@ -1,10 +1,10 @@
 package com.stockflow.stockflow.recommendation.controller;
 
 import com.stockflow.stockflow._core.error.ApiResponse;
-import com.stockflow.stockflow._core.error.BusinessException;
-import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.validation.JsonInput;
+import com.stockflow.stockflow._core.validation.RequestParameter;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.recommendation.service.StoreSeasonService;
 import com.stockflow.stockflow.recommendation.service.StoreSeasonService.SeasonDraft;
@@ -50,11 +50,10 @@ public class StoreSeasonApiController {
         return ApiResponse.success(200, service.replace(principal, storeId, request.toDrafts()));
     }
 
+    /** 시즌 조회와 저장에 사용할 점포 ID를 검증한다. */
     private static void validateStoreId(long storeId) {
-        if (storeId < 1) {
-            throw new InvalidFieldException("storeId", FieldErrorCode.OUT_OF_RANGE,
-                    "양의 점포 ID를 입력해 주세요.");
-        }
+        RequestParameter.requirePositiveId(
+                "storeId", storeId, "양의 점포 ID를 입력해 주세요.");
     }
 
     /** 목록 전체를 입력받고 각 시즌의 이름과 월·일을 검증한다. */
@@ -80,16 +79,9 @@ public class StoreSeasonApiController {
 
     /** 문자열 타입을 확인한 뒤 이름의 필수값과 길이를 검증한다. */
     private static String parseName(JsonNode value, String field) {
-        if (value == null || value.isMissingNode() || value.isNull()) {
-            throw new InvalidFieldException(field, FieldErrorCode.REQUIRED, "시즌 이름을 입력해 주세요.");
-        }
-
-        // 숫자 123과 불리언 true는 요청 형식 오류로 처리한다. 문자열 "123"은 허용한다.
-        if (!value.isString()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-
-        String name = value.stringValue();
+        // 숫자와 Boolean의 문자열 자동 변환을 차단한다.
+        String name = JsonInput.requiredText(
+                value, field, "시즌 이름을 입력해 주세요.");
         if (name.isBlank()) {
             throw new InvalidFieldException(field, FieldErrorCode.REQUIRED, "시즌 이름을 입력해 주세요.");
         }
@@ -112,17 +104,14 @@ public class StoreSeasonApiController {
         }
     }
 
+    /** 시즌 시작일과 종료일의 월·일 입력 범위를 검사한다. */
     private static int parseInteger(JsonNode value, String field, int max) {
-        if (value == null || value.isMissingNode() || value.isNull()) {
-            throw new InvalidFieldException(field, FieldErrorCode.REQUIRED, "월과 일을 입력해 주세요.");
-        }
-        if (!value.isIntegralNumber()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-        if (!value.canConvertToInt() || value.intValue() < 1 || value.intValue() > max) {
-            throw new InvalidFieldException(field, FieldErrorCode.OUT_OF_RANGE,
-                    "월과 일의 범위를 확인해 주세요.");
-        }
-        return value.intValue();
+
+        // 배열 내부의 원래 필드 경로를 유지한다.
+        JsonInput.required(value, field, false, "월과 일을 입력해 주세요.");
+
+        // 월은 1~12, 일은 1~31 범위를 검사한 뒤 int로 변환한다.
+        return (int) JsonInput.integerInRange(
+                value, field, 1, max, "월과 일의 범위를 확인해 주세요.");
     }
 }

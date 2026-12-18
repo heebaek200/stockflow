@@ -1,10 +1,13 @@
 package com.stockflow.stockflow.recommendation.controller;
 
+import static com.stockflow.stockflow._core.validation.RequestParameter.requirePositiveId;
+
 import com.stockflow.stockflow._core.error.ApiResponse;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.validation.JsonInput;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.recommendation.enums.ForecastBasis;
 import com.stockflow.stockflow.recommendation.enums.SafetyStockBasis;
@@ -46,8 +49,9 @@ public class ItemReorderSettingApiController {
     @GetMapping
     public ApiResponse<Settings> get(@AuthenticationPrincipal AccountPrincipal principal,
                                      @PathVariable long storeId, @PathVariable long itemId) {
-        validateId(storeId, "storeId");
-        validateId(itemId, "itemId");
+        // 점포와 품목 식별자는 양의 정수만 허용한다.
+        requirePositiveId("storeId", storeId);
+        requirePositiveId("itemId", itemId);
         return ApiResponse.success(200, service.get(principal, storeId, itemId));
     }
 
@@ -55,8 +59,9 @@ public class ItemReorderSettingApiController {
     public ApiResponse<Settings> save(@AuthenticationPrincipal AccountPrincipal principal,
                                       @PathVariable long storeId, @PathVariable long itemId,
                                       @RequestBody byte[] request) {
-        validateId(storeId, "storeId");
-        validateId(itemId, "itemId");
+        // 본문을 해석하기 전에 경로의 점포와 품목 ID를 검사한다.
+        requirePositiveId("storeId", storeId);
+        requirePositiveId("itemId", itemId);
         return ApiResponse.success(200, service.save(principal, storeId, itemId, parseSettings(request)));
     }
 
@@ -68,16 +73,21 @@ public class ItemReorderSettingApiController {
         } catch (JacksonException exception) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
         }
-        if (body == null || !body.isObject()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
+        // 요청 본문은 JSON 객체만 허용한다.
+        JsonInput.object(body);
 
         short lookbackDays = integer(body, "lookbackDays", 1, Short.MAX_VALUE, false).shortValue();
         short coverageDays = integer(body, "coverageDays", 1, Short.MAX_VALUE, false).shortValue();
         Short leadTimeDays = nullableDays(body, "leadTimeDays", 0);
         Short shelfLifeDays = nullableDays(body, "shelfLifeDays", 1);
-        ForecastBasis forecastBasis = enumValue(body, "forecastBasis", ForecastBasis.class);
-        SafetyStockBasis safetyStockBasis = enumValue(body, "safetyStockBasis", SafetyStockBasis.class);
+        // 수요 예측 기준과 안전재고 산정 기준은 등록된 Enum만 허용한다.
+        ForecastBasis forecastBasis = JsonInput.requiredEnum(
+                body.get("forecastBasis"), "forecastBasis",
+                ForecastBasis.class, "필드를 입력해 주세요.");
+
+        SafetyStockBasis safetyStockBasis = JsonInput.requiredEnum(
+                body.get("safetyStockBasis"), "safetyStockBasis",
+                SafetyStockBasis.class, "필드를 입력해 주세요.");
 
         // 납품 기간 중 예상 소비량으로 안전재고를 계산하려면 납품 소요 일수가 필요하다.
         if (safetyStockBasis == SafetyStockBasis.LEAD_TIME_CONSUMPTION_PERCENT && leadTimeDays == null) {
@@ -98,35 +108,30 @@ public class ItemReorderSettingApiController {
         return value == null ? null : value.shortValue();
     }
 
-    // JSON 정수인지 확인하고, 필드별 허용 범위를 검사한다.
-    private static Long integer(JsonNode body, String field, long min, long max, boolean nullable) {
-        JsonNode node = requiredField(body, field, nullable);
+    /** 추천 설정의 필수 필드와 null 허용 여부 및 정수 범위를 검사한다. */
+    private static Long integer(
+            JsonNode body, String field, long min, long max, boolean nullable) {
+
+        // 필드 누락은 거절하고 지정된 필드만 명시적 null을 허용한다.
+        JsonNode node = JsonInput.required(
+                body.get(field), field, nullable, "필드를 입력해 주세요.");
+
         if (node.isNull()) {
             return null;
         }
 
-        // "3" 같은 문자열이나 3.5 같은 소수는 정수로 바꾸지 않고 형식 오류로 처리한다.
-        if (!node.isIntegralNumber()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-
-        // long으로 표현할 수 없는 값도 변환 전에 거절한다.
-        if (!node.canConvertToLong() || node.longValue() < min || node.longValue() > max) {
-            throw new InvalidFieldException(field, FieldErrorCode.OUT_OF_RANGE,
-                    "허용 범위의 정수를 입력해 주세요.");
-        }
-        return node.longValue();
+        // 날짜는 Short 범위, 주문 수량은 Long 범위로 검사한다.
+        return JsonInput.integerInRange(
+                node, field, min, max, "허용 범위의 정수를 입력해 주세요.");
     }
 
     // 안전재고 비율이 숫자인지 확인한 뒤 0~1 범위와 소수점 자릿수를 검사한다.
     private static BigDecimal rate(JsonNode body) {
-        JsonNode node = requiredField(body, "safetyStockRate", false);
-        if (!node.isNumber()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
+        // 필수 입력과 JSON 숫자 자료형 검사는 공통 모듈에서 처리한다.
+        BigDecimal rate = JsonInput.requiredDecimal(
+                body.get("safetyStockRate"), "safetyStockRate", "필드를 입력해 주세요.");
 
-        // 25%는 0.25로 받으며, BigDecimal로 읽어 입력된 소수 값을 보존한다.
-        BigDecimal rate = node.decimalValue();
+        // 안전재고 비율은 0~1 범위만 허용한다.
         if (rate.signum() < 0 || rate.compareTo(BigDecimal.ONE) > 0) {
             throw new InvalidFieldException("safetyStockRate", FieldErrorCode.OUT_OF_RANGE,
                     "안전재고 비율은 0 이상 1 이하여야 합니다.");
@@ -138,35 +143,5 @@ public class ItemReorderSettingApiController {
                     "소수점 아래 네 자리까지 입력해 주세요.");
         }
         return rate;
-    }
-
-    // 요청의 문자열을 지정한 열거형 값으로 변환한다. 등록된 코드만 허용한다.
-    private static <E extends Enum<E>> E enumValue(JsonNode body, String field, Class<E> type) {
-        JsonNode node = requiredField(body, field, false);
-        if (!node.isTextual()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-        try {
-            return Enum.valueOf(type, node.stringValue());
-        } catch (IllegalArgumentException exception) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-    }
-
-    // 필드 누락과 명시적 null을 구분한다. 명시적 null은 허용된 필드에서만 통과한다.
-    private static JsonNode requiredField(JsonNode body, String field, boolean nullable) {
-        JsonNode node = body.get(field);
-        if (node == null || node.isMissingNode() || (!nullable && node.isNull())) {
-            throw new InvalidFieldException(field, FieldErrorCode.REQUIRED, "필드를 입력해 주세요.");
-        }
-        return node;
-    }
-
-    // 점포 ID와 품목 ID는 경로에서 받은 뒤 1 이상인지 확인한다.
-    private static void validateId(long id, String field) {
-        if (id < 1) {
-            throw new InvalidFieldException(field, FieldErrorCode.OUT_OF_RANGE,
-                    "양의 ID를 입력해 주세요.");
-        }
     }
 }
