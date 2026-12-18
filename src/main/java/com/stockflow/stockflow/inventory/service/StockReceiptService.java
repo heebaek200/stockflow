@@ -4,6 +4,7 @@ import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.account.entity.Staff;
 import com.stockflow.stockflow.account.enums.ActorType;
@@ -42,7 +43,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -178,7 +178,7 @@ public class StockReceiptService {
     @Transactional(readOnly = true)
     public StockReceiptResponse.History list(AccountPrincipal principal, long storeId,
                                              LocalDate fromDate, LocalDate toDate, Long itemId,
-                                             int page, int size) {
+                                             PaginationRequest pagination) {
         // 소유 점주는 자기 점포 이력을 조회할 수 있고, 점원은 활성 배정과 유효한 이용권이 필요하다.
         authorization.require(principal, storeId, StoreAuthorization.Permission.STORE_READ);
         if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
@@ -189,10 +189,10 @@ public class StockReceiptService {
         LocalDateTime fromUtc = fromDate == null ? null : dayStartUtc(fromDate);
         // 종료일 다음 날 00:00 미만으로 조회해 종료일 전체를 포함한다.
         LocalDateTime toUtc = toDate == null ? null : dayStartUtc(toDate.plusDays(1));
-        var result = receipts.findHistory(storeId, fromUtc, toUtc, itemId, PageRequest.of(page, size));
+        var result = receipts.findHistory(storeId, fromUtc, toUtc, itemId, pagination.toPageRequest());
         // 현재 페이지가 비어 있어도 totalElements는 조건에 맞는 전체 입고 건수를 반환한다.
         return new StockReceiptResponse.History(toDetails(result.getContent()),
-                page, size, result.getTotalElements());
+                pagination.page(), pagination.size(), result.getTotalElements());
     }
 
     /** 지정한 점포에 속하는 입고 한 건의 상세를 조회한다. */

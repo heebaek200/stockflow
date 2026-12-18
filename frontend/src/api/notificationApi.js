@@ -2,6 +2,7 @@ import { requestWithSession } from '../auth/session.js'
 import { ApiError } from './ApiError.js'
 import { request } from './http.js'
 import { parseInventoryJson } from './inventoryJson.js'
+import {isMaxPage} from "../utils/pagination.js";
 
 function requestNotifications(path, method = 'GET') {
     return requestWithSession(accessToken => request(`/api/notifications${path}`, {
@@ -30,6 +31,13 @@ function validItem(item) {
 function validRead(data) {
     if (!integer(data?.unreadCount)) throw new ApiError(200, { message: '알림 응답을 확인할 수 없습니다.' })
     return data
+}
+
+/** 조회 결과와 API의 페이지 상한을 기준으로 다음 알림 페이지가 있는지 확인한다. */
+export function hasNextNotificationPage(data) {
+    if (!data) return false
+    const page = BigInt(data.page)
+    return !isMaxPage(page) && (page + 1n) * BigInt(data.size) < BigInt(data.totalElements)
 }
 
 /** 알림 한 페이지와 전체 미열람 건수를 조회한다. */

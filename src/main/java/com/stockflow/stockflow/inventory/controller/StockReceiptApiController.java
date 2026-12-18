@@ -1,16 +1,15 @@
 package com.stockflow.stockflow.inventory.controller;
 
 import com.stockflow.stockflow._core.error.ApiResponse;
-import com.stockflow.stockflow._core.error.BusinessException;
-import com.stockflow.stockflow._core.error.ErrorCode;
+import static com.stockflow.stockflow._core.validation.RequestParameter.parseDate;
+import static com.stockflow.stockflow._core.validation.RequestParameter.requireRange;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.inventory.dto.StockReceiptRequest;
 import com.stockflow.stockflow.inventory.dto.StockReceiptResponse;
 import com.stockflow.stockflow.inventory.service.StockReceiptService;
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -31,9 +30,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 @RequestMapping(path = "/api/stores/{storeId}/receipts", produces = MediaType.APPLICATION_JSON_VALUE)
 public class StockReceiptApiController {
-    private static final int MAX_PAGE = 21_474_836;
-    private static final int MAX_SIZE = 100;
-    private static final Pattern BUSINESS_DATE_FORMAT = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
     private static final Pattern REQUEST_KEY_FORMAT =
             Pattern.compile("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
 
@@ -73,23 +69,21 @@ public class StockReceiptApiController {
     public ApiResponse<StockReceiptResponse.History> list(
             @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable long storeId,
-            @RequestParam(defaultValue = "0") long page,
-            @RequestParam(defaultValue = "20") long size,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size,
             @RequestParam(required = false) String fromDate,
             @RequestParam(required = false) String toDate,
             @RequestParam(required = false) Long itemId) {
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
 
-        // 공통 페이지 범위를 확인한 뒤 서비스가 사용하는 int로 변환한다.
-        requireRange("page", page, 0, MAX_PAGE);
-        requireRange("size", size, 1, MAX_SIZE);
+        PaginationRequest pagination = new PaginationRequest(page, size);
         if (itemId != null) {
             requireRange("itemId", itemId, 1, Long.MAX_VALUE);
         }
 
         // 날짜 생략은 null로 전달하고, 입력된 한국 업무일의 UTC 조회 범위는 서비스가 계산한다.
-        var history = receipts.list(principal, storeId, parseDate(fromDate), parseDate(toDate),
-                itemId, (int) page, (int) size);
+        StockReceiptResponse.History history = receipts.list(principal, storeId, parseDate(fromDate), parseDate(toDate),
+                itemId, pagination);
         return ApiResponse.success(200, history);
     }
 
@@ -104,29 +98,5 @@ public class StockReceiptApiController {
 
         // 점포 ID와 입고 ID를 함께 전달해 서비스가 조회 권한과 입고 소속을 모두 검사한다.
         return ApiResponse.success(200, receipts.get(principal, storeId, receiptId));
-    }
-
-    /** 선택 날짜의 형식과 실제 달력 날짜를 검사한다. */
-    private static LocalDate parseDate(String value) {
-        if (value == null) {
-            return null;
-        }
-        if (!BUSINESS_DATE_FORMAT.matcher(value).matches()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-        try {
-            // 형식은 맞지만 존재하지 않는 날짜도 같은 요청 형식 오류로 처리한다.
-            return LocalDate.parse(value);
-        } catch (DateTimeParseException exception) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-    }
-
-    /** 정수로 해석됐지만 허용 범위를 벗어나면 필드 오류를 반환한다. */
-    private static void requireRange(String field, long value, long minimum, long maximum) {
-        if (value < minimum || value > maximum) {
-            throw new InvalidFieldException(field, FieldErrorCode.OUT_OF_RANGE,
-                    "입력값이 허용 범위를 벗어났습니다.");
-        }
     }
 }

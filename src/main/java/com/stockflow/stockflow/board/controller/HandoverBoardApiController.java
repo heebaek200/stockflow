@@ -1,11 +1,13 @@
 package com.stockflow.stockflow.board.controller;
 
-import com.stockflow.stockflow._core.error.*;
+import com.stockflow.stockflow._core.error.ApiResponse;
+import com.stockflow.stockflow._core.error.ErrorCode;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
-import com.stockflow.stockflow.board.dto.*;
+import com.stockflow.stockflow.board.dto.BoardRequest;
+import com.stockflow.stockflow.board.dto.HandoverRequest;
 import com.stockflow.stockflow.board.service.HandoverBoardService;
 
-import java.util.*;
 
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,17 +28,17 @@ public class HandoverBoardApiController {
 
     @GetMapping
     public ResponseEntity<?> list(@AuthenticationPrincipal AccountPrincipal principal, @PathVariable("storeId") long storeId,
-                                  @RequestParam(name = "page", defaultValue = "0") long page,
-                                  @RequestParam(name = "size", defaultValue = "20") long size,
+                                  @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+                                  @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) String size,
                                   @RequestParam(name = "title", required = false) String title,
                                   @RequestParam(name = "authorName", required = false) String authorName) {
         return ResponseEntity.ok(ApiResponse.success(200, board.list(principal, storeId,
-                () -> BoardRequest.page(page, size), () -> search(title, authorName))));
+                () -> new PaginationRequest(page, size), () -> search(title, authorName))));
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> create(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("storeId") long storeId, @RequestBody JsonNode body) {
-        return ResponseEntity.status(201).body(ApiResponse.success(201, board.create(p, storeId, () -> post(body))));
+        return ResponseEntity.status(201).body(ApiResponse.success(201, board.create(p, storeId, () -> HandoverRequest.Post.from(body))));
     }
 
     @GetMapping("/{postId}")
@@ -46,7 +48,7 @@ public class HandoverBoardApiController {
 
     @PutMapping(path = "/{postId}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ApiResponse<?> edit(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("storeId") long storeId, @PathVariable("postId") long id, @RequestBody JsonNode body) {
-        return ApiResponse.success(200, board.edit(p, storeId, id, () -> post(body)));
+        return ApiResponse.success(200, board.edit(p, storeId, id, () -> HandoverRequest.Post.from(body)));
     }
 
     @DeleteMapping("/{postId}")
@@ -57,20 +59,20 @@ public class HandoverBoardApiController {
 
     @GetMapping("/{postId}/comments")
     public ApiResponse<?> comments(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("storeId") long storeId, @PathVariable("postId") long id,
-                                   @RequestParam(name = "page", defaultValue = "0") long page,
-                                   @RequestParam(name = "size", defaultValue = "20") long size) {
-        return ApiResponse.success(200, board.comments(p, storeId, id, () -> BoardRequest.page(page, size)));
+                                   @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+                                   @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
+        return ApiResponse.success(200, board.comments(p, storeId, id, () -> new PaginationRequest(page, size)));
     }
 
     @PostMapping(path = "/{postId}/comments", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> addComment(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("storeId") long storeId, @PathVariable("postId") long id, @RequestBody JsonNode body) {
-        return ResponseEntity.status(201).body(ApiResponse.success(201, board.addComment(p, storeId, id, () -> comment(body))));
+        return ResponseEntity.status(201).body(ApiResponse.success(201, board.addComment(p, storeId, id, () -> BoardRequest.Comment.from(body))));
     }
 
     @PutMapping(path = "/{postId}/comments/{commentId}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ApiResponse<?> editComment(@AuthenticationPrincipal AccountPrincipal p, @PathVariable("storeId") long storeId, @PathVariable("postId") long id,
                                       @PathVariable("commentId") long commentId, @RequestBody JsonNode body) {
-        return ApiResponse.success(200, board.editComment(p, storeId, id, commentId, () -> comment(body)));
+        return ApiResponse.success(200, board.editComment(p, storeId, id, commentId, () -> BoardRequest.Comment.from(body)));
     }
 
     @DeleteMapping("/{postId}/comments/{commentId}")
@@ -84,38 +86,15 @@ public class HandoverBoardApiController {
     @ExceptionHandler(DuplicateSearch.class)
     public ResponseEntity<?> duplicateSearch(DuplicateSearch ignored) {
         return ResponseEntity.badRequest().body(ApiResponse.failure(ErrorCode.VALIDATION_FAILED,
-                List.of(new ApiResponse.FieldError("title", FieldErrorCode.INVALID_VALUE, "검색 조건은 하나만 입력해 주세요."),
-                        new ApiResponse.FieldError("authorName", FieldErrorCode.INVALID_VALUE, "검색 조건은 하나만 입력해 주세요."))));
+                BoardRequest.Search.duplicateErrors()));
     }
 
     private static BoardRequest.Search search(String title, String authorName) {
-        var search = new BoardRequest.Search(title, authorName);
+        BoardRequest.Search search = new BoardRequest.Search(title, authorName);
         if (search.duplicated()) throw new DuplicateSearch();
         return search;
     }
 
     private static final class DuplicateSearch extends RuntimeException {}
-
-    private static HandoverRequest.Post post(JsonNode body) {
-        fields(body, Set.of("category", "title", "content"));
-        return new HandoverRequest.Post(string(body, "category"), string(body, "title"), string(body, "content"));
-    }
-
-    private static BoardRequest.Comment comment(JsonNode body) {
-        fields(body, Set.of("content"));
-        return new BoardRequest.Comment(string(body, "content"));
-    }
-
-    private static void fields(JsonNode body, Set<String> allowed) {
-        if (body == null || !body.isObject() || !allowed.containsAll(body.propertyNames()))
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
-
-    private static String string(JsonNode body, String field) {
-        JsonNode value = body.get(field);
-        if (value == null || value.isNull()) return null;
-        if (!value.isString()) throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        return value.stringValue();
-    }
 }
 

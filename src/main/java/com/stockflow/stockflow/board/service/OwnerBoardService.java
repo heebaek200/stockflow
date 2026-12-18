@@ -1,12 +1,12 @@
 package com.stockflow.stockflow.board.service;
 
 import com.stockflow.stockflow._core.error.*;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.repository.OwnerRepository;
 import com.stockflow.stockflow.account.security.*;
 import com.stockflow.stockflow.board.dto.*;
 import com.stockflow.stockflow.board.entity.*;
 import com.stockflow.stockflow.board.repository.*;
-import com.stockflow.stockflow.notification.dto.NotificationPageRequest;
 import java.time.*;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -34,9 +34,9 @@ public class OwnerBoardService {
     }
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public BoardResponse.Page<BoardResponse.Summary> list(AccountPrincipal principal,
-            NotificationPageRequest page, BoardRequest.Search search) {
+            PaginationRequest page, BoardRequest.Search search) {
         long owner = requireOwner(principal);
-        long offset = BoardRequest.offset(page);
+        long offset = page.offset();
         long count;
         List<OwnerPostRepository.PostRow> rows;
         if (search.authorName() != null) {
@@ -88,11 +88,11 @@ public class OwnerBoardService {
         post.delete(now);
         comments.deleteChildren(id, now);
     }
-    public BoardResponse.Page<BoardResponse.Comment> comments(AccountPrincipal principal, long id, NotificationPageRequest page) {
+    public BoardResponse.Page<BoardResponse.Comment> comments(AccountPrincipal principal, long id, PaginationRequest page) {
         long owner = requireOwner(principal);
         active(id, false);
         long count = comments.countByPost_IdAndDeletedAtIsNull(id);
-        long offset = BoardRequest.offset(page);
+        long offset = page.offset();
         var items = offset >= count ? List.<BoardResponse.Comment>of() : comments.findPage(id, page.size(), offset)
                 .stream().map(c -> commentResponse(c, owner)).toList();
         return new BoardResponse.Page<>(items, page.page(), page.size(), count);

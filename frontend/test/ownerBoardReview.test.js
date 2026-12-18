@@ -63,3 +63,27 @@ test('이미 삭제된 댓글의 404는 해당 삭제 버튼 아래에 표시하
   assert.equal(textarea.value, '내용')
   await act(async () => root.unmount())
 })
+
+test('두 게시판의 공유 댓글 컴포넌트는 등록 후 서버 상한까지만 조회한다', async () => {
+    const pages = []
+    let saved = false
+    const api = {
+      comments: async (_postId, page) => {
+        pages.push(page)
+        return { items: [], page, size: 20, totalElements: saved ? 429496741 : 0 }
+      },
+      saveComment: async () => { saved = true },
+    }
+    const root = createRoot(document.getElementById('root'))
+    await act(async () => root.render(React.createElement(Comments, { postId: 1, name: '점주', api })))
+    const form = document.querySelector('form')
+    const textarea = form.querySelector('textarea')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(textarea, '새 댓글')
+      textarea.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+    await act(async () => form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
+    assert.equal(saved, true)
+    assert.deepEqual(pages, [0, 0, 21474836])
+    await act(async () => root.unmount())
+})

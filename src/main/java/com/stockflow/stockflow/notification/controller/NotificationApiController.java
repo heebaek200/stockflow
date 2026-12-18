@@ -1,10 +1,9 @@
 package com.stockflow.stockflow.notification.controller;
 
 import com.stockflow.stockflow._core.error.ApiResponse;
-import com.stockflow.stockflow._core.error.FieldErrorCode;
-import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
+import com.stockflow.stockflow._core.validation.RequestParameter;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
-import com.stockflow.stockflow.notification.dto.NotificationPageRequest;
 import com.stockflow.stockflow.notification.dto.NotificationResponse;
 import com.stockflow.stockflow.notification.service.NotificationService;
 import lombok.RequiredArgsConstructor;
@@ -29,9 +28,9 @@ public class NotificationApiController {
     @GetMapping
     public ApiResponse<NotificationResponse.Page> list(
             @AuthenticationPrincipal AccountPrincipal principal,
-            @RequestParam(name = "page", defaultValue = "0") long page,
-            @RequestParam(name = "size", defaultValue = "20") long size) {
-        return ApiResponse.success(200, notifications.list(principal, new NotificationPageRequest(page, size)));
+            @RequestParam(name = "page", defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+            @RequestParam(name = "size", defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
+        return ApiResponse.success(200, notifications.list(principal, new PaginationRequest(page, size)));
     }
 
     /** 지정한 헤더 알림을 읽음 처리한다. */
@@ -39,10 +38,9 @@ public class NotificationApiController {
     public ApiResponse<NotificationResponse.Read> read(
             @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable("notificationId") long notificationId) {
-        if (notificationId <= 0) {
-            throw new InvalidFieldException("notificationId", FieldErrorCode.OUT_OF_RANGE,
-                    "알림 ID는 양의 정수여야 합니다.");
-        }
+        // 개별 읽음 처리 전에 알림 ID의 허용 범위를 검사한다.
+        RequestParameter.requirePositiveId(
+                "notificationId", notificationId, "알림 ID는 양의 정수여야 합니다.");
         return ApiResponse.success(200, notifications.read(principal, notificationId));
     }
 

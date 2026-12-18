@@ -15,7 +15,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const { createRoot } = await import('react-dom/client')
 const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 const { AppLayout } = await vite.ssrLoadModule('/src/components/layout/AppLayout.jsx')
-const { useRead, useChange, Author } = await vite.ssrLoadModule('/src/pages/board/BoardControls.jsx')
+const { useRead, useChange, Author, Pager } = await vite.ssrLoadModule('/src/pages/board/BoardControls.jsx')
 after(async () => {
   await vite.close()
   window.close()
@@ -44,6 +44,19 @@ test('복귀 주소에는 한 가지 검색 조건과 현재 페이지만 유지
   assert.equal(list.href('', 0), '/owner-posts?page=0&size=20&authorName=A%25_')
   assert.equal(listContext('?page=-1&title=+++').query, 'page=0&size=20')
   assert.deepEqual([0, 1, 20, 21, 40].map(totalElements => lastPage({ totalElements, size: 20 })), [0, 0, 0, 1, 1])
+})
+
+test('게시판과 댓글의 마지막 페이지 및 다음 버튼은 서버 상한을 지킨다', () => {
+  const totalElements = 429496741
+  assert.equal(lastPage({ totalElements, size: 20 }), 21474836)
+  for (const [page, disabled] of [[21474835, false], [21474836, true]]) {
+    const html = renderToStaticMarkup(React.createElement(Pager, {
+      data: { page, size: 20, totalElements }, move: () => {},
+    }))
+    const nextButton = html.match(/<button[^>]*>다음<\/button>/)?.[0]
+    assert.ok(nextButton)
+    assert.equal(/\sdisabled(?:=|\s|>)/.test(nextButton), disabled)
+  }
 })
 
 test('공개 이름의 HTML을 일반 텍스트로 출력한다', () => {

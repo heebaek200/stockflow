@@ -2,6 +2,7 @@ package com.stockflow.stockflow.store.service;
 
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.account.repository.OwnerRepository;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
@@ -21,7 +22,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,9 +51,9 @@ public class StoreService {
 
     /** 점주의 점포만 최신순 페이지로 조회한다. */
     @Transactional(readOnly = true)
-    public Page<Store> list(AccountPrincipal principal, int page, int size) {
+    public Page<Store> list(AccountPrincipal principal, PaginationRequest pagination) {
         requireOwner(principal);
-        return storeRepository.findAllByOwnerIdOrderByCreatedAtDescIdDesc(principal.accountId(), PageRequest.of(page, size));
+        return storeRepository.findAllByOwnerIdOrderByCreatedAtDescIdDesc(principal.accountId(), pagination.toPageRequest());
     }
 
     /** 점주의 소유 범위에 속한 점포 기본 정보를 조회한다. */

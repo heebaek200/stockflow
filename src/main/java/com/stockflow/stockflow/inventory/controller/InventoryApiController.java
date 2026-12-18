@@ -3,6 +3,8 @@ package com.stockflow.stockflow.inventory.controller;
 import com.stockflow.stockflow._core.error.ApiResponse;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
+import com.stockflow.stockflow._core.validation.RequestParameter;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.inventory.dto.InventoryRequest.InitialStockBody;
 import com.stockflow.stockflow.inventory.dto.InventoryRequest.ItemBody;
@@ -28,7 +30,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 @RequestMapping(path = "/api/stores/{storeId}/items", produces = MediaType.APPLICATION_JSON_VALUE)
 public class InventoryApiController {
-    private static final int MAX_PAGE = 21_474_836;
 
     private final InventoryService inventory;
 
@@ -36,11 +37,10 @@ public class InventoryApiController {
     @GetMapping
     public ApiResponse<InventoryResponse.ItemPage> list(
             @AuthenticationPrincipal AccountPrincipal principal, @PathVariable long storeId,
-            @RequestParam(defaultValue = "0") long page, @RequestParam(defaultValue = "20") long size) {
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
-        requireRange("page", page, 0, MAX_PAGE);
-        requireRange("size", size, 1, 100);
-        return ApiResponse.success(200, inventory.list(principal, storeId, (int) page, (int) size));
+        PaginationRequest pagination = new PaginationRequest(page, size);
+        return ApiResponse.success(200, inventory.list(principal, storeId, pagination));
     }
 
     /** 품목을 등록하고 생성한 품목 정보를 반환한다. */
@@ -120,10 +120,11 @@ public class InventoryApiController {
         requireRange("itemId", itemId, 1, Long.MAX_VALUE);
     }
 
-    /** 숫자로 해석됐지만 범위를 벗어난 요청을 공통 입력 오류로 변환한다. */
-    private static void requireRange(String field, long value, long minimum, long maximum) {
-        if (value < minimum || value > maximum) {
-            throw new InvalidFieldException(field, FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
-        }
+    /** 품목 API의 기존 필드 오류 메시지를 유지하며 범위를 검사한다. */
+    private static void requireRange(
+            String field, long value, long minimum, long maximum) {
+        // 리소스 ID는 1 이상, 재고 버전은 0 이상을 허용한다.
+        RequestParameter.requireRange(
+                field, value, minimum, maximum, "입력값을 확인해 주세요.");
     }
 }

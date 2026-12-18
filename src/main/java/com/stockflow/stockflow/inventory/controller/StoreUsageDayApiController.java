@@ -1,15 +1,12 @@
 package com.stockflow.stockflow.inventory.controller;
 
 import com.stockflow.stockflow._core.error.ApiResponse;
-import com.stockflow.stockflow._core.error.BusinessException;
-import com.stockflow.stockflow._core.error.ErrorCode;
-import com.stockflow.stockflow._core.error.FieldErrorCode;
-import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.validation.JsonInput;
+import com.stockflow.stockflow._core.validation.RequestParameter;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.inventory.service.StoreUsageDayService;
 import com.stockflow.stockflow.inventory.service.StoreUsageDayService.Closure;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -43,33 +40,20 @@ public class StoreUsageDayApiController {
                 request.validatedClosed()));
     }
 
-    /** 경로의 점포 ID 범위와 YYYY-MM-DD 형식을 검사한다. */
+    /** 점포 ID를 먼저 확인한 뒤 한국 업무일을 변환한다. */
     private static LocalDate parseDate(long storeId, String value) {
-        if (storeId < 1) {
-            throw new InvalidFieldException("storeId", FieldErrorCode.OUT_OF_RANGE,
-                    "양의 점포 ID를 입력해 주세요.");
-        }
-        if (!value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-        try {
-            return LocalDate.parse(value);
-        } catch (DateTimeParseException exception) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
+        // 점포 ID 오류가 날짜 오류보다 먼저 반환되도록 기존 순서를 유지한다.
+        RequestParameter.requirePositiveId(
+                "storeId", storeId, "양의 점포 ID를 입력해 주세요.");
+        return RequestParameter.parseDate(value);
     }
 
     /** 마감 값은 JSON의 true 또는 false만 받는다. */
     public record ClosureRequest(JsonNode closed) {
         private boolean validatedClosed() {
-            if (closed == null || closed.isMissingNode() || closed.isNull()) {
-                throw new InvalidFieldException("closed", FieldErrorCode.REQUIRED,
-                        "마감 여부를 입력해 주세요.");
-            }
-            if (!closed.isBoolean()) {
-                throw new BusinessException(ErrorCode.INVALID_REQUEST);
-            }
-            return closed.booleanValue();
+            // 마감 여부는 필수이며 JSON true와 false만 허용한다.
+            return JsonInput.requiredBoolean(
+                    closed, "closed", "마감 여부를 입력해 주세요.");
         }
     }
 }

@@ -7,6 +7,7 @@ import {StatusMessage} from '../../components/ui/StatusMessage.jsx'
 import {AccessErrorPage} from '../AccessErrorPage.jsx'
 import {ReceiptCreateForm} from './ReceiptCreateForm.jsx'
 import {ReceiptHistory} from './ReceiptHistory.jsx'
+import {assertAllPagesAccessible} from '../../utils/pagination.js'
 
 const pageSize = 20
 const catalogPageSize = 100
@@ -102,6 +103,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
                 for (let page = 0; active; page += 1) {
                     const result = await listItems(storeId, {page, size: catalogPageSize, signal: controller.signal})
                     if (!active) return
+                    assertAllPagesAccessible(result.totalElements, catalogPageSize)
                     items.push(...result.items)
 
                     if (result.items.length === 0

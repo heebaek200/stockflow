@@ -5,6 +5,9 @@ import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
+import com.stockflow.stockflow._core.validation.JsonInput;
+import com.stockflow.stockflow._core.validation.RequestParameter;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.store.dto.StoreListResponse;
 import com.stockflow.stockflow.store.dto.StoreOnboardingResponse;
@@ -41,9 +44,6 @@ import tools.jackson.databind.ObjectReader;
 @RequestMapping(path = "/api/stores", produces = MediaType.APPLICATION_JSON_VALUE)
 public class StoreApiController {
 
-    private static final int MAX_PAGE_SIZE = 100;
-    private static final int MAX_PAGE = Integer.MAX_VALUE / MAX_PAGE_SIZE;
-
     private final StoreService stores;
     private final ObjectReader stockAlertReader;
 
@@ -68,11 +68,10 @@ public class StoreApiController {
     @GetMapping
     public ResponseEntity<ApiResponse<StoreListResponse>> list(
             @AuthenticationPrincipal AccountPrincipal principal,
-            @RequestParam(defaultValue = "0") long page,
-            @RequestParam(defaultValue = "20") long size) {
-        int pageIndex = validatePage(page);
-        int pageSize = validateSize(size);
-        Page<Store> result = stores.list(principal, pageIndex, pageSize);
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
+        PaginationRequest pagination = new PaginationRequest(page, size);
+        Page<Store> result = stores.list(principal, pagination);
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), StoreListResponse.from(result)));
     }
 
@@ -140,8 +139,11 @@ public class StoreApiController {
         validateStoreId(storeId);
 
         // 중복 검사와 필드별 검증을 모두 마친 뒤에만 저장한다.
-        boolean headerEnabled = readBoolean(request.headerEnabled(), "headerEnabled");
-        boolean emailEnabled = readBoolean(request.emailEnabled(), "emailEnabled");
+        // 헤더와 이메일 채널은 각각 독립적인 Boolean 값으로 검증한다.
+        boolean headerEnabled = JsonInput.requiredBoolean(
+                request.headerEnabled(), "headerEnabled", "필드를 입력해 주세요.");
+        boolean emailEnabled = JsonInput.requiredBoolean(
+                request.emailEnabled(), "emailEnabled", "필드를 입력해 주세요.");
         LocalTime dailySendAt = readDailySendAt(request.dailySendAt());
         Store updated = stores.updateStockAlerts(principal, storeId, headerEnabled, emailEnabled, dailySendAt);
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), StockAlertResponse.from(updated)));
@@ -174,23 +176,11 @@ public class StoreApiController {
         }
     }
 
-    /** JSON의 true와 false만 허용한다. */
-    private static boolean readBoolean(JsonNode value, String field) {
-        requireStockAlertField(value, field);
-        if (!value.isBoolean()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-        return value.booleanValue();
-    }
-
     /** 00:00부터 23:59까지 두 자리 시·분을 가진 문자열만 허용한다. */
     private static LocalTime readDailySendAt(JsonNode value) {
-        requireStockAlertField(value, "dailySendAt");
-        if (!value.isString()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-
-        String time = value.stringValue();
+        // 필수 입력 여부와 문자열 자료형을 검사한다.
+        String time = JsonInput.requiredText(
+                value, "dailySendAt", "필드를 입력해 주세요.");
         // 9:00, 24:00, 초나 오프셋이 붙은 시각은 계약된 HH:mm 형식에서 벗어난다.
         if (!time.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) {
             throw new InvalidFieldException("dailySendAt", FieldErrorCode.INVALID_FORMAT,
@@ -199,31 +189,10 @@ public class StoreApiController {
         return LocalTime.parse(time);
     }
 
-    /** 누락 또는 명시적 null인 필드는 필수 입력 오류로 처리한다. */
-    private static void requireStockAlertField(JsonNode value, String field) {
-        if (value == null || value.isMissingNode() || value.isNull()) {
-            throw new InvalidFieldException(field, FieldErrorCode.REQUIRED, "필드를 입력해 주세요.");
-        }
-    }
-
-    private static int validatePage(long page) {
-        if (page < 0 || page > MAX_PAGE) {
-            throw new InvalidFieldException("page", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
-        }
-        return (int) page;
-    }
-
-    private static int validateSize(long size) {
-        if (size < 1 || size > MAX_PAGE_SIZE) {
-            throw new InvalidFieldException("size", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
-        }
-        return (int) size;
-    }
-
+    /** 점포 관련 API의 기존 오류 메시지를 유지하며 점포 ID를 검증한다. */
     private static void validateStoreId(long storeId) {
-        if (storeId < 1) {
-            throw new InvalidFieldException("storeId", FieldErrorCode.OUT_OF_RANGE, "입력값을 확인해 주세요.");
-        }
+        RequestParameter.requirePositiveId(
+                "storeId", storeId, "입력값을 확인해 주세요.");
     }
 
     /** 첫 설정 확인 API에서 허용하는 두 단계 코드만 변환한다. */

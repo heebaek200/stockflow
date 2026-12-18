@@ -1,9 +1,10 @@
 package com.stockflow.stockflow.ordering.controller;
 
-import com.stockflow.stockflow._core.error.*;
+import com.stockflow.stockflow._core.error.ApiResponse;
+import com.stockflow.stockflow._core.pagination.PaginationRequest;
+import com.stockflow.stockflow._core.validation.RequestParameter;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.ordering.service.PurchaseService;
-import com.stockflow.stockflow.ordering.service.PurchaseValidation;
 
 import java.time.LocalDate;
 
@@ -24,21 +25,17 @@ public class PurchaseApiController {
         this.service = service;
     }
 
+    /** 거래처·점포·발주 경로 ID에 기존 발주 API의 오류 문구를 사용한다. */
     private static void positive(String field, long value) {
-        if (value <= 0) PurchaseValidation.fail(field, FieldErrorCode.OUT_OF_RANGE);
-    }
-
-    private static void pagination(long page, long size) {
-        if (page < 0 || page > 21_474_836) PurchaseValidation.fail("page", FieldErrorCode.OUT_OF_RANGE);
-        if (size < 1 || size > 100) PurchaseValidation.fail("size", FieldErrorCode.OUT_OF_RANGE);
+        RequestParameter.requirePositiveId(field, value, "입력값을 확인해 주세요.");
     }
 
     /** 소유 거래처 목록을 조회한다. */
     @GetMapping("/suppliers")
     public ApiResponse<?> suppliers(@AuthenticationPrincipal AccountPrincipal user,
-                                    @RequestParam(defaultValue = "0") long page, @RequestParam(defaultValue = "20") long size) {
-        pagination(page, size);
-        return ApiResponse.success(200, service.suppliers(user, (int) page, (int) size));
+                                    @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
+        PaginationRequest pagination = new PaginationRequest(page, size);
+        return ApiResponse.success(200, service.suppliers(user, pagination));
     }
 
     /** 거래처 이름과 필수 nullable 연락처를 검증해 등록한다. */
@@ -74,12 +71,12 @@ public class PurchaseApiController {
     /** 점포별 발주를 날짜·품목으로 검색한다. */
     @GetMapping("/stores/{storeId}/orders")
     public ApiResponse<?> orders(@AuthenticationPrincipal AccountPrincipal user, @PathVariable long storeId,
-                                 @RequestParam(defaultValue = "0") long page, @RequestParam(defaultValue = "20") long size,
+                                 @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size,
                                  @RequestParam(required = false) LocalDate fromDate, @RequestParam(required = false) LocalDate toDate,
                                  @RequestParam(required = false) Long itemId) {
         positive("storeId", storeId);
-        pagination(page, size);
-        return ApiResponse.success(200, service.orders(user, storeId, fromDate, toDate, itemId, (int) page, (int) size));
+        PaginationRequest pagination = new PaginationRequest(page, size);
+        return ApiResponse.success(200, service.orders(user, storeId, fromDate, toDate, itemId, pagination));
     }
 
     /** 소유 발주 한 건을 조회한다. */
