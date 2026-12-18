@@ -65,7 +65,7 @@ async function checkNavigation(page, width, shot) {
   }
   await insideViewport(menu, width)
   assert.equal(await selected.getAttribute('href'), '/stores/21/dashboard')
-  assert.equal(await menu.getByRole('link').count(), 13)
+  assert.equal(await menu.getByRole('link').count(), 14)
   if (mobile) {
     await page.keyboard.press('Escape')
     await close.waitFor({ state: 'hidden' })
@@ -99,28 +99,39 @@ async function checkNavigation(page, width, shot) {
   await panel.waitFor({ state: 'hidden' })
 }
 
-/** URL로 직접 접근해도 점주가 선택한 점포 밖의 추천 화면은 노출하지 않는다. */
+/** 점포 선택과 역할을 확인하기 전에는 추천 본문과 업무 API를 열지 않는다. */
 async function checkRecommendationAccess(page, origin, width, selectAccount) {
-  const url = origin + '/stores/21/recommendations'
+  const paths = ['/recommendations', '/recommendations/history']
   const heading = name => page.getByRole('heading', { name, exact: true, level: 1 })
-  await page.goto(url)
-  await heading('발주 추천').waitFor()
-  for (const path of ['/stores/22/recommendations', '/stores/21/recommendations']) {
-    await page.goto(origin + path)
-    await heading('점포 선택').waitFor()
-    assert.equal(page.url(), origin + '/stores')
-    assert.equal(await page.locator('form[aria-label="추천 요청"]').count(), 0)
+  const requests = []
+  const record = request => {
+    const path = new URL(request.url()).pathname
+    if (/^\/api\/stores\/\d+\/(items|recommendations)/.test(path)) requests.push(path)
+  }
+  page.on('request', record)
+  for (const id of [22, 21]) {
+    for (const path of paths) {
+      await page.goto(origin + '/stores/' + id + path)
+      await heading('점포 선택').waitFor()
+      assert.equal(page.url(), origin + '/stores')
+      assert.equal(await page.locator('a[href*="/recommendations"], .recommendation-filters, .entry-form').count(), 0)
+    }
     await page.evaluate(() => localStorage.removeItem('stockflow.selected-store.12'))
   }
   await page.evaluate(() => localStorage.setItem('stockflow.selected-store.12', '21'))
   selectAccount(staff)
-  await page.goto(url)
-  await heading('권한 없음').waitFor()
-  await page.reload()
-  await heading('권한 없음').waitFor()
-  assert.equal(page.url(), url)
-  if (width < 1024) await page.getByRole('button', { name: '점포 메뉴 열기' }).click()
-  assert.equal(await page.locator('a[href*="/recommendations"], form[aria-label="추천 요청"]').count(), 0)
+  for (const path of paths) {
+    const url = origin + '/stores/21' + path
+    await page.goto(url)
+    await heading('권한 없음').waitFor()
+    await page.reload()
+    await heading('권한 없음').waitFor()
+    assert.equal(page.url(), url)
+    if (width < 1024) await page.getByRole('button', { name: '점포 메뉴 열기' }).click()
+    assert.equal(await page.locator('a[href*="/recommendations"], .recommendation-filters, form[aria-label="추천 요청"]').count(), 0)
+  }
+  page.off('request', record)
+  assert.deepEqual(requests, [])
   selectAccount(owner)
 }
 

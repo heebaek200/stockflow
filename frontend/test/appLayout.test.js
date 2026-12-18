@@ -40,6 +40,17 @@ test('점주·인수인계 글 하위 화면과 결제사 반환 경로에서도
   }
 })
 
+test('점포의 발주 추천과 추천 이력은 각각 해당 메뉴만 활성화한다', () => {
+  const store = { id: '9007199254740993', name: '성수점' }
+  const base = `/stores/${store.id}/recommendations`
+  for (const [path, title] of [[base, '발주 추천'], [base + '/history', '추천 이력']]) {
+    const root = renderLayout({ path, store, account: { role: 'OWNER' } })
+    const links = root.querySelectorAll('aside a[aria-current="page"]')
+    assert.deepEqual(Array.from(links, link => [link.getAttribute('href'), link.textContent]), [[path, title]])
+    assert.equal(root.querySelectorAll('aside a[href^="' + base + '"]').length, 2)
+  }
+})
+
 test('점원은 배정 점포의 재고 업무만 바로 열고 대시보드는 권한이 있을 때만 표시한다', () => {
   for (const canViewDashboard of [false, true]) {
     const root = renderLayout({

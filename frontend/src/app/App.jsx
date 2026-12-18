@@ -35,6 +35,7 @@ import { SalesPage } from '../pages/inventory/SalesPage.jsx'
 import { IssuesPage } from '../pages/inventory/IssuesPage.jsx'
 import { StocktakesPage } from '../pages/inventory/StocktakesPage.jsx'
 import { RecommendationsPage } from '../pages/recommendations/RecommendationsPage.jsx'
+import { RecommendationHistoryPage } from '../pages/recommendations/RecommendationHistoryPage.jsx'
 
 const pages = {
   '/': LoginPage,
@@ -50,6 +51,7 @@ const pages = {
 }
 const storePages = {
   recommendations: RecommendationsPage,
+  'recommendations/history': RecommendationHistoryPage,
   orders: OrdersPage,
   dashboard: StoreDashboardPage,
   onboarding: StoreOnboardingGuidePage,
@@ -61,7 +63,7 @@ const storePages = {
   stocktakes: StocktakesPage,
 }
 
-const staffBusinessPath = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations|settings)$/
+const staffBusinessPath = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations(?:\/history)?|settings)$/
 
 /** 현재 경로에 해당하는 페이지를 공통 레이아웃 안에 표시한다. */
 export function App() {
@@ -169,6 +171,15 @@ export function App() {
     }
   }, [auth.error, auth.generation, auth.recovery, auth.status, protectedPath])
   useEffect(() => { if (location.pathname !== path) history.replaceState(null, '', path) }, [path])
+  useEffect(() => {
+    if (!['recommendations', 'recommendations/history'].includes(storeRoute?.screen)) return
+    // 방문 기록 캐시에서 복원하면 최초 진입 절차를 거치지 않아 이전 계정·점포의 추천이 남을 수 있다.
+    function recheckAccess(event) {
+      if (event.persisted) location.reload()
+    }
+    window.addEventListener('pageshow', recheckAccess)
+    return () => window.removeEventListener('pageshow', recheckAccess)
+  }, [storeRoute?.screen])
   useEffect(() => {
     if (authenticatedLanding && auth.account?.role === 'OWNER' && requestedStoreRoute) {
       markStoreSelected(auth.account.accountId, requestedStoreRoute.storeId)

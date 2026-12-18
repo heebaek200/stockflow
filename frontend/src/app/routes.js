@@ -2,7 +2,7 @@
 export function resolveStoreRoute(pathname) {
   const board = resolveHandoverRoute(pathname)
   if (board) return { storeId: board.storeId, screen: 'handover', boardRoute: board }
-  const match = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations|settings)$/.exec(pathname)
+  const match = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations(?:\/history)?|settings)$/.exec(pathname)
   return match ? { storeId: match[1], screen: match[2] } : undefined
 }
 
@@ -85,6 +85,8 @@ export const routes = {
   ownerAccessPath,
   storeDashboard: storeId => `/stores/${storeId}/dashboard`,
   storeItems: storeId => `/stores/${storeId}/items`,
+  storeRecommendations: storeId => `/stores/${storeId}/recommendations`,
+  storeRecommendationHistory: storeId => `/stores/${storeId}/recommendations/history`,
   storeWork: storeId => `/stores/${storeId}/work`,
   storeOnboarding: storeId => `/stores/${storeId}/onboarding`,
   storeSettings: storeId => `/stores/${storeId}/settings`,

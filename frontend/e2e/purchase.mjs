@@ -27,6 +27,14 @@ async function mockPurchase(page, origin) {
     supplierId, orderedOn: '2026-12-' + (16 - i), items: lines.map(([itemId, quantity]) => ({ itemId, quantity })),
   }))
   const writes = []
+  const past = {
+    id: 7, itemId: 77, itemName: '하우스 원두', itemDeletedAt: '2026-12-12T05:00:00Z',
+    calculatedAt: '2026-12-01T05:21:00Z', expectedReceiptOn: '2026-12-02', targetMonth: '2027-01',
+    recommendedQuantity: 1200, unit: 'G', sourceType: 'STORE_HISTORY', dayTypeDemands: [],
+    warnings: ['PRE_RECEIPT_SHORTAGE'], explanation: '저장 당시 소비량 기준입니다.', aiExplanation: null,
+    calculation: { currentStock: 100, expectedCoverageConsumption: 1200, expectedAvailableStock: 0,
+      safetyStock: 0, observedDays: 20, receiptCount: 3, settings: { ...settings, coverageDays: 3 }, sourceKey: null },
+  }
   const pattern = origin + '/api/**'
   const mock = route => {
     const request = route.request()
@@ -34,6 +42,17 @@ async function mockPurchase(page, origin) {
     const reply = data => route.fulfill({ json: { code: 'SUCCESS', data } })
     if (pathname.endsWith('/items/89/reorder-settings')) return reply(settings)
     const method = request.method()
+    if (pathname.endsWith('/items/89/order-trend')) return reply({ unit: 'G', actualOrders: [
+      { month: searchParams.get('fromMonth'), quantity: 0 }, { month: searchParams.get('toMonth'), quantity: 3500 },
+    ] })
+    if (pathname.endsWith('/recommendations/items')) return reply({
+      items: [{ itemId: past.itemId, itemName: past.itemName, itemDeletedAt: past.itemDeletedAt, baseUnit: past.unit }],
+      size: 20, page: 0, totalElements: 1,
+    })
+    if (pathname.endsWith('/recommendations/7')) return reply(past)
+    if (pathname === '/api/stores/21/recommendations' && method === 'GET') {
+      return reply({ items: [past], size: 20, page: 0, totalElements: 1 })
+    }
     if (pathname === '/api/stores/21/recommendations' && method === 'POST') {
       const body = request.postDataJSON()
       writes.push({ pathname, method, body })
@@ -75,13 +94,16 @@ async function mockPurchase(page, origin) {
 }
 
 /** 발주 본문과 점포 메뉴에서 추천으로 이동하고 방문 기록과 현재 표시가 일치하는지 확인한다. */
-async function checkRecommendationLinks(page, origin, width) {
+async function checkRecommendationLinks(page, origin, width, capture) {
   const mobile = width < 1024
+  const menu = page.getByRole('navigation', { name: mobile ? '모바일 점포 메뉴' : '점포 메뉴', exact: true })
+  const openMenu = async () => {
+    if (mobile) await page.getByRole('button', { name: '점포 메뉴 열기' }).click()
+  }
   const screen = async (path, title) => {
     await page.getByRole('heading', { level: 1, name: title, exact: true }).waitFor()
     assert.equal(page.url(), origin + '/stores/21/' + path)
-    if (mobile) await page.getByRole('button', { name: '점포 메뉴 열기' }).click()
-    const menu = page.getByRole('navigation', { name: mobile ? '모바일 점포 메뉴' : '점포 메뉴', exact: true })
+    await openMenu()
     assert.equal(await menu.locator('a[aria-current=page]').getAttribute('href'), '/stores/21/' + path)
     if (mobile) await page.getByRole('button', { name: '메뉴 닫기' }).click()
   }
@@ -96,8 +118,54 @@ async function checkRecommendationLinks(page, origin, width) {
   await screen('recommendations', '발주 추천')
   await page.getByRole('link', { name: '발주 기록 보기' }).click()
   await screen('orders', '발주')
-  if (mobile) await page.getByRole('button', { name: '점포 메뉴 열기' }).click()
-  await page.getByRole('navigation').getByRole('link', { name: '발주 추천', exact: true }).click()
+  await openMenu()
+  await menu.getByRole('link', { name: '발주 추천', exact: true }).click()
+  await screen('recommendations', '발주 추천')
+  const history = () => screen('recommendations/history', '추천 이력')
+  await page.getByRole('main').getByRole('link', { name: '추천 이력' }).click()
+  await history()
+  await page.reload()
+  await history()
+  await page.goBack()
+  await screen('recommendations', '발주 추천')
+  await page.goForward()
+  await history()
+  await page.getByRole('link', { name: '발주 추천으로 돌아가기' }).click()
+  await screen('recommendations', '발주 추천')
+  await openMenu()
+  await menu.getByRole('link', { name: '추천 이력', exact: true }).click()
+  await history()
+  const date = page.locator('[name="fromDate"]')
+  await date.fill('2026-12-01')
+  await page.locator('.recommendation-filters select').selectOption('77')
+  await page.getByRole('button', { name: '라이트 모드' }).click()
+  await page.locator('.recommendation-search p').filter({ hasText: /선택한 품목.*삭제됨.*2:00:00/ }).waitFor()
+  await page.getByRole('heading', { name: /하우스 원두.*삭제됨/ }).waitFor()
+  await capture('history-light')
+  await page.getByRole('button', { name: '상세 보기' }).click()
+  const detail = page.locator('.recommendation-summary')
+  await detail.getByText('1,200 g').waitFor()
+  assert.match(await detail.textContent(), /3일 기준/)
+  await history()
+  await page.getByRole('button', { name: '다크 모드' }).click()
+  assert.equal(await date.inputValue(), '2026-12-01')
+  assert.equal(await page.locator('.recommendation-filters select').inputValue(), '77')
+  await detail.getByText('1,200 g').waitFor()
+  await capture('history-dark')
+  await page.getByRole('button', { name: '상세 닫기' }).click()
+  // 자동화 브라우저의 방문 기록 캐시 설정과 무관하게 복원 이벤트를 검증한다.
+  await page.evaluate(() => {
+    localStorage.setItem('stockflow.selected-store.12', '22')
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  })
+  await page.getByRole('heading', { name: '점포 선택', level: 1 }).waitFor()
+  assert.equal(page.url(), origin + '/stores')
+  assert.equal(await page.locator('.recommendation-record').count(), 0)
+  await page.evaluate(() => localStorage.setItem('stockflow.selected-store.12', '21'))
+  await page.goto(origin + '/stores/21/recommendations/history')
+  await history()
+  await openMenu()
+  await menu.getByRole('link', { name: '발주 추천', exact: true }).click()
   await screen('recommendations', '발주 추천')
 }
 
@@ -192,9 +260,13 @@ export async function checkPurchase({ page, origin, width, shot, noOverflow }) {
     assert.equal(writes[3].body.contact, '영업부 내선 21')
     await capture('suppliers-dark')
 
-    await checkRecommendationLinks(page, origin, width)
+    await checkRecommendationLinks(page, origin, width, capture)
     await page.locator('select[name="itemId"]').selectOption('89')
     await page.locator('.condition-preview').getByText('40%').waitFor()
+    await page.getByRole('img', { name: '실제 발주량 (G)' }).waitFor()
+    const actual = page.getByRole('table', { name: '월별 실제 발주량 상세' })
+    await actual.getByText('0 G', { exact: true }).waitFor()
+    await actual.getByText('3,500 G', { exact: true }).waitFor()
     const date = page.locator('[name="expectedReceiptOn"]')
     const expectedReceiptOn = await date.inputValue()
     await button('라이트 모드').click()
@@ -205,6 +277,8 @@ export async function checkPurchase({ page, origin, width, shot, noOverflow }) {
     await capture('result-light')
     await button('다크 모드').click()
     await capture('result-dark')
+    assert.match(await actual.textContent(), /집계 중/)
+    assert.match(await page.locator('[aria-label="발주 추세의 권장 추가 발주량"]').textContent(), /2,500 G/)
     await page.locator('.recommendation-result summary').click()
     await page.getByText('최근 28일', { exact: false }).waitFor()
     await noOverflow()

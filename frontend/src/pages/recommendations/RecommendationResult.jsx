@@ -4,7 +4,7 @@ import { unitLabels } from '../items/itemDisplay.js'
 import { formatTurnoverMetric as format } from '../../api/turnoverJson.js'
 import { StatusBadge, StatusMessage } from '../../components/ui/StatusMessage.jsx'
 
-const sources = { STORE_HISTORY: '매장 소비 이력', AREA_REFERENCE: '상권 참고량', NONE: '산출 불가' }
+export const sources = { STORE_HISTORY: '매장 소비 이력', AREA_REFERENCE: '상권 참고량', NONE: '산출 불가' }
 const days = { WEEKDAY: '평일', WEEKEND: '주말', PUBLIC_HOLIDAY: '공휴일' }
 const warnings = {
   AREA_ESTIMATE: '상권 참고량을 사용한 추정치입니다. 매장 소비 이력이 충분해지면 매장 이력을 사용합니다.',
@@ -15,16 +15,18 @@ const forecast = { DAILY_AVERAGE: '일평균', MONTHLY_AVERAGE: '월평균' }
 const safety = { DAILY_CONSUMPTION_PERCENT: '일평균 예상 소모량', LEAD_TIME_CONSUMPTION_PERCENT: '납품 소요 기간 예상 소모량' }
 
 /** 서버의 각 수량을 독립적으로 표시하며 합계·권장량·비율을 다시 계산하지 않는다. */
-export function RecommendationResult({ result, itemName }) {
+export function RecommendationResult({ result, itemName, historical = false }) {
   const { calculation: c } = result
   const unit = unitLabels[result.unit] ?? result.unit
   const unavailable = result.recommendedQuantity === null
   const summary = useRef(null)
   useEffect(() => {
+    // 과거 이력은 펼친 행의 버튼에서 계속 조작할 수 있도록 포커스를 유지한다.
+    if (historical) return
     // 모바일에서는 입력 카드 아래에 생긴 결과를 바로 읽을 수 있게 한다.
     summary.current?.focus({ preventScroll: true })
     summary.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [result])
+  }, [result, historical])
 
   return <section className="recommendation-result" aria-label="발주 추천 결과">
     <div className="recommendation-summary" ref={summary} tabIndex={-1}>
@@ -36,7 +38,8 @@ export function RecommendationResult({ result, itemName }) {
       <p className="text-3xl font-extrabold tracking-tight text-accent" aria-label="권장 추가 발주량">
         {unavailable ? '—' : `${format(result.recommendedQuantity)} ${unit}`}
       </p>
-      <p className="text-[13px] text-muted">예정 입고일 {result.expectedReceiptOn}{c && `부터 ${c.settings.coverageDays}일 기준`}</p>
+      <p className="text-[13px] text-muted">예정 입고일 {result.expectedReceiptOn}{c && `부터 ${c.settings.coverageDays}일 기준`}
+        {historical && ` · 산정 당시 기준 단위 ${result.unit}`}</p>
       {unavailable && <p>산출 불가 · 서버 기본 설명에서 사유를 확인해 주세요.</p>}
       {String(result.recommendedQuantity) === '0' && <p>현재 조건에서는 추가 발주가 필요하지 않습니다.</p>}
     </div>

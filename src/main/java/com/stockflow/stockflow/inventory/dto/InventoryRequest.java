@@ -1,7 +1,6 @@
 package com.stockflow.stockflow.inventory.dto;
 
-import com.stockflow.stockflow._core.error.BusinessException;
-import com.stockflow.stockflow._core.error.ErrorCode;
+import com.stockflow.stockflow._core.validation.JsonInput;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.inventory.enums.InventoryUnit;
@@ -44,36 +43,32 @@ public final class InventoryRequest {
 
         /** 초기 수량은 필수이며 0도 유효하다. */
         public long validatedQuantity() {
-            Long value = nonNegativeInteger(quantity, "quantity");
-            if (value == null) {
-                throw new InvalidFieldException("quantity", FieldErrorCode.REQUIRED,
-                        "초기 수량을 입력해 주세요.");
-            }
-            return value;
+            // 초기 재고는 반드시 입력해야 하며 수량 0도 정상적으로 허용한다.
+            JsonInput.required(quantity, "quantity", false,
+                    "초기 수량을 입력해 주세요.");
+
+            return nonNegativeInteger(quantity, "quantity");
         }
     }
 
-    /** 필드가 요청에 포함됐는지 확인한다. JSON null은 허용한다. */
+    /** 필드 누락은 거절하고 명시적인 JSON null은 허용한다. */
     private static Long requiredNullableInteger(JsonNode value, String field) {
-        if (value == null || value.isMissingNode()) {
-            throw new InvalidFieldException(field, FieldErrorCode.REQUIRED,
-                    "필드를 포함해 주세요. 값이 없으면 null을 지정할 수 있습니다.");
+
+        // 판매 단가와 경고 기준은 필수 필드이지만 값은 비울 수 있다.
+        JsonInput.required(value, field, true,
+                "필드를 포함해 주세요. 값이 없으면 null을 지정할 수 있습니다.");
+
+        // 명시적인 null은 기존 설정을 해제하는 의미로 전달한다.
+        if (value.isNull()) {
+            return null;
         }
+
         return nonNegativeInteger(value, field);
     }
 
-    /** null을 허용하는 필드의 값이 있으면 음이 아닌 64비트 정수인지 검사한다. */
-    private static Long nonNegativeInteger(JsonNode value, String field) {
-        if (value == null || value.isNull()) {
-            return null;
-        }
-        if (!value.isIntegralNumber()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-        if (!value.canConvertToLong() || value.longValue() < 0) {
-            throw new InvalidFieldException(field, FieldErrorCode.OUT_OF_RANGE,
-                    "0 이상인 64비트 정수를 입력해 주세요.");
-        }
-        return value.longValue();
+    /** 품목 설정과 초기 재고에 사용하는 0 이상의 정수를 검사한다. */
+    private static long nonNegativeInteger(JsonNode value, String field) {
+        return JsonInput.integerInRange(value, field, 0, Long.MAX_VALUE,
+                "0 이상인 64비트 정수를 입력해 주세요.");
     }
 }

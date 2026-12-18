@@ -51,7 +51,7 @@ flowchart TD
 | 거래처 | `/suppliers` | PUR-001 | 점주 | 거래처 등록·수정·삭제 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/suppliers.html) |
 | 발주 | `/stores/:storeId/orders` | PUR-001 | 점주 | 거래처와 품목별 발주 기록 등록·수정·삭제 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/orders.html) |
 | 발주 추천 | `/stores/:storeId/recommendations` | REC-001 | 점주 | 요청 조건, 월별 지표, 권장 수량·출처·경고·설명 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/recommendations.html) |
-| 추천 이력 | `/stores/:storeId/recommendations/history` | REC-001 | 점주 | 과거 품목·기간 검색, 상세 계산 근거 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/recommendation-history.html) |
+| 추천 이력 | `/stores/:storeId/recommendations/history` | REC-001 | 점주 | 품목·기간 검색, 상세 계산 근거. 검색·목록·상세에서 삭제 품목은 이름 옆에 삭제 시각(한국)을 표시한다. | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/recommendation-history.html) |
 | 점포 설정 | `/stores/:storeId/settings` | STR-003 · REC-001 · ANA-001 · NTF-001 | 점주 | 점포 정보·시즌·추천·회전율·재고 알림 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/settings.html) |
 | 이용권 결제·환불 | `/billing` | BIL-001 · BIL-002 | 점주 | 카카오페이·토스페이를 선택해 PortOne SDK 결제창을 호출한다. 결제·환불 상태와 이용권 정보를 표시한다. | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/billing.html) |
 | 헤더 알림 | `헤더 패널` | NTF-001 · NTF-002 | 점주 | 미열람 수, 개별·전체 읽음 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/notifications.html) |
@@ -89,8 +89,9 @@ flowchart TD
 | 거래처 | 이름과 연락처를 함께 표시한다. 거래처를 선택하면 상세를 열고 수정 버튼은 편집 창을 바로 연다. |
 | 발주 입력 | 선택한 품목의 현재고를 표시한다. 저장 전 거래처·발주일·품목별 수량을 확인한다. 이력을 조회하거나 수정해도 새 발주 초안을 유지한다. |
 | 발주 이력 | 조회 전용 점주도 품목 검색과 품목 목록 재조회를 이용할 수 있다. 거래처 조회 실패는 품목 검색에 영향을 주지 않는다. 목록·상세에는 품목별 수량과 저장 단위를 표시한다. 수정 폼은 기존 행에 저장 단위, 새 행에 선택 품목의 기준 단위를 표시한다. 저장 단위가 없으면 `단위 확인 불가`를 표시하고 수량 입력을 막는다. |
+| 추천 화면 이동 | 점주는 구매 관리 메뉴와 본문 링크로 발주 추천과 추천 이력을 오간다. 목록에서 상세를 펼쳐도 추천 이력 메뉴를 활성화한다. 점포를 선택하지 않았거나 주소와 선택 점포가 다르면 점포 선택으로 이동한다. |
 | 추천 요청 | 품목과 예정 입고일을 입력한다. 커버 기간·안전재고 비율·최소 주문 수량·발주 단위는 선택 품목의 설정을 표시하고 산정 후에는 계산에 사용된 값으로 표시한다. |
-| 추천 | 월별 매출과 판매량은 서로 다른 단위로 표시한다. 월별 실제 발주와 다음 달 권장 발주를 분리하고, 발주가 없는 월은 0, 추천 산출 불가는 `—`와 사유를 표시한다. 발주 단위 혼합·누락 시 조회 불가 사유와 기간 변경 안내를 표시한다. 현재 월에는 집계 중을 표시한다. 이력에는 당시 계산 근거를 보여 준다. |
+| 추천 | 월별 매출과 판매량은 서로 다른 단위로 표시한다. 발주 추세와 추천 이력은 품목명으로 페이지 검색하며 삭제 품목도 조회할 수 있다. 신규 추천은 활성 품목만 허용한다. 월별 실제 발주와 예정 입고일부터 커버 기간의 권장 추가 발주량을 구분하고 다음 달은 수요 계획 대상 월로 표시한다. 발주가 없는 월은 0, 추천 산출 불가는 `—`와 사유를 표시한다. 발주 단위 혼합·누락 시 조회 불가 사유와 기간 변경 안내를 표시한다. 현재 월에는 집계 중을 표시한다. 이력에는 산정 당시의 계산 근거를 보여 준다. |
 | 알림 | 종 아이콘과 패널에 전체 미열람 수를 표시한다. 제목으로 해당 점포의 품목·재고 또는 이용권 결제로 이동하며, 읽음 처리는 개별·전체 버튼으로 구분한다. 화면 모드를 바꿔도 열린 패널과 현재 페이지를 유지한다. |
 | 결제 내역 | 현재 이용권과 구매 조건을 구분한다. 결제·환불 상태는 데스크톱에서 표로, 모바일에서 결제별로 묶어 표시한다. 상세 창에서 이용권 기간과 환불 자격을 확인한다. |
 | 환불 확인 | 신규 환불은 결제 번호·결제사·금액을 표시한 확인창에서 취소에 먼저 포커스를 둔다. 미확정 건은 같은 요청으로 재확인한다. 브라우저 저장소를 읽을 수 없으면 상세 조회만 허용하고 환불 요청을 막는다. |

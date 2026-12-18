@@ -1,8 +1,7 @@
 package com.stockflow.stockflow.recommendation.controller;
 
 import com.stockflow.stockflow._core.error.ApiResponse;
-import com.stockflow.stockflow._core.error.FieldErrorCode;
-import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.validation.RequestParameter;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.recommendation.dto.RecommendationRequest;
 import com.stockflow.stockflow.recommendation.dto.RecommendationResponse;
@@ -39,12 +38,7 @@ public class RecommendationApiController {
             @RequestBody JsonNode body) {
 
         // 점포 ID는 API 계약에 따라 양의 64비트 정수만 허용한다.
-        if (storeId < 1) {
-            throw new InvalidFieldException(
-                    "storeId",
-                    FieldErrorCode.OUT_OF_RANGE,
-                    "양의 점포 ID를 입력해 주세요.");
-        }
+        RequestParameter.requirePositiveId("storeId", storeId, "양의 점포 ID를 입력해 주세요.");
 
         // 기존 요청 DTO에서 품목 ID와 예정 입고일을 검증한다.
         // JSON 입력 타입과 날짜 형식, 실제 존재하는 날짜인지 확인한다.

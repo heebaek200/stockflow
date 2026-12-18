@@ -54,7 +54,8 @@ function storeGroups(storeId, staff) {
     inventory,
     { title: '구매 관리', links: [
       { label: '발주', href: base + '/orders', icon: 'cart' },
-      { label: '발주 추천', href: base + '/recommendations', icon: 'spark' },
+      { label: '발주 추천', href: routes.storeRecommendations(storeId), icon: 'spark' },
+      { label: '추천 이력', href: routes.storeRecommendationHistory(storeId), icon: 'list' },
       { label: '거래처', href: routes.suppliers, icon: 'truck' },
     ] },
     { title: '점포 관리', links: [
