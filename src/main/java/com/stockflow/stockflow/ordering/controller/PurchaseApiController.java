@@ -1,10 +1,10 @@
 package com.stockflow.stockflow.ordering.controller;
 
-import com.stockflow.stockflow._core.error.*;
+import com.stockflow.stockflow._core.error.ApiResponse;
 import com.stockflow.stockflow._core.pagination.PaginationRequest;
+import com.stockflow.stockflow._core.validation.RequestParameter;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.ordering.service.PurchaseService;
-import com.stockflow.stockflow.ordering.service.PurchaseValidation;
 
 import java.time.LocalDate;
 
@@ -25,15 +25,16 @@ public class PurchaseApiController {
         this.service = service;
     }
 
+    /** 거래처·점포·발주 경로 ID에 기존 발주 API의 오류 문구를 사용한다. */
     private static void positive(String field, long value) {
-        if (value <= 0) PurchaseValidation.fail(field, FieldErrorCode.OUT_OF_RANGE);
+        RequestParameter.requirePositiveId(field, value, "입력값을 확인해 주세요.");
     }
 
     /** 소유 거래처 목록을 조회한다. */
     @GetMapping("/suppliers")
     public ApiResponse<?> suppliers(@AuthenticationPrincipal AccountPrincipal user,
                                     @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page, @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
-        var pagination = new PaginationRequest(page, size);
+        PaginationRequest pagination = new PaginationRequest(page, size);
         return ApiResponse.success(200, service.suppliers(user, pagination));
     }
 
@@ -74,7 +75,7 @@ public class PurchaseApiController {
                                  @RequestParam(required = false) LocalDate fromDate, @RequestParam(required = false) LocalDate toDate,
                                  @RequestParam(required = false) Long itemId) {
         positive("storeId", storeId);
-        var pagination = new PaginationRequest(page, size);
+        PaginationRequest pagination = new PaginationRequest(page, size);
         return ApiResponse.success(200, service.orders(user, storeId, fromDate, toDate, itemId, pagination));
     }
 

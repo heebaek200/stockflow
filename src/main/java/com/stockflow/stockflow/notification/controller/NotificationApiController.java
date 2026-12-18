@@ -1,9 +1,8 @@
 package com.stockflow.stockflow.notification.controller;
 
 import com.stockflow.stockflow._core.error.ApiResponse;
-import com.stockflow.stockflow._core.error.FieldErrorCode;
-import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow._core.pagination.PaginationRequest;
+import com.stockflow.stockflow._core.validation.RequestParameter;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.notification.dto.NotificationResponse;
 import com.stockflow.stockflow.notification.service.NotificationService;
@@ -39,10 +38,9 @@ public class NotificationApiController {
     public ApiResponse<NotificationResponse.Read> read(
             @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable("notificationId") long notificationId) {
-        if (notificationId <= 0) {
-            throw new InvalidFieldException("notificationId", FieldErrorCode.OUT_OF_RANGE,
-                    "알림 ID는 양의 정수여야 합니다.");
-        }
+        // 개별 읽음 처리 전에 알림 ID의 허용 범위를 검사한다.
+        RequestParameter.requirePositiveId(
+                "notificationId", notificationId, "알림 ID는 양의 정수여야 합니다.");
         return ApiResponse.success(200, notifications.read(principal, notificationId));
     }
 

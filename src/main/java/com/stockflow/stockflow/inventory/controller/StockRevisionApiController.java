@@ -1,7 +1,8 @@
 package com.stockflow.stockflow.inventory.controller;
 
+import static com.stockflow.stockflow._core.validation.RequestParameter.requirePositiveId;
+
 import com.stockflow.stockflow._core.error.ApiResponse;
-import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.inventory.dto.StockRevisionRequest;
@@ -132,13 +133,5 @@ public class StockRevisionApiController {
     private static ResponseEntity<ApiResponse<StockRevisionResponse.Applied>> created(
             StockRevisionResponse.Applied result) {
         return ResponseEntity.status(201).body(ApiResponse.success(201, result));
-    }
-
-    /** 정수로 해석된 경로 ID가 0 이하이면 해당 필드의 범위 오류를 반환한다. */
-    private static void requirePositiveId(String field, long id) {
-        if (id < 1) {
-            throw new InvalidFieldException(field, FieldErrorCode.OUT_OF_RANGE,
-                    "양의 ID를 입력해 주세요.");
-        }
     }
 }

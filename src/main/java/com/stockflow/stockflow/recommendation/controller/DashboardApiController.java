@@ -1,8 +1,7 @@
 package com.stockflow.stockflow.recommendation.controller;
 
 import com.stockflow.stockflow._core.error.ApiResponse;
-import com.stockflow.stockflow._core.error.FieldErrorCode;
-import com.stockflow.stockflow._core.error.InvalidFieldException;
+import com.stockflow.stockflow._core.validation.RequestParameter;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.recommendation.dto.DashboardResponse;
 import com.stockflow.stockflow.recommendation.service.DashboardService;
@@ -21,7 +20,8 @@ public class DashboardApiController {
     public ApiResponse<DashboardResponse> get(@AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable long storeId, @RequestParam(required = false) String fromMonth,
             @RequestParam(required = false) String toMonth) {
-        if (storeId <= 0) throw new InvalidFieldException("storeId", FieldErrorCode.OUT_OF_RANGE, "양의 점포 ID를 입력해 주세요.");
+        // 대시보드 조회 대상 점포 ID를 검사한다.
+        RequestParameter.requirePositiveId("storeId", storeId, "양의 점포 ID를 입력해 주세요.");
         return ApiResponse.success(200, dashboard.get(principal, storeId, fromMonth, toMonth));
     }
 }
