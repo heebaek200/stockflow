@@ -1,0 +1,56 @@
+@layer components {
+  /* 발주와 추천 입력 카드의 관련 화면 이동 동작을 제목 옆에 둔다. */
+  .purchase-link { @apply ml-auto inline-flex min-h-8 items-center gap-1.5 rounded-control px-1 text-[13px] font-semibold text-accent hover:bg-highlight sm:text-sm; }
+  .entry-heading:has(.purchase-link) { @apply py-2; }
+  .purchase-actions { @apply flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4; }
+  .purchase-actions .action { @apply gap-1.5 whitespace-nowrap px-3; }
+  .purchase-actions .action-danger { @apply mr-auto; }
+  .purchase-actions .action svg { @apply hidden min-[435px]:block; }
+  .app-dialog.detail-dialog:has(.order-form) { @apply w-[min(38rem,94vw)] max-w-[94vw]; container-type: inline-size; }
+  .order-fields { @apply grid min-w-0 grid-cols-1 gap-3; }
+  .order-fields > * { @apply min-w-0; }
+  @container (min-width: 410px) {
+    .order-fields { grid-template-columns: minmax(0, 1.3fr) minmax(155px, 1fr); }
+  }
+  @container (max-width: 399px) {
+    .app-dialog .order-form, .app-dialog .order-form .entry-form { @apply gap-3; }
+    .app-dialog .order-form .receipt-line { @apply gap-y-1; }
+    .app-dialog .order-form .receipt-line + .receipt-line { @apply pt-3; }
+    .app-dialog .order-form .purchase-actions { @apply pt-3; }
+    .order-fields select { @apply px-2; }
+  }
+  @media (max-width: 390px) {
+    .app-dialog .purchase-actions .action { @apply flex-auto px-2 text-[13px]; }
+  }
+
+  /* 발주 한 건 안의 모든 품목을 수량과 짝지어 표시한다. */
+  .order-record { @apply relative; }
+  .order-supplier { word-break: keep-all; }
+  @container (max-width: 459px) {
+    .entry-table:has(.order-record) thead th:nth-last-child(2) { @apply w-[28%]; }
+  }
+  .order-record:hover { @apply bg-highlight; }
+  .order-record .entry-open::after { content: ''; @apply absolute inset-0; }
+  .order-record .entry-open:focus-visible::after { @apply ring-2 ring-focus ring-inset; }
+  .order-lines { @apply grid gap-2; overflow-wrap: anywhere; }
+  .order-lines li { @apply grid grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] items-center gap-1.5; }
+  .order-lines strong { @apply text-right; }
+  @container (max-width: 359px) {
+    .order-record .order-lines li { grid-template-columns: minmax(0, 1fr) fit-content(50%); }
+  }
+  .entry-detail .order-lines { @apply gap-0; }
+  .entry-detail .order-lines li { @apply py-2; }
+  .entry-detail .order-lines li + li { @apply border-t border-line; }
+
+  /* 거래처 연락처는 작은 화면에서도 같은 행 안에서 전체를 확인할 수 있다. */
+  .supplier-create { @apply min-h-10 px-3 py-2; }
+  .supplier-list li { @apply flex min-w-0 items-center gap-2 pr-3 sm:pr-5; }
+  .supplier-list li + li { @apply border-t border-line; }
+  .supplier-list li:hover { @apply bg-canvas; }
+  .supplier-info { @apply flex min-w-0 flex-1 items-center gap-3 p-3 text-left text-sm hover:text-accent hover:no-underline sm:px-5; overflow-wrap: anywhere; }
+  .supplier-info .item-glyph { @apply size-9; }
+  .supplier-info small { @apply mt-0.5 block text-[13px] text-muted; }
+  .supplier-info > svg { @apply ml-auto text-muted; }
+  .supplier-list .entry-open { @apply size-10 text-accent; }
+  .supplier-list + .entry-pager { @apply px-3 py-3 sm:px-5; }
+}

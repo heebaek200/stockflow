@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>StockFlow</title>
+  <rect x="1" y="1" width="30" height="30" rx="8" fill="#142b46" stroke="#71dbcb" stroke-width="1.5"/>
+  <path fill="#9bf3df" d="m16 5 11 5.5L16 16 5 10.5Z"/>
+  <path fill="#60dfc5" d="m5 14 11 5.5L27 14v4l-11 5.5L5 18Z"/>
+  <path fill="#fff" d="m5 21 11 5.5L27 21v2l-11 5.5L5 23Z"/>
+</svg>

@@ -1,0 +1,159 @@
+@layer components {
+  /* 점포와 계정 화면은 재고 업무와 같은 카드·입력 컨트롤을 사용한다. */
+  .management-page {
+    @apply grid min-w-0 grid-cols-1 content-start gap-4 sm:gap-5;
+    container-type: inline-size;
+    overflow-wrap: anywhere;
+  }
+  .management-page :is(fieldset, form, .entry-fields > *, .entry-form > *) { min-width: 0; }
+  .management-page [id] { scroll-margin-top: 5rem; }
+  .management-title { @apply flex flex-wrap items-center justify-between gap-2; }
+  .management-title .action { @apply min-h-10 px-3 py-2; }
+  .management-count { @apply ml-auto text-sm font-medium text-muted; }
+  .management-link { @apply inline-flex min-h-10 items-center gap-1.5 rounded-control px-1 text-sm font-semibold text-accent hover:bg-highlight; }
+  .management-hint { @apply text-[13px] font-normal leading-relaxed text-muted; word-break: keep-all; }
+  .management-fields { @apply grid min-w-0 grid-cols-1 items-start gap-3; }
+  .management-fields > * { @apply min-w-0; }
+  .management-actions { @apply flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4; }
+  .management-actions .action { @apply px-3; }
+  .management-options { @apply grid min-w-0 grid-cols-2 gap-2; }
+  .management-options label {
+    @apply flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-control border border-line px-3 py-2 text-sm font-medium;
+    word-break: keep-all;
+  }
+  .management-options input { @apply size-4 shrink-0; }
+  .management-options label:has(:checked) { @apply border-accent bg-highlight text-accent; }
+  .management-options label:has(:disabled) { @apply cursor-default; }
+  @container (min-width: 410px) {
+    .management-fields { @apply grid-cols-2 gap-4; }
+  }
+  @container (max-width: 325px) {
+    .management-options { @apply grid-cols-1; }
+    .management-actions .action-primary { @apply flex-1; }
+  }
+
+  /* 점포 선택과 점원 업무는 3D 장면 없이도 주요 동작을 모두 제공한다. */
+  .store-selection, .store-choices, .task-tiles, .onboarding-grid, .store-basics, .staff-columns {
+    @apply grid min-w-0 grid-cols-1 items-start gap-4;
+  }
+  :root[data-theme="dark"] .management-page .scene-canvas { filter: brightness(.78); }
+  .store-choices { @apply gap-2; }
+  .store-choice { @apply flex min-w-0 items-center gap-2 rounded-panel border border-line pr-3; }
+  .store-choice[data-selected=true] { @apply border-accent bg-highlight; }
+  .store-choice-name { @apply flex min-w-0 flex-1 items-center gap-3 rounded-control p-3 text-left text-sm hover:text-accent hover:no-underline; }
+  .store-choice .action { @apply shrink-0 gap-1 px-2.5; }
+  .store-choice .item-glyph, .task-tiles .item-glyph { @apply size-10; }
+  .store-choice[data-selected=true] .item-glyph { @apply bg-surface; }
+  .task-tiles { @apply items-stretch gap-3; }
+  .task-tiles a {
+    @apply flex min-w-0 items-center gap-3 rounded-panel border border-line bg-surface p-4 shadow-xs hover:border-accent hover:bg-highlight hover:no-underline;
+  }
+  .task-tiles a > svg { @apply ml-auto text-muted; }
+  .task-tiles small { @apply mt-1 block text-[13px] text-muted; }
+  @container (min-width: 490px) {
+    .task-tiles { @apply grid-cols-2; }
+    .store-selection:not(.with-scene) .store-choices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+  }
+  @container (min-width: 790px) {
+    .store-selection.with-scene { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+    .task-tiles { @apply grid-cols-3; }
+    .task-tiles a { @apply min-h-28; }
+    .onboarding-grid { grid-template-columns: minmax(0, 1.9fr) minmax(265px, 1fr); }
+  }
+
+  /* 첫 설정 진행률과 단계별 완료 상태의 기준은 서버 체크리스트다. */
+  .onboarding-notice { @apply flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line bg-surface p-4; }
+  .onboarding-notice p { @apply mt-1; }
+  .onboarding-grid progress { @apply h-2 w-full overflow-hidden rounded-full bg-canvas; appearance: none; }
+  .onboarding-grid progress::-webkit-progress-bar { @apply bg-canvas; }
+  .onboarding-grid progress::-webkit-progress-value { @apply rounded-full bg-primary; }
+  .onboarding-grid progress::-moz-progress-bar { @apply rounded-full bg-primary; }
+  .setup-steps li { @apply grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 py-4; }
+  .setup-steps li + li { @apply border-t border-line; }
+  .setup-steps li:first-child { @apply pt-0; }
+  .setup-steps li:last-child { @apply pb-0; }
+  .step-symbol { @apply grid size-8 place-items-center rounded-full bg-canvas text-sm font-bold text-muted; }
+  .step-symbol[data-complete=true] { @apply bg-highlight text-accent; }
+  .step-tools { @apply col-span-full flex flex-wrap items-center justify-end gap-2; }
+  .step-tools .action { @apply px-3; }
+  .template-list { @apply grid gap-2; }
+  .template-list li { @apply rounded-control bg-canvas p-3 text-sm; }
+  .template-list span { @apply mt-1 block text-[13px] text-muted; }
+  @container (min-width: 560px) {
+    .setup-steps li { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .step-tools { @apply col-auto; }
+    .template-list { @apply grid-cols-3; }
+  }
+
+  /* 설정 바로가기는 같은 화면 안에서 이동해 아직 저장하지 않은 폼을 유지한다. */
+  .settings-nav { @apply flex flex-wrap items-center gap-1 rounded-panel border border-line bg-surface p-1.5 shadow-xs; }
+  .settings-nav a { @apply inline-flex min-h-10 items-center justify-center gap-1.5 rounded-control px-3 text-sm font-semibold hover:bg-highlight hover:text-accent hover:no-underline; }
+  .settings-nav svg { @apply text-accent; }
+  .store-settings .entry-card:target { @apply border-accent; }
+  .store-basics { @apply items-stretch; }
+  .store-basics .entry-card { @apply grid grid-rows-[auto_1fr]; }
+  .store-basics form { @apply content-between; }
+  .settings-tools { @apply flex flex-wrap gap-2; }
+  .settings-tools .action { @apply px-3; }
+  .season-row { @apply grid min-w-0 grid-cols-[1fr_auto] items-center gap-3 rounded-control bg-canvas p-3; }
+  .season-row > .action { @apply col-start-2 row-start-1 min-h-10 px-3 py-1.5; }
+  .season-fields { @apply col-span-full grid min-w-0 grid-cols-2 items-start gap-3; }
+  .season-fields > div { @apply min-w-0; }
+  .season-fields > div:first-child { @apply col-span-full; }
+  @container (max-width: 450px) {
+    .settings-tools .action { @apply flex-auto; }
+    .settings-nav a { @apply flex-auto px-2 text-[13px]; }
+    .store-settings .entry-heading .management-link { @apply min-h-7 text-xs; }
+  }
+  @container (min-width: 720px) {
+    .season-fields { grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr)); }
+    .season-fields > div:first-child { @apply col-auto; }
+    .reorder-fields { @apply grid-cols-3; }
+  }
+  @container (min-width: 850px) {
+    .store-basics { @apply grid-cols-2; }
+  }
+
+  /* 계정 생성과 점포별 배정은 별도의 작업으로 구분한다. */
+  .staff-filter { @apply flex flex-wrap items-end gap-2; }
+  .staff-filter label { @apply flex-1; }
+  .staff-filter .action { @apply gap-1.5 px-3; }
+  .staff-members article { @apply grid min-w-0 gap-3 border-t border-line py-4; }
+  .staff-members article:last-child { @apply pb-0; }
+  .staff-identity { @apply flex flex-wrap items-center gap-2.5; }
+  .staff-identity .item-glyph { @apply size-10; }
+  .staff-identity > div { @apply flex-1; }
+  .staff-permissions { @apply grid min-w-0 grid-cols-1 gap-3; }
+  .staff-controls { @apply flex flex-wrap justify-end gap-2; }
+  .staff-controls .action { @apply min-h-10 px-3 py-2; }
+  .staff-controls .action[aria-haspopup] { @apply mr-auto; }
+  @container (min-width: 780px) {
+    .staff-columns { grid-template-columns: minmax(0, 1.4fr) minmax(326px, 1fr); }
+    .staff-jump { @apply hidden; }
+  }
+  @container (max-width: 335px) {
+    .staff-controls { @apply gap-1.5; }
+    .staff-controls .action { @apply flex-auto px-2 text-[13px]; }
+    .staff-filter .action { @apply px-2 text-[13px]; }
+    .staff-filter .action svg { @apply hidden; }
+  }
+
+  /* 로그인·가입·내 계정은 같은 폭과 버튼 간격을 사용한다. */
+  .account-identity { @apply flex items-center gap-3 rounded-control bg-canvas p-4; }
+  .account-identity strong { @apply min-w-0 flex-1 text-lg; }
+  .account-identity .item-glyph { @apply size-11 rounded-full text-lg font-bold; }
+  .account-facts > div, .account-links a { @apply flex min-h-12 items-center justify-between gap-3 border-b border-line py-2 text-sm; }
+  .account-facts dt { @apply shrink-0 text-muted; }
+  .account-facts dd { @apply text-right font-semibold; }
+  .account-links a { @apply justify-start rounded-control border-none px-2 font-semibold hover:bg-highlight hover:no-underline; }
+  .account-links svg { @apply text-accent; }
+  .account-links svg:last-child { @apply ml-auto text-muted; }
+  .account-types { @apply grid grid-cols-2 gap-1 rounded-panel bg-canvas p-1; }
+  .account-types .action { @apply border-transparent; }
+  .account-types .action[aria-pressed=false] { @apply bg-transparent text-muted; }
+  .account-types .action[aria-pressed=true] { @apply border-line bg-surface text-accent shadow-xs; }
+  .auth-submit, .social-buttons { @apply flex flex-wrap gap-2; }
+  .auth-submit .action, .social-buttons .action { @apply flex-auto px-2; }
+  .social-buttons { @apply border-t border-line pt-4; }
+  .auth-entry .entry-fields form { @apply grid min-w-0 grid-cols-1 gap-4; }
+}

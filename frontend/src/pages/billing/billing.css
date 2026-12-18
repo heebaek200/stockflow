@@ -1,0 +1,72 @@
+@layer components {
+  /* 서버에서 확인한 이용권과 결제할 상품을 별도 카드로 구분한다. */
+  .billing-page, .billing-summary, .billing-detail { @apply grid min-w-0 grid-cols-1 gap-4; }
+  .billing-page { @apply sm:gap-5; container-type: inline-size; }
+  .billing-summary .entry-card { @apply grid grid-rows-[auto_1fr]; }
+  .billing-summary .entry-fields { @apply content-between; }
+  .billing-value { @apply flex items-center justify-between gap-2; }
+  .billing-value strong { @apply text-2xl tracking-tight; }
+  .billing-value span { @apply grid size-10 shrink-0 place-items-center rounded-full; }
+  .billing-price { @apply ml-auto text-xl font-bold tracking-tight text-accent; }
+  .billing-hint { @apply text-[13px] leading-relaxed text-muted; word-break: keep-all; }
+  .billing-methods { @apply grid min-w-0 grid-cols-2 gap-2; }
+  .billing-methods label { @apply flex min-h-11 items-center justify-center gap-2 rounded-control border border-line px-1.5 py-2 text-sm font-semibold; }
+  .billing-methods label:has(:enabled) { @apply cursor-pointer hover:border-accent; }
+  .billing-methods label:has(:checked) { @apply border-accent bg-highlight text-accent; }
+  .billing-methods input { @apply size-4 shrink-0; }
+  @container (min-width: 660px) {
+    .billing-summary { @apply grid-cols-2; }
+  }
+
+  /* 결제 정보와 환불 상태는 한 행에 묶고, 작은 화면에서는 같은 행을 세로로 읽는다. */
+  .billing-history .entry-heading { @apply gap-y-1; }
+  .billing-history .entry-heading .action { @apply ml-auto gap-1.5; }
+  .billing-history .action { @apply min-h-10 px-2 py-2 text-[13px]; }
+  .billing-history [role=status] { word-break: keep-all; }
+  .billing-count { @apply text-xs font-medium text-muted; }
+  .billing-table { @apply w-full table-fixed text-left text-sm; }
+  .billing-table th, .billing-table td { @apply px-2 py-3; }
+  .billing-table thead { @apply text-[13px]; }
+  .billing-table thead th:first-child { @apply w-[18%]; }
+  .billing-table thead th:nth-child(2) { @apply w-[14%]; }
+  .billing-table thead th:nth-child(3) { @apply w-[24%]; }
+  .billing-table thead th:last-child { @apply w-28; }
+  .billing-table tbody tr { @apply border-t border-line; }
+  .billing-amount { @apply text-right font-bold; }
+  .billing-period { @apply text-[13px] leading-5 text-muted; }
+  .billing-period > span { @apply hidden; }
+  .billing-period time { @apply whitespace-nowrap; }
+  .billing-open { @apply text-right; }
+  .billing-open .action { @apply gap-1; }
+  .billing-status .action { @apply text-xs; }
+  @container (max-width: 675px) {
+    .billing-table, .billing-table tbody { @apply block; }
+    .billing-table thead { @apply sr-only; }
+    .billing-table tr { @apply grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 py-4; }
+    .billing-table tbody tr:first-child { @apply border-none pt-0; }
+    .billing-table tr:last-child { @apply pb-0; }
+    .billing-table th, .billing-table td { @apply p-0; }
+    .billing-amount { @apply text-base; }
+    .billing-status { @apply col-start-1 row-start-2; }
+    .billing-table .billing-period { @apply col-span-full flex flex-wrap items-start justify-between gap-x-2 gap-y-1 rounded-control bg-canvas px-2.5 py-2; }
+    .billing-period > span { @apply block font-semibold; }
+    .billing-period > div { @apply text-right; }
+    .billing-open { @apply col-start-2 row-start-2; }
+  }
+  @container (max-width: 360px) {
+    .billing-history .entry-heading { @apply gap-1.5; }
+    .billing-history .entry-heading .action svg { @apply hidden; }
+    .billing-methods label { @apply gap-1.5 text-[13px]; }
+    .billing-period { @apply text-xs; }
+  }
+
+  /* 선택한 결제 번호·금액·상태를 확인한 뒤 같은 상세에서 환불을 처리한다. */
+  .billing-detail { @apply gap-3 text-sm; }
+  .billing-receipt { @apply grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-panel bg-canvas p-4; }
+  .billing-receipt > span:first-child { @apply col-span-full font-semibold text-muted; }
+  .billing-receipt strong { @apply text-2xl tracking-tight; }
+  .billing-facts { @apply divide-y divide-line border-y border-line text-sm; }
+  .billing-facts > div { @apply flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5; }
+  .billing-facts dt { @apply text-muted; }
+  .billing-facts dd { @apply ml-auto text-right font-semibold; }
+}

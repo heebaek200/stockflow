@@ -114,7 +114,7 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
   }, [scope, retry])
 
   const board = useMemo(() => ready ? {
-    api, categories, base: routes.storeHandover(storeId), title: '인수인계 게시판',
+    api, categories, base: routes.storeHandover(storeId), title: '인수인계 게시판', storeName: visible.store.name,
     disclosure: { role: visible.account.role, scope: `${visible.store.name} 점포 구성원` },
   } : null, [api, ready, visible.account, visible.store, storeId])
   const accessError = ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(visible.error?.code)
@@ -122,13 +122,10 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
     storeId={visible.returnAccount?.staffContext.storeId}
     store={ready ? visible.store : undefined} wide>
     {notice && <StatusMessage error={notice.kind === 'failed'}>{notice.message}</StatusMessage>}
-    {!visible.status || visible.status === 'checking' ? <StatusMessage>점포 접근 상태를 확인하는 중입니다.</StatusMessage> : null}
+    {!visible.status || visible.status === 'checking' ? <StatusMessage kind="loading">점포 접근 상태를 확인하는 중입니다.</StatusMessage> : null}
     {visible.status === 'failed' && (accessError
       ? <AccessErrorPage error={visible.error} account={account} />
       : <div className="space-y-3"><FormError error={visible.error} /><Button onClick={() => setRetry(value => value + 1)}>다시 확인</Button></div>)}
-    {ready && <section className="space-y-5">
-      <p className="whitespace-pre-wrap break-words text-lg font-semibold">{visible.store.name}</p>
-      <OwnerBoardPage key={key} account={visible.account} boardRoute={boardRoute} board={board} />
-    </section>}
+    {ready && <OwnerBoardPage key={key} account={visible.account} boardRoute={boardRoute} board={board} />}
   </AppLayout>
 }

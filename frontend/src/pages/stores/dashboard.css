@@ -1,0 +1,87 @@
+@layer components {
+  /* 조회 기간과 점주 전용 마감 동작을 작은 화면에서는 제목 아래에 배치한다. */
+  .dashboard-toolbar { @apply flex flex-wrap items-center justify-between gap-3; }
+  .dashboard-tools { @apply flex w-full flex-wrap gap-2 sm:w-auto; }
+  .dashboard-tools .action { @apply min-h-10 flex-auto gap-1.5 px-2 py-2 text-[13px] sm:px-3 sm:text-sm; }
+  .dashboard-tools .action-secondary { @apply border-line; }
+  .dashboard-tools .action:only-child { @apply flex-none; }
+  .dashboard-tools .action:hover { @apply border-accent; }
+
+  /* 월별 실적과 현재 재고의 명칭, 색, 보조 설명을 함께 제공한다. */
+  .dashboard-metric { @apply relative content-between text-[13px] sm:text-sm; container-type: inline-size; overflow-wrap: anywhere; }
+  .dashboard-metric strong { font-size: clamp(1.125rem, 14.5cqi, 1.75rem); line-height: 1.28; }
+  .dashboard-metric strong[data-long=true] { font-size: clamp(1rem, 10.5cqi, 1.5rem); }
+  .dashboard-metric[data-tone=sales] { --tone: var(--color-info); --tint: var(--color-info-soft); }
+  .dashboard-metric[data-tone=items] { --tone: var(--color-excess); --tint: var(--color-excess-soft); }
+  .dashboard-metric[data-tone=shortage] { --tone: var(--color-warning); --tint: var(--color-warning-soft); }
+  .dashboard-metric:not([data-tone=shortage]) > span:last-of-type { @apply text-muted; }
+  .dashboard-spark { @apply pointer-events-none absolute right-4 bottom-3 hidden w-[26%] xl:block; }
+  .dashboard-metric strong[data-long=true] ~ .dashboard-spark { @apply hidden; }
+
+  /* 차트와 판매 순위는 두 열을 유지할 수 있는 너비에서만 나란히 표시한다. */
+  .dashboard-graphs { @apply grid min-w-0 grid-cols-1 gap-4 min-[816px]:grid-cols-[minmax(0,1.7fr)_minmax(18rem,1fr)]; }
+  .dashboard-panel { @apply min-w-0 rounded-panel border border-line bg-surface shadow-xs; }
+  .dashboard-heading { @apply flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 sm:gap-x-3 sm:px-5; }
+  .dashboard-heading h2, .dashboard-series { @apply min-w-0 text-sm font-bold sm:text-base; }
+  .dashboard-heading > span { @apply text-xs text-muted sm:text-[13px]; }
+  .dashboard-heading .field { @apply min-h-9 w-auto rounded-control px-2 py-1.5 text-[13px]; }
+  .dashboard-series { @apply relative flex max-w-full; }
+  .dashboard-series select {
+    @apply min-h-9 max-w-full cursor-pointer appearance-none truncate rounded-control pr-5;
+    field-sizing: content;
+  }
+  .dashboard-series select:hover { @apply text-accent; }
+  .dashboard-series svg { @apply pointer-events-none absolute top-1/2 right-0 -translate-y-1/2; }
+  .dashboard-legend { @apply flex flex-wrap items-center gap-2 text-xs text-muted sm:gap-3; }
+  .dashboard-legend span { @apply inline-flex items-center gap-1.5; }
+  .dashboard-legend span::before { content: ''; @apply size-2.5 rounded-[3px] bg-plot; }
+  .dashboard-legend span + span::before { @apply bg-plot-previous; }
+  .dashboard-plot { @apply h-[210px] overflow-x-auto px-3 pt-2 pb-3 sm:px-5; }
+  .dashboard-data :is(th, td) { @apply border-b border-line px-2 py-2.5; }
+  .dashboard-data th { @apply font-semibold; }
+  .dashboard-data tr > :first-child { @apply text-left; }
+  .detail-dialog:has(.dashboard-data) { @apply w-[min(48rem,94vw)]; }
+
+  /* 품목명, 비율 막대, 원본 수량은 순위에 관계없이 같은 위치에 맞춘다. */
+  .dashboard-ranking { @apply grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(3rem,auto)] gap-x-2 px-2 pb-2 sm:px-4; }
+  @media (max-width: 350px), (min-width: 816px) and (max-width: 1170px) {
+    .dashboard-ranking { @apply grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(3rem,auto)] gap-x-1 px-2; }
+  }
+  .dashboard-ranking li, .dashboard-ranking li > * { @apply col-span-full grid grid-cols-subgrid; }
+  .dashboard-ranking li > * {
+    @apply min-h-10 items-center rounded-control p-1 text-left text-[13px] font-semibold sm:text-sm;
+    overflow-wrap: anywhere;
+  }
+  .dashboard-ranking button:hover { @apply bg-canvas text-accent no-underline; }
+  .dashboard-ranking strong { @apply min-w-0; max-width: 7rem; }
+  .dashboard-ranking li > * > span:first-child span { @apply min-w-0; }
+
+  /* 모바일은 유형과 계산 근거를 상세 창에서 제공하고 품목과 회전율의 동작을 구분한다. */
+  .turnover-table tr > :first-child { @apply w-[32%] md:w-[26%]; }
+  .turnover-table tr > :last-child { @apply w-[4.4rem] sm:w-[6rem]; }
+  .turnover-table th, .turnover-table td { @apply px-1 py-2 sm:px-2.5; }
+  .turnover-table thead th:nth-child(4) { @apply md:w-[15%]; }
+  .turnover-table thead th:nth-child(6) { @apply md:w-[14%]; }
+  .turnover-table tbody tr:nth-child(even):not(:hover) { background: color-mix(in srgb, var(--color-canvas) 35%, transparent); }
+  .turnover-table button { @apply min-h-11; }
+  .turnover-table .turnover-value { @apply py-0 pl-1; }
+  .turnover-table .turnover-link { @apply justify-end gap-0.5 text-right font-semibold text-accent; }
+  .turnover-wait { @apply text-xs; }
+  @media (max-width: 767px) {
+    .turnover-table .item-glyph { @apply hidden; }
+    .turnover-table .stock-badge { @apply px-1.5; }
+  }
+  @media (max-width: 374px) {
+    .dashboard-heading { @apply gap-x-1.5 px-2; }
+    .dashboard-heading .field { @apply px-0.5 text-xs; }
+    .dashboard-metric { @apply px-2 text-xs; }
+    .dashboard-heading h2 { @apply text-[13px]; }
+    .dashboard-heading > span { @apply text-[11px]; }
+    .dashboard-metric .item-glyph { @apply size-5; }
+    .dashboard-tools .action { @apply gap-1 px-1.5 text-xs; }
+    .turnover-table { @apply text-xs; }
+    .turnover-table tr > :first-child { @apply w-[35%]; }
+    .turnover-table tr > :last-child { @apply w-15; }
+    .turnover-table .turnover-link svg { @apply hidden; }
+  }
+}

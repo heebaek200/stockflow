@@ -5,7 +5,7 @@ import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 export function SignupDetails({ errors }) {
   return (
     <>
-      <StatusMessage>이메일을 확인했습니다.</StatusMessage>
+      <StatusMessage kind="success">이메일을 확인했습니다.</StatusMessage>
       <TextField label="점주 이름" name="displayName" autoComplete="name" required maxLength={100}
         error={errors.displayName} />
       <TextField label="비밀번호" type="password" name="password" autoComplete="new-password" required

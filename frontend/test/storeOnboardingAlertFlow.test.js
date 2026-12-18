@@ -61,7 +61,7 @@ test('첫 설정에서 알림 설정 경로를 열고 완료 확인을 저장한
   await render()
 
   const alertLink = [...mountPoint.querySelectorAll('a')].find(link => link.closest('li')?.textContent.includes('알림 기준 설정'))
-  assert.equal(alertLink?.getAttribute('href'), '/stores/21/settings')
+  assert.equal(alertLink?.getAttribute('href'), '/stores/21/settings#stock-alerts')
   assert.match(alertLink.closest('li').textContent, /품목별 기준과 헤더·이메일 알림 시각을 설정합니다/)
 
   const confirmButton = [...mountPoint.querySelectorAll('button')].find(button => button.textContent.includes('설정 확인 완료')

@@ -1,69 +1,131 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { getDashboard } from '../../api/dashboardApi.js'
-import { Button } from '../../components/ui/Button.jsx'
-import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
+import { TextField } from '../../components/forms/TextField.jsx'
+import { Button } from '../../components/ui/Button.jsx'
+import { DetailDialog } from '../../components/ui/DetailDialog.jsx'
+import { Icon } from '../../components/ui/Icon.jsx'
+import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { AccessErrorPage } from '../AccessErrorPage.jsx'
-import { createDashboardRequest, recentMonths } from './dashboardState.js'
+import { ItemWorkspace } from '../items/ItemsPage.jsx'
+import { inventorySummary } from '../items/itemDisplay.js'
+import { createDashboardRequest, previousMonth, recentMonths } from './dashboardState.js'
 import { DashboardMetrics } from './DashboardMetrics.jsx'
-import { TurnoverPanel } from './TurnoverPanel.jsx'
+import { TurnoverTable } from './TurnoverTable.jsx'
 import { UsageClosurePanel } from './UsageClosurePanel.jsx'
+import { isAccessError } from './useTurnover.js'
 
-/** 공통 인증·점포 권한 확인 이후 선택 점포의 월별 통계를 표시한다. */
-export function StoreDashboardPage({ account, storeId, store, onApiError }) {
-  const [fields, setFields] = useState(recentMonths)
-  const [range, setRange] = useState({})
-  const [validation, setValidation] = useState('')
-  const [retry, setRetry] = useState(0)
-  const [turnoverError, setTurnoverError] = useState(null)
-  const reportTurnoverError = useCallback(error => {
-    setTurnoverError(error)
-    onApiError?.(error)
-  }, [onApiError])
-  // 점포나 조회 조건이 바뀐 렌더부터 이전 지표를 숨긴다.
-  const request = useMemo(() => createDashboardRequest((id, filters, signal) => getDashboard(id, { ...filters, signal })), [storeId, range])
+const fetchMonths = (id, filters, signal) => getDashboard(id, { ...filters, signal })
+
+/** 비교 조회 실패가 원래 월별 통계를 지우지 않도록 요청 수명을 구분한다. */
+function useMonths(storeId, range) {
+  const request = useMemo(() => createDashboardRequest(fetchMonths), [storeId, range])
   const state = useSyncExternalStore(request.subscribe, request.getSnapshot, request.getSnapshot)
   useEffect(() => {
-    void request.load(storeId, range)
+    if (range) void request.load(storeId, range)
     return request.cancel
-  }, [request, storeId, range, retry])
-  const denied = ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(state.error?.code)
-  useEffect(() => { if (denied) onApiError?.(state.error) }, [denied, state.error, onApiError])
+  }, [request, storeId, range])
+  return { ...state, retry: () => request.load(storeId, range) }
+}
 
-  function submit(event) {
+/** 조회를 누르기 전까지는 기간 변경을 차트와 순위에 반영하지 않는다. */
+function MonthPicker({ fromMonth, toMonth, onApply, error, recent }) {
+  const [draft, setDraft] = useState()
+  const [validation, setValidation] = useState('')
+  const label = fromMonth.replace('-', '. ') + ' – ' +
+    (fromMonth.slice(0, 4) === toMonth.slice(0, 4) ? toMonth.slice(-2) : toMonth.replace('-', '. '))
+  function apply(event) {
     event.preventDefault()
-    if (!fields.fromMonth || !fields.toMonth || fields.fromMonth > fields.toMonth) {
-      setValidation('시작 월과 종료 월을 함께 입력하고, 시작 월을 종료 월 이전으로 지정해 주세요.')
+    if (!draft.fromMonth || !draft.toMonth || draft.fromMonth > draft.toMonth) {
+      setValidation('시작 월과 종료 월을 함께 입력하고 시작 월을 종료 월 이전으로 지정해 주세요.')
       return
     }
-    setValidation('')
-    setRange({ ...fields })
+    onApply(draft)
+    setDraft(undefined)
   }
-
-  if (denied || turnoverError) return <AccessErrorPage error={turnoverError ?? state.error} account={account} />
-  return <section className="space-y-5">
-    <div><h1 className="page-title">{store?.name ?? '점포'} 대시보드</h1>
-      <p className="mt-2 text-sm text-[#5d6f62]">월별 매출과 품목별 순판매량을 확인합니다.</p></div>
-    <section className="panel min-w-0 grid-cols-1 space-y-4" aria-labelledby="monthly-title">
-      <h2 id="monthly-title" className="text-lg font-bold">월별 운영</h2>
-      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-        {['fromMonth', 'toMonth'].map((name, index) => <label key={name} className="grid min-w-0 gap-1 text-sm font-semibold">
-          {index === 0 ? '시작 월' : '종료 월'}<input type="month" required value={fields[name]}
-            className="min-w-0 rounded-lg border border-[#c9d6cb] px-3 py-2"
-            aria-invalid={Boolean(state.error?.fields?.[name])}
-            onChange={event => setFields(current => ({ ...current, [name]: event.target.value }))} />
-          {state.error?.fields?.[name] && <span className="text-sm text-red-700">{state.error.fields[name]}</span>}</label>)}
-        <div className="flex flex-wrap gap-2 sm:col-span-2"><Button type="submit">조회</Button>
-          <Button secondary onClick={() => { setFields(recentMonths()); setRange({}); setValidation('') }}>최근 6개월</Button></div>
+  return <>
+    <Button secondary aria-haspopup="dialog" aria-label={`월별 운영 조회, ${recent ? '최근 6개월, ' : ''}${label}`}
+      onClick={() => { setValidation(''); setDraft({ fromMonth, toMonth }) }}>
+      <Icon name="calendar" size={16} />{label}<Icon name="down" size={14} />
+    </Button>
+    {draft && <DetailDialog title="월별 운영 조회" onClose={() => setDraft(undefined)}>
+      <form onSubmit={apply} className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {['fromMonth', 'toMonth'].map((name, index) => <TextField key={name} label={index ? '종료 월' : '시작 월'}
+            type="month" min="1000-01" max="9999-12" required value={draft[name]} error={error?.fields?.[name]}
+            onChange={event => { setValidation(''); setDraft({ ...draft, [name]: event.target.value }) }} />)}
+        </div>
+        <p className="text-sm text-muted">매출·판매 품목 수와 순위는 종료 월을 기준으로 합니다. 재고와 회전율은 현재 기준입니다.</p>
+        {validation && <StatusMessage error>{validation}</StatusMessage>}
+        <div className="flex justify-end gap-2">
+          <Button secondary onClick={() => { onApply({}); setDraft(undefined) }}>최근 6개월</Button>
+          <Button type="submit">조회</Button>
+        </div>
       </form>
-      {validation && <StatusMessage error>{validation}</StatusMessage>}
-      <p className="text-sm text-[#5d6f62]">조회 기간: {range.fromMonth ? `${range.fromMonth} ~ ${range.toMonth}` : '이번 달 포함 최근 6개월'} · 월 오름차순</p>
-      {state.pending && <StatusMessage>월별 통계를 불러오는 중입니다.</StatusMessage>}
-      {!state.pending && state.error && <div className="space-y-3"><FormError error={state.error} />
-        <Button secondary onClick={() => setRetry(value => value + 1)}>다시 시도</Button></div>}
-      {state.data && <DashboardMetrics months={state.data.months} />}
-    </section>
-    <TurnoverPanel storeId={storeId} account={account} onApiError={reportTurnoverError} />
-    <UsageClosurePanel account={account} storeId={storeId} store={store} />
-  </section>
+    </DetailDialog>}
+  </>
+}
+
+/** 대시보드 권한을 잃으면 차트와 열려 있는 상세까지 함께 닫는다. */
+export function StoreDashboardPage(props) {
+  return <Dashboard key={`${props.storeId}:${props.account?.accountId}:${props.account?.role}`} {...props} />
+}
+
+function Dashboard({ account, storeId, store, onApiError }) {
+  const [range, setRange] = useState({})
+  const [error, setError] = useState(null)
+  const reported = useRef(false)
+  const report = useCallback(failure => {
+    if (!isAccessError(failure) || reported.current) return
+    reported.current = true
+    setError(failure)
+    onApiError?.(failure)
+  }, [onApiError])
+  const current = useMonths(storeId, range)
+  const months = current.data?.months
+  const recent = recentMonths()
+  const fromMonth = months?.[0]?.month ?? range.fromMonth ?? recent.fromMonth
+  const toMonth = months?.at(-1)?.month ?? range.toMonth ?? recent.toMonth
+  const compareRange = useMemo(() => {
+    if (!months?.length || !previousMonth(toMonth)) return null
+    return { fromMonth: previousMonth(fromMonth) ?? '1000-01', toMonth: previousMonth(toMonth) }
+  }, [months, fromMonth, toMonth])
+  const comparison = useMonths(storeId, compareRange)
+  const denied = [current.error, comparison.error].find(isAccessError)
+  useEffect(() => { if (denied) report(denied) }, [denied, report])
+  if (error || denied) return <AccessErrorPage error={error ?? denied} account={account} />
+
+  return <ItemWorkspace account={account} storeId={storeId} onApiError={report}>
+    {({ catalog, onSelect }) => <>
+      <div className="dashboard-toolbar">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="page-title">{store?.name && <span className="sr-only">{store.name} </span>}점포 대시보드</h1>
+          {toMonth === recent.toMonth && <span className="stock-badge">{Number(toMonth.slice(-2))}월 집계 중</span>}
+        </div>
+        <div className="dashboard-tools">
+          <MonthPicker fromMonth={fromMonth} toMonth={toMonth} recent={!range.fromMonth} error={current.error} onApply={setRange} />
+          <UsageClosurePanel account={account} storeId={storeId} store={store} />
+        </div>
+      </div>
+      {current.pending && <StatusMessage kind="loading">월별 통계를 불러오는 중입니다.</StatusMessage>}
+      {current.error && <div className="panel"><FormError error={current.error} />
+        <Button secondary onClick={current.retry}>다시 시도</Button></div>}
+      <DashboardContent storeId={storeId} catalog={catalog} onSelect={onSelect} report={report}
+        months={months} comparison={comparison} endMonth={toMonth} currentMonth={recent.toMonth} />
+    </>}
+  </ItemWorkspace>
+}
+
+/** 카드와 순위, 회전율이 동일한 품목 목록·현재고를 참조한다. */
+function DashboardContent({ storeId, catalog, onSelect, report, months, comparison, endMonth, currentMonth }) {
+  const { items, stocks, error } = catalog
+  useEffect(() => { if (error) report(error) }, [error, report])
+  const summary = useMemo(() => inventorySummary(items, stocks), [items, stocks])
+  const names = useMemo(() => items && new Map(items.map(item => [String(item.id), item.name])), [items])
+  return <>
+    {months && <DashboardMetrics months={months} previous={comparison.data?.months} compareError={comparison.error}
+      retryComparison={comparison.retry} endMonth={endMonth} currentMonth={currentMonth}
+      storeId={storeId} counts={summary.counts} catalogError={error} itemNames={names} onSelect={onSelect} />}
+    <TurnoverTable storeId={storeId} catalog={catalog} summary={summary} onSelect={onSelect} onApiError={report} />
+  </>
 }

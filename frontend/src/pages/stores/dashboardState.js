@@ -8,13 +8,46 @@ export function recentMonths(now = new Date()) {
   return { fromMonth: `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, '0')}`, toMonth: `${year}-${String(month).padStart(2, '0')}` }
 }
 
-/** 품목과 기준 단위를 분리하고 기록 없는 월의 수량을 0으로 표시한다. */
+/** 전년 동월을 API가 지원하는 연도 안에서만 조회한다. */
+export function previousMonth(month) {
+  const year = Number(month.slice(0, 4)) - 1
+  return year >= 1000 ? String(year) + month.slice(4) : undefined
+}
+
+/** 서버가 구분한 품목과 단위를 함께 비교하며 이력이 없는 달은 0으로 채운다. */
 export function salesSeries(months) {
-  const items = new Map()
-  for (const month of months) for (const item of month.itemSales) items.set(`${item.itemId}:${item.unit}`, item)
-  return [...items.values()].map(item => ({ itemId: item.itemId, itemName: item.itemName, unit: item.unit,
-    values: months.map(month => month.itemSales.find(value => value.itemId === item.itemId && value.unit === item.unit)?.quantity ?? 0),
-  }))
+  const series = new Map()
+  months.forEach(({ itemSales }, index) => {
+    for (const { itemId, itemName, unit, quantity } of itemSales) {
+      const key = `${itemId}:${unit}`
+      if (!series.has(key)) series.set(key, { itemId, itemName, unit, values: Array(months.length).fill(0) })
+      series.get(key).values[index] = quantity
+    }
+  })
+  return [...series.values()]
+}
+
+/** 같은 기준 단위 안에서 순판매량이 양수인 품목을 원본 정수로 비교한다. */
+export function topSellers(sales, unit) {
+  return sales.filter(item => item.unit === unit && BigInt(item.quantity) > 0n)
+    .sort((a, b) => BigInt(a.quantity) === BigInt(b.quantity) ? 0 : BigInt(a.quantity) > BigInt(b.quantity) ? -1 : 1)
+    .slice(0, 5)
+}
+
+/** 취소·정정으로 해당 월에 순감소한 품목은 판매 품목 수에 포함하지 않는다. */
+export function soldItemCount(month) {
+  return new Set(month.itemSales.filter(item => BigInt(item.quantity) > 0n).map(item => String(item.itemId))).size
+}
+
+/** 전년 조회가 비어 있거나 실패한 경우와 실제 판매량 0을 구분한다. */
+export function compareSeries(months, previous, item) {
+  const byMonth = new Map(previous?.map(month => [month.month, month]))
+  return months.map(({ month }) => {
+    const row = byMonth.get(previousMonth(month))
+    if (!row) return null
+    if (!item) return row.revenue
+    return row.itemSales.find(sale => String(sale.itemId) === String(item.itemId) && sale.unit === item.unit)?.quantity ?? 0
+  })
 }
 
 /** 새 요청과 화면 종료는 이전 요청의 성공·실패를 모두 무효화한다. */

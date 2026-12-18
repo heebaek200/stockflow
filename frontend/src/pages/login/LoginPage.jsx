@@ -1,3 +1,4 @@
+import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { useState } from 'react'
 import { clearLoginError, signIn } from '../../auth/session.js'
 import { useRequestState } from '../../hooks/useRequestState.js'
@@ -6,7 +7,7 @@ import { LoginForm } from './LoginForm.jsx'
 import { SocialButtons } from '../../components/forms/SocialButtons.jsx'
 import { routes } from '../../app/routes.js'
 
-/** 로그인 역할을 관리하고 인증에 성공하면 내 계정 화면으로 이동한다. */
+/** 로그인 역할을 관리하고 계정별 인증 입력과 소셜 인증 진입을 구분한다. */
 export function LoginPage({ loginDraft, loginError }) {
   const [role, setRole] = useState(loginDraft?.current?.role || 'owner')
   const { pending, error, run, clearError } = useRequestState()
@@ -28,18 +29,17 @@ export function LoginPage({ loginDraft, loginError }) {
   }
 
   return (
-    <section className="space-y-6">
+    <section className="management-page auth-entry">
       <h1 className="page-title">로그인</h1>
-      <AccountTypeTabs role={role} pending={pending} onChange={changeRole} />
-      <div className="panel">
-        <h2 className="text-xl font-bold">{role === 'owner' ? '점주' : '점원'} 로그인</h2>
+      <EntryCard heading={role === 'owner' ? '점주 로그인' : '점원 로그인'} icon="lock">
+        <AccountTypeTabs role={role} pending={pending} onChange={changeRole} />
         <LoginForm key={role} role={role} pending={pending} error={error || loginError} onLogin={login}
           credentials={loginDraft?.current?.role === role ? loginDraft.current.credentials : undefined} />
         {role === 'owner' && <>
-          <a href={routes.signup} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#9cb6a3] bg-white px-4 py-2.5 text-sm font-semibold text-[#204d35] hover:bg-[#f5f7f3]">직접 가입</a>
+          <a href={routes.signup} className="action action-secondary">직접 가입</a>
           <SocialButtons disabled={pending} />
         </>}
-      </div>
+      </EntryCard>
     </section>
   )
 }

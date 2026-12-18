@@ -1,24 +1,47 @@
-import {useState} from 'react'
-import {FormError} from '../../components/forms/FormError.jsx'
-import {TextField} from '../../components/forms/TextField.jsx'
-import {Button} from '../../components/ui/Button.jsx'
+import { useState } from 'react'
+import { FormError } from '../../components/forms/FormError.jsx'
+import { TextField } from '../../components/forms/TextField.jsx'
+import { Button } from '../../components/ui/Button.jsx'
+import { Icon } from '../../components/ui/Icon.jsx'
+import { unitLabels, formatAmount } from '../items/itemDisplay.js'
+import { deductionInput } from './inventoryEntry.js'
 
-/** 사유를 포함한 정정 또는 취소 요청을 보내고 거절 시 입력을 보존한다. */
-export function AdjustmentForm({title, submitLabel = title, initialQuantity, initialAmount, includeAmount = false, onSubmit, onRefresh}) {
+/** 상세 재조회에서 사라지는 취소 사유와 변경 응답의 재고를 해당 기록에만 표시한다. */
+export function RevisionResult({ reason, title, stocks, itemById }) {
+    return <>
+        {reason && <aside className="rounded-control bg-canvas p-3" aria-label={title + ' 사유'}>
+            <h4 className="font-bold">{title} 사유</h4>
+            <p className="mt-1 whitespace-pre-wrap">{reason}</p>
+        </aside>}
+        {stocks?.length > 0 && <section className="rounded-control bg-highlight p-3 text-accent" aria-label="정정·취소 후 현재고">
+            <h4 className="font-bold">현재고</h4>
+            <ul>{stocks.map(stock => <li key={stock.itemId}>
+                {itemById.get(String(stock.itemId))?.name ?? '품목 #' + stock.itemId}
+                {' · '}{formatAmount(stock.quantity, ' ' + (unitLabels[stock.unit] ?? stock.unit))}
+            </li>)}</ul>
+        </section>}
+    </>
+}
+
+/** 권한이 있는 정정·취소만 펼쳐 입력하고, 조회나 저장이 실패하면 사유와 입력값을 유지한다. */
+export function AdjustmentForm({ title, summary = title, submitLabel = title, initialQuantity, initialAmount,
+    includeAmount = false, onSubmit, onRefresh, onBusyChange, unit, warning }) {
     const [quantity, setQuantity] = useState(String(initialQuantity ?? ''))
     const [amount, setAmount] = useState(String(initialAmount ?? ''))
     const [reason, setReason] = useState('')
     const [pending, setPending] = useState(false)
     const [error, setError] = useState()
+    const cancellation = initialQuantity === undefined
 
-    async function submit(event) {
-        event.preventDefault()
+    async function run(refresh) {
         if (pending) return
         setPending(true)
+        onBusyChange(true)
         setError(undefined)
         try {
-            const saved = await onSubmit({quantity, amount, reason: reason.trim()})
-            // 성공한 정정은 서버에 저장한 값으로 폼을 맞추고 사유를 비운다. 재조회 동작은 폼 값을 건드리지 않는다.
+            if (refresh) return await onRefresh()
+            const input = cancellation ? {} : deductionInput(quantity, includeAmount ? amount : undefined)
+            const saved = await onSubmit({ ...input, reason: reason.trim() })
             setQuantity(String(saved?.effectiveQuantity ?? saved?.quantity ?? quantity))
             setAmount(String(saved?.effectiveAmount ?? saved?.amount ?? amount))
             setReason('')
@@ -26,39 +49,30 @@ export function AdjustmentForm({title, submitLabel = title, initialQuantity, ini
             setError(failure)
         } finally {
             setPending(false)
+            onBusyChange(false)
         }
     }
 
-    async function refresh() {
-        if (pending || !onRefresh) return
-        setPending(true)
-        try {
-            await onRefresh()
-            setError(undefined)
-        } catch (failure) {
-            setError(failure)
-        } finally {
-            setPending(false)
-        }
-    }
-
-    return <form className="grid content-start gap-3 rounded-lg border border-[#dce4dc] p-3" onSubmit={submit}>
-        <h4 className="font-semibold">{title}</h4>
-        {initialQuantity !== undefined && <TextField label="정정 후 수량" name="quantity" type="number" min="1" step="1"
-            required value={quantity} onChange={event => setQuantity(event.target.value)} error={error?.fields?.quantity} disabled={pending} />}
-        {includeAmount && <TextField label="정정 후 실제 판매 금액 (원)" name="amount" type="number" min="0" step="1"
-            required value={amount} onChange={event => setAmount(event.target.value)} error={error?.fields?.amount} disabled={pending} />}
-        <label className="grid gap-1 text-sm font-semibold">사유
-            <textarea name="reason" required minLength="1" maxLength="255" value={reason}
-                onChange={event => setReason(event.target.value)} disabled={pending}
-                aria-invalid={Boolean(error?.fields?.reason)}
-                className="w-full rounded-lg border border-[#c9d6cb] bg-white px-3 py-2.5 outline-offset-2 focus-visible:outline-2 focus-visible:outline-[#326047] disabled:bg-[#edf1ec]" />
-            {error?.fields?.reason && <span className="text-sm font-normal text-[#912f28]">{error.fields.reason}</span>}
-        </label>
-        <FormError error={error} />
-        {error && onRefresh && <Button type="button" secondary disabled={pending} onClick={refresh}>최신 상태 다시 조회</Button>}
-        <div className={initialQuantity === undefined ? 'justify-self-start' : ''}>
-            <Button type="submit" disabled={pending}>{pending ? '처리 중…' : submitLabel}</Button>
-        </div>
-    </form>
+    return <details className={cancellation ? 'entry-revision cancel' : 'entry-revision'}>
+        <summary>{summary}<Icon name="plus" size={16} /></summary>
+        <form onSubmit={event => { event.preventDefault(); void run(false) }}>
+            <h4 className="sr-only">{title}</h4>
+            {warning && <p className="text-danger">{warning}</p>}
+            {!cancellation && <TextField label="정정 후 수량" suffix={unit} name="quantity" type="text" inputMode="numeric"
+                pattern="[0-9]*[1-9][0-9]*" required value={quantity}
+                onChange={event => setQuantity(event.target.value)} error={error?.fields?.quantity} />}
+            {includeAmount && <TextField label="정정 후 실제 판매 금액" suffix="원" name="amount" type="text"
+                inputMode="numeric" pattern="[0-9]+" required value={amount}
+                onChange={event => setAmount(event.target.value)} error={error?.fields?.amount} />}
+            <label className="grid gap-1 font-semibold">사유
+                <textarea name="reason" required minLength="1" maxLength="255" value={reason}
+                    onChange={event => setReason(event.target.value)} aria-invalid={Boolean(error?.fields?.reason)}
+                    className="field font-normal" />
+                {error?.fields?.reason && <span className="font-normal text-danger">{error.fields.reason}</span>}
+            </label>
+            <FormError error={error} />
+            {error && onRefresh && <Button secondary onClick={() => run(true)}>최신 상태 다시 조회</Button>}
+            <Button type="submit" danger={cancellation} disabled={pending || !reason.trim()}>{pending ? '처리 중…' : submitLabel}</Button>
+        </form>
+    </details>
 }

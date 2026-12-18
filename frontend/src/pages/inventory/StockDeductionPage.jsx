@@ -5,21 +5,21 @@ import { TextField } from '../../components/forms/TextField.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
-import { AdjustmentForm } from './AdjustmentForm.jsx'
-import { assertAllPagesAccessible, isMaxPage } from '../../utils/pagination.js'
+import { formatAmount, unitLabels } from '../items/itemDisplay.js'
+import { BalancePreview, EntryActions, EntryCard, EntryLayout, useConfirmEntry } from './EntryLayout.jsx'
+import { canRecordInventory, deductionInput } from './inventoryEntry.js'
+import { SaleHistory } from './SaleHistory.jsx'
+import { IssueHistory } from './IssueHistory.jsx'
+import { assertAllPagesAccessible } from '../../utils/pagination.js'
 
 const pageSize = 20
-const unitLabels = { EA: '개', G: 'g', ML: 'mL' }
-const dateTime = new Intl.DateTimeFormat('ko-KR', {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul',
-})
-const won = new Intl.NumberFormat('ko-KR')
 
-/** 판매와 출고의 공통 입력을 제공하고, 점주에게만 판매 이력을 조회시킨다. */
+/** 판매와 출고의 공통 입력을 제공하고, 점주에게만 판매 또는 선택 품목의 출고 이력을 제공한다. */
 export function StockDeductionPage({ account, storeId, mode }) {
     const isSale = mode === 'sale'
     const isOwner = account?.role === 'OWNER'
-    const canMutateSale = isOwner && account?.ownerContext?.entitlementState === 'ACTIVE'
+    const title = isSale ? '판매' : '출고'
+    const canRecord = canRecordInventory(account, storeId)
     const [itemsState, setItemsState] = useState({ pending: true, items: [] })
     const [itemId, setItemId] = useState('')
     const [stockState, setStockState] = useState({ pending: false })
@@ -32,7 +32,6 @@ export function StockDeductionPage({ account, storeId, mode }) {
     const [historyPage, setHistoryPage] = useState(0)
     const [historyReload, setHistoryReload] = useState(0)
     const [history, setHistory] = useState({})
-    const [draftFilters, setDraftFilters] = useState({ fromDate: '', toDate: '', itemId: '' })
     const [filters, setFilters] = useState({ fromDate: '', toDate: '', itemId: '' })
     const [selectedSaleId, setSelectedSaleId] = useState('')
     const [saleDetailReload, setSaleDetailReload] = useState(0)
@@ -44,6 +43,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
     const saleRefreshControllerRef = useRef()
     const itemIdRef = useRef('')
     const save = useRequestState()
+    const confirm = useConfirmEntry(`${storeId}:${mode}:${itemId}:${canRecord}`)
 
     const eligibleItems = useMemo(() => isSale
         ? itemsState.items.filter(item => item.itemKind === 'RETAIL')
@@ -144,22 +144,39 @@ export function StockDeductionPage({ account, storeId, mode }) {
     function changeItem(event) {
         itemIdRef.current = event.target.value
         setItemId(event.target.value)
+        setStockState({ pending: true })
         setAmountEdited(false)
         setSavedMessage('')
         save.clearError()
     }
 
+    const stock = !stockState.error && !stockState.pending && String(stockState.stock?.itemId) === itemId
+        ? stockState.stock : undefined
+    const shortage = Boolean(stock && /^\d+$/.test(quantity) && BigInt(quantity) > BigInt(stock.quantity))
+
+    function reset() {
+        setQuantity('1')
+        setAmountEdited(false)
+        setLoss(false)
+        setSavedMessage('')
+        save.clearError()
+    }
+
+    /** 확인한 수량과 금액을 그대로 전송하고, 거절된 입력은 다음 시도를 위해 유지한다. */
     async function submit(event) {
         event.preventDefault()
-        if (save.pending || !selectedItem) return
+        if (!canRecord || save.pending || !selectedItem || !stock || shortage) return
         setSavedMessage('')
-        const result = await save.run(() => isSale
-            ? createSale(storeId, {
-                itemId,
-                quantity,
-                amount: amount.trim() === '' ? null : amount.trim(),
-            })
-            : createIssue(storeId, { itemId, quantity, loss }))
+        const input = save.validate(() => deductionInput(quantity, isSale ? amount : undefined))
+        if (!input) return
+        const accepted = await confirm(title, [
+            [selectedItem.name, formatAmount(input.quantity, stock.unit)],
+            isSale ? ['실제 판매 금액', formatAmount(input.amount ?? 0, '원')] : ['출고 구분', loss ? '폐기·분실' : '소비'],
+            ['저장 후 예상 재고', formatAmount(BigInt(stock.quantity) - BigInt(input.quantity), stock.unit)],
+        ])
+        if (!accepted) return
+        const result = await save.run(() => isSale ? createSale(storeId, { itemId, ...input })
+            : createIssue(storeId, { itemId, quantity: input.quantity, loss }))
         if (!result) return
 
         if (result.stock && String(result.stock.itemId) === itemIdRef.current) {
@@ -171,25 +188,23 @@ export function StockDeductionPage({ account, storeId, mode }) {
                 String(stock.itemId) === String(result.stock.itemId)
                     && isStockAtLeastAsNew(result.stock, stock) ? result.stock : stock))
         }
+        reset()
         setSavedMessage(isSale ? '판매를 저장하고 현재고를 갱신했습니다.' : '출고를 저장하고 현재고를 갱신했습니다.')
-        setQuantity('1')
-        if (isSale) {
-            setAmountEdited(false)
-            setHistoryReload(value => value + 1)
-        }
-    }
-
-    function changeFilters(event) {
-        setDraftFilters(current => ({ ...current, [event.target.name]: event.target.value }))
-    }
-
-    function applyFilters(event) {
-        event.preventDefault()
-        selectedSaleIdRef.current = ''
-        setSelectedSaleId('')
-        setSaleDetail({})
         setHistoryPage(0)
-        setFilters({ ...draftFilters })
+        setHistoryReload(value => value + 1)
+    }
+
+    function selectSale(id = '') {
+        selectedSaleIdRef.current = id
+        setSelectedSaleId(id)
+        setSaleDetail({})
+        setSaleMutationStocks([])
+    }
+
+    function applyFilters(next) {
+        selectSale()
+        setHistoryPage(0)
+        setFilters(next)
     }
 
     async function refreshSaleAfterMutation(saleId, result) {
@@ -249,171 +264,69 @@ export function StockDeductionPage({ account, storeId, mode }) {
         await refreshSaleAfterMutation(saleId, result)
     }
 
-    const formError = save.error
-    const shortage = formError?.code === 'INSUFFICIENT_STOCK'
-    const historyResult = history.result
-    const historyFields = history.error?.fields
-    const hasNextPage = historyResult && !isMaxPage(historyPage) && BigInt(historyResult.totalElements) > BigInt((historyPage + 1) * pageSize)
+    const ownerHistory = isSale
+        ? <SaleHistory items={itemsState.items} listing={history} page={historyPage} onPage={setHistoryPage}
+            onSearch={applyFilters} onRetry={() => setHistoryReload(value => value + 1)}
+            selectedId={selectedSaleId} onSelect={selectSale}
+            detail={{ state: saleDetail, stocks: saleMutationStocks, canMutate: canRecord,
+                cancellation: recentSaleCancellationReason, onClose: () => selectSale(),
+                onRetry: () => setSaleDetailReload(value => value + 1), onRefresh: refreshSelectedSale,
+                onCorrect: correctSelectedSale, onCancel: cancelSelectedSale }} />
+        : <IssueHistory key={itemId} storeId={storeId} item={selectedItem} reload={historyReload} />
 
-    return (
-        <section className="space-y-6">
-            <div>
-                <p className="mb-2 text-sm font-semibold tracking-wide text-[#53745d]">INVENTORY</p>
-                <h1 className="page-title">{isSale ? '판매' : '출고'}</h1>
-                <p className="mt-2 text-sm text-[#5d6f62]">{isSale
-                    ? '품목과 수량을 입력해 판매를 기록합니다.'
-                    : '품목과 수량을 입력해 소비 또는 폐기·분실 출고를 기록합니다.'}</p>
-            </div>
-
-            <section className="panel" aria-labelledby="deduction-form-title">
-                <h2 id="deduction-form-title" className="text-xl font-bold">{isSale ? '판매 등록' : '출고 등록'}</h2>
-                {itemsState.pending && <StatusMessage>품목을 불러오는 중입니다.</StatusMessage>}
-                {itemsState.error && <FormError error={itemsState.error} />}
-                {!itemsState.pending && !itemsState.error && eligibleItems.length === 0 && (
-                    <StatusMessage>{isSale ? '판매할 수 있는 활성 판매 품목이 없습니다.' : '출고할 수 있는 활성 품목이 없습니다.'}</StatusMessage>
-                )}
-                {eligibleItems.length > 0 && <form className="grid gap-4 sm:max-w-xl" onSubmit={submit}>
-                    <label className="grid gap-1 text-sm font-semibold">
-                        품목
-                        <select name="itemId" required value={itemId} onChange={changeItem} disabled={save.pending || itemsState.pending}
-                            className="w-full rounded-lg border border-[#c9d6cb] bg-white px-3 py-2.5 outline-offset-2 focus-visible:outline-2 focus-visible:outline-[#326047]">
-                            {eligibleItems.map(item => <option key={item.id} value={String(item.id)}>{item.name} · {unitLabels[item.baseUnit] ?? item.baseUnit}</option>)}
-                        </select>
+    return <EntryLayout title={title} history={isOwner && ownerHistory}>
+        <EntryCard title={title} icon={isSale ? 'receipt' : 'outgoing'}>
+            {itemsState.pending && <StatusMessage kind="loading">품목을 불러오는 중입니다.</StatusMessage>}
+            <FormError error={itemsState.error} />
+            {!itemsState.pending && !itemsState.error && eligibleItems.length === 0 && (
+                <StatusMessage kind="empty">{isSale ? '판매할 수 있는 활성 판매 품목이 없습니다.' : '출고할 수 있는 활성 품목이 없습니다.'}</StatusMessage>
+            )}
+            {!canRecord && <StatusMessage>기록하려면 유효한 이용권이 필요합니다.</StatusMessage>}
+            {eligibleItems.length > 0 && <form className="entry-form" onSubmit={submit}>
+                <label className="grid gap-1.5 font-semibold">품목
+                    <select name="itemId" required value={itemId} onChange={changeItem} disabled={save.pending} className="field">
+                        {eligibleItems.map(item => <option key={item.id} value={String(item.id)}>
+                            {item.name} · {unitLabels[item.baseUnit] ?? item.baseUnit}
+                        </option>)}
+                    </select>
+                </label>
+                <BalancePreview stock={stock} quantity={quantity} label={title} disabled={save.pending}
+                    error={stockState.error} onRefresh={() => setStockRefreshToken(value => value + 1)} />
+                <FormError error={stockState.error} />
+                <TextField label={title + ' 수량'} suffix={unitLabels[selectedItem?.baseUnit]} placeholder="수량 입력"
+                    name="quantity" type="text" inputMode="numeric" pattern="[0-9]+" required error={save.error?.fields?.quantity}
+                    value={quantity} onChange={event => { setQuantity(event.target.value); setSavedMessage(''); save.clearError() }}
+                    disabled={save.pending || !canRecord} />
+                {isSale ? <div>
+                    <TextField label="실제 판매 금액" suffix="원" name="amount" type="text" inputMode="numeric" pattern="[0-9]+"
+                        placeholder="비워 두면 0원" value={amount} error={save.error?.fields?.amount} onChange={event => {
+                            setAmount(event.target.value)
+                            setAmountEdited(true)
+                            setSavedMessage('')
+                            save.clearError()
+                        }} disabled={save.pending || !canRecord} />
+                    <p className="entry-hint">
+                        {selectedItem?.defaultSaleUnitPrice != null && <>예상 금액 <strong>{suggestionLabel(selectedItem, quantity)}</strong> · </>}
+                        금액을 비우면 0원으로 저장됩니다.
+                    </p>
+                </div> : <div>
+                    <label className="flex items-center gap-2 font-semibold">
+                        <input type="checkbox" name="loss" className="size-[18px]" checked={loss}
+                            onChange={event => { setLoss(event.target.checked); setSavedMessage(''); save.clearError() }}
+                            disabled={save.pending || !canRecord} />
+                        폐기·분실 출고로 기록
                     </label>
-                    <div className="rounded-lg bg-[#f5f7f3] p-3 text-sm">
-                        <span>현재고 </span>
-                        <strong>{stockState.pending ? '조회 중' : stockState.error ? '조회 실패' : stockState.stock
-                            ? `${formatInteger(stockState.stock.quantity)} ${unitLabels[stockState.stock.unit] ?? stockState.stock.unit}`
-                            : '확인할 수 없음'}</strong>
-                        {stockState.error && <FormError error={stockState.error} />}
-                    </div>
-                    <TextField label={`수량 (${unitLabels[selectedItem?.baseUnit] ?? selectedItem?.baseUnit ?? '단위'})`}
-                        name="quantity" type="number" inputMode="numeric" min="1" step="1" required
-                        value={quantity} onChange={event => { setQuantity(event.target.value); setSavedMessage(''); save.clearError() }} disabled={save.pending} />
-                    {isSale && <>
-                        <TextField label="실제 판매 금액 (원)" name="amount" type="number" inputMode="numeric" min="0" step="1"
-                            value={amount} onChange={event => {
-                                setAmount(event.target.value)
-                                setAmountEdited(true)
-                                setSavedMessage('')
-                                save.clearError()
-                            }} disabled={save.pending} />
-                        {selectedItem?.defaultSaleUnitPrice != null && <p className="text-sm text-[#5d6f62]">
-                            기본 단가 기준 예상 금액: <strong>{suggestionLabel(selectedItem, quantity)}</strong>. 직접 수정할 수 있고, 금액을 비우면 0원으로 저장됩니다.
-                        </p>}
-                        {selectedItem?.defaultSaleUnitPrice == null && <p className="text-sm text-[#5d6f62]">금액을 비우면 0원으로 저장됩니다.</p>}
-                    </>}
-                    {!isSale && <label className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" checked={loss} onChange={event => setLoss(event.target.checked)} disabled={save.pending} />
-                        폐기·분실 출고로 기록 (선택하지 않으면 소비 출고)
-                    </label>}
-                    {shortage && <StatusMessage error>현재고보다 많은 수량을 입력했어요. 수량을 확인해 주세요. 입력 내용은 그대로 유지됩니다.</StatusMessage>}
-                    <FormError error={formError} />
-                    {savedMessage && <StatusMessage>{savedMessage}</StatusMessage>}
-                    <Button type="submit" disabled={save.pending || !selectedItem || stockState.pending}>
-                        {save.pending ? '저장 중…' : isSale ? '판매 저장' : '출고 저장'}
-                    </Button>
-                </form>}
-            </section>
-
-            {isSale && isOwner && <section className="panel" aria-labelledby="sales-history-title">
-                <div>
-                    <h2 id="sales-history-title" className="text-xl font-bold">판매 이력</h2>
-                    <p className="mt-1 text-sm text-[#5d6f62]">점주 계정에서만 판매 이력과 상세를 확인할 수 있습니다.</p>
-                </div>
-                <form className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" onSubmit={applyFilters}>
-                    <TextField label="기간 시작" name="fromDate" type="date" value={draftFilters.fromDate}
-                        onChange={changeFilters} error={historyFields?.fromDate} />
-                    <div className="[&>div>p]:whitespace-nowrap">
-                        <TextField label="기간 끝" name="toDate" type="date" value={draftFilters.toDate}
-                            onChange={changeFilters} error={historyFields?.toDate} />
-                    </div>
-                    <label className="grid gap-1 text-sm font-semibold">품목
-                        <select name="itemId" value={draftFilters.itemId} onChange={changeFilters}
-                            aria-invalid={Boolean(historyFields?.itemId)}
-                            aria-describedby={historyFields?.itemId ? 'sale-item-filter-error' : undefined}
-                            className="w-full rounded-lg border border-[#c9d6cb] bg-white px-3 py-2.5">
-                            <option value="">전체 품목</option>
-                            {itemsState.items.map(item => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
-                        </select>
-                        {historyFields?.itemId && <span id="sale-item-filter-error" className="font-normal text-[#912f28]">{historyFields.itemId}</span>}
-                    </label>
-                    <div className="flex items-end"><Button type="submit">조회</Button></div>
-                </form>
-                {history.pending && <StatusMessage>판매 이력을 불러오는 중입니다.</StatusMessage>}
-                {history.error && <><FormError error={history.error} /><Button secondary onClick={() => setHistoryReload(value => value + 1)}>다시 조회</Button></>}
-                {historyResult && historyResult.items.length === 0 && <StatusMessage>조건에 맞는 판매 이력이 없습니다.</StatusMessage>}
-                {historyResult?.items.length > 0 && <>
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm">
-                            <thead><tr className="border-b border-[#dce4dc]">
-                                <th scope="col" className="px-3 py-2">판매 시각</th><th scope="col" className="px-3 py-2">품목</th>
-                                <th scope="col" className="px-3 py-2">유효 수량</th><th scope="col" className="px-3 py-2">실제 매출</th>
-                                <th scope="col" className="px-3 py-2">상세</th>
-                            </tr></thead>
-                            <tbody>{historyResult.items.map(sale => {
-                                const item = itemsState.items.find(value => String(value.id) === String(sale.itemId))
-                                return <tr key={sale.id} className="border-b border-[#dce4dc]">
-                                    <td className="whitespace-nowrap px-3 py-2">{formatDate(sale.soldAt)}</td>
-                                    <td className="px-3 py-2">{item?.name ?? `품목 #${sale.itemId}`}</td>
-                                    <td className="px-3 py-2">{formatInteger(sale.effectiveQuantity)} {unitLabels[item?.baseUnit] ?? item?.baseUnit ?? ''}</td>
-                                    <td className="whitespace-nowrap px-3 py-2">{formatWon(sale.effectiveAmount)}</td>
-                                    <td className="px-3 py-2"><Button secondary onClick={() => {
-                                        setSaleMutationStocks([])
-                                        selectedSaleIdRef.current = String(sale.id)
-                                        setSelectedSaleId(String(sale.id))
-                                        setSaleDetailReload(value => value + 1)
-                                    }}>상세</Button></td>
-                                </tr>
-                            })}</tbody>
-                        </table>
-                    </div>
-                    <nav aria-label="판매 이력 페이지" className="flex flex-wrap items-center gap-3">
-                        <Button secondary disabled={historyPage === 0 || history.pending} onClick={() => setHistoryPage(value => value - 1)}>이전</Button>
-                        <span>{historyPage + 1} 페이지 · 총 {formatInteger(historyResult.totalElements)}건</span>
-                        <Button secondary disabled={!hasNextPage || history.pending} onClick={() => setHistoryPage(value => value + 1)}>다음</Button>
-                    </nav>
-                </>}
-                {selectedSaleId && <section className="rounded-xl border border-[#dce4dc] p-4" aria-labelledby="sale-detail-title">
-                    <h3 id="sale-detail-title" className="font-bold">판매 상세 #{selectedSaleId}</h3>
-                    {saleDetail.pending && <StatusMessage>판매 상세를 불러오는 중입니다.</StatusMessage>}
-                    {saleDetail.error && <FormError error={saleDetail.error} />}
-                    {saleDetail.result && <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-                        <div><dt className="text-[#5d6f62]">최초 수량</dt><dd>{formatInteger(saleDetail.result.quantity)} {unitLabels[itemsState.items.find(item => String(item.id) === String(saleDetail.result.itemId))?.baseUnit] ?? ''}</dd></div>
-                        <div><dt className="text-[#5d6f62]">최초 금액</dt><dd>{formatWon(saleDetail.result.amount)}</dd></div>
-                        <div><dt className="text-[#5d6f62]">유효 수량</dt><dd>{formatInteger(saleDetail.result.effectiveQuantity)}</dd></div>
-                        <div><dt className="text-[#5d6f62]">유효 금액</dt><dd>{formatWon(saleDetail.result.effectiveAmount)}</dd></div>
-                        <div><dt className="text-[#5d6f62]">상태</dt><dd>{saleDetail.result.cancelled ? '취소됨' : '유효'}</dd></div>
-                    </dl>}
-                    {saleDetail.result?.cancelled && recentSaleCancellationReason?.saleId === String(saleDetail.result.id) && <aside className="mt-3 rounded-xl border border-[#cfe0d2] bg-[#f3f8f3] p-4" aria-label="판매 취소 사유">
-                        <div className="flex items-center gap-2">
-                            <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-full bg-[#dcebdd] text-[#24543a]">✓</span>
-                            <div>
-                                <h4 className="font-semibold text-[#214a34]">판매 취소 사유</h4>
-                                <p className="text-xs text-[#5d6f62]">이번 화면에서 취소가 완료된 사유입니다.</p>
-                            </div>
-                        </div>
-                        <p className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-white/80 px-3 py-2 text-sm text-[#26392d]">{recentSaleCancellationReason.reason}</p>
-                    </aside>}
-                    {saleMutationStocks.length > 0 && <section aria-label="정정·취소 후 현재고" className="mt-3 rounded-lg bg-[#f5f7f3] p-3">
-                        <h4 className="font-semibold">현재고</h4>
-                        <ul>{saleMutationStocks.map(stock => <li key={stock.itemId}>
-                            {itemsState.items.find(item => String(item.id) === String(stock.itemId))?.name ?? `품목 #${stock.itemId}`}
-                            {' · '}{formatInteger(stock.quantity)} {unitLabels[stock.unit] ?? stock.unit}
-                        </li>)}</ul>
-                    </section>}
-                    {saleDetail.result && canMutateSale && !saleDetail.result.cancelled && <div className="mt-4 grid gap-3 lg:grid-cols-2">
-                        <AdjustmentForm key={`${saleDetail.result.id}:correction`}
-                            title="판매 정정" initialQuantity={saleDetail.result.effectiveQuantity}
-                            initialAmount={saleDetail.result.effectiveAmount} includeAmount onSubmit={correctSelectedSale}
-                            onRefresh={refreshSelectedSale}/>
-                        <AdjustmentForm key={`${saleDetail.result.id}:cancellation`} title="판매 취소"
-                            onSubmit={cancelSelectedSale} onRefresh={refreshSelectedSale}/>
-                    </div>}
-                </section>}
-            </section>}
-        </section>
-    )
+                    <p className="entry-hint">체크하지 않으면 소비 출고로 기록합니다.</p>
+                </div>}
+                <FormError error={save.error} />
+                {save.error?.code === 'INSUFFICIENT_STOCK' && !shortage &&
+                    <Button secondary disabled={stockState.pending} onClick={() => setStockRefreshToken(value => value + 1)}>현재고 다시 조회</Button>}
+                {savedMessage && <StatusMessage kind="success">{savedMessage}</StatusMessage>}
+                {canRecord && <EntryActions title={title} onReset={reset} pending={save.pending}
+                    disabled={!stock || shortage || !quantity} />}
+            </form>}
+        </EntryCard>
+    </EntryLayout>
 }
 
 /** 결과가 여러 페이지면 전부 가져와 선택 목록과 필터의 품목을 완성한다. */
@@ -445,16 +358,7 @@ function suggestedAmount(item, quantity) {
 /** 예상 금액은 입력 정밀도를 유지하고 읽기 쉬운 원 단위로 표시한다. */
 function suggestionLabel(item, quantity) {
     const amount = suggestedAmount(item, quantity)
-    return amount ? formatWon(amount) : '수량 입력 후 계산'
-}
-
-/** JSON 정수와 큰 정수 문자열을 동일한 숫자처럼 표시한다. */
-function formatInteger(value) {
-    try { return BigInt(value ?? 0).toLocaleString('ko-KR') } catch { return String(value ?? 0) }
-}
-
-function formatWon(value) {
-    return `${formatInteger(value)}원`
+    return amount ? formatAmount(amount, '원') : '수량 입력 후 계산'
 }
 
 /** 같은 품목의 재고는 version이 같거나 더 큰 응답만 화면에 반영한다. */
@@ -478,9 +382,4 @@ function mergeLatestStocks(current, incoming) {
         if (!previous || isStockAtLeastAsNew(stock, previous)) byId.set(String(stock.itemId), stock)
     }
     return [...byId.values()]
-}
-
-function formatDate(value) {
-    const date = new Date(value)
-    return Number.isNaN(date.getTime()) ? value : dateTime.format(date)
 }

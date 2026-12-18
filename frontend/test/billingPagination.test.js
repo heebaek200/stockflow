@@ -34,7 +34,7 @@ for (const [total, expected] of [[0, '0 / 0'], [21, '1 / 2'], [429496741, '1 / 2
     try {
       await act(async () => root.render(React.createElement(BillingPage, { account })))
       assert.ok(document.body.textContent.includes(`${expected} 페이지`))
-      assert.ok(document.body.textContent.includes(`총 ${total}건`))
+      assert.ok(document.body.textContent.includes(`총 ${total.toLocaleString('ko-KR')}건`))
     } finally {
       await act(async () => root.unmount())
     }
@@ -67,7 +67,7 @@ for (const total of [429496740, 429496741]) {
       await act(async () => next.click())
       assert.deepEqual(requests, [0, 21474836])
       assert.ok(document.body.textContent.includes('21474837 / 21474837 페이지'))
-      assert.ok(document.body.textContent.includes(`총 ${total}건`))
+      assert.ok(document.body.textContent.includes(`총 ${total.toLocaleString('ko-KR')}건`))
       assert.equal(next.disabled, true)
     } finally {
       await act(async () => root.unmount())

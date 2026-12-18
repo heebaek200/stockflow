@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import { bindRequestScope } from '../auth/requestScope.js'
 import {
   getSessionSnapshot,
   restoreSession,
@@ -24,7 +25,7 @@ import { StoreOnboardingGuidePage } from '../pages/stores/StoreOnboardingGuidePa
 import { StoreWorkPage } from '../pages/stores/StoreWorkPage.jsx'
 import { StoreSettingsPage } from '../pages/stores/StoreSettingsPage.jsx'
 import { StoreRouteFrame } from '../pages/stores/StoreRouteFrame.jsx'
-import { getSelectedStoreId, markStoreSelected } from '../pages/stores/storeSelectionState.js'
+import { getSelectedStoreId, markStoreSelected, subscribeStoreSelection } from '../pages/stores/storeSelectionState.js'
 import { routes } from './routes.js'
 import { HandoverRouteFrame } from '../pages/board/HandoverRouteFrame.jsx'
 import { OwnerBoardPage } from '../pages/board/OwnerBoardPage.jsx'
@@ -37,6 +38,7 @@ import { StocktakesPage } from '../pages/inventory/StocktakesPage.jsx'
 import { RecommendationsPage } from '../pages/recommendations/RecommendationsPage.jsx'
 import { RecommendationHistoryPage } from '../pages/recommendations/RecommendationHistoryPage.jsx'
 
+const publicPaths = ['/', routes.login, routes.signup]
 const pages = {
   '/': LoginPage,
   [routes.login]: LoginPage,
@@ -65,6 +67,38 @@ const storePages = {
 
 const staffBusinessPath = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations(?:\/history)?|settings)$/
 
+/** 결제사가 잘못된 주소로 반환해도 로그인 후 결제 화면에서 오류를 안내한다. */
+function isBillingReturn(path) {
+  return path === routes.billingReturn || path.startsWith(`${routes.billingReturn}/`)
+}
+
+/** 로그인 이동과 세션 복구가 같은 경로만 보호하도록 미등록 주소를 구분한다. */
+function isProtectedPath(path) {
+  if (publicPaths.includes(path)) return false
+  return Object.hasOwn(pages, path) || isBillingReturn(path)
+    || Boolean(routes.resolveBoardRoute(path)) || Boolean(routes.resolveStoreRoute(path))
+}
+
+/** 점포 전환 알림이 오기 전에도 저장·조회 직전에 선택을 확인하고 기존 경로 판정을 다시 실행한다. */
+function useOwnerStoreAccess(accountId, storeId) {
+  const [, recheckRoute] = useReducer(value => value + 1, 0)
+  useLayoutEffect(() => {
+    if (!accountId || !storeId) return
+    function isCurrent() {
+      if (getSelectedStoreId(accountId) === storeId) return true
+      recheckRoute()
+      return false
+    }
+    const unbind = bindRequestScope(isCurrent)
+    const unsubscribe = subscribeStoreSelection(accountId, isCurrent)
+    isCurrent()
+    return () => {
+      unsubscribe()
+      unbind()
+    }
+  }, [accountId, storeId])
+}
+
 /** 현재 경로에 해당하는 페이지를 공통 레이아웃 안에 표시한다. */
 export function App() {
   // 인증 확인 중 레이아웃이 재생성되어도 같은 로그인 시도의 입력만 메모리에 보존한다.
@@ -75,29 +109,13 @@ export function App() {
   const [staffAccountCheck, setStaffAccountCheck] = useState(null)
   const [staffAccountRetry, setStaffAccountRetry] = useState(0)
   const returnMatch = pathname.match(/^\/billing\/return\/(kakaopay|toss-pay)\/([1-9]\d*)\/result$/)
-  const isBillingReturnPath = pathname === routes.billingReturn || pathname.startsWith(`${routes.billingReturn}/`)
+  const isBillingReturnPath = isBillingReturn(pathname)
   const isInvalidBillingReturn = isBillingReturnPath && !returnMatch
-  const publicPage = ['/', routes.login, routes.signup].includes(pathname)
-  const pathnameStoreRoute = routes.resolveStoreRoute(pathname)
-  const requestedBoardRoute = routes.resolveBoardRoute(pathname)
-  const isKnownStorePage = pathnameStoreRoute && (
-      pathnameStoreRoute.screen === 'handover'
-      || pathnameStoreRoute.screen === 'receipts'
-      || Object.hasOwn(storePages, pathnameStoreRoute.screen)
-  )
-  const isKnownPage = publicPage
-      || Object.hasOwn(pages, pathname)
-      || Boolean(requestedBoardRoute)
-      || Boolean(isKnownStorePage)
-      || isBillingReturnPath
-
+  const publicPage = publicPaths.includes(pathname)
   const authenticatedLanding = auth.status === 'authenticated' && publicPage
-  const requestedPath = auth.status === 'anonymous'
-  && auth.generation
-  && !publicPage
-  && isKnownPage
-      ? routes.login
-      : authenticatedLanding ? routes.accountHomePath(auth.account) : pathname
+  const loginRequired = auth.status === 'anonymous' && auth.generation && isProtectedPath(pathname)
+  const requestedPath = loginRequired ? routes.login
+    : authenticatedLanding ? routes.accountHomePath(auth.account) : pathname
   const requestedStoreRoute = routes.resolveStoreRoute(requestedPath)
   const isStaffBusinessPath = staffBusinessPath.test(requestedPath)
   // 점원은 업무 경로를 우선 최신 계정 정보로 확인해야 만료와 일반 권한 거절을 구분할 수 있다.
@@ -110,8 +128,7 @@ export function App() {
   const storeRoute = routes.resolveStoreRoute(path)
   const boardRoute = routes.resolveBoardRoute(path)
   const isStoreBusinessPath = staffBusinessPath.test(path)
-  const protectedPath = Boolean(boardRoute) || path === routes.account || path === routes.accountPassword || path === routes.stores || path === routes.newStore
-    || path === routes.suppliers || path === routes.staff || path === routes.billing || path === routes.billingReturn || path.startsWith(`${routes.billingReturn}/`) || Boolean(storeRoute)
+  const protectedPath = isProtectedPath(path)
 
   const staffRouteKey = `${auth.generation ?? ''}:${path}`
   const refreshStaffAccount = useCallback(async signal => {
@@ -189,10 +206,22 @@ export function App() {
   }, [auth.error, auth.generation, auth.recovery, auth.status, protectedPath])
   useEffect(() => { if (location.pathname !== path) history.replaceState(null, '', path) }, [path])
   useEffect(() => {
+    if (!['recommendations', 'recommendations/history'].includes(storeRoute?.screen)) return
+    // 방문 기록 캐시에서 복원하면 최초 진입 절차를 거치지 않아 이전 계정·점포의 추천이 남을 수 있다.
+    function recheckAccess(event) {
+      if (event.persisted) location.reload()
+    }
+    window.addEventListener('pageshow', recheckAccess)
+    return () => window.removeEventListener('pageshow', recheckAccess)
+  }, [storeRoute?.screen])
+  useLayoutEffect(() => {
     if (authenticatedLanding && auth.account?.role === 'OWNER' && requestedStoreRoute) {
       markStoreSelected(auth.account.accountId, requestedStoreRoute.storeId)
     }
   }, [auth.account?.accountId, authenticatedLanding, requestedStoreRoute?.storeId])
+  // 인수인계는 별도 접근 경계에서 편집 내용을 폐기하고 권한 안내를 표시한다.
+  useOwnerStoreAccess(auth.status === 'authenticated' && auth.account?.role === 'OWNER' ? auth.account.accountId : null,
+    storeRoute?.screen === 'handover' ? null : storeRoute?.storeId)
 
   const Page = isBillingReturnPath && path === pathname ? BillingPage
     : boardRoute ? OwnerBoardPage
@@ -216,7 +245,7 @@ export function App() {
       account={hideStoreName ? { ...layoutAccount, staffContext: currentStaffAccount?.staffContext
         ? { ...currentStaffAccount.staffContext, storeName: null } : null } : layoutAccount}
       notificationsAvailable={auth.status === 'authenticated'}
-      path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || path === routes.stores || path === routes.staff}>
+      path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || Page === BillingPage || path === routes.stores || path === routes.staff || path === routes.suppliers}>
       {auth.notice && <StatusMessage error={['failed', 'expired'].includes(auth.notice.kind)}>
         {auth.notice.message}
       </StatusMessage>}

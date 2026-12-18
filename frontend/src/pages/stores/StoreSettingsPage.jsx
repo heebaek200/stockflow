@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FormError } from '../../components/forms/FormError.jsx'
-import { TextField } from '../../components/forms/TextField.jsx'
+import { EntryCard } from '../inventory/EntryLayout.jsx'
+import { Icon } from '../../components/ui/Icon.jsx'
+import { StoreFields } from './StoreFields.jsx'
+import { routes } from '../../app/routes.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
@@ -10,8 +13,14 @@ import { RecommendationSettingsPanel } from './RecommendationSettingsPanel.jsx'
 import { StockAlertPanel } from './StockAlertPanel.jsx'
 import { useStoreSettingsItems } from './useStoreSettingsItems.js'
 
+const sections = [
+  ['store-info', '기본 정보', 'store'], ['stock-alerts', '재고 알림', 'alert'],
+  ['reorder-settings', '품목 추천', 'spark'], ['season-settings', '시즌', 'calendar'], ['turnover-settings', '회전율', 'cycle'],
+]
+
 /** 점포 기본 정보와 기능별 설정을 독립적으로 관리한다. */
 export function StoreSettingsPage({ account, storeId, store, onStoreUpdated }) {
+  if (account?.role !== 'OWNER') return <StatusMessage error>점포 설정은 점주만 이용할 수 있습니다.</StatusMessage>
   return <StoreSettings key={storeId} account={account} storeId={storeId} store={store} onStoreUpdated={onStoreUpdated} />
 }
 
@@ -20,7 +29,9 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
   const [fields, setFields] = useState(() => fieldsFrom(store))
   const [saved, setSaved] = useState(false)
   const save = useRequestState()
-  const canEdit = account?.ownerContext?.entitlementState !== 'INACTIVE'
+  const entitlement = account.ownerContext?.entitlementState
+  const canEdit = ['ACTIVE', 'NOT_PURCHASED'].includes(entitlement)
+  useSettingsAnchor(itemCatalog.pending)
 
   useEffect(() => {
     setFields(fieldsFrom(store))
@@ -31,12 +42,15 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
   }, [store.id])
 
   function change(event) {
+    save.clearError()
     setFields(current => ({ ...current, [event.target.name]: event.target.value }))
     setSaved(false)
   }
 
   async function submit(event) {
     event.preventDefault()
+    if (!canEdit || save.pending) return
+    setSaved(false)
     const result = await save.run(() => updateStore(storeId, {
       name: fields.name.trim(), areaCode: fields.areaCode.trim() || null,
       salesBand: fields.salesBand.trim() || null, sizeBand: fields.sizeBand.trim() || null,
@@ -44,25 +58,50 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
     if (result) { onStoreUpdated(result); setSaved(true) }
   }
 
-  return (
-    <section className="min-w-0 space-y-6">
-      <div><p className="mb-2 text-sm font-semibold tracking-wide text-[#53745d]">STORE SETTINGS</p>
-        <h1 className="page-title">기본 정보</h1><p className="mt-2 text-sm text-[#5d6f62]">점포명과 지역 정보를 관리합니다.</p></div>
-      {saved && <StatusMessage>점포 정보를 저장했습니다.</StatusMessage>}
-      <form className="panel grid gap-4 sm:grid-cols-2" onSubmit={submit}>
-        <TextField label="점포 이름" name="name" type="text" required maxLength={100} value={fields.name} onChange={change} disabled={!canEdit || save.pending} error={save.error?.fields?.name} />
-        <TextField label="지역 코드" name="areaCode" type="text" maxLength={64} value={fields.areaCode} onChange={change} disabled={!canEdit || save.pending} error={save.error?.fields?.areaCode} />
-        <TextField label="매출 구간" name="salesBand" type="text" maxLength={32} value={fields.salesBand} onChange={change} disabled={!canEdit || save.pending} error={save.error?.fields?.salesBand} />
-        <TextField label="매장 규모" name="sizeBand" type="text" maxLength={32} value={fields.sizeBand} onChange={change} disabled={!canEdit || save.pending} error={save.error?.fields?.sizeBand} />
-        <FormError error={save.error} /><Button type="submit" disabled={!canEdit || save.pending}>점포 정보 저장</Button>
-      </form>
-      {account?.role === 'OWNER' && (
-        <StockAlertPanel key={storeId} storeId={storeId} entitlement={account.ownerContext?.entitlementState} />
-      )}
-      <RecommendationSettingsPanel storeId={storeId} account={account} itemCatalog={itemCatalog} />
-      <TurnoverPanel settings storeId={storeId} account={account} itemCatalog={itemCatalog} />
-    </section>
-  )
+  return <section className="management-page store-settings">
+    <header className="management-title">
+      <h1 className="page-title">점포 설정</h1>
+      <a className="management-link" href={routes.storeOnboarding(storeId)}><Icon name="checklist" size={16} />첫 설정 안내</a>
+    </header>
+    <nav className="settings-nav" aria-label="점포 설정 바로가기">
+      {sections.map(([id, label, icon]) => <a key={id} href={'#' + id}><Icon name={icon} size={16} />{label}</a>)}
+    </nav>
+    <div className="store-basics">
+      <EntryCard heading="기본 정보" icon="store" id="store-info">
+        <form className="entry-form" onSubmit={submit}>
+          <StoreFields values={fields} onChange={change} errors={save.error?.fields} disabled={!canEdit || save.pending} />
+          <FormError error={save.error} />
+          {!canEdit && <StatusMessage>현재 이용권 상태에서는 점포 정보를 조회만 할 수 있습니다.</StatusMessage>}
+          {saved && <StatusMessage kind="success">점포 정보를 저장했습니다.</StatusMessage>}
+          {canEdit && <div className="management-actions"><Button type="submit" disabled={save.pending}>
+            {save.pending ? '저장 중…' : '점포 정보 저장'}
+          </Button></div>}
+        </form>
+      </EntryCard>
+      <StockAlertPanel storeId={storeId} entitlement={entitlement} />
+    </div>
+    <RecommendationSettingsPanel storeId={storeId} account={account} itemCatalog={itemCatalog} />
+    <TurnoverPanel settings storeId={storeId} account={account} itemCatalog={itemCatalog} />
+  </section>
+}
+
+/** 첫 진입 링크는 설정을 그린 뒤 한 번만 따라간다. 먼저 스크롤하거나 입력한 사용자의 위치는 유지한다. */
+function useSettingsAnchor(loadingItems) {
+  const target = useRef()
+  useEffect(() => {
+    const id = location.hash.slice(1)
+    if (!sections.some(([key]) => key === id)) return
+    target.current = document.getElementById(id)
+    const skip = () => { target.current = undefined }
+    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'hashchange']
+    events.forEach(name => window.addEventListener(name, skip, { passive: true }))
+    return () => events.forEach(name => window.removeEventListener(name, skip))
+  }, [])
+  useEffect(() => {
+    if (!target.current || (loadingItems && !['store-info', 'stock-alerts'].includes(target.current.id))) return
+    target.current.scrollIntoView?.({ block: 'start' })
+    target.current = undefined
+  }, [loadingItems])
 }
 
 function fieldsFrom(store) {

@@ -20,7 +20,7 @@ export function SocialEmailForm({ id, disabled }) {
     <StatusMessage>이메일을 확인하면 소셜 가입을 마칩니다. 새로고침하거나 이메일을 수정하면 다시 확인해야 합니다.</StatusMessage>
     <fieldset disabled={disabled || pending} className="grid gap-5">
       <EmailVerificationFields verification={verification} />
-      {step === 'details' && <StatusMessage>이메일을 확인했습니다.</StatusMessage>}
+      {step === 'details' && <StatusMessage kind="success">이메일을 확인했습니다.</StatusMessage>}
       <FormError error={error} />
       <div className="flex flex-wrap gap-3">
         <Button type="submit">{step === 'email' ? '확인 코드 받기' : step === 'code' ? '코드 확인' : '소셜 가입 완료'}</Button>

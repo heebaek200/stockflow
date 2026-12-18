@@ -31,8 +31,8 @@ export function OrderTrend({ storeId, item, result }) {
   const invalid = rangeError(draft, currentMonth)
   return <div className="min-w-0 space-y-4">
     <p className="break-all font-semibold">{item.name} · {range.fromMonth} ~ {range.toMonth}</p>
-    <p className="text-sm text-[#5d6f62]">이번 달까지 최대 24개월을 조회할 수 있습니다. 발주가 없는 달은 0으로 표시합니다.</p>
-    <form aria-label="발주 추세 기간" className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]" onSubmit={event => {
+    <p className="text-sm text-muted">이번 달까지 최대 24개월을 조회할 수 있습니다. 발주가 없는 달은 0으로 표시합니다.</p>
+    <form aria-label="발주 추세 기간" className="trend-period" onSubmit={event => {
       event.preventDefault()
       if (invalid) return
       if (draft.fromMonth === range.fromMonth && draft.toMonth === range.toMonth) retry()
@@ -43,14 +43,14 @@ export function OrderTrend({ storeId, item, result }) {
       <Button type="submit" secondary disabled={Boolean(invalid)}>발주 추세 조회</Button>
     </form>
     {invalid && <StatusMessage error>{invalid}</StatusMessage>}
-    {pending && <StatusMessage>월별 발주량을 조회하고 있습니다.</StatusMessage>}
+    {pending && <StatusMessage kind="loading">월별 발주량을 조회하고 있습니다.</StatusMessage>}
     {error && <div className="space-y-2">
       <FormError error={error} />
       {Object.values(error.fields ?? {}).map(message => <p key={message}>{message}</p>)}
       {error.fields?.itemId && <p>같은 단위로 발주한 기간으로 변경해 다시 조회해 주세요.</p>}
     </div>}
     {data && <ActualOrders data={data} currentMonth={currentMonth} />}
-    {result && <section aria-label="발주 추세의 권장 추가 발주량" className="rounded-xl bg-[#edf1ec] p-4 [overflow-wrap:anywhere]">
+    {result && <section aria-label="발주 추세의 권장 추가 발주량" className="rounded-control bg-highlight p-4 [overflow-wrap:anywhere]">
       <h3 className="font-semibold">권장 추가 발주량</h3>
       <p className="text-xl font-bold">{result.recommendedQuantity === null ? '—' : `${format(result.recommendedQuantity)} ${result.unit}`}</p>
       <p className="text-sm">{result.recommendedQuantity === null ? result.explanation : `예정 입고일 ${result.expectedReceiptOn}부터 ${result.calculation.settings.coverageDays}일간 필요한 수량입니다.`}</p>
@@ -65,15 +65,17 @@ function ActualOrders({ data, currentMonth }) {
   const labels = useMemo(() => actualOrders.map(row => row.month), [actualOrders])
   const values = useMemo(() => actualOrders.map(row => row.quantity), [actualOrders])
   return <>
-    {values.every(value => value === '0') && <StatusMessage>조회 기간에 실제 발주 기록이 없습니다.</StatusMessage>}
-    <MonthlyBarChart labels={labels} values={values} title="실제 발주량" unit={unit} currentMonth={currentMonth} />
-    <table className="w-full text-right text-sm tabular-nums">
-      <caption className="sr-only">월별 실제 발주량 상세</caption>
-      <thead><tr><th scope="col" className="text-left">발주 월</th><th scope="col">실제 발주량 ({unit})</th></tr></thead>
-      <tbody>{actualOrders.map(({ month, quantity }) => <tr key={month} className="border-t border-[#dce4dc]">
-        <th scope="row" className="py-2 text-left font-medium">{month}{month === currentMonth && ' · 집계 중'}</th>
-        <td className="break-all">{format(quantity)} {unit}</td>
-      </tr>)}</tbody>
-    </table>
+    {values.every(value => value === '0') && <StatusMessage kind="empty">조회 기간에 실제 발주 기록이 없습니다.</StatusMessage>}
+    <div className="trend-values">
+      <MonthlyBarChart labels={labels} values={values} title="실제 발주량" unit={unit} currentMonth={currentMonth} />
+      <table className="w-full table-fixed text-right text-sm tabular-nums">
+        <caption className="sr-only">월별 실제 발주량 상세</caption>
+        <thead><tr><th scope="col" className="text-left">발주 월</th><th scope="col">실제 발주량 ({unit})</th></tr></thead>
+        <tbody>{actualOrders.map(({ month, quantity }) => <tr key={month} className="border-t border-line">
+          <th scope="row" className="py-2 text-left font-medium">{month}{month === currentMonth && ' · 집계 중'}</th>
+          <td className="break-all">{format(quantity)} {unit}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
   </>
 }

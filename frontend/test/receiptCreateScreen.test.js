@@ -1,3 +1,4 @@
+import { dialogHarness } from './support/dialogs.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import React, { act } from 'react'
@@ -29,6 +30,7 @@ const [{ ReceiptCreateForm }, { ReceiptsPage }, { createReceipt }, { signIn }, {
   vite.ssrLoadModule('/src/auth/session.js'),
   vite.ssrLoadModule('/src/app/App.jsx'),
 ])
+const dialogs = await dialogHarness(vite, window)
 const mountPoint = document.getElementById('root')
 const items = [{ id: 7, name: '원두', baseUnit: 'G' }, { id: 8, name: '우유', baseUnit: 'ML' }]
 const ok = data => Response.json({ data })
@@ -59,6 +61,7 @@ async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', s
       if (ownerRoute && path.pathname === '/api/notifications') {
         return ok({ items: [], page: 0, size: 20, totalElements: 0, unreadCount: 0 })
       }
+      if (ownerRoute && path.pathname === '/api/stores') return ok({ items: [], page: 0, size: 100, totalElements: 0 })
       if (path.pathname === '/api/stores/21/items') return loadCatalog()
       if (history && path.pathname.startsWith('/api/stores/21/receipts')) return history(path)
     }
@@ -79,18 +82,20 @@ async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', s
   const view = staffRoute || ownerRoute ? React.createElement(App)
     : history ? React.createElement(ReceiptsPage, { account, storeId: '21' })
     : React.createElement(ReceiptCreateForm, { storeId: '21', items, onSave: body => createReceipt('21', body, crypto.randomUUID()) })
-  await act(async () => root.render(view))
+  await act(async () => root.render(dialogs.wrap(view)))
   return async () => {
     await act(async () => root.unmount())
     root = createRoot(mountPoint)
-    await act(async () => root.render(view))
+    await act(async () => root.render(dialogs.wrap(view)))
   }
 }
 
 async function click(label) {
   const target = [...mountPoint.querySelectorAll('button')].find(button => button.textContent === label)
   assert.ok(target, label)
+  const save = label === '실입고 저장' && target.matches(':enabled') && !target.matches(':disabled')
   await act(async () => target.click())
+  if (save) await dialogs.accept('저장')
 }
 
 async function fill(name, value) {
@@ -126,17 +131,17 @@ test('두 번째 행의 서버 오류와 공통 장애 후 입력을 유지하�
   await click('품목 추가')
   await fill('items[1].itemId', '8')
   await fill('items[1].quantity', '4')
-  assert.match(mountPoint.textContent, /현재고 3 G/)
-  assert.match(mountPoint.textContent, /현재고 20 ML/)
+  assert.match(mountPoint.textContent, /현재고 3 g/)
+  assert.match(mountPoint.textContent, /현재고 20 mL/)
 
-  await click('입고 저장')
+  await click('실입고 저장')
   const secondQuantity = field('items[1].quantity')
   assert.equal(document.getElementById(secondQuantity.getAttribute('aria-describedby')).textContent,
     '두 번째 품목의 수량을 확인해 주세요.')
   assert.equal(field('items[0].quantity').value, '2')
   assert.equal(secondQuantity.value, '4')
 
-  await click('입고 저장')
+  await click('실입고 저장')
   assert.match(mountPoint.textContent, /입고를 처리하지 못했습니다/)
   assert.equal(field('receivedAt').value, '2026-12-11T09:00')
   assert.equal(field('items[1].itemId').value, '8')
@@ -146,7 +151,7 @@ test('두 번째 행의 서버 오류와 공통 장애 후 입력을 유지하�
     items: [{ itemId: 7, quantity: 2 }, { itemId: 8, quantity: 4 }],
   })
 
-  await click('입고 저장')
+  await click('실입고 저장')
   assert.equal(bodies.length, 3)
   assert.equal(field('receivedAt').value, '')
   assert.equal(field('items[0].quantity').value, '')
@@ -161,8 +166,8 @@ test('품목을 바꾼 뒤 늦게 온 이전 현재고는 표시하지 않고, �
   await fill('items[0].itemId', '8')
   await fill('items[0].quantity', '4')
   await act(async () => previous.resolve(ok({ itemId: 7, quantity: 3, unit: 'G', version: 1 })))
-  assert.match(mountPoint.textContent, /현재고 20 ML/)
-  assert.doesNotMatch(mountPoint.textContent, /현재고 3 G/)
+  assert.match(mountPoint.textContent, /현재고 20 mL/)
+  assert.doesNotMatch(mountPoint.textContent, /현재고 3 g/)
 
   await click('품목 추가')
   await click('품목 2 제거')
@@ -201,14 +206,14 @@ test('두 품목을 한 번 저장하면 빈 이력에서 새 목록·상세·�
   await click('품목 추가')
   await fill('items[1].itemId', '8')
   await fill('items[1].quantity', '4')
-  await click('입고 저장')
+  await click('실입고 저장')
 
   assert.deepEqual(body.items, [{ itemId: 7, quantity: 2 }, { itemId: 8, quantity: 4 }])
   assert.equal(reads.filter(url => url.endsWith('/receipts?page=0&size=20')).length, 2)
   assert.ok(reads.includes('/api/stores/21/receipts/31'))
   assert.match(mountPoint.textContent, /실입고 상세/)
-  assert.match(mountPoint.textContent, /원두5 G/)
-  assert.match(mountPoint.textContent, /우유24 ML/)
+  assert.match(mountPoint.textContent, /원두5 g/)
+  assert.match(mountPoint.textContent, /우유24 mL/)
   assert.doesNotMatch(mountPoint.textContent, /조건에 맞는 입고 기록이 없습니다/)
 })
 
@@ -238,11 +243,11 @@ test('내용이 같은 이전 입고가 있어도 이번 요청 키가 확인되
   await fill('receivedAt', '2026-12-11T09:00')
   await fill('items[0].itemId', '7')
   await fill('items[0].quantity', '2')
-  await click('입고 저장')
+  await click('실입고 저장')
   assert.match(mountPoint.textContent, /저장 결과를 확인할 수 없습니다/)
   assert.equal(field('items[0].quantity').value, '2')
   assert.ok(field('receivedAt').matches(':disabled'))
-  await click('입고 저장')
+  await click('실입고 저장')
   assert.equal(requests.length, 1)
 
   await click('같은 요청 다시 확인')
@@ -278,19 +283,19 @@ test('서버 저장 후 응답이 끊기면 같은 키만 다시 보내고 재�
   await fill('receivedAt', '2026-12-11T09:00')
   await fill('items[0].itemId', '7')
   await fill('items[0].quantity', '2')
-  await click('입고 저장')
+  await click('실입고 저장')
   await reopen()
   assert.equal(field('items[0].quantity').value, '2')
   assert.ok(field('receivedAt').matches(':disabled'))
   await click('같은 요청 다시 확인')
   assert.match(mountPoint.textContent, /저장 결과를 확인하지 못했습니다/)
   assert.equal(field('items[0].quantity').value, '2')
-  await click('입고 저장')
+  await click('실입고 저장')
   assert.equal(keys.length, 2)
   await click('같은 요청 다시 확인')
   assert.deepEqual(keys, [keys[0], keys[0], keys[0]])
   assert.equal(saved.size, 1)
-  assert.match(mountPoint.textContent, /원두2 G/)
+  assert.match(mountPoint.textContent, /원두2 g/)
   assert.equal(field('items[0].quantity').value, '')
 })
 
@@ -332,7 +337,7 @@ test('같은 요청이 품목 오류로 거절되면 다른 행을 유지하고 
   await click('품목 추가')
   await fill('items[1].itemId', '8')
   await fill('items[1].quantity', '4')
-  await click('입고 저장')
+  await click('실입고 저장')
   activeItems.shift()
   await reopen()
   assert.equal(catalogLoads, 2)
@@ -373,11 +378,11 @@ test('같은 요청이 품목 오류로 거절되면 다른 행을 유지하고 
   assert.equal(field('items[0].quantity').value, '4')
   assert.equal(field('receivedAt').value, '2026-12-11T09:00')
   assert.ok(!mountPoint.textContent.includes(itemError))
-  await click('입고 저장')
+  await click('실입고 저장')
   assert.equal(requests.length, 4)
   assert.notEqual(requests[3].key, requests[0].key)
   assert.deepEqual(requests[3].body, { ...requests[0].body, items: [{ itemId: 8, quantity: 4 }] })
-  assert.match(mountPoint.textContent, /우유24 ML/)
+  assert.match(mountPoint.textContent, /우유24 mL/)
 })
 
 test('만료된 점주는 등록 없이 조회할 수 있고, 페이지 이동은 조회 조건을 보존한다', async context => {
@@ -407,6 +412,35 @@ test('만료된 점주는 등록 없이 조회할 수 있고, 페이지 이동�
   ])
 })
 
+test('다품목 입고는 적용된 검색 품목의 유효 수량을 표시하고 필터 해제 시 첫 품목으로 돌아간다', async context => {
+  const receipt = {
+    id: 31, receivedAt: '2026-12-11T09:00:00+09:00', cancelled: false,
+    items: [
+      { lineId: 1, itemId: 7, quantity: 400, effectiveQuantity: 400 },
+      { lineId: 2, itemId: 8, quantity: 1500, effectiveQuantity: 1350 },
+    ],
+  }
+  const cancelled = { ...receipt, id: 32, cancelled: true,
+    items: receipt.items.map(line => ({ ...line, effectiveQuantity: 0 })) }
+  await mount(context, {
+    history: path => path.pathname.endsWith('/31') ? ok(receipt)
+      : ok({ items: [receipt, cancelled], page: 0, size: 20, totalElements: 2 }),
+  })
+  const rows = () => [...mountPoint.querySelectorAll('.entry-table tbody tr')].map(row => row.textContent)
+  assert.match(rows()[0], /원두 외 1건.*400g/)
+  await fill('itemId', '8')
+  await click('조회')
+  assert.match(rows()[0], /우유 외 1건.*1,350mL/)
+  assert.match(rows()[1], /우유 외 1건.*0mL.*취소됨/)
+  await fill('itemId', '')
+  assert.match(rows()[0], /우유 외 1건/)
+  await act(async () => mountPoint.querySelector('.entry-open').click())
+  assert.match(mountPoint.querySelector('dialog').textContent, /원두.*400g.*우유.*1,500mL.*1,350mL/)
+  await act(async () => mountPoint.querySelector('dialog [aria-label="닫기"]').click())
+  await click('조회')
+  assert.match(rows()[0], /원두 외 1건.*400g/)
+})
+
 test('삭제된 품목은 신규 입고에서 제외하고 이력의 후보 또는 직접 입력으로 필터링한다', async context => {
   const requested = []
   const receipt = {
@@ -419,6 +453,7 @@ test('삭제된 품목은 신규 입고에서 제외하고 이력의 후보 또�
   await mount(context, {
     catalog: [items[0]],
     history(path) {
+      if (path.pathname.endsWith('/receipts/31')) return ok(receipt)
       const id = path.searchParams.get('itemId')
       requested.push(id)
       const matches = id === '9007199254740993' ? [older] : [receipt]
@@ -432,7 +467,9 @@ test('삭제된 품목은 신규 입고에서 제외하고 이력의 후보 또�
   assert.equal(suggestions.querySelector('option[value="8"]')?.label, '품목 #8')
   await fill('itemId', '8')
   await click('조회')
+  await act(async () => mountPoint.querySelector('tbody button').click())
   assert.match(mountPoint.textContent, /최초 수량4유효 수량4/)
+  await act(async () => mountPoint.querySelector('dialog [aria-label="닫기"]').click())
 
   // 아직 후보에 없는 과거 품목도 정확한 ID를 직접 입력해 조회할 수 있다.
   assert.equal(suggestions.querySelector('option[value="9007199254740993"]'), null)
@@ -494,4 +531,66 @@ test('점주 메뉴의 실입고 링크로 점포 확인 후 실입고 화면을
   assert.equal(mountPoint.querySelector('h1')?.textContent, '실입고')
   assert.ok(mountPoint.querySelector('a[href="/stores/21/receipts"]'))
   assert.ok(field('receivedAt'))
+})
+
+for (const action of ['다른 탭에서 점포 전환', '선택 삭제 알림 전에 저장 클릭']) {
+  test(`${action} 시 실입고 확인을 취소하고 요청 키와 이전 점포를 남기지 않는다`, async context => {
+    const key = 'stockflow.selected-store.1'
+    localStorage.setItem(key, '21')
+    let attempts = 0
+    await mount(context, {
+      ownerRoute: '/stores/21/receipts',
+      history: () => ok({ items: [], page: 0, size: 20, totalElements: 0 }),
+      save() { attempts++; return ok({ id: 31, stocks: [] }) },
+    })
+    await fill('receivedAt', '2026-12-11T09:00')
+    await fill('items[0].itemId', '7')
+    await fill('items[0].quantity', '500')
+    await act(async () => field('receivedAt').form.requestSubmit())
+    const changed = key => window.dispatchEvent(new window.StorageEvent('storage', { key }))
+    await act(async () => changed('stockflow.selected-store.2'))
+    assert.match(mountPoint.querySelector('dialog[open]').textContent, /원두 500g/)
+    if (action === '다른 탭에서 점포 전환') {
+      localStorage.setItem(key, '22')
+      await act(async () => changed(key))
+    } else {
+      localStorage.removeItem(key)
+      await dialogs.accept('저장')
+    }
+    assert.equal(location.pathname, '/stores')
+    assert.equal(mountPoint.querySelector('h1').textContent, '점포 선택')
+    assert.equal(mountPoint.querySelector('dialog[open], [name="receivedAt"]'), null)
+    assert.doesNotMatch(mountPoint.textContent, /테스트 점포|원두/)
+    assert.equal(attempts, 0)
+    assert.equal(sessionStorage.getItem('stockflow.receipt-attempt:OWNER:1:21'), null)
+  })
+}
+
+test('다품목 실입고 확인을 취소하면 행과 시각을 유지하고 초기화는 빈 행 하나만 남긴다', async context => {
+  let attempts = 0
+  await mount(context, { save() { attempts++; return ok({ id: 31, stocks: [] }) } })
+  await fill('receivedAt', '2026-12-11T09:00')
+  await fill('items[0].itemId', '7')
+  await fill('items[0].quantity', '500')
+  await click('품목 추가')
+  await fill('items[1].itemId', '8')
+  await fill('items[1].quantity', '1500')
+  const form = field('receivedAt').form
+  await act(async () => {
+    form.requestSubmit()
+    form.requestSubmit()
+  })
+  const confirm = mountPoint.querySelector('dialog[open]')
+  assert.match(confirm.textContent, /원두 500g/)
+  assert.match(confirm.textContent, /우유 1,500mL/)
+  assert.equal(attempts, 0)
+  await click('취소')
+  assert.equal(mountPoint.querySelector('dialog[open]'), null)
+  assert.equal(attempts, 0)
+  assert.equal(field('receivedAt').value, '2026-12-11T09:00')
+  assert.equal(field('items[1].quantity').value, '1500')
+  await click('초기화')
+  assert.equal(field('receivedAt').value, '')
+  assert.equal(field('items[0].itemId').value, '')
+  assert.equal(field('items[1].quantity'), undefined)
 })

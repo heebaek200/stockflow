@@ -1,0 +1,65 @@
+@layer components {
+  /* 요청 조건, 서버 산정 근거와 다음 달 수요 계획을 분리한다. */
+  .condition-preview, .recommendation-summary {
+    @apply grid min-w-0 grid-cols-1 gap-2 rounded-control bg-canvas p-3;
+    overflow-wrap: anywhere;
+  }
+  .recommendation-empty { @apply grid min-h-44 content-center justify-items-center gap-2 rounded-control border border-dashed border-line bg-canvas p-4 text-center; }
+  .recommendation-empty .item-glyph { @apply mb-1 size-12 rounded-panel; }
+  .recommendation-empty h3, .recommendation-result h3 { @apply text-base font-bold; }
+  .recommendation-empty p { @apply max-w-72 text-sm leading-relaxed text-muted; word-break: keep-all; }
+  .recommendation-result { @apply grid min-w-0 grid-cols-1 gap-4 text-sm; overflow-wrap: anywhere; }
+  .recommendation-result > section { @apply grid min-w-0 grid-cols-1 gap-2 border-t border-line pt-4; }
+  .recommendation-summary { @apply gap-1 border border-line bg-highlight p-4; }
+  .recommendation-summary h3 { @apply mt-2 text-sm; }
+  .recommendation-summary .item-glyph { @apply bg-surface; }
+  .recommendation-summary:focus { outline: none; }
+  .recommendation-facts { @apply grid min-w-0 grid-cols-1 gap-x-5 gap-y-2 py-2; }
+  .recommendation-facts > div { @apply flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1; }
+  .recommendation-facts dt, .recommendation-days dt { @apply text-[13px] text-muted; }
+  .recommendation-facts dd { @apply ml-auto text-right font-bold; }
+  .recommendation-days { @apply grid min-w-0 grid-cols-1 gap-2; }
+  .recommendation-days > div { @apply flex min-w-0 flex-wrap items-center justify-between gap-1 rounded-control bg-canvas p-3; }
+  .recommendation-days dd { @apply text-base font-bold; }
+  .recommendation-result details[open] summary span { transform: rotate(45deg); }
+
+  /* 월별 원본 수치와 필터는 카드 안에 두 열을 놓을 수 있을 때만 나란히 표시한다. */
+  .trend-period, .trend-values, .recommendation-filters, .recommendation-search {
+    @apply grid min-w-0 grid-cols-1 items-start gap-3;
+  }
+  .trend-period { @apply items-end; }
+  .recommendation-search > :is(nav, p, button, [role]) { @apply col-span-full; }
+  .recommendation-search .action { @apply justify-self-start; }
+  .recommendation-search .entry-pager { @apply px-0; }
+  .recommendation-filters > .recommendation-search { @apply col-span-full; }
+  @container (min-width: 440px) {
+    .recommendation-filters, .recommendation-search { @apply grid-cols-2; }
+  }
+  @container (min-width: 570px) {
+    .trend-period { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+  }
+  @container (min-width: 720px) {
+    .trend-values { @apply gap-6; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+    .recommendation-filters { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(155px, 1fr)); }
+    .recommendation-filters > .recommendation-search { @apply col-auto; }
+  }
+
+  /* 긴 삭제 품목명과 산정 당시 수량을 상세 토글과 함께 표시한다. */
+  .recommendation-record {
+    @apply grid min-w-0 grid-cols-1 items-center gap-3 p-3.5;
+    overflow-wrap: anywhere;
+  }
+  .recommendation-quantity { @apply flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1; }
+  @container (min-width: 590px) {
+    .recommendation-record { @apply gap-5 p-5; grid-template-columns: minmax(0, 1fr) minmax(140px, 30%) auto; }
+    .recommendation-quantity { @apply grid grid-cols-1 justify-items-end text-right; }
+  }
+  @container (min-width: 410px) {
+    .recommendation-facts { @apply grid-cols-2; }
+    .recommendation-facts > div { @apply block; }
+    .recommendation-facts dd { @apply mt-1 text-left; }
+    .recommendation-days { @apply grid-cols-3; }
+    .recommendation-days > div { @apply grid grid-cols-1 content-start; }
+    .recommendation-empty { @apply min-h-64; }
+  }
+}

@@ -85,6 +85,8 @@ export const routes = {
   ownerAccessPath,
   storeDashboard: storeId => `/stores/${storeId}/dashboard`,
   storeItems: storeId => `/stores/${storeId}/items`,
+  storeRecommendations: storeId => `/stores/${storeId}/recommendations`,
+  storeRecommendationHistory: storeId => `/stores/${storeId}/recommendations/history`,
   storeWork: storeId => `/stores/${storeId}/work`,
   storeOnboarding: storeId => `/stores/${storeId}/onboarding`,
   storeSettings: storeId => `/stores/${storeId}/settings`,

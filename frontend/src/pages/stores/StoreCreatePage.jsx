@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { routes } from '../../app/routes.js'
 import { createStore, listStores } from '../../api/storeApi.js'
 import { FormError } from '../../components/forms/FormError.jsx'
-import { TextField } from '../../components/forms/TextField.jsx'
+import { EntryCard } from '../inventory/EntryLayout.jsx'
+import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
+import { StoreFields } from './StoreFields.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { markStoreSelected } from './storeSelectionState.js'
 
-/** Issue #33에서 지정한 점포 등록 경로다. */
+/** 첫 점포 등록 후 첫 설정으로, 추가 점포 등록 후 점포 선택으로 이동한다. */
 export function StoreCreatePage({ account }) {
   const [created, setCreated] = useState(false)
   const request = useRequestState()
@@ -15,6 +17,7 @@ export function StoreCreatePage({ account }) {
 
   async function submit(event) {
     event.preventDefault()
+    if (!canCreate || request.pending || created) return
     const values = new FormData(event.currentTarget)
     const optional = name => String(values.get(name) ?? '').trim() || null
     const result = await request.run(() => createStore({
@@ -34,20 +37,20 @@ export function StoreCreatePage({ account }) {
     window.location.assign(routes.stores)
   }
 
-  return (
-    <section className="space-y-6">
-      <div><p className="mb-2 text-sm font-semibold tracking-wide text-[#53745d]">STORE MANAGEMENT</p>
-        <h1 className="page-title">점포 등록</h1><p className="mt-2 text-sm text-[#5d6f62]">새 점포의 기본 정보를 입력해 주세요.</p></div>
-      {created && <p role="status">점포 등록을 완료했습니다. 목록으로 이동합니다.</p>}
-      <form className="panel grid gap-4 sm:grid-cols-2" onSubmit={submit}>
-        <TextField label="점포 이름" name="name" type="text" required maxLength={100} disabled={!canCreate || request.pending} error={request.error?.fields?.name} />
-        <TextField label="상권 지역 코드" name="areaCode" type="text" maxLength={64} disabled={!canCreate || request.pending} error={request.error?.fields?.areaCode} />
-        <TextField label="매출 구간" name="salesBand" type="text" maxLength={32} disabled={!canCreate || request.pending} error={request.error?.fields?.salesBand} />
-        <TextField label="매장 규모" name="sizeBand" type="text" maxLength={32} disabled={!canCreate || request.pending} error={request.error?.fields?.sizeBand} />
+  return <section className="management-page">
+    <h1 className="page-title">점포 등록</h1>
+    <EntryCard heading="기본 정보" icon="store">
+      {!canCreate && <StatusMessage>점포 등록에는 점주 권한과 설정 가능한 이용권 상태가 필요합니다.</StatusMessage>}
+      {created && <StatusMessage kind="success">점포를 등록했습니다. 다음 화면으로 이동합니다.</StatusMessage>}
+      <form className="entry-form" onSubmit={submit}>
+        <p className="management-hint">점포 이름은 필수입니다. 나머지 정보는 점포 설정에서 나중에 입력할 수 있습니다.</p>
+        <StoreFields errors={request.error?.fields} disabled={!canCreate || request.pending || created} />
         <FormError error={request.error} />
-        <div className="flex items-center gap-4"><Button type="submit" disabled={!canCreate || request.pending || created}>{request.pending ? '등록 중…' : '등록'}</Button>
-          <a className="text-sm font-semibold text-[#204d35] underline" href={routes.stores}>취소</a></div>
+        <div className="management-actions">
+          <a className="action action-secondary" href={routes.stores}>취소</a>
+          <Button type="submit" disabled={!canCreate || request.pending || created}>{request.pending ? '등록 중…' : '등록'}</Button>
+        </div>
       </form>
-    </section>
-  )
+    </EntryCard>
+  </section>
 }

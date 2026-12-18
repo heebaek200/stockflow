@@ -3,7 +3,19 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f5f7f3">
+    <meta name="theme-color" content="#f1f5f9">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
+    <link rel="preload" href="/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
+    <script>
+      // React와 스타일을 불러오기 전에 첫 화면을 저장된 모드로 맞춘다.
+      {
+        let mode
+        try { mode = localStorage.getItem('stockflow.theme') } catch { /* 저장소가 막혀도 시스템 설정을 사용한다. */ }
+        const dark = mode === 'dark' || (mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+        if (dark) document.querySelector('meta[name="theme-color"]').content = '#101820'
+      }
+    </script>
     <title>StockFlow</title>
   </head>
   <body>

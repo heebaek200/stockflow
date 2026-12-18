@@ -1,3 +1,4 @@
+import { dialogHarness } from './support/dialogs.js'
 ﻿import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
 import React, { act } from 'react'
@@ -29,9 +30,9 @@ globalThis.document = window.document
 globalThis.FormData = window.FormData
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 globalThis.BroadcastChannel = class { addEventListener() {} postMessage() {} close() {} }
-window.confirm = () => true
 const { createRoot } = await import('react-dom/client')
 const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
+const dialogs = await dialogHarness(vite, window)
 const { Comments } = await vite.ssrLoadModule('/src/pages/board/Comments.jsx')
 const { ownerBoard } = await vite.ssrLoadModule('/src/api/ownerBoardApi.js')
 after(async () => { await vite.close(); window.close() })
@@ -41,9 +42,10 @@ test('이미 삭제된 댓글의 404는 해당 삭제 버튼 아래에 표시하
   ownerBoard.comments = async () => ({ items: [item(1), item(2)], page: 0, size: 20, totalElements: 2 })
   ownerBoard.removeComment = async () => { throw Object.assign(new Error('이미 삭제된 댓글입니다.'), { status: 404 }) }
   const root = createRoot(document.getElementById('root'))
-  await act(async () => root.render(React.createElement(Comments, { postId: 1, name: '점주' })))
+  await act(async () => root.render(dialogs.wrap(React.createElement(Comments, { postId: 1, name: '점주' }))))
   const entries = document.querySelectorAll('li')
   await act(async () => [...entries[0].querySelectorAll('button')].find(b => b.textContent === '댓글 삭제').click())
+  await dialogs.accept()
   assert.match(entries[0].textContent, /이미 삭제된 댓글/)
   assert.doesNotMatch(entries[1].textContent, /이미 삭제된 댓글/)
   assert.doesNotMatch(document.querySelector('form').textContent, /이미 삭제된 댓글/)

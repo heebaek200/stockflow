@@ -5,6 +5,8 @@ import { getItem } from '../../api/inventoryApi.js'
 import { routes } from '../../app/routes.js'
 import { AccessErrorNotice } from '../../pages/AccessErrorPage.jsx'
 import { getSelectedStoreId, markStoreSelected } from '../../pages/stores/storeSelectionState.js'
+import { Icon } from '../ui/Icon.jsx'
+import { ItemGlyph } from '../../pages/items/ItemGlyph.jsx'
 import { StatusMessage } from '../ui/StatusMessage.jsx'
 
 const titles = {
@@ -15,8 +17,8 @@ const titles = {
 const dateTime = new Intl.DateTimeFormat('ko-KR', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul',
 })
-const actionStyle = 'rounded-md px-2 py-1 text-sm font-semibold text-[#204d35] hover:bg-[#e8f2e8] disabled:opacity-50'
-const titleStyle = 'text-left font-semibold text-[#204d35] underline underline-offset-2 disabled:opacity-50'
+const actionStyle = 'notification-action'
+const titleStyle = 'notification-title'
 
 function navigateTo(path) {
   window.location.assign(path)
@@ -83,6 +85,7 @@ function displayName(names, key, label) {
   return name || `${label} 이름 확인 불가`
 }
 
+/** 재고 알림은 대상 점포를 검증한 뒤 이동하고 이용권 알림은 결제 화면으로 연결한다. */
 function NotificationTitle({ item, disabled, onOpenStore }) {
   const title = notificationTitle(item.type)
   if (item.type === 'ENTITLEMENT_EXPIRY') return <a className={titleStyle} href={routes.billing}>{title}</a>
@@ -90,6 +93,27 @@ function NotificationTitle({ item, disabled, onOpenStore }) {
     return <button type="button" className={titleStyle} disabled={disabled} onClick={() => onOpenStore(String(item.storeId))}>{title}</button>
   }
   return <p className="font-semibold">{title}</p>
+}
+
+/** 품목명은 조회가 끝난 항목부터 아이콘에 반영하고 읽음 상태와 점포 이동을 분리한다. */
+function NotificationRow({ item, names, store, currentStoreId, busy, openStore, markRead }) {
+  const unread = item.readAt == null
+  const itemKey = `item:${item.storeId}:${item.itemId}`
+  const storeName = item.storeId == null ? '전체 점포' : String(item.storeId) === currentStoreId
+    ? store.name : displayName(names, `store:${item.storeId}`, '점포')
+  return <li className="notification-row" data-unread={unread} data-type={item.type}>
+    {item.itemId != null ? <ItemGlyph name={names?.get(itemKey)} />
+      : <span className="item-glyph"><Icon name={item.type === 'ENTITLEMENT_EXPIRY' ? 'wallet' : 'bell'} size={16} /></span>}
+    <div className="min-w-0">
+      <NotificationTitle item={item} disabled={busy} onOpenStore={openStore} />
+      <p>{storeName}{item.itemId != null && ` · ${displayName(names, itemKey, '품목')}`}</p>
+      <time dateTime={item.notifiedAt}>{dateTime.format(new Date(item.notifiedAt))}</time>
+    </div>
+    {unread ? <button type="button" className={actionStyle} disabled={busy}
+      aria-label={notificationTitle(item.type) + ' 읽음 처리'} onClick={() => void markRead(() => markNotificationRead(item.id))}>
+      <Icon name="check" size={14} />읽음 처리
+    </button> : <span className="notification-read"><Icon name="check" size={14} />읽음</span>}
+  </li>
 }
 
 /** 점주 알림의 배지와 현재 페이지를 헤더에서 관리한다. */
@@ -141,18 +165,22 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
 
   useEffect(() => {
     if (!open) return
-    function dismissOnOutsideClick(event) {
-      if (!container.current?.contains(event.target)) closePanel()
+    // 모드만 바꿀 때는 확인 중인 알림 페이지와 스크롤을 유지한다.
+    const modes = container.current?.closest('.app-header')?.querySelector('.theme-toggle')
+    function dismissOutside(event) {
+      if (!container.current?.contains(event.target) && !modes?.contains(event.target)) closePanel()
     }
     function dismissOnEscape(event) {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       closePanel()
       if (container.current?.contains(document.activeElement)) trigger.current?.focus()
     }
-    document.addEventListener('pointerdown', dismissOnOutsideClick)
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('focusin', dismissOutside)
     document.addEventListener('keydown', dismissOnEscape)
     return () => {
-      document.removeEventListener('pointerdown', dismissOnOutsideClick)
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('focusin', dismissOutside)
       document.removeEventListener('keydown', dismissOnEscape)
     }
   }, [open, closePanel])
@@ -219,58 +247,43 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
   const hasNextPage = hasNextNotificationPage(data)
 
   return (
-    <div ref={container} className="relative ml-auto">
+    <div ref={container} className="relative">
       <button ref={trigger} type="button" aria-label={countLabel ? `알림, ${countDescription} ${countLabel}건` : '알림'}
         aria-expanded={open} aria-controls={panelId}
-        className="relative flex h-10 min-w-10 items-center justify-center gap-1 rounded-lg border border-[#c9d6cb] px-2 text-[#204d35] hover:bg-[#f5f7f3]"
+        className="header-icon relative"
         onClick={() => {
           if (open) return closePanel()
           if (status === 'ready') changePage(0n)
           setOpen(true)
         }}>
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-          strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0">
-          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
-        </svg>
-        {hasUnread && <span aria-hidden="true" className="rounded-full bg-[#204d35] px-1.5 text-xs font-bold text-white">{countLabel}</span>}
+        <Icon name="bell" size={20} />
+        {hasUnread && <span aria-hidden="true" className="notification-count">{BigInt(unreadCount) > 99n ? '99+' : countLabel}</span>}
       </button>
       <section id={panelId} hidden={!open} aria-labelledby={`${panelId}-title`}
-        className="absolute right-0 top-full z-20 mt-2 w-[min(24rem,calc(100vw-2.5rem))] rounded-xl border border-[#dce4dc] bg-white p-3 text-sm shadow-lg">
+        className="notification-panel">
         {open && <>
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h2 id={`${panelId}-title`} className="text-base font-semibold text-[#193c2b]">알림</h2>
+          <div className="notification-heading">
+            <h2 id={`${panelId}-title`} className="text-base font-bold">알림</h2>
+            {countLabel && <span className="notification-unread">{countDescription} {countLabel}건</span>}
             <button type="button" className={actionStyle} disabled={status !== 'ready' || busy || !hasUnread}
-              onClick={() => void markRead(markAllNotificationsRead)}>전체 읽음</button>
+              onClick={() => void markRead(markAllNotificationsRead)}><Icon name="check" size={15} />전체 읽음</button>
+            <button type="button" className="header-icon" aria-label="알림 닫기"
+              onClick={() => { closePanel(); trigger.current?.focus() }}><Icon name="close" size={16} /></button>
           </div>
           <StatusMessage error>{writeError}</StatusMessage>
           {navigationError && <AccessErrorNotice error={navigationError} account={account} />}
-          {status === 'loading' && <p role="status" className="px-2 py-4">알림을 불러오는 중입니다.</p>}
+          {status === 'loading' && <StatusMessage kind="loading">알림을 불러오는 중입니다.</StatusMessage>}
           {status === 'failed' && <>
             <StatusMessage error>알림을 불러오지 못했습니다.</StatusMessage>
             <button type="button" className={actionStyle} onClick={() => changePage(page)}>다시 시도</button>
           </>}
           {status === 'ready' && (data.items.length === 0
-            ? <p role="status" className="px-2 py-4">표시할 알림이 없습니다.</p>
-            : <ul aria-label="알림 목록" className="grid max-h-[min(45dvh,24rem)] gap-1 overflow-y-auto">
-              {data.items.map(item => (
-                <li key={item.id} className={`flex items-center justify-between gap-2 rounded-lg px-2 py-2 ${item.readAt == null ? 'bg-[#f0f6ef]' : ''}`}>
-                  <div className="min-w-0">
-                    <NotificationTitle item={item} disabled={busy} onOpenStore={openStore} />
-                    <p className="break-words text-xs text-[#405b48]">
-                      {item.storeId == null ? '전체 점포' : String(item.storeId) === currentStoreId
-                        ? store.name : displayName(names, `store:${item.storeId}`, '점포')}
-                      {item.itemId != null && ` · ${displayName(names, `item:${item.storeId}:${item.itemId}`, '품목')}`}
-                    </p>
-                    <time dateTime={item.notifiedAt} className="text-xs text-[#405b48]">{dateTime.format(new Date(item.notifiedAt))}</time>
-                  </div>
-                  {item.readAt == null
-                    ? <button type="button" className={`${actionStyle} shrink-0`} disabled={busy}
-                      aria-label={`${notificationTitle(item.type)} 읽음 처리`} onClick={() => void markRead(() => markNotificationRead(item.id))}>읽음 처리</button>
-                    : <span className="shrink-0 text-xs text-[#405b48]">읽음</span>}
-                </li>
-              ))}
+            ? <StatusMessage kind="empty">표시할 알림이 없습니다.</StatusMessage>
+            : <ul aria-label="알림 목록" className="notification-list">
+              {data.items.map(item => <NotificationRow key={item.id} item={item} store={store} names={names}
+                currentStoreId={currentStoreId} busy={busy} openStore={openStore} markRead={markRead} />)}
             </ul>)}
-          {status === 'ready' && (page > 0n || hasNextPage) && <div role="group" aria-label="알림 페이지" className="mt-2 flex items-center justify-between gap-2 border-t border-[#dce4dc] pt-2">
+          {status === 'ready' && (page > 0n || hasNextPage) && <div role="group" aria-label="알림 페이지" className="notification-pages">
             <button type="button" className={actionStyle} disabled={busy || page === 0n} onClick={() => changePage(page - 1n)}>이전</button>
             <span>{(page + 1n).toLocaleString('ko-KR')} 페이지</span>
             <button type="button" className={actionStyle} disabled={busy || !hasNextPage} onClick={() => changePage(page + 1n)}>다음</button>

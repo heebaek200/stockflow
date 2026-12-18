@@ -1,6 +1,9 @@
 import { useCallback, useState } from 'react'
 import { ownerBoard } from '../../api/ownerBoardApi.js'
+import { EntryCard } from '../inventory/EntryLayout.jsx'
+import { Icon } from '../../components/ui/Icon.jsx'
 import { Button } from '../../components/ui/Button.jsx'
+import { useDeleteConfirmation } from '../../components/ui/Dialogs.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { lastPage, validateBoardInput } from './board.js'
@@ -12,6 +15,7 @@ export function Comments({ postId, name, api = ownerBoard, disclosure }) {
   const [editing, setEditing] = useState(null)
   const [draft, setDraft] = useState('')
   const change = useChange()
+  const confirmDelete = useDeleteConfirmation(postId)
   const [operation, setOperation] = useState(null)
   const [localFields, setLocalFields] = useState({})
   const load = useCallback(async signal => {
@@ -50,8 +54,8 @@ export function Comments({ postId, name, api = ownerBoard, disclosure }) {
     })
   }
 
-  function remove(id) {
-    if (window.confirm('댓글을 삭제할까요?')) {
+  async function remove(id) {
+    if (await confirmDelete('댓글 삭제', '댓글을 삭제할까요?')) {
       setLocalFields({})
       setOperation({ kind: 'delete', id })
       change.run(() => api.removeComment(postId, id), () => refresh())
@@ -59,7 +63,7 @@ export function Comments({ postId, name, api = ownerBoard, disclosure }) {
   }
 
   function form(item) {
-    return <form className="grid gap-3" onSubmit={submit}>
+    return <form className="board-editor grid gap-3" onSubmit={submit}>
       <Disclosure name={name} {...disclosure} />
       <ContentField comment disabled={change.pending} error={localFields.content ?? (operation?.kind === 'form' ? change.error?.fields?.content : undefined)}
         {...(item ? { defaultValue: item.content } : { value: draft, onChange: e => setDraft(e.target.value) })} />
@@ -71,19 +75,18 @@ export function Comments({ postId, name, api = ownerBoard, disclosure }) {
     </form>
   }
 
-  return <section className="panel">
-    <h2 className="text-xl font-bold">댓글 {data && data.totalElements + '개'}</h2>
+  return <EntryCard className="board-comments" icon="message" heading={data ? '댓글 ' + data.totalElements + '개' : '댓글'}>
     {status}
     {data && <>
-      {!data.items.length && <StatusMessage>아직 댓글이 없습니다.</StatusMessage>}
-      <ol className="divide-y divide-[#dce4dc]">
-        {data.items.map(item => <li className="space-y-3 py-4" key={item.id}>
+      {!data.items.length && <StatusMessage kind="empty">아직 댓글이 없습니다.</StatusMessage>}
+      <ol className="divide-y divide-line">
+        {data.items.map(item => <li className="board-comment" key={item.id}>
           <Author item={item} />
           {editing?.id === item.id ? form(item) : <>
-            <p className="whitespace-pre-wrap">{item.content}</p>
+            <p className="board-copy">{item.content}</p>
             {item.mine === true && !editing && <div className={actions}>
-              <Button secondary disabled={change.pending} onClick={() => edit(item)}>수정</Button>
-              <Button secondary disabled={change.pending} onClick={() => remove(item.id)}>댓글 삭제</Button>
+              <Button secondary disabled={change.pending} onClick={() => edit(item)}><Icon name="edit" size={15} />수정</Button>
+              <Button danger disabled={change.pending} onClick={() => remove(item.id)}><Icon name="trash" size={15} />댓글 삭제</Button>
             </div>}
             {operation?.kind === 'delete' && operation.id === item.id && <FormError error={change.error} />}
           </>}
@@ -97,5 +100,5 @@ export function Comments({ postId, name, api = ownerBoard, disclosure }) {
       }} />}
       {!editing && form()}
     </>}
-  </section>
+  </EntryCard>
 }

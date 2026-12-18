@@ -1,0 +1,69 @@
+@layer components {
+  /* 공개 범위와 검색 조건은 목록의 같은 머리글에서 확인한다. */
+  .board-page { @apply grid min-w-0 grid-cols-1 gap-4 sm:gap-5; overflow-wrap: anywhere; }
+  .board-bar, .board-summary { @apply flex flex-wrap items-center justify-between gap-2; }
+  .board-bar .action { @apply min-h-10 px-3 py-2; }
+  .board-list .entry-heading { @apply gap-y-3; }
+  .board-list h2 { @apply min-w-0 flex-1 whitespace-pre-wrap; word-break: keep-all; }
+  .board-search { @apply ml-auto grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2 text-sm font-normal; }
+  .board-search select { @apply col-span-full; }
+  .board-search input { @apply pl-9; }
+  .board-search svg { @apply pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted; }
+  .board-search .action { @apply px-3; }
+  .board-summary { @apply text-[13px] text-muted; }
+  .board-summary strong { @apply text-ink; }
+  .board-back, .board-summary a { @apply inline-flex items-center gap-1.5 text-sm font-semibold text-accent; }
+  .board-back { @apply min-h-10; }
+  .board-store { @apply inline-flex min-w-0 items-center gap-1.5 whitespace-pre-wrap text-sm text-muted; }
+  @container (min-width: 390px) {
+    .board-search { @apply grid-cols-[auto_minmax(0,1fr)_auto]; }
+    .board-search select { @apply col-auto; }
+  }
+  @container (min-width: 700px) {
+    .board-search { @apply w-[min(60%,30rem)]; }
+    .board-search :is(.field, .action) { @apply min-h-10 py-2; }
+  }
+
+  /* 제목과 작성 정보 전체를 한 번에 선택한다. 긴 글과 이름은 행 안에서 줄바꿈한다. */
+  .board-rows { @apply divide-y divide-line border-y border-line; }
+  .board-rows a {
+    @apply grid min-w-0 grid-cols-[4.75rem_minmax(0,1fr)_auto] items-center gap-2.5 py-4 text-[15px] hover:bg-canvas hover:text-accent hover:no-underline;
+  }
+  .board-rows a > svg { @apply text-muted; }
+  .board-rows a > span:first-child { @apply justify-self-center; }
+  .board-author { @apply flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted; }
+  .board-author time { @apply text-xs; }
+  .board-role { @apply rounded border border-line px-1.5 py-0.5 text-xs; }
+  .board-page nav .action { @apply min-h-10 px-3 py-2; }
+  @container (max-width: 440px) {
+    .board-rows a { @apply grid-cols-[minmax(0,1fr)_auto] gap-2; }
+    .board-rows a > span:first-child { @apply justify-self-start; }
+    .board-rows a > svg { @apply col-start-2 row-span-2 row-start-1; }
+  }
+  @container (min-width: 700px) {
+    .board-rows a { @apply gap-4 px-2 text-base; }
+  }
+
+  /* 상세·작성 화면의 읽기 폭을 맞추고 본문과 댓글의 원문 줄바꿈을 보존한다. */
+  .board-reader { @apply mx-auto max-w-[56rem]; container-type: inline-size; }
+  .board-copy { @apply min-w-0 whitespace-pre-wrap text-[15px] leading-7; }
+  .board-disclosure { @apply flex min-w-0 items-start gap-2 rounded-control bg-info-soft p-3 text-sm leading-relaxed text-info; word-break: keep-all; }
+  .board-disclosure svg { @apply mt-0.5; }
+  .board-actions { @apply flex flex-wrap items-center justify-end gap-2; }
+  .board-actions .action { @apply px-3; }
+  .board-post .board-actions, .board-comments .entry-fields > form { @apply border-t border-line pt-4; }
+  .board-comment { @apply grid min-w-0 grid-cols-1 gap-3 py-4; }
+  .board-comment:first-child { @apply pt-0; }
+  .board-comment:last-child { @apply pb-0; }
+  .board-comment > .board-actions .action { @apply min-h-9 px-2 py-1 text-[13px]; }
+  .board-comments .entry-fields > ol:empty { @apply hidden; }
+  .board-editor h1 > svg { @apply text-accent; }
+  .board-editor textarea { @apply resize-y leading-relaxed; }
+  .board-inputs { @apply grid min-w-0 grid-cols-1 items-start gap-4; }
+  .board-inputs > * { @apply min-w-0; }
+  .board-inputs > label { @apply content-start; }
+  @container (min-width: 580px) {
+    .board-inputs { @apply grid-cols-[10rem_minmax(0,1fr)]; }
+    .board-inputs > :nth-child(n+3) { @apply col-span-full; }
+  }
+}

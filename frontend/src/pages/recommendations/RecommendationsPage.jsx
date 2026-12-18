@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { getItem, listItems } from '../../api/inventoryApi.js'
 import { loadChoices } from '../../api/purchaseApi.js'
+import { routes } from '../../app/routes.js'
+import { getReorderSettings } from '../../api/recommendationSettingsApi.js'
+import { Icon } from '../../components/ui/Icon.jsx'
+import { EntryCard, EntryLayout } from '../inventory/EntryLayout.jsx'
+import { ItemGlyph } from '../items/ItemGlyph.jsx'
+import { formatAmount, unitLabels } from '../items/itemDisplay.js'
+import { useSettingsResource } from '../stores/useSettingsResource.js'
 import { requestRecommendation } from '../../api/recommendationApi.js'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
@@ -47,44 +54,93 @@ function Recommendations({ account, storeId }) {
   }, [state.error, catalog, request])
   const catalogBusy = items.refreshing || items.itemPending
   function change(event) { if (!catalogBusy) request.change(event.target.name, event.target.value) }
-  return <section className="min-w-0 space-y-6">
-    <div><h1 className="page-title">발주 추천</h1><p className="mt-2 text-sm text-[#5d6f62]">다음 달 수요 계획과 예정 입고일부터 필요한 추가 발주량을 확인합니다.</p></div>
-    {accessError && <AccessErrorPage error={accessError} account={account} />}
-    <form className="panel min-w-0 space-y-4" aria-label="추천 요청" onSubmit={event => { event.preventDefault(); if (allowed && selected && !catalog.getSnapshot().refreshing && !catalog.getSnapshot().itemPending && !catalog.getSnapshot().error) void request.run() }}>
-      <h2 className="text-xl font-bold">추천 요청</h2>
-      {items.pending && <StatusMessage>품목을 불러오는 중입니다.</StatusMessage>}
-      {items.error && <><FormError error={items.error} />
-        {catalogDenied && <AccessErrorPage error={items.error} account={account} />}<Button secondary disabled={catalogBusy} onClick={() => { void refreshCatalog() }}>품목 다시 불러오기</Button></>}
-      {items.itemPending && <StatusMessage>최신 품목 정보를 확인하고 있습니다.</StatusMessage>}
-      {items.itemError && <><StatusMessage>최신 품목 정보를 확인하지 못했습니다. 추천 결과는 유지됩니다.</StatusMessage><FormError error={items.itemError} />
-        {['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(items.itemError.code) && <AccessErrorPage error={items.itemError} account={account} />}
-        <Button secondary onClick={() => { void catalog.refreshItem(items.itemId) }}>품목 정보 다시 불러오기</Button></>}
-      {state.notice && <StatusMessage>{state.notice}</StatusMessage>}
-      {items.data?.length === 0 && <p>등록된 품목이 없습니다. <a className="underline" href={`/stores/${storeId}/items`}>품목 등록하기</a></p>}
-      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <label className="grid min-w-0 gap-1 text-sm font-semibold">추천 품목
-          <select className="w-full min-w-0 rounded-lg border border-[#c9d6cb] bg-white p-2.5" name="itemId" required value={selected ? state.fields.itemId : ''}
-            disabled={state.pending || catalogBusy || !items.data?.length} onChange={change} aria-invalid={Boolean(state.error?.fields?.itemId)}>
-            <option value="">품목을 선택해 주세요</option>{items.data?.map(item => <option key={item.id} value={item.id}>{item.name} · {item.baseUnit}</option>)}
-          </select>{state.error?.fields?.itemId && <span className="text-red-700">{state.error.fields.itemId}</span>}
-        </label>
-        <TextField label="예정 입고일 (한국)" name="expectedReceiptOn" type="date" required min={koreaBusinessDate()} value={state.fields.expectedReceiptOn} disabled={state.pending || catalogBusy} onChange={change} error={state.error?.fields?.expectedReceiptOn} />
-      </div>
-      {selected && <p className="break-all text-sm">{selected.name} · 기준 단위 {selected.baseUnit}</p>}
-      <p className="text-sm text-[#5d6f62]">예정 입고일은 오늘부터 선택할 수 있습니다. 추천 요청은 실제 발주나 재고를 변경하지 않습니다.</p>
-      {!state.denied && <FormError error={state.error} />}
-      {state.pending && <StatusMessage>추천 결과를 산정하는 중입니다. 요청이 끝날 때까지 품목과 입고일 변경이 제한됩니다.</StatusMessage>}
-      <Button type="submit" disabled={!allowed || !selected || state.pending || catalogBusy || Boolean(items.error)}>{state.pending ? '추천 요청 중…' : '발주 추천 받기'}</Button>
-    </form>
-    {state.data ? <RecommendationResult result={state.data} itemName={selected?.name} />
-      : !state.pending && !state.error && <StatusMessage>품목과 예정 입고일을 선택한 뒤 추천을 요청해 주세요.</StatusMessage>}
-    <section className="panel min-w-0 space-y-3" aria-label="월별 실제 발주량"><h2 className="text-xl font-bold">월별 실제 발주량</h2>
+
+  function submit(event) {
+    event.preventDefault()
+    const latest = catalog.getSnapshot()
+    if (allowed && selected && !latest.refreshing && !latest.itemPending && !latest.error) void request.run()
+  }
+
+  const settings = routes.storeSettings(storeId) + '#reorder-settings'
+  return <>
+    <EntryLayout title="발주 추천" history={
+      <EntryCard heading="추천 결과" icon="spark" tools={<a className="purchase-link" href={routes.storeRecommendationHistory(storeId)}>
+        <Icon name="list" size={16} />추천 이력</a>}>
+        {state.data ? <RecommendationResult result={state.data} itemName={selected?.name} />
+          : <div className="recommendation-empty">
+            <span className="item-glyph"><Icon name="spark" size={26} /></span>
+            {state.pending ? <StatusMessage kind="loading">추천 결과를 산정하는 중입니다.</StatusMessage>
+              : <><h3>{state.error || accessError ? '추천 결과를 불러오지 못했습니다.' : '권장 추가 발주량'}</h3>
+                <p>{accessError ? '추천 요청 권한을 확인해 주세요.' : state.error ? '발주 조건과 오류 내용을 확인해 주세요.'
+                  : '품목과 예정 입고일을 선택하면 권장 수량과 다음 달 수요 계획을 확인할 수 있습니다.'}</p></>}
+          </div>}
+      </EntryCard>
+    }>
+      <EntryCard heading="발주 조건" icon="cart" tools={<a className="purchase-link" href={settings}>
+        <Icon name="settings" size={16} />추천 설정</a>}>
+        {accessError && <AccessErrorPage error={accessError} account={account} />}
+        <form className="entry-form" aria-label="추천 요청" onSubmit={submit}>
+          {items.pending && <StatusMessage kind="loading">품목을 불러오는 중입니다.</StatusMessage>}
+          {items.error && <><FormError error={items.error} />
+            {catalogDenied && <AccessErrorPage error={items.error} account={account} />}<Button secondary disabled={catalogBusy} onClick={() => { void refreshCatalog() }}>품목 다시 불러오기</Button></>}
+          {items.itemPending && <StatusMessage kind="loading">최신 품목 정보를 확인하고 있습니다.</StatusMessage>}
+          {items.itemError && <><StatusMessage warning>최신 품목 정보를 확인하지 못했습니다. 추천 결과는 유지됩니다.</StatusMessage><FormError error={items.itemError} />
+            {['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(items.itemError.code) && <AccessErrorPage error={items.itemError} account={account} />}
+            <Button secondary onClick={() => { void catalog.refreshItem(items.itemId) }}>품목 정보 다시 불러오기</Button></>}
+          {state.notice && <StatusMessage>{state.notice}</StatusMessage>}
+          {items.data?.length === 0 && <p>등록된 품목이 없습니다. <a className="underline" href={`/stores/${storeId}/items`}>품목 등록하기</a></p>}
+          <label className="grid min-w-0 gap-1 text-sm font-semibold">추천 품목
+            <select className="field" name="itemId" required value={selected ? state.fields.itemId : ''}
+              disabled={state.pending || catalogBusy || !items.data?.length} onChange={change} aria-invalid={Boolean(state.error?.fields?.itemId)}>
+              <option value="">품목을 선택해 주세요</option>
+              {items.data?.map(item => <option key={item.id} value={item.id}>{item.name} · {unitLabels[item.baseUnit] ?? item.baseUnit}</option>)}
+            </select>
+            {state.error?.fields?.itemId && <span className="text-danger">{state.error.fields.itemId}</span>}
+          </label>
+          <TextField label="예정 입고일 (한국)" name="expectedReceiptOn" type="date" required min={koreaBusinessDate()}
+            value={state.fields.expectedReceiptOn} disabled={state.pending || catalogBusy} onChange={change}
+            error={state.error?.fields?.expectedReceiptOn} />
+          {selected && allowed && <ConditionPreview key={selected.id} storeId={storeId} item={selected} result={state.data} />}
+          <p className="text-[13px] leading-relaxed text-muted">예정 입고일은 오늘부터 선택할 수 있습니다. 추천 요청은 실제 발주나 재고를 변경하지 않습니다.</p>
+          {!state.denied && <FormError error={state.error} />}
+          <Button type="submit" disabled={!allowed || !selected || state.pending || catalogBusy || Boolean(items.error)}>
+            <Icon name="spark" size={17} />{state.pending ? '추천 요청 중…' : '발주 추천 받기'}
+          </Button>
+        </form>
+      </EntryCard>
+    </EntryLayout>
+    <EntryCard heading="월별 실제 발주량" icon="trend" tools={<a className="purchase-link" href={`/stores/${storeId}/orders`}>
+      <Icon name="cart" size={16} />발주 기록 보기</a>}>
       <TrendSelection key={selected?.id ?? ''} storeId={storeId} selected={selected} result={state.data} />
-      <a className="text-sm underline" href={`/stores/${storeId}/orders`}>실제 발주 기록 보기</a>
-    </section>
-    <section className="panel min-w-0 space-y-3" aria-label="추천 이력"><h2 className="text-xl font-bold">추천 이력</h2>
-      <a className="font-semibold underline" href={`/stores/${storeId}/recommendations/history`}>이전 추천과 산정 당시 계산 근거 보기</a>
-    </section>
+    </EntryCard>
+  </>
+}
+
+const percent = new Intl.NumberFormat('ko-KR', { style: 'percent', maximumFractionDigits: 2 })
+
+/** 발주 조건은 조회 전에는 품목 설정, 산정 후에는 실제 계산에 쓰인 값으로 보여 준다. */
+function ConditionPreview({ storeId, item, result }) {
+  const resource = useSettingsResource(() => getReorderSettings(storeId, item.id))
+  const settings = result?.calculation?.settings ?? resource.data
+  const unit = result?.unit ?? item.baseUnit
+  return <section className="condition-preview" aria-label="발주 기준">
+    <div className="flex flex-wrap items-center gap-2">
+      <ItemGlyph name={item.name} />
+      <strong className="min-w-0 flex-1">{item.name}</strong>
+      <span className="text-xs text-muted">기준 단위 {unitLabels[unit] ?? unit}</span>
+    </div>
+    {settings ? <>
+      <dl className="recommendation-facts">
+        <div><dt>커버 기간</dt><dd>{settings.coverageDays}일</dd></div>
+        <div><dt>안전재고 비율</dt><dd>{percent.format(settings.safetyStockRate)}</dd></div>
+        <div><dt>최소 주문 수량</dt><dd>{formatAmount(settings.minimumOrderQuantity, unit)}</dd></div>
+        <div><dt>발주 단위</dt><dd>{formatAmount(settings.orderMultiple, unit)}</dd></div>
+      </dl>
+      <p className="text-xs text-muted">{result?.calculation ? '이번 산정에 적용된 설정입니다.' : '저장된 설정이 없으면 기본값이 적용됩니다.'}</p>
+    </> : resource.loadError ? <>
+      <FormError error={resource.loadError} />
+      <Button secondary onClick={resource.retry}>발주 기준 다시 조회</Button>
+    </> : <StatusMessage kind="loading">발주 기준을 불러오는 중입니다.</StatusMessage>}
   </section>
 }
 
@@ -94,7 +150,7 @@ function TrendSelection({ storeId, selected, result }) {
   const [choice, setChoice] = useState(null)
   const item = choice ? { id: choice.itemId, name: itemLabel(choice) } : selected
   return <>
-    <Button secondary aria-expanded={open} onClick={() => setOpen(!open)}>
+    <Button className="justify-self-start" secondary aria-expanded={open} onClick={() => setOpen(!open)}>
       {open ? '품목 검색 닫기' : '발주 추세 품목 검색 (삭제 품목 포함)'}
     </Button>
     {open && <HistoryItemSearch storeId={storeId} purpose="TREND" value={choice} onSelect={setChoice} />}

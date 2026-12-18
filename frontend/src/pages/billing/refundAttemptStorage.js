@@ -33,9 +33,10 @@ export function readRefundAttempt(accountId, paymentId) {
     return { requestKey: saved, mode: 'recheck' }
 }
 
-/** 잠금 안에서 저장된 키를 재확인하고 없을 때만 하나를 생성해 영속 저장한다. */
-export function readRefundRequestKey(accountId, paymentId) {
+/** 잠금 대기 중 화면을 떠났으면 키를 만들지 않는다. 기존 미확정 키를 우선한다. */
+export function readRefundRequestKey(accountId, paymentId, signal) {
     return withRefundAttemptLock(accountId, paymentId, () => {
+        if (signal?.aborted) return null
         const saved = readRefundAttempt(accountId, paymentId)
         if (saved) return saved.requestKey
 

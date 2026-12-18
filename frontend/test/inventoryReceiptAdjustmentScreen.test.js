@@ -1,3 +1,4 @@
+import { dialogHarness } from './support/dialogs.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import React, {act} from 'react'
@@ -23,6 +24,7 @@ const [{ReceiptsPage}, {signIn}] = await Promise.all([
   vite.ssrLoadModule('/src/pages/receipts/ReceiptsPage.jsx'),
   vite.ssrLoadModule('/src/auth/session.js'),
 ])
+const dialogs = await dialogHarness(vite, window)
 const mountPoint = document.getElementById('root')
 const ok = data => Response.json({status: 200, code: 'SUCCESS', message: 'ok', data, errors: [], traceId: 'test'})
 
@@ -85,7 +87,7 @@ async function mountReceipt(context, role, handlers) {
     await act(async () => root.unmount())
     assert.deepEqual(unexpected, [])
   })
-  await act(async () => root.render(React.createElement(ReceiptsPage, {account, storeId: '21'})))
+  await act(async () => root.render(dialogs.wrap(React.createElement(ReceiptsPage, {account, storeId: '21'}))))
   await new Promise(resolve => setTimeout(resolve, 0))
 }
 
@@ -118,7 +120,7 @@ test('정정 권한 점원은 실입고 수량 정정만 하고 최초 수량과
   assert.deepEqual(handlers.correctionBody, {quantity: 8, reason: '입고 수량 오입력 정정'})
   assert.match(mountPoint.textContent, /최초 수량\s*10/)
   assert.match(mountPoint.textContent, /유효 수량\s*8/)
-  assert.match(mountPoint.textContent, /현재고[\s\S]*원두 · 18 G/)
+  assert.match(mountPoint.textContent, /현재고[\s\S]*원두 · 18 g/)
   assert.doesNotMatch(mountPoint.textContent, /입고 전체 취소/)
 })
 
@@ -144,7 +146,7 @@ test('점주는 실입고 전체 취소 사유와 취소 상태·0 유효 수량
   await new Promise(resolve => setTimeout(resolve, 0))
 
   assert.deepEqual(handlers.cancellationBody, {reason: '중복 입고 취소'})
-  assert.match(mountPoint.textContent, /취소된 입고입니다/)
+  assert.match(mountPoint.textContent, /취소됨/)
   assert.match(mountPoint.textContent, /최초 수량\s*10/)
   assert.match(mountPoint.textContent, /유효 수량\s*0/)
   assert.match(mountPoint.textContent, /입고 전체 취소 사유[\s\S]*중복 입고 취소/)
@@ -170,7 +172,7 @@ test('재고 부족으로 입고 취소가 거절되면 현재 상태와 사유�
   assert.match(mountPoint.textContent, /현재고가 부족하여 입고를 취소할 수 없습니다/)
   assert.equal(form.querySelector('textarea[name="reason"]').value, reason)
   assert.match(mountPoint.textContent, /유효 수량\s*10/)
-  assert.doesNotMatch(mountPoint.textContent, /취소된 입고입니다/)
+  assert.doesNotMatch(mountPoint.textContent, /취소됨/)
 
   await click([...mountPoint.querySelectorAll('button')].find(button => button.textContent === '최신 상태 다시 조회'))
   await new Promise(resolve => setTimeout(resolve, 0))
@@ -178,6 +180,6 @@ test('재고 부족으로 입고 취소가 거절되면 현재 상태와 사유�
   assert.ok(form)
   assert.equal(form.querySelector('textarea[name="reason"]').value, reason)
   assert.match(mountPoint.textContent, /유효 수량\s*10/)
-  assert.match(mountPoint.textContent, /현재고[\s\S]*원두 · 3 G/)
-  assert.doesNotMatch(mountPoint.textContent, /취소된 입고입니다/)
+  assert.match(mountPoint.textContent, /현재고[\s\S]*원두 · 3 g/)
+  assert.doesNotMatch(mountPoint.textContent, /취소됨/)
 })

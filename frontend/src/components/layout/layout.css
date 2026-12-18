@@ -1,0 +1,140 @@
+@layer components {
+  /* 헤더 높이를 기준으로 본문 바로가기와 열린 패널의 가용 높이를 맞춘다. */
+  .app-shell {
+    --header-height: 3.75rem;
+    --gutter: clamp(0.875rem, 2vw, 1.625rem);
+    @apply min-h-dvh;
+  }
+  .app-shell.with-navigation { @apply lg:grid lg:grid-cols-[12.75rem_minmax(0,1fr)]; }
+  .app-content {
+    @apply mx-auto min-w-0 space-y-5 pb-12 [overflow-wrap:anywhere];
+    padding-inline: var(--gutter);
+    padding-top: clamp(1rem, 2vw, 1.5rem);
+    scroll-margin-top: var(--header-height);
+  }
+  .app-content :focus { scroll-margin-top: calc(var(--header-height) + 0.75rem); }
+  .skip-content {
+    @apply fixed top-2 left-2 z-50 -translate-y-[150%] rounded-control bg-surface px-4 py-2 text-accent shadow-lg focus:translate-y-0;
+  }
+  .app-brand {
+    @apply inline-flex shrink-0 items-center gap-2 text-xl font-extrabold tracking-tight hover:no-underline;
+  }
+
+  /* J안의 고정 사이드바와 모바일 메뉴에서 업무 목록만 독립적으로 스크롤한다. */
+  .app-rail {
+    @apply flex h-full min-h-0 flex-col bg-nav text-nav-text;
+    background-image: linear-gradient(158deg, transparent, rgb(6 24 40 / 9%));
+  }
+  .app-rail :focus-visible { outline-color: var(--color-nav-accent); }
+  .rail-head {
+    @apply flex shrink-0 items-center gap-3 border-b border-white/10 px-5 text-white;
+    height: var(--header-height);
+  }
+  .rail-head .app-brand { @apply text-[1.375rem]; }
+  .rail-head button { @apply -ml-2 grid size-10 place-items-center rounded-control hover:bg-white/10; }
+  .rail-links {
+    @apply relative min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-5 text-sm;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-nav-muted) transparent;
+  }
+  .rail-links p { @apply mx-3 mb-1.5 text-xs font-semibold text-nav-muted; }
+  @media (height < 56rem) {
+    .rail-links { @apply space-y-3 py-3; }
+  }
+  .rail-links a, .account-panel a {
+    @apply flex min-h-11 items-center gap-3 rounded-control px-3 font-semibold hover:no-underline;
+  }
+  .rail-links a { @apply mt-0.5 hover:bg-white/10 hover:text-white lg:min-h-[2.375rem]; }
+  .rail-links a[aria-current] {
+    @apply bg-nav-current font-bold text-nav-accent no-underline;
+    box-shadow: inset 3px 0 var(--color-nav-accent);
+  }
+  .rail-store {
+    @apply flex min-h-14 shrink-0 items-center gap-3 border-t border-white/15 px-5 py-2 text-[13px] font-semibold [overflow-wrap:anywhere];
+  }
+  .app-drawer {
+    @apply fixed inset-y-0 left-0 m-0 h-dvh max-h-dvh w-72 max-w-[calc(100vw-2.75rem)] overflow-hidden border-0 bg-nav p-0 shadow-xl;
+  }
+  .app-drawer::backdrop { background: rgb(8 23 41 / 50%); }
+  body:has(.app-drawer[open]) { overflow: hidden; }
+
+  /* 점포명은 도구 영역을 침범하지 않으며 전체 이름은 탐색 메뉴에서도 확인할 수 있다. */
+  .app-header {
+    @apply sticky top-0 z-30 flex items-center gap-1 border-b border-line bg-surface px-2 text-sm sm:gap-3;
+    height: var(--header-height);
+  }
+  .header-store {
+    @apply inline-flex min-h-10 min-w-0 items-center gap-1 rounded-control font-bold sm:gap-2 md:max-w-[32vw];
+  }
+  .header-store > span { @apply truncate; }
+  a.header-store:hover { @apply text-accent; }
+  .header-icon {
+    @apply inline-flex size-10 shrink-0 items-center justify-center rounded-control text-ink hover:bg-canvas;
+  }
+  .public-links { @apply flex items-center gap-1 font-semibold sm:gap-3; }
+  .public-links a { @apply inline-flex min-h-10 items-center rounded-control px-1.5 hover:bg-canvas; }
+  .public-links [aria-current] { @apply hidden text-accent sm:inline-flex; }
+  .account-menu { @apply relative; }
+  .account-menu summary {
+    @apply flex min-h-10 min-w-10 list-none items-center justify-center gap-2 rounded-control font-medium hover:bg-canvas hover:no-underline md:px-2;
+  }
+  .account-menu summary::-webkit-details-marker { display: none; }
+  .account-avatar { @apply grid size-8 shrink-0 place-items-center rounded-full bg-highlight font-bold text-accent; }
+  .account-menu[open] summary { @apply bg-canvas; }
+  .notification-count {
+    @apply absolute -top-0.5 -right-0.5 min-w-5 rounded-full border-2 border-surface bg-danger px-1 text-[11px] leading-4 font-bold text-surface;
+  }
+  .account-panel, .notification-panel {
+    @apply absolute top-full right-0 z-20 mt-2 overflow-y-auto overscroll-contain rounded-panel border border-line bg-surface text-sm shadow-lg;
+    max-height: calc(100dvh - var(--header-height) - 1rem);
+  }
+  .account-panel { @apply w-60 max-w-[calc(100vw-1rem)] p-1.5; }
+  .account-panel a { @apply hover:bg-canvas; }
+  .account-panel a[aria-current] { @apply bg-highlight text-accent; }
+  /* 알림은 헤더와 페이지 이동을 고정하고 목록 안에서 스크롤한다. */
+  .notification-panel { @apply w-[26rem] p-2.5; overflow-wrap: anywhere; }
+  .notification-heading, .notification-pages { @apply flex flex-wrap items-center gap-1.5; }
+  .notification-heading { @apply mb-2 border-b border-line pb-2 pl-1.5; }
+  .notification-heading .header-icon { @apply size-9; }
+  .notification-unread { @apply mr-auto min-w-0 rounded-control bg-highlight px-2 py-1 text-xs font-semibold text-accent; }
+  .notification-heading .notification-action { @apply ml-auto; }
+  .notification-action, .notification-read { @apply inline-flex min-h-10 items-center justify-center gap-1 px-2 text-[13px]; }
+  .notification-action { @apply rounded-control font-semibold text-accent hover:bg-highlight hover:no-underline disabled:opacity-50; }
+  .notification-read { @apply text-xs text-muted; }
+  .notification-title { @apply inline-flex items-center gap-1.5 text-left text-sm font-bold text-ink hover:text-accent disabled:opacity-50; }
+  .notification-list { @apply grid max-h-[min(52dvh,28rem)] gap-1 overflow-y-auto overscroll-contain p-1; scrollbar-width: thin; }
+  .notification-row {
+    @apply grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-control px-2 py-3;
+  }
+  .notification-row p { @apply mt-0.5 text-[13px]; }
+  .notification-row time { @apply mt-1 block text-xs text-muted; }
+  .notification-row .item-glyph { @apply size-8 self-start; }
+  .notification-row[data-type=STOCK_SHORTAGE] .item-glyph { @apply bg-danger-soft text-danger; }
+  .notification-row[data-type=STOCK_EXCESS] .item-glyph { @apply bg-warning-soft text-warning; }
+  .notification-row[data-type=ENTITLEMENT_EXPIRY] .item-glyph { @apply bg-info-soft text-info; }
+  .notification-row[data-unread=true] { @apply bg-canvas; }
+  .notification-row[data-unread=true] .notification-title::after { content: ''; @apply size-1.5 shrink-0 rounded-full bg-primary; }
+  .notification-pages { @apply mt-2 justify-between border-t border-line pt-1 text-[13px] text-muted; }
+  @media (width < 24rem) {
+    .notification-heading { @apply gap-1; }
+    .notification-row { @apply gap-1.5 px-1.5; }
+    .notification-action { @apply px-1; }
+    .notification-row .notification-action svg { @apply hidden; }
+  }
+  @media (width >= 40rem) {
+    .app-header { padding-inline: var(--gutter); }
+  }
+  @media (width < 40rem) {
+    .notification-panel {
+      @apply fixed inset-x-2 mx-auto mt-1 w-auto max-w-96;
+      top: var(--header-height);
+    }
+  }
+  @media (width < 24rem) {
+    /* 휴대폰에서도 지점 구분이 가능하도록 점포명에 두 줄을 허용한다. */
+    .header-store > span { @apply line-clamp-2 whitespace-normal text-[13px] leading-tight break-keep [overflow-wrap:anywhere]; }
+    .header-store > svg:first-child { @apply hidden; }
+    .app-header > .app-brand { @apply gap-1.5 text-base; }
+    .app-header:has(.public-links):not(:has(.public-links [aria-current])) > .app-brand span { @apply sr-only; }
+  }
+}

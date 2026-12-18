@@ -1,17 +1,149 @@
 @import "tailwindcss";
+@import "./components/layout/layout.css";
+@import "./pages/items/items.css";
+@import "./pages/inventory/entry.css";
+@import "./pages/stores/dashboard.css";
+@import "./pages/management.css";
+@import "./pages/board/board.css";
+@import "./pages/billing/billing.css";
+@import "./pages/purchase/purchase.css";
+@import "./pages/recommendations/recommendations.css";
 
-/* 계정 화면의 공통 배경색과 글꼴을 정의한다. */
-@layer base {
-  body {
-    color: #14291e;
-    background: #f5f7f3;
-    font-family: system-ui, sans-serif;
-  }
-  a:hover { text-decoration: underline; }
+/* J 네이비 플로우. Tailwind 유틸리티와 캔버스 차트가 같은 의미의 색상을 참조한다. */
+@font-face {
+  font-family: Pretendard;
+  src: url('/fonts/PretendardVariable.woff2') format('woff2');
+  font-weight: 45 920;
+  font-display: swap;
 }
 
-/* 입력 폼과 계정 정보에 공통으로 사용할 레이아웃을 정의한다. */
+@theme static {
+  --font-sans: Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --color-canvas: #f1f5f9;
+  --color-nav: #142b46;
+  --color-nav-text: #dce7f3;
+  --color-nav-muted: #a9bdd1;
+  --color-nav-current: #224961;
+  --color-nav-accent: #91f3df;
+  --color-surface: #ffffff;
+  --color-ink: #152d46;
+  --color-muted: #53677e;
+  --color-line: #dce5ed;
+  --color-control: #788da2;
+  --color-accent: #067669;
+  --color-primary: #04796b;
+  --color-primary-hover: #03665c;
+  --color-on-primary: #ffffff;
+  --color-highlight: #e0f4f0;
+  --color-focus: #2362bc;
+  --color-info: #315fa8;
+  --color-info-soft: #e5efff;
+  --color-excess: #6b52a8;
+  --color-excess-soft: #efedfc;
+  --color-warning: #864902;
+  --color-warning-line: #e3bd85;
+  --color-warning-soft: #fff1df;
+  --color-danger: #a32c36;
+  --color-danger-soft: #fcebee;
+  --color-danger-line: #e7bbc1;
+  --color-plot: #119c8a;
+  --color-plot-previous: #6a90c9;
+  --radius-panel: 11px;
+  --radius-control: 7px;
+  --spacing-panel: 1.25rem;
+  --spacing-section: 1rem;
+}
+
+/* 네이티브 입력기와 스크롤바에도 문서의 모드를 적용한다. */
+:root { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #101820;
+  --color-nav: #0d1a2a;
+  --color-nav-text: #dfe9f5;
+  --color-surface: #1b2633;
+  --color-ink: #e8f1fa;
+  --color-muted: #afc1d4;
+  --color-line: #334354;
+  --color-control: #71879e;
+  --color-accent: #71dbcb;
+  --color-primary: #63cdbb;
+  --color-primary-hover: #82dfcf;
+  --color-on-primary: #082c2b;
+  --color-highlight: #1c3e41;
+  --color-focus: #98c2fc;
+  --color-info: #a5cafe;
+  --color-info-soft: #20334f;
+  --color-excess: #c1affb;
+  --color-excess-soft: #302e46;
+  --color-warning: #f4c999;
+  --color-warning-line: #896441;
+  --color-warning-soft: #392f2a;
+  --color-danger: #ffadb4;
+  --color-danger-soft: #40262e;
+  --color-danger-line: #864852;
+  --color-plot: #5bc8b9;
+  --color-plot-previous: #789ddd;
+}
+
+/* 공통 컴포넌트와 업무별 기본 HTML 컨트롤에 같은 조작 피드백을 제공한다. */
+@layer base {
+  body { @apply bg-canvas text-ink font-sans tabular-nums antialiased; }
+  :where(button, a[href], select, summary):not(:disabled) { cursor: pointer; }
+  :disabled { cursor: not-allowed; }
+  :where(button:not(:disabled), a[href], summary):hover { text-decoration: underline; text-underline-offset: 3px; }
+  :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+  :where(input, textarea, select, option) {
+    background-color: var(--color-surface);
+    border-color: var(--color-control);
+    accent-color: var(--color-primary);
+  }
+  :where(input, textarea)::placeholder { color: var(--color-muted); }
+  :where(input, textarea, select)[aria-invalid=true] { border-color: var(--color-danger); }
+  :where(table) { font-variant-numeric: tabular-nums; }
+  :where(thead) { @apply bg-canvas text-muted; }
+  :where(tbody tr:hover) { background: color-mix(in srgb, var(--color-highlight) 55%, transparent); }
+  nav a[aria-current="page"] { @apply font-bold; text-decoration: underline; text-underline-offset: 4px; }
+}
+
+/* 화면 구조를 바꾸지 않고 제목, 카드, 입력란과 버튼의 기본 간격을 맞춘다. */
 @layer components {
-  .page-title { @apply text-3xl font-bold tracking-tight; }
-  .panel { @apply grid gap-5 rounded-2xl border border-[#dce4dc] bg-white p-5 shadow-sm sm:p-7; }
+  .page-title { @apply text-[22px] font-bold tracking-tight text-ink sm:text-[26px]; }
+  .panel { @apply grid min-w-0 gap-section rounded-panel border border-line bg-surface p-4 shadow-xs sm:p-panel; }
+  .field { @apply min-h-11 w-full min-w-0 rounded-control border border-control bg-surface px-3 py-2.5 text-ink disabled:bg-canvas disabled:text-muted; }
+  .field[aria-invalid=true] { @apply border-danger; }
+  .field:enabled:hover { @apply border-accent; }
+  .action { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-transparent px-4 py-2.5 text-sm font-semibold disabled:opacity-50; }
+  .action:hover { text-decoration: none; }
+  .action-primary { @apply bg-primary text-on-primary; }
+  .action-primary:not(:disabled):hover { @apply bg-primary-hover; }
+  .action-secondary { @apply border-control bg-surface text-ink; }
+  .action-secondary:not(:disabled):hover { @apply border-accent bg-highlight text-accent; }
+  .action-danger { @apply border-danger-line bg-danger-soft text-danger; }
+  .action-danger:not(:disabled):hover { @apply border-danger; box-shadow: inset 0 0 0 1px var(--color-danger); }
+
+  /* 현재 선택은 색상 외에 테두리와 음영으로도 구별한다. */
+  .theme-toggle { @apply inline-flex gap-0.5 rounded-panel bg-canvas p-1; }
+  .theme-toggle button { @apply flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-control text-sm font-semibold text-muted xl:px-3; }
+  .theme-toggle button:hover { @apply bg-highlight text-accent; }
+  .theme-toggle [aria-pressed=true] { @apply bg-surface text-accent shadow-sm ring-1 ring-line; }
+
+  /* 브라우저 모달의 중앙 정렬을 유지하고 작은 화면에서 본문과 버튼까지 스크롤할 수 있게 한다. */
+  .app-dialog {
+    @apply m-auto max-h-[90dvh] w-[min(92vw,28rem)] overflow-auto rounded-panel border border-line bg-surface p-panel text-ink shadow-xl;
+    overflow-wrap: anywhere;
+  }
+  .app-dialog::backdrop { background: rgb(8 23 41 / 50%); }
+  /* 모드 전환과 닫기를 창 안에 두고 낮은 뷰포트에서도 마지막 작업까지 스크롤한다. */
+  .app-dialog.detail-dialog { @apply w-[min(32rem,94vw)] max-h-[92dvh] p-4 sm:p-6; }
+  .detail-dialog::backdrop { @apply backdrop-blur-[3px]; }
+  .detail-dialog-head { @apply mb-4 flex items-center gap-1; }
+  .detail-dialog-head .theme-toggle { @apply ml-auto shrink-0; }
+  .detail-dialog-head .theme-toggle button { @apply h-8 min-w-8 px-1; }
+  .detail-dialog-head .theme-toggle span { @apply hidden; }
+  .detail-dialog-head .header-icon { @apply -mr-2; }
+  body:has(.app-dialog[open]) { overflow: hidden; }
+  @media (max-width: 480px) {
+    .app-dialog .action { flex: 1; }
+  }
 }

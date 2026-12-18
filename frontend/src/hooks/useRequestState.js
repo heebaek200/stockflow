@@ -5,6 +5,17 @@ export function useRequestState() {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState()
 
+  /** 확인창을 열기 전 동기 검증은 요청 중 표시 없이 같은 필드 오류 영역에 연결한다. */
+  function validate(check) {
+    setError(undefined)
+    try {
+      return check()
+    } catch (failure) {
+      setError(failure)
+      return undefined
+    }
+  }
+
   async function run(action) {
     setPending(true)
     setError(undefined)
@@ -18,5 +29,5 @@ export function useRequestState() {
     }
   }
 
-  return { pending, error, run, clearError: () => setError(undefined) }
+  return { pending, error, run, validate, clearError: () => setError(undefined) }
 }

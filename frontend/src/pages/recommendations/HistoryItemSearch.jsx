@@ -35,21 +35,24 @@ export function HistoryItemSearch({ storeId, purpose, value, onSelect }) {
   const rows = waiting ? [] : data?.items ?? []
   const options = value && !rows.some(row => row.itemId === value.itemId) ? [value, ...rows] : rows
   const more = data && BigInt(search.page + 1) * BigInt(data.size) < BigInt(data.totalElements)
-  return <div className="min-w-0 space-y-2">
+  return <div className="recommendation-search">
     <TextField label="검색할 품목명" type="search" maxLength={150} value={input}
       placeholder="삭제 품목 포함" onChange={event => setInput(event.target.value)} />
     <label className="grid min-w-0 gap-1 text-sm font-semibold">{trend ? '추세 품목' : '품목'}
       <select value={value?.itemId ?? ''} disabled={!options.length}
-        className="w-full min-w-0 rounded-lg border border-[#c9d6cb] bg-white p-2.5"
+        className="field truncate"
         onChange={event => onSelect(options.find(item => String(item.itemId) === event.target.value) ?? null)}>
         <option value="">{trend ? '추천 품목으로 보기' : '전체 품목'}</option>
         {options.map(item => <option key={item.itemId} value={item.itemId}>{itemLabel(item)} · {item.baseUnit}</option>)}
       </select>
     </label>
-    {waiting || pending ? <StatusMessage>품목을 불러오는 중입니다.</StatusMessage>
+    {value?.itemDeletedAt && <p className="text-xs text-muted [overflow-wrap:anywhere]">
+      선택한 품목 · {itemLabel(value)} · {value.baseUnit}
+    </p>}
+    {waiting || pending ? <StatusMessage kind="loading">품목을 불러오는 중입니다.</StatusMessage>
       : error ? <><FormError error={error} /><Button secondary onClick={retry}>품목 다시 불러오기</Button></>
-        : !rows.length && <StatusMessage>검색한 품목이 없습니다.</StatusMessage>}
-    {!waiting && (search.page > 0 || more) && <nav aria-label="품목 페이지" className="flex flex-wrap items-center gap-2">
+        : !rows.length && <StatusMessage kind="empty">검색한 품목이 없습니다.</StatusMessage>}
+    {!waiting && (search.page > 0 || more) && <nav aria-label="품목 페이지" className="entry-pager">
       <Button secondary disabled={!search.page || pending} onClick={() => setSearch({ keyword, page: search.page - 1 })}>이전 품목</Button>
       <span>{search.page + 1}쪽</span>
       <Button secondary disabled={!more || isMaxPage(search.page)} onClick={() => setSearch({ keyword, page: search.page + 1 })}>다음 품목</Button>
