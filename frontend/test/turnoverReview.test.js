@@ -44,7 +44,7 @@ async function fill(label, value) {
 async function submit() {
   await act(async () => target.querySelector('form[aria-label="회전율 수식 편집"]').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
 }
-async function mount(t, { settings = false, staff = false, dashboard = false, save, list, turnover, monthly } = {}) {
+async function mount(t, { settings = false, staff = false, dashboard = false, save, list, stock, detail, turnover, monthly } = {}) {
   let account = staff ? { accountId: 2, role: 'STAFF', entitlementActive: true, staffContext: { storeId: 21, canViewDashboard: true } } : owner
   const calls = [], unexpected = []
   history.replaceState(null, '', '/stores/21/dashboard')
@@ -54,7 +54,10 @@ async function mount(t, { settings = false, staff = false, dashboard = false, sa
     if (url.endsWith('/login')) return ok({ accessToken: `test.${payload}.test`, expiresIn: 900 })
     if (url === '/api/auth/me') return ok(account)
     if (/\/api\/stores\/\d+\/items\?/.test(url)) return list ? list(url) : ok({ items: catalog, totalElements: 2 })
-    if (url.endsWith('/stock')) return ok({ itemId: url.split('/')[5], version: 3, unit: 'EA', quantity: 17 })
+    if (url.endsWith('/stock')) return stock ? stock(url.split('/')[5])
+      : ok({ itemId: url.split('/')[5], version: 3, unit: 'EA', quantity: 17 })
+    if (detail && url.endsWith('/items/1')) return ok(catalog[0])
+    if (detail && url.includes('/items/1/stock/movements?')) return detail()
     if (url.endsWith('/turnover-settings')) return options.method === 'PUT' ? save(JSON.parse(options.body)) : ok(original)
     if (url.includes('/turnover?')) return turnover ? turnover(url) : ok({ turnover: 0, unit: 'EA', averageClosingStock: 10, netSales: 0, consumptionIssues: 0, numerator: 0, unavailableReason: null })
     if (/\/api\/stores\/\d+\/dashboard/.test(url)) return monthly ? monthly(url) : ok({ months: [{ month: '2026-12', revenue: 123456, itemSales: [] }] })
@@ -159,6 +162,48 @@ for (const [raw, displayed] of [['0.3333', '0.3333'], ['3333333333333.3333', '3,
 }
 
 const normalMetrics = () => ok({ turnover: 7, unit: 'EA', averageClosingStock: 10, netSales: 70, consumptionIssues: 0, numerator: 70 })
+test('현재고 한 건이 지연돼도 다른 행과 다음 페이지의 회전율을 중복 없이 표시한다', async t => {
+  const items = Array.from({ length: 13 }, (_, i) => ({ ...catalog[0], id: i + 1, name: '품목' + (i + 1) }))
+  const gates = items.map(() => Promise.withResolvers())
+  const stocks = [], rates = []
+  const release = id => gates[id - 1].resolve(ok({ itemId: id, quantity: id * 10, unit: 'EA', version: 1 }))
+  await mount(t, { dashboard: true, list: () => ok({ items, totalElements: items.length }),
+    stock(id) { stocks.push(Number(id)); return gates[id - 1].promise },
+    turnover(url) { rates.push(Number(url.split('/')[5])); return normalMetrics() },
+  })
+  assert.deepEqual(stocks, [1, 2, 3, 4, 5, 6])
+  assert.deepEqual(rates, [1, 2, 3, 4, 5, 6])
+  await act(async () => release(2))
+  assert.equal(stocks.length, 7)
+  const rows = () => [...target.querySelectorAll('.turnover-table tbody tr')].map(row => row.textContent)
+  assert.match(rows()[0], /조회 중.*7회/)
+  assert.match(rows()[1], /20개.*7회/)
+  await act(async () => button('다음').click())
+  assert.equal(rateButtons().length, 6)
+  await act(async () => { for (let i = 3; i <= items.length; i++) release(i) })
+  assert.equal(stocks.length, items.length)
+  assert.match(rows()[0], /70개.*7회/)
+  await act(async () => release(1))
+  assert.deepEqual(rates, Array.from({ length: 12 }, (_, i) => i + 1))
+})
+
+test('상세의 새 변동이 반영된 행만 회전율을 갱신하고 같은 버전은 재요청하지 않는다', async t => {
+  const rates = []
+  let version = 3
+  await mount(t, { dashboard: true,
+    detail: () => ok({ stock: { itemId: 1, quantity: version === 3 ? 17 : 21, unit: 'EA', version }, items: [] }),
+    turnover(url) { rates.push(Number(url.split('/')[5])); return normalMetrics() },
+  })
+  await act(async () => button('품목 A').click())
+  assert.deepEqual(rates, [1, 2])
+  version++
+  await act(async () => button('새 변동 확인').click())
+  assert.match(target.querySelector('.turnover-table tbody tr').textContent, /21개/)
+  assert.deepEqual(rates, [1, 2, 1])
+  await act(async () => button('새 변동 확인').click())
+  assert.deepEqual(rates, [1, 2, 1])
+})
+
 for (const staff of [false, true]) {
   const role = staff ? '점원' : '점주'
   test(`품목404 ${role}: 최초 목록 404는 공통 접근 오류로 처리한다`, async t => {

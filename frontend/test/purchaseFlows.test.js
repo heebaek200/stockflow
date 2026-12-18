@@ -151,6 +151,58 @@ test('만료 점주는 빈 목록 조회만 제공한다', async t => {
   assert.equal([...point.querySelectorAll('button')].some(row => row.textContent === '거래처 등록'), false)
 })
 
+test('만료 점주도 거래처 조회 없이 발주 검색 품목의 오류를 확인하고 품목만 재조회할 수 있다', async t => {
+  const queries = []
+  let suppliers = 0, items = 0
+  await mount(t, { orders: true, account: { ...owner, ownerContext: { entitlementState: 'INACTIVE' } },
+    handler(path, query) {
+      if (path.endsWith('/orders')) {
+        queries.push(query.get('itemId'))
+        return ok({ items: [order], totalElements: 1 })
+      }
+      if (path.endsWith('/suppliers')) suppliers++
+      if (path.endsWith('/items') && ++items > 1) return ok({ items: [{ id: 7, name: '우유' }], totalElements: 1 })
+      return Response.json({ code: 'INTERNAL_ERROR', message: '검색 품목 조회 실패' }, { status: 500 })
+    },
+  })
+  assert.match(point.textContent, /검색 품목 조회 실패/)
+  assert.match(point.querySelector('.entry-table').textContent, /삭제 품목/)
+  await click('품목 다시 조회')
+  assert.doesNotMatch(point.textContent, /검색 품목 조회 실패/)
+  assert.equal(point.querySelector('.order-form'), null)
+  assert.equal(suppliers, 0)
+  assert.equal(items, 2)
+  await change('itemId', '7')
+  await click('조회')
+  assert.deepEqual(queries, [null, '7'])
+})
+
+test('거래처 조회 실패 중에도 전체 활성 품목을 검색하고 거래처만 재시도한다', async t => {
+  let suppliers = 0, items = 0
+  const filters = []
+  await mount(t, { orders: true, handler(path, query) {
+    if (path.endsWith('/orders')) {
+      filters.push(query.get('itemId'))
+      return ok({ items: [], totalElements: 0 })
+    }
+    if (path.endsWith('/items')) {
+      items++
+      return ok({ items: [{ id: 7, name: '우유', baseUnit: 'ML' }], totalElements: 1 })
+    }
+    return ++suppliers === 1 ? Response.json({ code: 'INTERNAL_ERROR', message: '거래처 조회 실패' }, { status: 500 })
+      : ok({ items: [{ id: 1, name: '유업' }], totalElements: 1 })
+  } })
+  assert.match(point.textContent, /거래처 조회 실패/)
+  await change('itemId', '7')
+  await click('조회')
+  assert.deepEqual(filters, [null, '7'])
+  await click('거래처 다시 조회')
+  assert.equal(point.querySelector('.entry-filters select').value, '7')
+  assert.ok(point.querySelector('.order-form'))
+  assert.equal(items, 1)
+  assert.equal(suppliers, 2)
+})
+
 test('이전 필터의 늦은 응답은 현재 발주 이력을 덮어쓰지 않는다', async t => {
   const delayed = Promise.withResolvers()
   await mount(t, { orders: true, handler(path, query) {

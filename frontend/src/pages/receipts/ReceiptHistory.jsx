@@ -29,12 +29,16 @@ export function ReceiptHistory({ items, page, listing, detail, selectedId, onSea
         <EntryHistory title="실입고" page={page} listing={listing} receiptIds={receiptIds} onPage={onPageChange}
             onSearch={onSearch} onRetry={onRetry} columns={['수량', '구분']} empty="조건에 맞는 입고 기록이 없습니다.">
             {listing.result?.items.map(receipt => {
-                const first = receipt.items[0]
-                const item = itemById.get(String(first.itemId))
-                return <EntryRow key={receipt.id} item={item} itemId={first.itemId} date={receipt.receivedAt}
+                // 검색 결과에도 입고의 모든 행이 포함된다. 수량과 단위는 조회에 사용한 품목에 맞춘다.
+                const line = listing.filteredItemId
+                    ? receipt.items.find(row => String(row.itemId) === listing.filteredItemId)
+                    : receipt.items[0]
+                const itemId = line?.itemId ?? listing.filteredItemId
+                const item = itemById.get(String(itemId))
+                return <EntryRow key={receipt.id} item={item} itemId={itemId} date={receipt.receivedAt}
                     extra={receipt.items.length - 1} selected={String(receipt.id) === String(selectedId)}
                     onSelect={() => onSelect(receipt.id)}>
-                    <td>{formatAmount(first.effectiveQuantity, item?.baseUnit ?? '')}</td>
+                    <td>{formatAmount(line?.effectiveQuantity, item?.baseUnit ?? '')}</td>
                     <td>{receipt.cancelled ? <StatusBadge kind="warning">취소됨</StatusBadge> : '입고'}</td>
                 </EntryRow>
             })}

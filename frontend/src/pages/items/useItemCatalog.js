@@ -2,15 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 import { getItemStock, listItems } from '../../api/inventoryApi.js'
 import { loadChoices } from '../../api/purchaseApi.js'
 
-const batchSize = 6
+const stockConcurrency = 6
 
 /** null은 조회 실패, 키가 없으면 조회 중이다. 상세에서 반영한 최신 버전이 목록보다 우선한다. */
-function mergeStocks(current, results) {
-    const stocks = new Map(current.stocks)
-    for (const [id, stock] of results) {
-        const previous = stocks.get(id)
-        if (previous && (!stock || BigInt(previous.version) > BigInt(stock.version))) continue
-        stocks.set(id, stock)
+function mergeStock(current, id, stock) {
+    const previous = current.stocks?.get(id)
+    if (previous && (!stock || BigInt(previous.version) > BigInt(stock.version))) return current
+    const stocks = new Map(current.stocks).set(id, stock)
+    // 최초 응답은 회전율과 독립적으로 표시한다. 이후 상세에서 재고가 바뀐 행만 다시 계산한다.
+    if (previous !== undefined && stock && String(previous?.version) !== String(stock.version)) {
+        const changedVersions = new Map(current.changedVersions).set(id, stock.version)
+        return { ...current, stocks, changedVersions }
     }
     return { ...current, stocks }
 }
@@ -24,7 +26,7 @@ export function useItemCatalog(storeId, onReadError) {
     const replaceItems = useCallback(items => setSource({ items }), [])
 
     const updateStock = useCallback(stock => {
-        setListing(current => mergeStocks(current, [[String(stock.itemId), stock]]))
+        setListing(current => mergeStock(current, String(stock.itemId), stock))
     }, [])
 
     useEffect(() => {
@@ -37,19 +39,21 @@ export function useItemCatalog(storeId, onReadError) {
             // 조회 중 다른 사용자가 품목을 등록해 페이지 경계가 밀려도 같은 품목을 두 번 세지 않는다.
             const items = [...new Map(all.map(item => [String(item.id), item])).values()]
             setListing(current => ({ ...current, items }))
-            for (let offset = 0; offset < items.length && !signal.aborted; offset += batchSize) {
-                const batch = items.slice(offset, offset + batchSize)
-                const results = await Promise.all(batch.map(async item => {
-                    const id = String(item.id)
+            let next = 0
+            /** 한 요청이 끝나면 다른 응답을 기다리지 않고 다음 품목을 맡는다. */
+            async function loadStocks() {
+                while (!signal.aborted && next < items.length) {
+                    const id = String(items[next++].id)
+                    let stock = null
                     try {
-                        return [id, await getItemStock(storeId, id, { signal })]
+                        stock = await getItemStock(storeId, id, { signal })
                     } catch (error) {
                         if (!signal.aborted) void onReadError(error)
-                        return [id, null]
                     }
-                }))
-                if (!signal.aborted) setListing(current => mergeStocks(current, results))
+                    if (!signal.aborted) setListing(current => mergeStock(current, id, stock))
+                }
             }
+            await Promise.all(Array.from({ length: Math.min(stockConcurrency, items.length) }, loadStocks))
         }
         load().catch(error => {
             if (signal.aborted) return
@@ -72,7 +76,7 @@ export function useItemCatalog(storeId, onReadError) {
             const unitChanged = index >= 0 && current.items[index].baseUnit !== item.baseUnit
             const next = { ...current, items }
             if (!created && !unitChanged) return next
-            return mergeStocks(next, [[id, { itemId: item.id, unit: item.baseUnit, quantity: 0, version: 0 }]])
+            return mergeStock(next, id, { itemId: item.id, unit: item.baseUnit, quantity: 0, version: 0 })
         })
     }
 

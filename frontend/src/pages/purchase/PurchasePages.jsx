@@ -26,6 +26,33 @@ function PurchasePage(props) {
   return <PurchaseWorkspace key={`${props.account.accountId}:${props.storeId}`} {...props} />
 }
 
+/** 필터 품목과 입력용 거래처를 따로 조회하고, 재시도 중에는 이전 선택과 초안을 유지한다. */
+function useOrderChoices(enabled, load, revision) {
+  const [state, setState] = useState({ pending: enabled })
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!enabled) return
+    const controller = new AbortController()
+    const { signal } = controller
+    setState(current => ({ ...current, pending: true, error: undefined }))
+    api.loadChoices(load, { signal }).then(data => {
+      if (!signal.aborted) setState({ data, pending: false })
+    }).catch(error => {
+      if (!signal.aborted) setState(current => ({ ...current, pending: false, error }))
+    })
+    return () => controller.abort()
+  }, [enabled, load, revision, attempt])
+  return { ...state, retry: () => setAttempt(value => value + 1) }
+}
+
+/** 조회가 실패한 선택지만 다시 요청한다. */
+function ChoiceStatus({ label, choices }) {
+  if (choices.pending) return <StatusMessage kind="loading">{label} 목록을 확인하는 중입니다.</StatusMessage>
+  if (!choices.error) return null
+  return <div className="grid gap-2"><FormError error={choices.error} />
+    <Button secondary onClick={choices.retry}>{label} 다시 조회</Button></div>
+}
+
 /** 거래처와 발주의 목록·상세·편집 생명주기를 같은 규칙으로 유지한다. */
 function PurchaseWorkspace({ account, storeId, orders = false }) {
   const label = orders ? '발주' : '거래처'
@@ -41,29 +68,15 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
   const mutation = useRef(false)
   const isMutationPending = () => mutation.current
   const [writeDenied, setWriteDenied] = useState(false)
-  const [choices, setChoices] = useState({ pending: orders })
   const [choiceRevision, setChoiceRevision] = useState(0)
   const [knownItems, setKnownItems] = useState([])
   const remove = useRequestState()
   const canEdit = canChangePurchase(account) && !writeDenied
   const confirmDelete = useDeleteConfirmation(canEdit ? selected : undefined)
 
-  useEffect(() => {
-    if (!orders) return
-    let active = true
-    const controller = new AbortController()
-    setChoices(current => ({ ...current, pending: true, error: undefined }))
-    Promise.all([
-      api.loadChoices(api.listSuppliers, { signal: controller.signal }),
-      api.loadChoices(query => listItems(storeId, query), { signal: controller.signal }),
-    ])
-      .then(([suppliers, items]) => { if (active) setChoices({ suppliers, items, pending: false }) })
-      .catch(error => { if (active) setChoices(current => ({ ...current, pending: false, error })) })
-    return () => {
-      active = false
-      controller.abort()
-    }
-  }, [orders, storeId, choiceRevision])
+  const loadItems = useCallback(query => listItems(storeId, query), [storeId])
+  const items = useOrderChoices(orders, loadItems, choiceRevision)
+  const suppliers = useOrderChoices(orders && canEdit, api.listSuppliers, choiceRevision)
 
   useEffect(() => {
     if (!selected) return
@@ -176,18 +189,19 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
   }
   /** 선택지 재조회 중에는 폼을 유지해 실패한 요청의 입력값을 보존한다. */
   function orderFields(order) {
+    const unavailable = items.pending || suppliers.pending || Boolean(items.error || suppliers.error)
     return <>
-      {choices.pending && <StatusMessage kind="loading">활성 거래처·품목을 확인하는 중입니다.</StatusMessage>}
-      {choices.error && <div className="grid gap-2"><FormError error={choices.error} />
-        <Button secondary onClick={() => setChoiceRevision(current => current + 1)}>선택지 다시 조회</Button></div>}
-      {choices.items && <OrderForm {...controls} order={order} storeId={storeId} suppliers={choices.suppliers} items={choices.items}
-        disabled={controls.disabled || choices.pending || Boolean(choices.error) || (!order && Boolean(dialog))} />}
+      <ChoiceStatus label="품목" choices={items} />
+      {canEdit && <ChoiceStatus label="거래처" choices={suppliers} />}
+      {canChangePurchase(account) && items.data && suppliers.data &&
+        <OrderForm {...controls} order={order} storeId={storeId} suppliers={suppliers.data} items={items.data}
+          disabled={controls.disabled || unavailable || (!order && Boolean(dialog))} />}
     </>
   }
 
   return <>
     {orders ? <EntryLayout title="발주" history={
-      <OrderHistory list={list} items={apiOptions(choices.items ?? [], knownItems)} locked={locked}
+      <OrderHistory list={list} items={apiOptions(items.data ?? [], knownItems)} locked={locked}
         onSearch={next => { setFilters(next); list.setPage(0) }} selected={selected} onSelect={select} />
     }>
       <EntryCard title="발주" icon="cart" tools={<div className="ml-auto flex flex-wrap items-center gap-x-2">
@@ -196,7 +210,7 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
         <a className="purchase-link" href={routes.suppliers}><Icon name="truck" size={16} />거래처 관리</a>
       </div>}>
         {!dialog && feedback}
-        {canChangePurchase(account) && orderFields()}
+        {orderFields()}
       </EntryCard>
     </EntryLayout> : <section className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-2">

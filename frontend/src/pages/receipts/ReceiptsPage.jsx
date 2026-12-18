@@ -129,7 +129,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         setListing({loading: true})
 
         listReceipts(storeId, {...query.filters, page: query.page, size: pageSize, signal: controller.signal}).then(result => {
-            if (active) setListing({result})
+            if (active) setListing({result, filteredItemId: query.filters.itemId})
         }).catch(error => {
             if (!active) return
             setListing({error})

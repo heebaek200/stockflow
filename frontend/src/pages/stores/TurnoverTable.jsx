@@ -42,7 +42,7 @@ function TurnoverValues({ item, onDetail, ...query }) {
 
 /** 이번 달의 보이는 여섯 품목만 조회하고 상세에서 다른 기간을 조회할 수 있도록 한다. */
 export function TurnoverTable({ storeId, catalog, summary, onSelect, onApiError }) {
-  const { items, error, reload, replaceItems } = catalog
+  const { items, error, reload, replaceItems, changedVersions } = catalog
   const { rows, counts } = summary
   const [kind, setKind] = useState('')
   const [page, setPage] = useState(0)
@@ -98,9 +98,8 @@ export function TurnoverTable({ storeId, catalog, summary, onSelect, onApiError 
         </th>
         <td className="item-limit">{kindLabels[item.itemKind]}</td>
         <td>{stock ? formatAmount(stock.quantity, stock.unit) : stock === null ? '조회 실패' : '조회 중'}</td>
-        {stock === undefined ? <PendingValues />
-          : <TurnoverValues item={item} storeId={storeId} range={range} version={stock?.version} onDetail={setDetail}
-            onItemsRefreshed={updateItems} onApiError={onApiError} />}
+        <TurnoverValues item={item} storeId={storeId} range={range} version={changedVersions?.get(String(item.id))}
+          onDetail={setDetail} onItemsRefreshed={updateItems} onApiError={onApiError} />
         <td><StockBadge state={state} /></td>
       </tr>)}</tbody>
     </table>}

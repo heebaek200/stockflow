@@ -411,6 +411,35 @@ test('만료된 점주는 등록 없이 조회할 수 있고, 페이지 이동�
   ])
 })
 
+test('다품목 입고는 적용된 검색 품목의 유효 수량을 표시하고 필터 해제 시 첫 품목으로 돌아간다', async context => {
+  const receipt = {
+    id: 31, receivedAt: '2026-12-11T09:00:00+09:00', cancelled: false,
+    items: [
+      { lineId: 1, itemId: 7, quantity: 400, effectiveQuantity: 400 },
+      { lineId: 2, itemId: 8, quantity: 1500, effectiveQuantity: 1350 },
+    ],
+  }
+  const cancelled = { ...receipt, id: 32, cancelled: true,
+    items: receipt.items.map(line => ({ ...line, effectiveQuantity: 0 })) }
+  await mount(context, {
+    history: path => path.pathname.endsWith('/31') ? ok(receipt)
+      : ok({ items: [receipt, cancelled], page: 0, size: 20, totalElements: 2 }),
+  })
+  const rows = () => [...mountPoint.querySelectorAll('.entry-table tbody tr')].map(row => row.textContent)
+  assert.match(rows()[0], /원두 외 1건.*400g/)
+  await fill('itemId', '8')
+  await click('조회')
+  assert.match(rows()[0], /우유 외 1건.*1,350mL/)
+  assert.match(rows()[1], /우유 외 1건.*0mL.*취소됨/)
+  await fill('itemId', '')
+  assert.match(rows()[0], /우유 외 1건/)
+  await act(async () => mountPoint.querySelector('.entry-open').click())
+  assert.match(mountPoint.querySelector('dialog').textContent, /원두.*400g.*우유.*1,500mL.*1,350mL/)
+  await act(async () => mountPoint.querySelector('dialog [aria-label="닫기"]').click())
+  await click('조회')
+  assert.match(rows()[0], /원두 외 1건.*400g/)
+})
+
 test('삭제된 품목은 신규 입고에서 제외하고 이력의 후보 또는 직접 입력으로 필터링한다', async context => {
   const requested = []
   const receipt = {
