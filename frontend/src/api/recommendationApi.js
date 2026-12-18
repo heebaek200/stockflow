@@ -15,6 +15,11 @@ export function getOrderTrend(storeId, { itemId, fromMonth, toMonth }, signal) {
   return read(storeId, `items/${encodeURIComponent(itemId)}/order-trend?${new URLSearchParams({ fromMonth, toMonth })}`, signal)
 }
 
+/** 이력이 남은 삭제 품목까지 포함한 검색 선택지를 조회한다. */
+export function listHistoryItems(storeId, { page, size, signal }) {
+  return read(storeId, `recommendations/items?${new URLSearchParams({ page, size })}`, signal)
+}
+
 /** 입력하지 않은 검색 조건은 전송하지 않는다. */
 export function listRecommendations(storeId, { page, itemId, fromDate, toDate }, signal) {
   const query = new URLSearchParams({ page, size: 20 })

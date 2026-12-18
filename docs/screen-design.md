@@ -50,7 +50,7 @@ flowchart TD
 | 거래처 | `/suppliers` | PUR-001 | 점주 | 거래처 등록·수정·삭제 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/suppliers.html) |
 | 발주 | `/stores/:storeId/orders` | PUR-001 | 점주 | 거래처와 품목별 발주 기록 등록·수정·삭제 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/orders.html) |
 | 발주 추천 | `/stores/:storeId/recommendations` | REC-001 | 점주 | 요청 조건, 월별 지표, 권장 수량·출처·경고·설명 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/recommendations.html) |
-| 추천 이력 | `/stores/:storeId/recommendations/history` | REC-001 | 점주 | 과거 품목·기간 검색, 상세 계산 근거 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/recommendation-history.html) |
+| 추천 이력 | `/stores/:storeId/recommendations/history` | REC-001 | 점주 | 품목·기간 검색, 상세 계산 근거. 검색·목록·상세에서 삭제 품목은 이름 옆에 삭제 시각(한국)을 표시한다. | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/recommendation-history.html) |
 | 점포 설정 | `/stores/:storeId/settings` | STR-003 · REC-001 · ANA-001 · NTF-001 | 점주 | 점포 정보·시즌·추천·회전율·재고 알림 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/settings.html) |
 | 이용권 결제·환불 | `/billing` | BIL-001 · BIL-002 | 점주 | 카카오페이·토스페이를 선택해 PortOne SDK 결제창을 호출한다. 결제·환불 상태와 이용권 정보를 표시한다. | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/billing.html) |
 | 헤더 알림 | `헤더 패널` | NTF-001 · NTF-002 | 점주 | 미열람 수, 개별·전체 읽음 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/notifications.html) |

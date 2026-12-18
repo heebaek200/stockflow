@@ -1,10 +1,12 @@
 package com.stockflow.stockflow.recommendation.repository;
 
+import com.stockflow.stockflow.inventory.entity.Item;
 import com.stockflow.stockflow.recommendation.entity.RecommendationSnapshot;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,11 +16,25 @@ import org.springframework.data.repository.query.Param;
 public interface RecommendationSnapshotRepository
         extends JpaRepository<RecommendationSnapshot, Long> {
 
+    /** 기간과 무관하게 활성 품목과 이력이 있는 삭제 품목을 한 번씩 반환한다. */
+    @Query("""
+            SELECT i
+              FROM Item i
+             WHERE i.store.id = :storeId
+               AND i.store.owner.id = :ownerId
+               AND (i.deletedAt IS NULL OR EXISTS (
+                    SELECT s.id FROM RecommendationSnapshot s WHERE s.item = i
+               ))
+             ORDER BY i.id DESC
+            """)
+    Page<Item> findHistoryItems(@Param("ownerId") long ownerId, @Param("storeId") long storeId, Pageable pageable);
+
     /**
      * 소유 점주의 점포별 추천 이력을 조회한다.
      * 기간과 품목 조건은 선택적으로 적용한다.
      * 논리 삭제된 품목도 과거 추천 이력에 포함한다.
      */
+    @EntityGraph(attributePaths = "item")
     @Query("""
             SELECT snapshot
             FROM RecommendationSnapshot snapshot
@@ -41,6 +57,7 @@ public interface RecommendationSnapshotRepository
      * 소유 점주의 해당 점포에 저장된 추천 상세를 조회한다.
      * 추천 ID가 일치하더라도 다른 점포의 데이터는 반환하지 않는다.
      */
+    @EntityGraph(attributePaths = "item")
     @Query("""
             SELECT snapshot
             FROM RecommendationSnapshot snapshot

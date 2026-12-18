@@ -86,6 +86,10 @@ async function mount(t, { entitlement = 'ACTIVE', role = 'OWNER', items = catalo
     calls.push({ url, method: options.method, body: options.body })
     const custom = route?.(url, options)
     if (custom !== undefined) return custom
+    if (url.includes('/recommendations/items?')) return ok({
+      items: items.map(({ id, name, baseUnit }) => ({ itemId: id, itemName: name, baseUnit, itemDeletedAt: null })),
+      totalElements: items.length, size: 100, page: 0,
+    })
     if (url.includes('/items?')) return ok({ items, totalElements: items.length })
     if (url.includes('/order-trend?')) return ok({ unit: 'G', actualOrders: [{ month: recentMonths().toMonth, quantity: 0 }] })
     if (url.endsWith('/recommendations') && options.method === 'POST') return ok(result(), 201)
@@ -336,7 +340,9 @@ for (const failed of [false, true]) test(`404 목록 지연 ${failed ? '실패' 
 })
 
 const click = label => act(async () => button(label).click())
-const historyPage = (items, totalElements = items.length) => ok({ items, totalElements, size: 20, page: 0 })
+const historyPage = (items, totalElements = items.length) => ok({
+  items: items.map(row => ({ itemName: catalog[0].name, itemDeletedAt: null, ...row })), totalElements, size: 20, page: 0,
+})
 
 test('추천 이력 경로는 선택 점포를 확인하고 점원의 접근과 API 호출을 차단한다', async t => {
   const path = '/stores/9007199254740993/recommendations/history'
@@ -402,7 +408,7 @@ test('이력 검색은 페이지 이동 시 조건을 보존하고 품목이나 
 
 test('만료 점주의 과거 상세는 현재 설정 조회나 재추천 없이 저장된 설정·경고·설명을 보여 준다', async t => {
   const id = JSON.rawJSON('9007199254740993')
-  const saved = result({ id, unit: 'EA', recommendedQuantity: 0, calculatedAt: '2026-12-16T15:00:00Z' })
+  const saved = result({ id, itemName: catalog[0].name, itemDeletedAt: null, unit: 'EA', recommendedQuantity: 0, calculatedAt: '2026-12-16T15:00:00Z' })
   const state = await mount(t, { Page: RecommendationHistoryPage, entitlement: 'INACTIVE', route: url => {
     if (url.includes('/recommendations?')) return historyPage([saved])
     if (url.endsWith('/recommendations/9007199254740993')) return ok({ ...saved, aiExplanation: '저장 당시 설명' })
@@ -416,17 +422,45 @@ test('만료 점주의 과거 상세는 현재 설정 조회나 재추천 없이
   assert.doesNotMatch(target.textContent, /저장 당시 설명/)
 })
 
-test('타 점포의 상세 조회 실패와 빈 이력을 구분하고 품목 목록에 없는 과거 이력도 보존한다', async t => {
-  await mount(t, { Page: RecommendationHistoryPage, items: [], route: url => {
+test('검색 선택지 조회 실패에도 이력 이름을 보존하고 타 점포 상세 오류와 빈 이력을 구분한다', async t => {
+  await mount(t, { Page: RecommendationHistoryPage, route: url => {
+    if (url.includes('/recommendations/items?')) return error('INTERNAL_ERROR', 500)
     if (url.includes('/recommendations?')) return historyPage(url.includes('fromDate') ? [] : [result()])
     if (url.endsWith('/recommendations/1')) return error('RESOURCE_NOT_FOUND', 404)
   } })
-  assert.match(target.textContent, /비활성 품목/)
+  assert.equal(target.querySelector('article h2').textContent, '품목 A 원두')
   await click('상세 보기')
   assert.match(target.textContent, /현재 점포에서 해당 추천 이력을 확인할 수 없습니다/)
   await fill('산정 시작일', '2026-12-18')
   assert.match(target.textContent, /조회 조건에 해당하는 추천 이력이 없습니다/)
   assert.doesNotMatch(target.textContent, /현재 점포에서/)
+})
+
+test('삭제된 두 품목과 재등록한 동명 품목을 목록·상세·검색에서 구분한다', async t => {
+  const deleted = '2026-12-17T15:10:00Z'
+  const choices = [
+    { itemId: 3, itemName: '원두', baseUnit: 'G', itemDeletedAt: null },
+    { itemId: 2, itemName: '말차', baseUnit: 'G', itemDeletedAt: deleted },
+    { itemId: JSON.rawJSON('9007199254740993'), itemName: '원두', baseUnit: 'G', itemDeletedAt: deleted },
+  ]
+  const old = result({ ...choices[2], id: 11, unit: 'EA' })
+  const state = await mount(t, { Page: RecommendationHistoryPage, route: url => {
+    if (url.includes('/recommendations/items?')) return ok({ items: choices, totalElements: 3, size: 100, page: 0 })
+    if (url.includes('/recommendations?')) return historyPage(url.includes('itemId=') ? [old] : [old, result(choices[1])])
+    if (url.endsWith('/recommendations/11')) return ok(old)
+  } })
+  const options = field('품목').options
+  assert.equal(options[1].textContent, '원두 · G')
+  assert.match(options[2].textContent, /말차 \(삭제됨/)
+  assert.match(options[3].textContent, /원두 \(삭제됨.*2026\. 12\. 18\./)
+  assert.match(target.querySelectorAll('article h2')[1].textContent, /말차 \(삭제됨/)
+  await fill('품목', '9007199254740993')
+  assert.match(state.calls.at(-1).url, /itemId=9007199254740993$/)
+  assert.equal(target.querySelectorAll('article').length, 1)
+  await click('상세 보기')
+  const detail = target.querySelector('[aria-label="발주 추천 결과"]').textContent
+  assert.match(detail, /원두 \(삭제됨.*기준 단위 EA/)
+  assert.doesNotMatch(target.textContent, /9007199254740993/)
 })
 
 test('점포를 전환하면 이전 점포의 늦은 상세를 폐기한다', async t => {

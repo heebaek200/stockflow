@@ -1999,6 +1999,21 @@
 
 ---
 
+<a id="get-api-stores-storeid-recommendations-items"></a>
+
+### `GET /api/stores/{storeId}/recommendations/items`
+
+소유 점주가 추천 이력 검색에 사용할 활성 품목과 추천 이력이 있는 삭제 품목을 품목 ID 내림차순으로 한 번씩 조회한다.
+
+[추천 이력 목록](#get-api-stores-storeid-recommendations)의 인증·경로·페이지(`page`, `size`)·응답 형식·실패 코드를 적용한다. 검색 조건은 받지 않으며 `data.items[]`의 필드는 다음과 같다.
+
+| 필드 | 타입 | 반환 조건 | 값과 의미 |
+|---|---|---|---|
+| `itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
+| `itemName` | 문자열 | 필수 | 1~150자 · 현재 또는 삭제 직전 품목명 |
+| `baseUnit` | 문자열 | 필수 | `EA`, `G`, `ML` · 현재 또는 삭제 직전 기준 단위 |
+| `itemDeletedAt` | 문자열 | 필수 · null 허용 | 오프셋을 포함한 ISO 8601 삭제 시각 · 활성 품목은 null |
+
 <a id="get-api-stores-storeid-recommendations"></a>
 
 ### `GET /api/stores/{storeId}/recommendations`
@@ -2031,6 +2046,8 @@
 | 응답 본문 | `data.items` | 객체 배열 | 필수 | 조회 결과 또는 등록할 항목 목록 |
 | 응답 본문 | `data.items[].id` | 정수 | 필수 · null 허용 | 64비트 양의 정수 · 저장된 추천 식별자. 수량 산출 불가면 null |
 | 응답 본문 | `data.items[].itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
+| 응답 본문 | `data.items[].itemName` | 문자열 | 필수 | [검색 품목](#get-api-stores-storeid-recommendations-items)의 품목명 |
+| 응답 본문 | `data.items[].itemDeletedAt` | 문자열 | 필수 · null 허용 | [검색 품목](#get-api-stores-storeid-recommendations-items)의 삭제 시각 |
 | 응답 본문 | `data.items[].calculatedAt` | 문자열 | 필수 | 오프셋을 포함한 ISO 8601 시각 · 추천 산정 시각 |
 | 응답 본문 | `data.items[].expectedReceiptOn` | 문자열 | 필수 | 한국 업무일 · `YYYY-MM-DD` · 추천 계산에 사용하는 예정 입고일 |
 | 응답 본문 | `data.items[].targetMonth` | 문자열 | 필수 | 한국 업무 월 · `YYYY-MM` · 추천 대상 월 |
@@ -2107,6 +2124,8 @@
 | 응답 본문 | `data` | 객체 | 필수 | 이 요청의 결과 · 산출 불가 시 `id`, `recommendedQuantity`, `calculation`은 null, `sourceType`은 `NONE`, `dayTypeDemands`는 빈 배열. |
 | 응답 본문 | `data.id` | 정수 | 필수 · null 허용 | 64비트 양의 정수 · 저장된 추천 식별자. 수량 산출 불가면 null |
 | 응답 본문 | `data.itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
+| 응답 본문 | `data.itemName` | 문자열 | 필수 | [검색 품목](#get-api-stores-storeid-recommendations-items)의 품목명 |
+| 응답 본문 | `data.itemDeletedAt` | 문자열 | 필수 · null 허용 | [검색 품목](#get-api-stores-storeid-recommendations-items)의 삭제 시각 |
 | 응답 본문 | `data.calculatedAt` | 문자열 | 필수 | 오프셋을 포함한 ISO 8601 시각 · 추천 산정 시각 |
 | 응답 본문 | `data.expectedReceiptOn` | 문자열 | 필수 | 한국 업무일 · `YYYY-MM-DD` · 추천 계산에 사용하는 예정 입고일 |
 | 응답 본문 | `data.targetMonth` | 문자열 | 필수 | 한국 업무 월 · `YYYY-MM` · 추천 대상 월 |
