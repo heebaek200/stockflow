@@ -350,7 +350,7 @@ class RecommendationHistoryIntegrationTest extends RecommendationIntegrationSupp
             String trend = "/api/stores/{storeId}/items/" + itemId + "/order-trend";
             mvc.perform(get(history, storeId).header("Authorization", bearer).param("fromDate", "2026-02-29"))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-            for (String path : List.of(history + "?fromDate=2026-12-02&toDate=2026-12-01",
+            for (String path : List.of(history + "/items?size=101", history + "?fromDate=2026-12-02&toDate=2026-12-01",
                     history + "?page=21474837", history + "?size=101", trend + "?fromMonth=2026-11",
                     trend + "?fromMonth=2026-12&toMonth=2026-11", trend + "?fromMonth=2026-12&toMonth=2027-01")) {
                 mvc.perform(get(path, storeId).header("Authorization", bearer))
@@ -403,6 +403,101 @@ class RecommendationHistoryIntegrationTest extends RecommendationIntegrationSupp
         }
     }
 
+    @Test
+    void searchesDeletedOrderItemsWithoutRecommendationsByLiteralName() throws Exception {
+        long item = createItem(storeId, "우유 100%");
+        createItem(storeId, "우유 1000");
+        createItem(otherStoreId, "우유 100%");
+        jdbc.update("""
+                INSERT INTO supplier (owner_id, name, created_at, updated_at)
+                VALUES (?, '추세 거래처', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, ownerId);
+        jdbc.update("""
+                INSERT INTO purchase_order (store_id, supplier_id, ordered_on, created_at, updated_at)
+                SELECT ?, id, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6) FROM supplier WHERE owner_id = ?
+                """, storeId, TODAY, ownerId);
+        jdbc.update("""
+                INSERT INTO purchase_order_line (purchase_order_id, item_id, quantity, base_unit)
+                SELECT id, ?, 7, 'EA' FROM purchase_order WHERE store_id = ?
+                """, item, storeId);
+        jdbc.update("UPDATE item SET deleted_at = UTC_TIMESTAMP(6) WHERE id = ?", item);
+        entityManager.clear();
+        AccountPrincipal principal = sessions.start(ownerId, AccountRole.OWNER).principal();
+        try {
+            String bearer = "Bearer " + tokens.issue(principal).accessToken();
+            String path = "/api/stores/{storeId}/recommendations/items";
+            mvc.perform(get(path, storeId).header("Authorization", bearer)
+                            .param("purpose", "TREND").param("keyword", " 100% "))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.totalElements").value(1))
+                    .andExpect(jsonPath("$.data.items[0].itemId").value(item))
+                    .andExpect(jsonPath("$.data.items[0].itemDeletedAt").isNotEmpty());
+            assertTrend(bearer, item, 7);
+            mvc.perform(get(path, storeId).header("Authorization", bearer).param("keyword", "100%"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(0));
+            mvc.perform(get(path, storeId).header("Authorization", bearer).param("purpose", "UNKNOWN"))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(get(path, storeId).header("Authorization", bearer).param("keyword", "가".repeat(151)))
+                    .andExpect(status().isBadRequest());
+            jdbc.update("UPDATE purchase_order SET deleted_at = UTC_TIMESTAMP(6) WHERE store_id = ?", storeId);
+            mvc.perform(get(path, storeId).header("Authorization", bearer).param("purpose", "TREND"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(1))
+                    .andExpect(jsonPath("$.data.items[0].itemName").value("우유 1000"));
+        } finally {
+            sessions.revoke(principal);
+        }
+    }
+
+    /** 같은 이름의 재등록 품목과 삭제된 두 품목을 구분하며 이력이 없는 삭제 품목은 제외한다. */
+    @Test
+    void searchesDeletedItemsAcrossPagesWithoutDuplicatingSnapshots() throws Exception {
+        long first = prepareFivePerDay(3);
+        long second = createItem(storeId, "우유");
+        long unused = createItem(storeId, "미사용");
+        createItem(otherStoreId, "다른 점포");
+        jdbc.update("UPDATE item SET created_at = ? WHERE id = ?", TODAY.minusDays(20).atStartOfDay(), second);
+        jdbc.update("""
+                INSERT INTO stock_receipt_line (stock_receipt_id, item_id, quantity)
+                SELECT id, ?, 1 FROM stock_receipt WHERE store_id = ?
+                """, second, storeId);
+        for (long item : List.of(first, first, second)) {
+            execution.recommend(owner(), storeId, new RecommendationRequest(item, TODAY.plusDays(1)));
+        }
+        entityManager.flush();
+        jdbc.update("UPDATE item SET deleted_at = UTC_TIMESTAMP(6) WHERE id IN (?, ?, ?)", first, second, unused);
+        entityManager.clear();
+        jdbc.update("INSERT INTO item(store_id, name, base_unit, item_kind, created_at, updated_at) "
+                + "VALUES (?, '추천 품목', 'EA', 'RETAIL', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))", storeId);
+        AccountPrincipal principal = sessions.start(ownerId, AccountRole.OWNER).principal();
+        try {
+            String bearer = "Bearer " + tokens.issue(principal).accessToken();
+            String path = "/api/stores/{storeId}/recommendations";
+            mvc.perform(get(path + "/items", storeId).header("Authorization", bearer).param("size", "2"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.totalElements").value(3))
+                    .andExpect(jsonPath("$.data.items[0].itemName").value("추천 품목"))
+                    .andExpect(jsonPath("$.data.items[0].itemDeletedAt").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.data.items[1].itemId").value(second))
+                    .andExpect(jsonPath("$.data.items[1].itemName").value("우유"))
+                    .andExpect(jsonPath("$.data.items[1].itemDeletedAt").isNotEmpty());
+            mvc.perform(get(path + "/items", storeId).header("Authorization", bearer)
+                            .param("page", "1").param("size", "2"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.items.length()").value(1))
+                    .andExpect(jsonPath("$.data.items[0].itemId").value(first))
+                    .andExpect(jsonPath("$.data.items[0].itemDeletedAt").isNotEmpty());
+            for (long item : List.of(first, second)) {
+                mvc.perform(get(path, storeId).header("Authorization", bearer).param("itemId", Long.toString(item)))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.totalElements").value(item == first ? 2 : 1))
+                        .andExpect(jsonPath("$.data.items[0].itemName").value(item == first ? "추천 품목" : "우유"))
+                        .andExpect(jsonPath("$.data.items[0].itemDeletedAt").isNotEmpty());
+            }
+        } finally {
+            sessions.revoke(principal);
+        }
+    }
+
     /** 설정 변경과 논리 삭제 후에도 상세는 산정 당시의 모든 근거와 저장된 설명을 반환한다. */
     @Test
     void readsOriginalSnapshotAfterSettingsChangeAndItemDeletion() throws Exception {
@@ -430,14 +525,17 @@ class RecommendationHistoryIntegrationTest extends RecommendationIntegrationSupp
             byte[] body = mvc.perform(get(path, storeId, saved.id()).header("Authorization", bearer))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
             JsonNode expected = mapper.readTree(mapper.writeValueAsBytes(saved.withAiExplanation(explanation)));
-            assertThat(mapper.readTree(body).get("data")).isEqualTo(expected);
+            var data = (tools.jackson.databind.node.ObjectNode) mapper.readTree(body).get("data");
+            assertThat(data.remove("itemName").stringValue()).isEqualTo("추천 품목");
+            assertThat(data.remove("itemDeletedAt").stringValue()).isNotBlank();
+            assertThat(data).isEqualTo(expected);
             verifyNoInteractions(model);
         } finally {
             sessions.revoke(principal);
         }
     }
 
-    /** 대시보드 권한이 있는 소속 점원에게도 세 가지 점주 전용 조회를 허용하지 않는다. */
+    /** 대시보드 권한이 있는 소속 점원에게도 점주 전용 조회를 허용하지 않는다. */
     @Test
     void rejectsAssignedStaffFromRecommendationHistoryAndOrderTrend() throws Exception {
         long staffId = createAssignedStaff();
@@ -447,7 +545,7 @@ class RecommendationHistoryIntegrationTest extends RecommendationIntegrationSupp
         AccountPrincipal staff = sessions.start(staffId, AccountRole.STAFF).principal();
         try {
             String bearer = "Bearer " + tokens.issue(staff).accessToken();
-            for (String path : List.of("/recommendations", "/recommendations/" + saved.id(),
+            for (String path : List.of("/recommendations", "/recommendations/items", "/recommendations/" + saved.id(),
                     "/items/" + itemId + "/order-trend")) {
                 mvc.perform(get("/api/stores/{storeId}" + path, storeId).header("Authorization", bearer))
                         .andExpect(status().isForbidden())
@@ -458,7 +556,7 @@ class RecommendationHistoryIntegrationTest extends RecommendationIntegrationSupp
         }
     }
 
-    /** 다른 점주의 유효한 로그인으로 실제 존재하는 세 조회 경로에 접근해도 소유 범위를 숨긴다. */
+    /** 다른 점주에게 소유 범위 밖의 점포와 이력이 존재하는지 노출하지 않는다. */
     @Test
     void deniesAnotherOwnerOnAllReadEndpoints() throws Exception {
         long itemId = prepareFivePerDay(3);
@@ -479,7 +577,7 @@ class RecommendationHistoryIntegrationTest extends RecommendationIntegrationSupp
             AccountPrincipal principal = sessions.start(otherOwner, AccountRole.OWNER).principal();
             try {
                 String bearer = "Bearer " + tokens.issue(principal).accessToken();
-                for (String path : List.of("/recommendations", "/recommendations/" + snapshotId,
+                for (String path : List.of("/recommendations", "/recommendations/items", "/recommendations/" + snapshotId,
                         "/items/" + itemId + "/order-trend")) {
                     mvc.perform(get("/api/stores/{storeId}" + path, storeId).header("Authorization", bearer))
                             .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));

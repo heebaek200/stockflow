@@ -8,7 +8,9 @@ import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.inventory.repository.ItemRepository;
 import com.stockflow.stockflow.recommendation.dto.RecommendationHistoryResponse;
-import com.stockflow.stockflow.recommendation.dto.RecommendationResponse;
+import com.stockflow.stockflow.recommendation.dto.RecommendationHistoryResponse.Choice;
+import com.stockflow.stockflow.recommendation.dto.RecommendationHistoryResponse.Choices;
+import com.stockflow.stockflow.recommendation.dto.RecommendationHistoryResponse.Entry;
 import com.stockflow.stockflow.recommendation.entity.RecommendationSnapshot;
 import com.stockflow.stockflow.recommendation.repository.RecommendationSnapshotRepository;
 import java.time.LocalDate;
@@ -39,6 +41,15 @@ public class RecommendationHistoryService {
     private final ItemRepository items;
     private final RecommendationSnapshotRepository snapshots;
     private final RecommendationSnapshotReader reader;
+
+    /** 조회 목적에 따라 삭제 품목의 포함 기준을 구분한다. */
+    public Choices choices(
+            AccountPrincipal principal, long storeId, boolean trend, String keyword, PaginationRequest pagination) {
+        long ownerId = readAccess.requireOwner(principal, storeId);
+        var page = snapshots.findHistoryItems(ownerId, storeId, trend, keyword, pagination.toPageRequest());
+        return new Choices(page.stream().map(Choice::from).toList(),
+                pagination.page(), pagination.size(), page.getTotalElements());
+    }
 
     /** 기간과 품목 조건에 해당하는 추천 이력을 페이지 단위로 조회한다. */
     public RecommendationHistoryResponse list(
@@ -87,9 +98,9 @@ public class RecommendationHistoryService {
                 pagination.toPageRequest());
 
         // 저장 당시의 계산 근거와 AI 설명을 그대로 복원한다.
-        List<RecommendationResponse> history = result.getContent()
+        List<Entry> history = result.getContent()
                 .stream()
-                .map(reader::read)
+                .map(this::entry)
                 .toList();
 
         // 조회 결과가 없는 페이지도 전체 검색 건수는 유지한다.
@@ -101,7 +112,7 @@ public class RecommendationHistoryService {
     }
 
     /** 현재 점주가 소유한 점포의 추천 상세 한 건을 조회한다. */
-    public RecommendationResponse detail(
+    public Entry detail(
             AccountPrincipal principal,
             long storeId,
             long recommendationId) {
@@ -118,7 +129,12 @@ public class RecommendationHistoryService {
                         new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
 
         // 현재 설정과 재고를 참조하지 않고 저장된 결과만 반환한다.
-        return reader.read(snapshot);
+        return entry(snapshot);
+    }
+
+    /** 품목은 목록·상세 쿼리에 함께 로드하여 건별 조회를 방지한다. */
+    private Entry entry(RecommendationSnapshot snapshot) {
+        return Entry.of(reader.read(snapshot), snapshot.getItem());
     }
 
     /**

@@ -1,7 +1,7 @@
 import { formatTurnoverMetric as format } from '../../api/turnoverJson.js'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 
-const sources = { STORE_HISTORY: '매장 소비 이력', AREA_REFERENCE: '상권 참고량', NONE: '산출 불가' }
+export const sources = { STORE_HISTORY: '매장 소비 이력', AREA_REFERENCE: '상권 참고량', NONE: '산출 불가' }
 const days = { WEEKDAY: '평일', WEEKEND: '주말', PUBLIC_HOLIDAY: '공휴일' }
 const warnings = {
   AREA_ESTIMATE: '상권 참고량을 사용한 추정치입니다. 매장 소비 이력이 충분해지면 매장 이력을 사용합니다.',

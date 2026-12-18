@@ -50,7 +50,7 @@ flowchart TD
 | 거래처 | `/suppliers` | PUR-001 | 점주 | 거래처 등록·수정·삭제 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/suppliers.html) |
 | 발주 | `/stores/:storeId/orders` | PUR-001 | 점주 | 거래처와 품목별 발주 기록 등록·수정·삭제 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/orders.html) |
 | 발주 추천 | `/stores/:storeId/recommendations` | REC-001 | 점주 | 요청 조건, 월별 지표, 권장 수량·출처·경고·설명 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/recommendations.html) |
-| 추천 이력 | `/stores/:storeId/recommendations/history` | REC-001 | 점주 | 과거 품목·기간 검색, 상세 계산 근거 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/recommendation-history.html) |
+| 추천 이력 | `/stores/:storeId/recommendations/history` | REC-001 | 점주 | 품목·기간 검색, 상세 계산 근거. 검색·목록·상세에서 삭제 품목은 이름 옆에 삭제 시각(한국)을 표시한다. | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/recommendation-history.html) |
 | 점포 설정 | `/stores/:storeId/settings` | STR-003 · REC-001 · ANA-001 · NTF-001 | 점주 | 점포 정보·시즌·추천·회전율·재고 알림 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/settings.html) |
 | 이용권 결제·환불 | `/billing` | BIL-001 · BIL-002 | 점주 | 카카오페이·토스페이를 선택해 PortOne SDK 결제창을 호출한다. 결제·환불 상태와 이용권 정보를 표시한다. | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/billing.html) |
 | 헤더 알림 | `헤더 패널` | NTF-001 · NTF-002 | 점주 | 미열람 수, 개별·전체 읽음 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/notifications.html) |
@@ -76,7 +76,7 @@ flowchart TD
 | 인수인계 점포명 | 모든 인수인계 화면에서 직접 진입·새로고침 시에도 경로의 `storeId`와 일치하는 점포명을 표시한다. 점주는 [점포 상세](api-design.md#get-api-stores-storeid)의 `name`, 점원은 [현재 계정](api-design.md#get-api-auth-me)의 `staffContext.storeName`을 사용한다. |
 | 인수인계 접근 오류 | [인수인계 API](api-design.md#handover-board)의 `ACCESS_DENIED`를 받은 점원은 [현재 계정](api-design.md#get-api-auth-me)을 다시 조회한다. 배정 회수는 권한 거절, 이용권 비활성 또는 `ENTITLEMENT_REQUIRED`는 이용권 안내, 계정 삭제로 인증 갱신이 실패하면 로그인으로 이동한다. 다른 점포의 글은 없는 글과 같은 화면을 표시한다. |
 | 발주 | 목록·상세에는 품목별 수량과 저장 단위를 표시한다. 수정 폼은 기존 행에 저장 단위, 새 행에 선택 품목의 기준 단위를 표시한다. 저장 단위가 없으면 `단위 확인 불가`를 표시하고 수량 입력을 막는다. |
-| 추천 | 월별 매출과 판매량은 서로 다른 단위로 표시한다. 월별 실제 발주와 다음 달 권장 발주를 분리하고, 발주가 없는 월은 0, 추천 산출 불가는 `—`와 사유를 표시한다. 발주 단위 혼합·누락 시 조회 불가 사유와 기간 변경 안내를 표시한다. 현재 월에는 집계 중을 표시한다. 이력에는 당시 계산 근거를 보여 준다. |
+| 추천 | 월별 매출과 판매량은 서로 다른 단위로 표시한다. 발주 추세와 추천 이력은 품목명으로 페이지 검색하며 삭제 품목도 조회할 수 있다. 신규 추천은 활성 품목만 허용한다. 월별 실제 발주와 예정 입고일부터 커버 기간의 권장 추가 발주량을 구분하고 다음 달은 수요 계획 대상 월로 표시한다. 발주가 없는 월은 0, 추천 산출 불가는 `—`와 사유를 표시한다. 발주 단위 혼합·누락 시 조회 불가 사유와 기간 변경 안내를 표시한다. 현재 월에는 집계 중을 표시한다. 이력에는 당시 계산 근거를 보여 준다. |
 | 알림 | 종 아이콘은 전체 미열람 수를 표시한다. 개별 또는 전체 읽음을 제공한다. 개별 알림에서는 권한이 있는 관련 화면으로 이동한다. |
 | 초기 재고 | 신규 품목을 생성하지 않고 기존 활성 품목 중 재고 버전이 0인 품목을 검색·선택한다. 기준 단위를 표시하며 수량 입력 및 중복 선택을 검증한다. 최초 저장 성공 시 체크리스트 상태를 갱신하되 다음 단계로 자동 이동하지 않는다. |
 | 결제사 반환 | 데스크톱은 SDK 성공·취소·오류 응답에 맞춰 기존 확인 API를 호출하고 서버 상태를 표시한다. 응답이 누락되면 재접속 시 결제 목록이나 상세에서 기존 건을 다시 확인한다. `PENDING`은 처리 중으로 표시하고, 결제 준비 API가 기존 결제의 `checkout`을 반환한 경우에만 같은 결제창을 다시 연다. `/billing/return/:provider/:paymentId/:outcome`은 모바일 리다이렉트 후보 경로로 유지하며 `outcome`은 `result`를 사용한다. 모바일 반환 규격은 후속 검증 대상으로 둔다. |
