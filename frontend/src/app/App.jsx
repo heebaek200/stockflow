@@ -35,6 +35,7 @@ import { SalesPage } from '../pages/inventory/SalesPage.jsx'
 import { IssuesPage } from '../pages/inventory/IssuesPage.jsx'
 import { StocktakesPage } from '../pages/inventory/StocktakesPage.jsx'
 import { RecommendationsPage } from '../pages/recommendations/RecommendationsPage.jsx'
+import { RecommendationHistoryPage } from '../pages/recommendations/RecommendationHistoryPage.jsx'
 
 const pages = {
   '/': LoginPage,
@@ -50,6 +51,7 @@ const pages = {
 }
 const storePages = {
   recommendations: RecommendationsPage,
+  'recommendations/history': RecommendationHistoryPage,
   orders: OrdersPage,
   dashboard: StoreDashboardPage,
   onboarding: StoreOnboardingGuidePage,
@@ -61,7 +63,7 @@ const storePages = {
   stocktakes: StocktakesPage,
 }
 
-const staffBusinessPath = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations|settings)$/
+const staffBusinessPath = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations(?:\/history)?|settings)$/
 
 /** 현재 경로에 해당하는 페이지를 공통 레이아웃 안에 표시한다. */
 export function App() {

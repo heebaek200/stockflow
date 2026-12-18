@@ -1,13 +1,17 @@
 package com.stockflow.stockflow.recommendation.controller;
 
-import com.stockflow.stockflow._core.error.ApiResponse;
 import static com.stockflow.stockflow._core.validation.RequestParameter.parseDate;
 import static com.stockflow.stockflow._core.validation.RequestParameter.requireRange;
+
+import com.stockflow.stockflow._core.error.ApiResponse;
+import com.stockflow.stockflow._core.error.FieldErrorCode;
+import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.recommendation.dto.OrderTrendResponse;
 import com.stockflow.stockflow.recommendation.dto.RecommendationHistoryResponse;
-import com.stockflow.stockflow.recommendation.dto.RecommendationResponse;
+import com.stockflow.stockflow.recommendation.dto.RecommendationHistoryResponse.Choices;
+import com.stockflow.stockflow.recommendation.dto.RecommendationHistoryResponse.Entry;
 import com.stockflow.stockflow.recommendation.service.OrderTrendService;
 import com.stockflow.stockflow.recommendation.service.RecommendationHistoryService;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +33,26 @@ public class RecommendationHistoryApiController {
 
     private final RecommendationHistoryService historyService;
     private final OrderTrendService orderTrendService;
+
+    /** 추천 이력과 실제 발주 추세의 품목 검색 선택지를 조회한다. */
+    @GetMapping("/recommendations/items")
+    public ApiResponse<Choices> choices(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @PathVariable long storeId,
+            @RequestParam(defaultValue = "HISTORY") String purpose,
+            @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
+            @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
+        requireRange("storeId", storeId, 1, Long.MAX_VALUE);
+        if (!purpose.equals("HISTORY") && !purpose.equals("TREND")) {
+            throw new InvalidFieldException("purpose", FieldErrorCode.INVALID_VALUE, "조회 목적을 확인해 주세요.");
+        }
+        if (keyword.length() > 150) {
+            throw new InvalidFieldException("keyword", FieldErrorCode.OUT_OF_RANGE, "품목명은 150자까지 입력해 주세요.");
+        }
+        return ApiResponse.success(200, historyService.choices(
+                principal, storeId, purpose.equals("TREND"), keyword.strip(), new PaginationRequest(page, size)));
+    }
 
     /** 기간과 품목 조건에 해당하는 추천 이력 목록을 조회한다. */
     @GetMapping("/recommendations")
@@ -64,7 +88,7 @@ public class RecommendationHistoryApiController {
 
     /** 추천 산정 당시 저장된 계산 근거와 설명을 상세 조회한다. */
     @GetMapping("/recommendations/{recommendationId}")
-    public ApiResponse<RecommendationResponse> detail(
+    public ApiResponse<Entry> detail(
             @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable long storeId,
             @PathVariable long recommendationId) {
@@ -74,7 +98,7 @@ public class RecommendationHistoryApiController {
         requireRange("recommendationId", recommendationId, 1, Long.MAX_VALUE);
 
         // 점포 소유권과 추천 이력의 소속 여부는 서비스에서 확인한다.
-        RecommendationResponse result = historyService.detail(
+        Entry result = historyService.detail(
                 principal, storeId, recommendationId);
 
         return ApiResponse.success(200, result);
