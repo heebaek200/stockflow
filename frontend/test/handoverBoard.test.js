@@ -20,7 +20,7 @@ const { createRoot } = await import('react-dom/client')
 const vite = await createServer({ server: { middlewareMode: true, ws: false, hmr: false }, appType: 'custom' })
 const dialogs = await dialogHarness(vite, window)
 const { App } = await vite.ssrLoadModule('/src/app/App.jsx')
-const { signIn } = await vite.ssrLoadModule('/src/auth/session.js')
+const { signIn, signOut } = await vite.ssrLoadModule('/src/auth/session.js')
 const { createHandoverBoard } = await vite.ssrLoadModule('/src/api/handoverBoardApi.js')
 const target = document.getElementById('root')
 const account = { accountId: 7, role: 'STAFF', displayName: '같은 이름', entitlementActive: true,
@@ -51,6 +51,7 @@ async function mount(t, { path = '/stores/21/handover-posts', role = 'STAFF', re
       const payload = Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')
       return ok({ accessToken: 'test.' + payload + '.test', expiresIn: 900 })
     }
+    if (url === '/api/auth/logout') return new Response(null, { status: 204 })
     if (url === '/api/auth/me') return typeof current === 'function' ? current() : current instanceof Response ? current.clone() : ok(current)
     if (/^\/api\/stores\/\d+$/.test(url)) return ok({ id: url.endsWith('22') ? 22 : 21, name: url.endsWith('22') ? '새 가게' : '테스트 가게' })
     if (request) {
@@ -63,11 +64,24 @@ async function mount(t, { path = '/stores/21/handover-posts', role = 'STAFF', re
     throw new Error('예상 밖 요청 ' + url)
   })
   await signIn(role === 'STAFF' ? 'staff' : 'owner', {})
-  const root = createRoot(target)
-  await act(async () => root.render(dialogs.wrap(React.createElement(App))))
+  let root = createRoot(target)
+  const renderApp = () => act(async () => root.render(dialogs.wrap(React.createElement(App))))
+  await renderApp()
   t.after(async () => { await act(async () => root.unmount()) })
-  return { calls, setAccount: value => { current = value },
-    render: async path => { history.replaceState(null, '', path); await act(async () => root.render(dialogs.wrap(React.createElement(App)))) } }
+  return {
+    calls,
+    setAccount: value => { current = value },
+    render: async path => {
+      history.replaceState(null, '', path)
+      await renderApp()
+    },
+    renderFresh: async path => {
+      history.replaceState(null, '', path)
+      await act(async () => root.unmount())
+      root = createRoot(target)
+      await renderApp()
+    },
+  }
 }
 
 test('인수인계 경로와 점포별 복귀 주소 및 말머리를 검증한다', () => {
@@ -78,6 +92,36 @@ test('인수인계 경로와 점포별 복귀 주소 및 말머리를 검증한�
   assert.equal(routes.ownerAccessPath('/stores/21/handover-posts', account), '/stores/21/handover-posts')
   assert.match(listContext('?page=2&title=재고', routes.storeHandover(21)).href('/new'), /^\/stores\/21\/handover-posts\/new\?page=2/)
   assert.deepEqual(validateBoardInput({ category: 'INVENTORY', title: '제목', content: '본문' }, false, { INVENTORY: '재고' }), {})
+})
+
+test('로그아웃 뒤 미등록 경로는 404를 유지하고 보호 경로만 만료 안내 없이 로그인으로 이동한다', async t => {
+  const env = await mount(t, { role: 'OWNER' })
+  await act(async () => signOut())
+  const afterLogout = env.calls.length
+  for (const path of ['/bad-path', '/stores/21/recommendations/bad', '/owner-posts/new/edit']) {
+    await env.renderFresh(path)
+    assert.equal(location.pathname, path)
+    assert.match(target.textContent, /화면을 찾을 수 없음/)
+  }
+  for (const path of ['/billing/return', '/billing/return/bad', '/stores/21/handover-posts/1/edit',
+    '/stores/21/receipts', '/stores/21/recommendations/history', '/owner-posts/1', '/account']) {
+    await env.renderFresh(path)
+    assert.equal(location.pathname, '/login', path)
+    assert.doesNotMatch(target.textContent, /인증이 만료/)
+  }
+  assert.deepEqual(env.calls.slice(afterLogout), [])
+})
+
+test('로그인 상태에서 잘못된 결제 반환 주소는 결제 반환 오류를 표시한다', async t => {
+  await mount(t, { role: 'OWNER', path: '/billing/return/bad' })
+
+  assert.match(target.textContent, /결제 반환 주소가 올바르지 않습니다/)
+})
+
+test('로그인 상태에서 일반 미등록 주소는 404를 표시한다', async t => {
+  await mount(t, { role: 'OWNER', path: '/bad-path' })
+
+  assert.match(target.textContent, /화면을 찾을 수 없음/)
 })
 
 test('점원 직접 진입은 현재 계정 점포명만 사용하고 상세 API를 호출하지 않는다', async t => {

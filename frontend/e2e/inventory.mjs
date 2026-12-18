@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkCurrentMenu } from './navigation.mjs'
 
 const catalog = [
   ['소금빵', 42, 'EA', 3200], ['버터 크루아상', 26, 'EA', 3800], ['콜드브루', 8, 'EA', 4500],
@@ -90,6 +91,7 @@ export async function checkInventory({ page, origin, shot, noOverflow, staff = f
     await page.goto(origin + '/stores/21/' + route)
     await page.getByRole('heading', { name: title + ' 입력', exact: true }).waitFor()
     await field(route === 'receipts' ? 'receivedAt' : 'itemId').waitFor()
+    await checkCurrentMenu(page, '/stores/21/' + route)
     await page.evaluate(() => document.fonts.ready)
     if (route !== 'receipts') await page.locator('.entry-balance strong').first().getByText('42 개').waitFor()
     const solo = staff && route !== 'receipts'

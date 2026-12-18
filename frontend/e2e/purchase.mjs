@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkCurrentMenu, openStoreMenu } from './navigation.mjs'
 import { mockItems } from './items.mjs'
 
 const settings = {
@@ -94,18 +95,15 @@ async function mockPurchase(page, origin) {
 }
 
 /** 발주 본문과 점포 메뉴에서 추천으로 이동하고 방문 기록과 현재 표시가 일치하는지 확인한다. */
-async function checkRecommendationLinks(page, origin, width, capture) {
-  const mobile = width < 1024
-  const menu = page.getByRole('navigation', { name: mobile ? '모바일 점포 메뉴' : '점포 메뉴', exact: true })
-  const openMenu = async () => {
-    if (mobile) await page.getByRole('button', { name: '점포 메뉴 열기' }).click()
+async function checkRecommendationLinks(page, origin, capture) {
+  const navigate = async name => {
+    const menu = await openStoreMenu(page)
+    await menu.getByRole('link', { name, exact: true }).click()
   }
   const screen = async (path, title) => {
     await page.getByRole('heading', { level: 1, name: title, exact: true }).waitFor()
     assert.equal(page.url(), origin + '/stores/21/' + path)
-    await openMenu()
-    assert.equal(await menu.locator('a[aria-current=page]').getAttribute('href'), '/stores/21/' + path)
-    if (mobile) await page.getByRole('button', { name: '메뉴 닫기' }).click()
+    await checkCurrentMenu(page, '/stores/21/' + path)
   }
   await page.goto(origin + '/stores/21/orders')
   await page.getByRole('main').getByRole('link', { name: '발주 추천' }).click()
@@ -118,8 +116,7 @@ async function checkRecommendationLinks(page, origin, width, capture) {
   await screen('recommendations', '발주 추천')
   await page.getByRole('link', { name: '발주 기록 보기' }).click()
   await screen('orders', '발주')
-  await openMenu()
-  await menu.getByRole('link', { name: '발주 추천', exact: true }).click()
+  await navigate('발주 추천')
   await screen('recommendations', '발주 추천')
   const history = () => screen('recommendations/history', '추천 이력')
   await page.getByRole('main').getByRole('link', { name: '추천 이력' }).click()
@@ -132,8 +129,7 @@ async function checkRecommendationLinks(page, origin, width, capture) {
   await history()
   await page.getByRole('link', { name: '발주 추천으로 돌아가기' }).click()
   await screen('recommendations', '발주 추천')
-  await openMenu()
-  await menu.getByRole('link', { name: '추천 이력', exact: true }).click()
+  await navigate('추천 이력')
   await history()
   const date = page.locator('[name="fromDate"]')
   await date.fill('2026-12-01')
@@ -164,8 +160,7 @@ async function checkRecommendationLinks(page, origin, width, capture) {
   await page.evaluate(() => localStorage.setItem('stockflow.selected-store.12', '21'))
   await page.goto(origin + '/stores/21/recommendations/history')
   await history()
-  await openMenu()
-  await menu.getByRole('link', { name: '발주 추천', exact: true }).click()
+  await navigate('발주 추천')
   await screen('recommendations', '발주 추천')
 }
 
@@ -260,7 +255,7 @@ export async function checkPurchase({ page, origin, width, shot, noOverflow }) {
     assert.equal(writes[3].body.contact, '영업부 내선 21')
     await capture('suppliers-dark')
 
-    await checkRecommendationLinks(page, origin, width, capture)
+    await checkRecommendationLinks(page, origin, capture)
     await page.locator('select[name="itemId"]').selectOption('89')
     await page.locator('.condition-preview').getByText('40%').waitFor()
     await page.getByRole('img', { name: '실제 발주량 (G)' }).waitFor()

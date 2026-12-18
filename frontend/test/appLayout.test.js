@@ -40,6 +40,18 @@ test('점주·인수인계 글 하위 화면과 결제사 반환 경로에서도
   }
 })
 
+test('점원 재고 업무와 인수인계 하위 화면은 배정 점포의 해당 메뉴만 활성화한다', () => {
+  const storeId = '9223372036854775807'
+  const account = { role: 'STAFF', entitlementActive: true, staffContext: { storeId, storeName: '성수점' } }
+  for (const screen of ['work', 'receipts', 'sales', 'issues', 'stocktakes',
+    'handover-posts', 'handover-posts/new', 'handover-posts/42', 'handover-posts/42/edit']) {
+    const path = `/stores/${storeId}/${screen}`
+    const root = renderLayout({ path, account, storeId })
+    const links = root.querySelectorAll('aside a[aria-current="page"]')
+    assert.deepEqual(Array.from(links, link => link.getAttribute('href')), [`/stores/${storeId}/${screen.split('/')[0]}`], path)
+  }
+})
+
 test('점포의 발주 추천과 추천 이력은 각각 해당 메뉴만 활성화한다', () => {
   const store = { id: '9007199254740993', name: '성수점' }
   const base = `/stores/${store.id}/recommendations`

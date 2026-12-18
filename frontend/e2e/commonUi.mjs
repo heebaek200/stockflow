@@ -135,6 +135,37 @@ async function checkRecommendationAccess(page, origin, width, selectAccount) {
   selectAccount(owner)
 }
 
+/** 점원 로그아웃 후 점주 로그인과 세션 만료가 서로 다른 안내를 표시하는지 확인한다. */
+async function checkLoginRouting(page, origin, noOverflow) {
+  const heading = name => page.getByRole('heading', { name, exact: true, level: 1 })
+  const expired = page.getByRole('alert').filter({ hasText: '인증이 만료되었습니다.' })
+  await page.goto(origin + '/bad-path')
+  await heading('화면을 찾을 수 없음').waitFor()
+  assert.equal(page.url(), origin + '/bad-path')
+  await page.goto(origin + '/billing/return/bad')
+  await heading('로그인').waitFor()
+  assert.equal(page.url(), origin + '/login')
+  assert.equal(await expired.count(), 0)
+  await page.evaluate(() => localStorage.removeItem('stockflow.selected-store.12'))
+  await page.locator('form [name=email]').fill('owner@example.test')
+  await page.locator('form [name=password]').fill(crypto.randomUUID())
+  await page.getByRole('button', { name: '로그인', exact: true }).click()
+  await page.locator('canvas').first().waitFor()
+  assert.equal(page.url(), origin + '/stores/21/dashboard')
+  assert.equal(await page.evaluate(() => localStorage.getItem('stockflow.selected-store.12')), '21')
+  const refresh = origin + '/api/auth/refresh'
+  await page.route(refresh, route => route.fulfill({
+    status: 401, json: { code: 'UNAUTHENTICATED', message: '인증이 필요합니다.' },
+  }), { times: 1 })
+  await page.reload()
+  await heading('로그인').waitFor()
+  await expired.waitFor()
+  assert.equal(page.url(), origin + '/login')
+  assert.equal(await page.locator('canvas, a[href^="/stores/"]').count(), 0)
+  await noOverflow()
+  return [{ status: 401, url: refresh }]
+}
+
 /** 실제 인증 서버와 결제사에 연결하지 않고 빌드된 앱의 표시 및 키보드 동작을 검증한다. */
 async function check(browser, origin, width, suite) {
   const page = await browser.newPage({ viewport: { width, height: 850 }, colorScheme: 'light',
@@ -158,6 +189,7 @@ async function check(browser, origin, width, suite) {
     if (!url.pathname.startsWith('/api/')) return route.continue()
     const reply = data => route.fulfill({ json: { code: 'SUCCESS', data } })
     switch (url.pathname) {
+      case '/api/auth/owners/login':
       case '/api/auth/refresh': return reply({ accessToken: `test.${sid}.test`, expiresIn: 900 })
       case '/api/auth/me': return reply(account)
       case '/api/auth/logout': return reply(null)
@@ -297,6 +329,7 @@ async function check(browser, origin, width, suite) {
     await page.getByRole('link', { name: '내 계정으로 이동' }).click()
     await button('로그아웃').click()
     await page.getByRole('heading', { name: '로그인', exact: true }).waitFor()
+    assert.equal(await page.getByText(/인증이 만료되었습니다/).count(), 0)
     await noOverflow()
     await shot('login')
     await page.getByRole('link', { name: '점주 가입', exact: true }).click()
@@ -304,7 +337,10 @@ async function check(browser, origin, width, suite) {
     await noOverflow()
     await shot('signup')
     assert.deepEqual(errors, [])
-    console.log(width + 'px 대시보드, 판매·출고·실사·실입고, 발주·거래처·추천, 품목 검색·상세, 메뉴·알림·접근 안내, 모드, 차트, 입력, 파비콘, 환불 및 포커스 검증 통과')
+    account = owner
+    const expectedErrors = await checkLoginRouting(page, origin, noOverflow)
+    assert.deepEqual(errors, expectedErrors)
+    console.log(width + 'px 대시보드, 판매·출고·실사·실입고, 발주·거래처·추천, 품목 검색·상세, 메뉴·알림·접근 안내, 로그인·인증 만료·404, 모드, 차트, 입력, 파비콘, 환불 및 포커스 검증 통과')
   } catch (error) {
     console.error(page.url(), errors)
     await shot('failed')

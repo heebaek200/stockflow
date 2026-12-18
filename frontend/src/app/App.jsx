@@ -37,6 +37,7 @@ import { StocktakesPage } from '../pages/inventory/StocktakesPage.jsx'
 import { RecommendationsPage } from '../pages/recommendations/RecommendationsPage.jsx'
 import { RecommendationHistoryPage } from '../pages/recommendations/RecommendationHistoryPage.jsx'
 
+const publicPaths = ['/', routes.login, routes.signup]
 const pages = {
   '/': LoginPage,
   [routes.login]: LoginPage,
@@ -65,6 +66,18 @@ const storePages = {
 
 const staffBusinessPath = /^\/stores\/([1-9]\d*)\/(dashboard|onboarding|work|items|receipts|sales|issues|stocktakes|orders|recommendations(?:\/history)?|settings)$/
 
+/** 결제사가 잘못된 주소로 반환해도 로그인 후 결제 화면에서 오류를 안내한다. */
+function isBillingReturn(path) {
+  return path === routes.billingReturn || path.startsWith(`${routes.billingReturn}/`)
+}
+
+/** 로그인 이동과 세션 복구가 같은 경로만 보호하도록 미등록 주소를 구분한다. */
+function isProtectedPath(path) {
+  if (publicPaths.includes(path)) return false
+  return Object.hasOwn(pages, path) || isBillingReturn(path)
+    || Boolean(routes.resolveBoardRoute(path)) || Boolean(routes.resolveStoreRoute(path))
+}
+
 /** 현재 경로에 해당하는 페이지를 공통 레이아웃 안에 표시한다. */
 export function App() {
   // 인증 확인 중 레이아웃이 재생성되어도 같은 로그인 시도의 입력만 메모리에 보존한다.
@@ -75,11 +88,12 @@ export function App() {
   const [staffAccountCheck, setStaffAccountCheck] = useState(null)
   const [staffAccountRetry, setStaffAccountRetry] = useState(0)
   const returnMatch = pathname.match(/^\/billing\/return\/(kakaopay|toss-pay)\/([1-9]\d*)\/result$/)
-  const isBillingReturnPath = pathname === routes.billingReturn || pathname.startsWith(`${routes.billingReturn}/`)
+  const isBillingReturnPath = isBillingReturn(pathname)
   const isInvalidBillingReturn = isBillingReturnPath && !returnMatch
-  const publicPage = ['/', routes.login, routes.signup].includes(pathname)
+  const publicPage = publicPaths.includes(pathname)
   const authenticatedLanding = auth.status === 'authenticated' && publicPage
-  const requestedPath = auth.status === 'anonymous' && auth.generation && !publicPage ? routes.login
+  const loginRequired = auth.status === 'anonymous' && auth.generation && isProtectedPath(pathname)
+  const requestedPath = loginRequired ? routes.login
     : authenticatedLanding ? routes.accountHomePath(auth.account) : pathname
   const requestedStoreRoute = routes.resolveStoreRoute(requestedPath)
   const isStaffBusinessPath = staffBusinessPath.test(requestedPath)
@@ -93,8 +107,7 @@ export function App() {
   const storeRoute = routes.resolveStoreRoute(path)
   const boardRoute = routes.resolveBoardRoute(path)
   const isStoreBusinessPath = staffBusinessPath.test(path)
-  const protectedPath = Boolean(boardRoute) || path === routes.account || path === routes.accountPassword || path === routes.stores || path === routes.newStore
-    || path === routes.suppliers || path === routes.staff || path === routes.billing || path === routes.billingReturn || path.startsWith(`${routes.billingReturn}/`) || Boolean(storeRoute)
+  const protectedPath = isProtectedPath(path)
 
   const staffRouteKey = `${auth.generation ?? ''}:${path}`
   const refreshStaffAccount = useCallback(async signal => {
@@ -209,7 +222,9 @@ export function App() {
         ? { ...currentStaffAccount.staffContext, storeName: null } : null } : layoutAccount}
       notificationsAvailable={auth.status === 'authenticated'}
       path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || Page === BillingPage || path === routes.stores || path === routes.staff || path === routes.suppliers}>
-      {auth.notice && <StatusMessage error={auth.notice.kind === 'failed'}>{auth.notice.message}</StatusMessage>}
+      {auth.notice && <StatusMessage error={['failed', 'expired'].includes(auth.notice.kind)}>
+        {auth.notice.message}
+      </StatusMessage>}
       {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>
         {checking && <><StatusMessage>{isStoreBusinessPath && auth.account?.role === 'STAFF' ? '최신 이용권 및 점원 권한을 확인하는 중입니다.' : '계정 정보를 확인하는 중입니다.'}</StatusMessage><FormError error={auth.error} />
           {auth.error && <Button onClick={() => { void restoreSession().catch(() => {}) }}>다시 확인</Button>}</>}

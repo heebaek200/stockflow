@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkCurrentMenu } from './navigation.mjs'
 
 const ownerPath = '/owner-posts'
 const handoverPath = '/stores/21/handover-posts'
@@ -208,10 +209,12 @@ async function checkBoards({ page, origin, staff, button, capture }, state) {
   state.account = staff
   await page.goto(origin + handoverPath)
   await list.waitFor()
+  await checkCurrentMenu(page, handoverPath)
   await capture('board-handover-dark')
   assert.equal(await page.getByRole('button', { name: /^알림/ }).count(), 0)
   await list.getByRole('link').first().click()
   await page.getByText(/점포 구성원에게 공개됩니다/).waitFor()
+  await checkCurrentMenu(page, handoverPath)
   assert.equal(await page.locator('article .board-actions').count(), 0)
   await page.goto(origin + ownerPath)
   await page.getByRole('heading', { name: '권한 없음' }).waitFor()

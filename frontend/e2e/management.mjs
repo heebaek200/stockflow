@@ -113,6 +113,17 @@ export async function checkManagement(context) {
   try {
     await visit('/stores')
     await page.getByText(/3D 표시를 사용할 수 없습니다/).waitFor()
+    // 첫 설정을 마치지 않은 점주는 점포 선택 기록이 없어도 첫 점포의 설정 안내로 이동한다.
+    const ownerContext = state.account.ownerContext
+    state.account.ownerContext = { ...ownerContext, onboardingComplete: false }
+    await page.evaluate(() => localStorage.removeItem('stockflow.selected-store.12'))
+    await visit('/signup')
+    await page.getByText('3/5 완료').waitFor()
+    assert.equal(page.url(), origin + '/stores/21/onboarding')
+    assert.equal(await page.evaluate(() => localStorage.getItem('stockflow.selected-store.12')), '21')
+    state.account.ownerContext = ownerContext
+    await visit('/stores')
+    await page.getByText(/3D 표시를 사용할 수 없습니다/).waitFor()
     await button('라이트 모드').click()
     await button('모닝베이크 성수점 선택').click()
     await button('다크 모드').click()
