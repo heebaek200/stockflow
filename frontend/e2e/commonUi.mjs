@@ -1,6 +1,7 @@
 import { checkBoardBilling } from './boardBilling.mjs'
 import { checkManagement } from './management.mjs'
 import { checkPurchase } from './purchase.mjs'
+import { checkStoreSelection } from './storeSelection.mjs'
 import { checkInventory } from './inventory.mjs'
 import { checkDashboard } from './dashboard.mjs'
 import { checkItems } from './items.mjs'
@@ -168,18 +169,19 @@ async function checkLoginRouting(page, origin, noOverflow) {
 
 /** 실제 인증 서버와 결제사에 연결하지 않고 빌드된 앱의 표시 및 키보드 동작을 검증한다. */
 async function check(browser, origin, width, suite) {
-  const page = await browser.newPage({ viewport: { width, height: 850 }, colorScheme: 'light',
+  const context = await browser.newContext({ viewport: { width, height: 850 }, colorScheme: 'light',
     storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: 'stockflow.selected-store.12', value: '21' }] }] } })
+  const page = await context.newPage()
   const errors = []
   const refunds = []
   let account = owner
   let storeName = '모닝베이크 성수점'
   const sid = Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')
-  page.setDefaultTimeout(6000)
+  context.setDefaultTimeout(6000)
   page.on('pageerror', error => errors.push(error.message))
   page.on('dialog', dialog => { errors.push('기본 확인창'); void dialog.dismiss() })
   page.on('response', response => { if (response.status() >= 400) errors.push({ status: response.status(), url: response.url() }) })
-  await page.route('**/*', async route => {
+  await context.route('**/*', async route => {
     const request = route.request()
     const url = new URL(request.url())
     if (url.origin !== origin) {
@@ -227,6 +229,13 @@ async function check(browser, origin, width, suite) {
   }
   const noOverflow = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   try {
+    if (suite === 'storeSelection') {
+      account = { ...owner, ownerContext: { ...owner.ownerContext, activeStoreIds: [21, 22] } }
+      await checkStoreSelection(page, origin)
+      assert.deepEqual(errors, [])
+      console.log(width + 'px 두 탭의 점포 전환·판매 확인 취소·발주 추천 및 이력 요청 차단 검증 통과')
+      return
+    }
     if (suite === 'boardBilling') {
       const expectedErrors = await checkBoardBilling({ page, origin, width, shot, noOverflow, owner, staff,
         inside: locator => insideViewport(locator, width) })
@@ -346,7 +355,7 @@ async function check(browser, origin, width, suite) {
     await shot('failed')
     throw error
   } finally {
-    await page.close()
+    await context.close()
   }
 }
 
@@ -361,7 +370,12 @@ try {
       const mainOnly = process.env.UI_TEST_PURCHASE_ONLY || process.env.UI_TEST_DASHBOARD_ONLY
       if (!mainOnly && !process.env.UI_TEST_MANAGEMENT_ONLY) await check(browser, origin, width, 'boardBilling')
       if (!mainOnly && !process.env.UI_TEST_BOARD_BILLING_ONLY) await check(browser, origin, width, 'management')
-      if (!process.env.UI_TEST_MANAGEMENT_ONLY && !process.env.UI_TEST_BOARD_BILLING_ONLY) await check(browser, origin, width)
+      if (!process.env.UI_TEST_MANAGEMENT_ONLY && !process.env.UI_TEST_BOARD_BILLING_ONLY) {
+        if ([1440, 390].includes(width) && !process.env.UI_TEST_DASHBOARD_ONLY) {
+          await check(browser, origin, width, 'storeSelection')
+        }
+        await check(browser, origin, width)
+      }
     }
   } finally { await browser.close() }
 } finally { await server.close() }

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import { bindRequestScope } from '../auth/requestScope.js'
 import {
   getSessionSnapshot,
   restoreSession,
@@ -24,7 +25,7 @@ import { StoreOnboardingGuidePage } from '../pages/stores/StoreOnboardingGuidePa
 import { StoreWorkPage } from '../pages/stores/StoreWorkPage.jsx'
 import { StoreSettingsPage } from '../pages/stores/StoreSettingsPage.jsx'
 import { StoreRouteFrame } from '../pages/stores/StoreRouteFrame.jsx'
-import { getSelectedStoreId, markStoreSelected } from '../pages/stores/storeSelectionState.js'
+import { getSelectedStoreId, markStoreSelected, subscribeStoreSelection } from '../pages/stores/storeSelectionState.js'
 import { routes } from './routes.js'
 import { HandoverRouteFrame } from '../pages/board/HandoverRouteFrame.jsx'
 import { OwnerBoardPage } from '../pages/board/OwnerBoardPage.jsx'
@@ -76,6 +77,26 @@ function isProtectedPath(path) {
   if (publicPaths.includes(path)) return false
   return Object.hasOwn(pages, path) || isBillingReturn(path)
     || Boolean(routes.resolveBoardRoute(path)) || Boolean(routes.resolveStoreRoute(path))
+}
+
+/** 점포 전환 알림이 오기 전에도 저장·조회 직전에 선택을 확인하고 기존 경로 판정을 다시 실행한다. */
+function useOwnerStoreAccess(accountId, storeId) {
+  const [, recheckRoute] = useReducer(value => value + 1, 0)
+  useLayoutEffect(() => {
+    if (!accountId || !storeId) return
+    function isCurrent() {
+      if (getSelectedStoreId(accountId) === storeId) return true
+      recheckRoute()
+      return false
+    }
+    const unbind = bindRequestScope(isCurrent)
+    const unsubscribe = subscribeStoreSelection(accountId, isCurrent)
+    isCurrent()
+    return () => {
+      unsubscribe()
+      unbind()
+    }
+  }, [accountId, storeId])
 }
 
 /** 현재 경로에 해당하는 페이지를 공통 레이아웃 안에 표시한다. */
@@ -193,11 +214,14 @@ export function App() {
     window.addEventListener('pageshow', recheckAccess)
     return () => window.removeEventListener('pageshow', recheckAccess)
   }, [storeRoute?.screen])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (authenticatedLanding && auth.account?.role === 'OWNER' && requestedStoreRoute) {
       markStoreSelected(auth.account.accountId, requestedStoreRoute.storeId)
     }
   }, [auth.account?.accountId, authenticatedLanding, requestedStoreRoute?.storeId])
+  // 인수인계는 별도 접근 경계에서 편집 내용을 폐기하고 권한 안내를 표시한다.
+  useOwnerStoreAccess(auth.status === 'authenticated' && auth.account?.role === 'OWNER' ? auth.account.accountId : null,
+    storeRoute?.screen === 'handover' ? null : storeRoute?.storeId)
 
   const Page = isBillingReturnPath && path === pathname ? BillingPage
     : boardRoute ? OwnerBoardPage

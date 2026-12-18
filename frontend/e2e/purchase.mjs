@@ -8,7 +8,7 @@ const settings = {
 }
 
 /** 발주와 거래처 변경은 메모리에만 반영하고 추천은 산정 당시 응답을 고정한다. */
-async function mockPurchase(page, origin) {
+export async function mockPurchase(page, origin) {
   const { items, dispose } = await mockItems(page, origin)
   const suppliers = [
     ['서울 제과유통', '0212345678'], ['한결 로스터스', 'sales@example.com'], ['바른 유업', '01012345678'],

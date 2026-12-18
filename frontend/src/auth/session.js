@@ -1,6 +1,7 @@
 import { completeSocialSignup, login, logout, refreshLogin } from '../api/authApi.js'
 import { request } from '../api/http.js'
 import { ApiError } from '../api/ApiError.js'
+import { captureRequestScope } from './requestScope.js'
 
 const metadataKey = 'stockflow.auth.state'
 const lockName = 'stockflow.auth.cookie'
@@ -289,37 +290,43 @@ export async function signIn(role, credentials) {
   await verifyAccount(active)
 }
 
-/** Bind a request and its single retry to one login, and discard late results. */
+/** 최초 요청과 인증 갱신 후 재시도를 같은 로그인과 업무 화면에 한정한다. */
 export async function requestWithSession(call, { signal } = {}) {
   if (signal?.aborted) throw requestAborted()
   synchronize()
   requireNoSocial()
   if (snapshot.status !== 'authenticated') throw changed()
   const generation = snapshot.generation
+  const isCurrent = captureRequestScope()
+  function requireCurrent() {
+    requireGeneration(generation)
+    if (!isCurrent()) throw requestAborted()
+  }
+  requireCurrent()
   const active = validSession() || await refresh(generation)
   if (signal?.aborted) throw requestAborted()
   requireGeneration(generation)
   await verifyAccount(active)
-  requireGeneration(generation)
+  requireCurrent()
   try {
     const result = await call(active.accessToken, signal)
-    requireGeneration(generation)
+    requireCurrent()
     return result
   } catch (error) {
-    requireGeneration(generation)
+    requireCurrent()
     if (signal?.aborted || error?.code === 'REQUEST_ABORTED') throw error
     if (!unauthenticated(error)) throw error
     const renewed = await refresh(generation, active.accessToken, active.version)
     if (signal?.aborted) throw requestAborted()
     requireGeneration(generation)
     await verifyAccount(renewed)
-    requireGeneration(generation)
+    requireCurrent()
     try {
       const result = await call(renewed.accessToken, signal)
-      requireGeneration(generation)
+      requireCurrent()
       return result
     } catch (failure) {
-      requireGeneration(generation)
+      requireCurrent()
       if (signal?.aborted || failure?.code === 'REQUEST_ABORTED') throw failure
       if (unauthenticated(failure)) {
         // A rejected retry is not evidence of expiry: it may already have been superseded.

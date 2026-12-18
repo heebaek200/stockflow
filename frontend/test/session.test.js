@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ApiError } from '../src/api/ApiError.js'
+import { bindRequestScope } from '../src/auth/requestScope.js'
 
 const deferred = () => {
   let resolve, reject
@@ -59,6 +60,40 @@ test('비밀번호 변경 성공의 로그인 종료는 모든 탭에 반영되�
   assert.equal(b.getSessionSnapshot().account.accountId, 'B')
 })
 const tokenAccount = token => JSON.parse(Buffer.from(token.split('.')[1], 'base64url')).sub
+
+test('인증 갱신 중 점포가 바뀌면 이전 업무 요청을 재전송하지 않는다', async context => {
+  const env = await browser(context), tab = await env.tab()
+  await env.login(tab, 'A')
+  const original = globalThis.fetch
+  let current = true, attempts = 0
+  context.after(bindRequestScope(() => current))
+  context.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path.endsWith('/refresh')) current = false
+    return original(path, options)
+  })
+  await assert.rejects(tab.requestWithSession(async () => {
+    attempts++
+    throw unauthenticated()
+  }), { code: 'REQUEST_ABORTED' })
+  assert.equal(env.refreshes, 1)
+  assert.equal(attempts, 1)
+  assert.equal(tab.getSessionSnapshot().status, 'authenticated')
+})
+
+test('점포를 다시 열어도 이전 화면의 지연 응답을 폐기하고 새 요청만 허용한다', async context => {
+  const env = await browser(context), tab = await env.tab()
+  await env.login(tab, 'A')
+  const leave = bindRequestScope(() => true)
+  context.after(leave)
+  const late = deferred()
+  const pending = tab.requestWithSession(() => late.promise)
+  await tick()
+  leave()
+  context.after(bindRequestScope(() => true))
+  late.resolve('이전 응답')
+  await assert.rejects(pending, { code: 'REQUEST_ABORTED' })
+  assert.equal(await tab.requestWithSession(async () => '새 응답'), '새 응답')
+})
 
 test('비밀번호 변경 후 로그인 종료는 기존 공통 잠금이 해제될 때까지 공유 상태를 변경하지 않는다', async context => {
   const env = await browser(context), a = await env.tab()

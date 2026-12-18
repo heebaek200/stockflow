@@ -61,6 +61,7 @@ async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', s
       if (ownerRoute && path.pathname === '/api/notifications') {
         return ok({ items: [], page: 0, size: 20, totalElements: 0, unreadCount: 0 })
       }
+      if (ownerRoute && path.pathname === '/api/stores') return ok({ items: [], page: 0, size: 100, totalElements: 0 })
       if (path.pathname === '/api/stores/21/items') return loadCatalog()
       if (history && path.pathname.startsWith('/api/stores/21/receipts')) return history(path)
     }
@@ -531,6 +532,39 @@ test('점주 메뉴의 실입고 링크로 점포 확인 후 실입고 화면을
   assert.ok(mountPoint.querySelector('a[href="/stores/21/receipts"]'))
   assert.ok(field('receivedAt'))
 })
+
+for (const action of ['다른 탭에서 점포 전환', '선택 삭제 알림 전에 저장 클릭']) {
+  test(`${action} 시 실입고 확인을 취소하고 요청 키와 이전 점포를 남기지 않는다`, async context => {
+    const key = 'stockflow.selected-store.1'
+    localStorage.setItem(key, '21')
+    let attempts = 0
+    await mount(context, {
+      ownerRoute: '/stores/21/receipts',
+      history: () => ok({ items: [], page: 0, size: 20, totalElements: 0 }),
+      save() { attempts++; return ok({ id: 31, stocks: [] }) },
+    })
+    await fill('receivedAt', '2026-12-11T09:00')
+    await fill('items[0].itemId', '7')
+    await fill('items[0].quantity', '500')
+    await act(async () => field('receivedAt').form.requestSubmit())
+    const changed = key => window.dispatchEvent(new window.StorageEvent('storage', { key }))
+    await act(async () => changed('stockflow.selected-store.2'))
+    assert.match(mountPoint.querySelector('dialog[open]').textContent, /원두 500g/)
+    if (action === '다른 탭에서 점포 전환') {
+      localStorage.setItem(key, '22')
+      await act(async () => changed(key))
+    } else {
+      localStorage.removeItem(key)
+      await dialogs.accept('저장')
+    }
+    assert.equal(location.pathname, '/stores')
+    assert.equal(mountPoint.querySelector('h1').textContent, '점포 선택')
+    assert.equal(mountPoint.querySelector('dialog[open], [name="receivedAt"]'), null)
+    assert.doesNotMatch(mountPoint.textContent, /테스트 점포|원두/)
+    assert.equal(attempts, 0)
+    assert.equal(sessionStorage.getItem('stockflow.receipt-attempt:OWNER:1:21'), null)
+  })
+}
 
 test('다품목 실입고 확인을 취소하면 행과 시각을 유지하고 초기화는 빈 행 하나만 남긴다', async context => {
   let attempts = 0

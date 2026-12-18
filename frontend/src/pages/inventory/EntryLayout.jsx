@@ -1,4 +1,5 @@
 import { useId, useRef } from 'react'
+import { captureRequestScope } from '../../auth/requestScope.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
 import { useDialog } from '../../components/ui/Dialogs.jsx'
@@ -68,7 +69,8 @@ export function useConfirmEntry(scope) {
     const { confirm } = useDialog(scope)
     const waiting = useRef(false)
     return async (title, lines) => {
-        if (waiting.current) return false
+        const isCurrent = captureRequestScope()
+        if (waiting.current || !isCurrent()) return false
         waiting.current = true
         try {
             const summary = <span className="entry-confirm">
@@ -76,7 +78,9 @@ export function useConfirmEntry(scope) {
                     <span>{label}</span>{' '}<strong>{value}</strong>
                 </span>)}
             </span>
-            return await confirm(summary, { title: title + ' 저장 확인', confirmLabel: '저장' })
+            const accepted = await confirm(summary, { title: title + ' 저장 확인', confirmLabel: '저장' })
+            // 실입고는 요청 키를 보관하기 전에 점포가 바뀐 확인을 취소해야 한다.
+            return accepted && isCurrent()
         } finally {
             waiting.current = false
         }
