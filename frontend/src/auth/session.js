@@ -8,7 +8,7 @@ const channel = new BroadcastChannel(lockName)
 const listeners = new Set()
 const socialTabKey = 'stockflow.auth.social'
 const tabStorage = globalThis.sessionStorage
-let initialization, socialNotice
+let initialization, socialNotice, sessionNotice
 let session, verification
 let snapshot = { status: 'anonymous', generation: undefined }
 
@@ -21,13 +21,18 @@ function metadata() {
 }
 
 function update(next) {
-  snapshot = { ...next, notice: socialNotice }
+  snapshot = { ...next, notice: sessionNotice ?? socialNotice }
   listeners.forEach(listener => listener())
 }
 
 function synchronize(preserveSocialNotice = false) {
   const current = metadata()
   const same = current?.generation === snapshot.generation
+  if (current?.status === 'ended') {
+    sessionNotice = current.endReason === 'expired' && snapshot.status !== 'anonymous'
+        ? { kind: 'expired', message: '인증이 만료되었습니다. 다시 로그인해 주세요.' }
+        : undefined
+  }
   if (!same && !preserveSocialNotice) socialNotice = undefined
   if (current?.status === 'social') {
     const social = { ...current.social, owned: tabStorage.getItem(socialTabKey) === current.social.id }
@@ -100,10 +105,10 @@ function validSession() {
     && session.version === current.version && session.expiresAt > Date.now() ? session : undefined
 }
 
-function endLogin(generation) {
+function endLogin(generation, reason = null) {
   const current = metadata()
   if (current?.generation !== generation) return
-  store({ ...current, status: 'ended' })
+  store({ ...current, status: 'ended', endReason: reason })
 }
 
 /** 서버에서 비밀번호 변경을 확정한 로그인만 종료하며 다른 계정의 로그인은 보존한다. */
@@ -233,7 +238,9 @@ function refresh(generation, rejectedToken, observedVersion = metadata()?.versio
       requireGeneration(current.generation, true)
       return publish(data, current)
     } catch (error) {
-      if (unauthenticated(error)) endLogin(current.generation)
+      if (unauthenticated(error)) {
+        endLogin(current.generation, generation ? 'expired' : null)
+      }
       else if (metadata()?.generation === current.generation) {
         store({ ...current, status: 'recoverable', uncertain: true })
       }
@@ -264,6 +271,7 @@ export async function signIn(role, credentials) {
     const previous = synchronize(), previousSnapshot = snapshot
     requireNoSocial(previous)
     socialNotice = undefined
+    sessionNotice = undefined
     const pending = { ...(previous ?? { generation: crypto.randomUUID(), version: -1 }),
       attempt: crypto.randomUUID(), status: 'rotating', uncertain: true }
     // Persist uncertainty BEFORE the cookie-changing request, including when this tab later closes.

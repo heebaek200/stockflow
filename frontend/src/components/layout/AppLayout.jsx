@@ -39,6 +39,23 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
       : []
     : ownerMenu
 
+  const isActiveMenuItem = item => {
+    if (path === item.href) return true
+
+    // 인수인계 게시판 목록·상세·작성·수정 경로
+    if (item.href === routes.storeHandover(storeId)) {
+      return path.startsWith(`${item.href}/`)
+    }
+
+    // 점원의 실입고·판매·출고·실사 화면은 점원 업무 메뉴에 속한다.
+    if (account?.role === 'STAFF' && item.href === routes.storeWork(storeId)) {
+      return ['receipts', 'sales', 'issues', 'stocktakes']
+          .some(screen => path === `/stores/${storeId}/${screen}`)
+    }
+
+    return false
+  }
+
   return (
     <div className="min-h-screen">
       <header className="border-b border-[#dce4dc] bg-white/80">
@@ -55,7 +72,10 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
           {!loginLayout && selectedStore && <details className="relative md:hidden">
             <summary className="cursor-pointer rounded-lg border border-[#c9d6cb] px-3 py-2 text-sm font-semibold">메뉴</summary>
             <nav aria-label="모바일 점포 메뉴" className="absolute right-0 z-10 mt-2 grid min-w-48 gap-1 rounded-xl border border-[#dce4dc] bg-white p-2 shadow-lg">
-              {menu.map(item => <a key={item.href} className="rounded-lg px-3 py-2 text-sm text-[#204d35] hover:bg-[#f5f7f3]" href={item.href}>{item.label}</a>)}
+              {menu.map(item => <a key={item.href}
+                                   aria-current={isActiveMenuItem(item) ? 'page' : undefined}
+                                   className="rounded-lg px-3 py-2 text-sm text-[#204d35] hover:bg-[#f5f7f3]"
+                                   href={item.href}>{item.label}</a>)}
               {account.role === 'OWNER' && path !== routes.stores && <a className="rounded-lg px-3 py-2 text-sm text-[#204d35] hover:bg-[#f5f7f3]" href={routes.stores}>점포 관리</a>}
             </nav>
           </details>}
@@ -69,7 +89,7 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
         </nav><main className="min-w-0 px-5 py-12 sm:px-8 sm:py-16">{children}</main>
       </div> : selectedStore ? <div className="mx-auto grid min-h-[calc(100vh-4.5rem)] max-w-5xl grid-cols-1 md:grid-cols-[13rem_minmax(0,1fr)]">
         <nav aria-label="점포 메뉴" className="hidden border-r border-[#dce4dc] px-5 py-8 md:block">
-          {menu.map(item => <a key={item.href} aria-current={path === item.href ? 'page' : undefined}
+          {menu.map(item => <a key={item.href} aria-current={isActiveMenuItem(item) ? 'page' : undefined}
             className="mt-1 block rounded-lg px-3 py-2 text-[#204d35] hover:bg-[#f5f7f3]" href={item.href}>{item.label}</a>)}
           {account?.role === 'OWNER' && path !== routes.stores && <a className="mt-6 block border-t border-[#dce4dc] px-3 pt-5 text-sm font-semibold text-[#204d35]" href={routes.stores}>점포 관리</a>}
         </nav><main className="min-w-0 space-y-5 px-5 py-12 sm:px-8 sm:py-16">{children}</main>

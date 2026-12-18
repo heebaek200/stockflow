@@ -355,7 +355,19 @@ test('logout clears every tab and discards an in-flight successful response', as
   for (const tab of [a, b]) {
     assert.equal(tab.getSessionSnapshot().status, 'anonymous')
     assert.equal(tab.getSessionSnapshot().account, undefined)
+    assert.equal(tab.getSessionSnapshot().notice, undefined)
   }
+})
+
+test('최초 비로그인 상태에서 갱신 쿠키가 없으면 만료 안내를 표시하지 않는다', async context => {
+  const env = await browser(context)
+  const tab = await env.tab()
+
+  env.expireCookie()
+  await assert.rejects(tab.restoreSession(), error => error.code === 'UNAUTHENTICATED')
+
+  assert.equal(tab.getSessionSnapshot().status, 'anonymous')
+  assert.equal(tab.getSessionSnapshot().notice, undefined)
 })
 
 test('failed refresh ends the shared login and queued requests do not refresh again', async context => {
@@ -376,6 +388,9 @@ test('failed refresh ends the shared login and queued requests do not refresh ag
   assert.equal(refreshes, 1)
   assert.equal(a.getSessionSnapshot().status, 'anonymous')
   assert.equal(b.getSessionSnapshot().status, 'anonymous')
+  assert.equal(a.getSessionSnapshot().notice?.kind, 'expired')
+  assert.equal(a.getSessionSnapshot().notice?.message, '인증이 만료되었습니다. 다시 로그인해 주세요.')
+  assert.equal(b.getSessionSnapshot().notice?.kind, 'expired')
 })
 
 test('403 and non-401 errors never refresh', async context => {

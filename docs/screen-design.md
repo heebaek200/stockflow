@@ -30,7 +30,7 @@ flowchart TD
 |---|---|---|---|---|---|
 | 로그인 | `/login` | ACC-001 · ACC-002 | 공개 | 점주·점원 탭, 점주 소셜 인증, 진행·취소·실패·만료, 추가 이메일 확인, 로그인 상태 복구 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/login.html) |
 | 점주 가입 | `/signup` | ACC-001 | 공개 | 직접 가입 및 Google·네이버 인증 시작 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/signup.html) |
-| 첫 설정 | `/onboarding` | STR-004 | 점주 | 점포·품목·초기 재고·추천·알림 단계 진행 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/onboarding.html) |
+| 첫 설정 | `/stores/:storeId/onboarding` | STR-004 | 점주 | 점포·품목·초기 재고·추천·알림 단계 진행 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/onboarding.html) |
 | 점포 선택·등록 | `/stores` | STR-001 | 점주 | 현재 점포 선택, 점포 추가, 3D 실패 시 카드로 선택 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/stores.html) |
 | 점포 대시보드 | `/stores/:storeId/dashboard` | ANA-001 · ANA-002 · REC-001 | 점주·대시보드 권한 점원 | 최근 6개월 매출·판매량, 품목 회전율. 점주만 일별 소비 입력 마감·해제 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/dashboard.html) |
 | 점원 업무 | `/stores/:storeId/work` | STR-002 · INV-001~004 | 소속 점원 | 지정된 점포의 입력 화면, 3D 실패 시 버튼 사용 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/work.html) |
