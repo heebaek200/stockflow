@@ -1,5 +1,7 @@
 package com.stockflow.stockflow._core.config;
 
+
+import java.util.Map;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -305,7 +307,7 @@ public class CommonSchema implements InitializingBean {
                 offset = matcher.end();
             }
 
-            var parser = new SchemaExpression(tokens);
+            SchemaExpression parser = new SchemaExpression(tokens);
             String result = parser.read(1);
             if (!parser.peek().isEmpty()) {
                 throw new IllegalStateException("Unexpected schema expression token: " + parser.peek());
@@ -447,8 +449,8 @@ public class CommonSchema implements InitializingBean {
 
     private static List<SchemaVersion> findSchemaVersions()
             throws IOException, NoSuchAlgorithmException {
-        var versions = new TreeMap<Integer, SchemaVersion>();
-        var resolver = new PathMatchingResourcePatternResolver();
+        Map<Integer, SchemaVersion> versions = new TreeMap<>();
+        PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
 
         for (Resource resource : resolver.getResources(SCRIPT_PATTERN)) {
             String filename = resource.getFilename();
@@ -519,7 +521,7 @@ public class CommonSchema implements InitializingBean {
             }
         }
 
-        var history = new TreeMap<Integer, AppliedVersion>();
+        Map<Integer, AppliedVersion> history = new TreeMap<>();
         try (PreparedStatement statement = connection.prepareStatement("""
             SELECT version, script_name, checksum FROM common_schema_history
             """);
@@ -535,7 +537,7 @@ public class CommonSchema implements InitializingBean {
             throw new IllegalStateException("Common schema scripts are missing from this build");
         }
         int index = 0;
-        for (var entry : history.entrySet()) {
+        for (Map.Entry<Integer, AppliedVersion> entry : history.entrySet()) {
             SchemaVersion version = versions.get(index++);
             AppliedVersion applied = entry.getValue();
             if (entry.getKey() != version.version()

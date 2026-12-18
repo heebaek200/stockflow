@@ -1,9 +1,13 @@
 package com.stockflow.stockflow.account;
 
+
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.stockflow.stockflow.account.service.StoreAuthorization;
+import com.stockflow.stockflow.account.security.LoginSessions;
+import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.StockflowApplication;
 import com.stockflow.stockflow._core.error.*;
 import com.stockflow.stockflow.account.entity.StaffAssignment;
@@ -12,6 +16,8 @@ import com.stockflow.stockflow.account.service.*;
 import java.net.URI;
 import java.net.http.*;
 import java.util.UUID;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,11 +60,11 @@ class StoreAuthorizationIntegrationTest {
     void currentEntitlementControlsEveryPermissionWithTheExistingJwt(String state) throws Exception {
         assertThat(org.springframework.aop.support.AopUtils.getTargetClass(entitlementAccess))
                 .isEqualTo(StaffEntitlementAccessAdapter.class);
-        var f = fixture();
+        StoreAuthorizationIntegrationTest.Fixture f = fixture();
         String owner = token(f.owner, AccountRole.OWNER), member = token(f.member, AccountRole.STAFF);
         staff.changePermissions(sessions.start(f.owner, AccountRole.OWNER).principal(), f.member,
                 new com.stockflow.stockflow.account.dto.StaffRequests.Permissions(true, true));
-        for (var permission : StoreAuthorization.Permission.values()) {
+        for (StoreAuthorization.Permission permission : StoreAuthorization.Permission.values()) {
             probe(member, f.store, permission.name()).andExpect(status().isOk());
         }
         if (state.equals("미구매")) jdbc.update("DELETE FROM entitlement WHERE owner_id=?", f.owner);
@@ -73,27 +79,27 @@ class StoreAuthorizationIntegrationTest {
         try {
             mvc.perform(get("/api/stores/" + f.store + "/items").header("Authorization", "Bearer " + member))
                     .andExpect(status().is(active ? 200 : outage ? 500 : 403));
-            for (var permission : StoreAuthorization.Permission.values()) {
+            for (StoreAuthorization.Permission permission : StoreAuthorization.Permission.values()) {
                 boolean operation = permission == StoreAuthorization.Permission.STORE_WRITE || permission == StoreAuthorization.Permission.RECEIPT_CORRECTION;
-                var staffRequest = probe(member, f.store, permission.name());
+                ResultActions staffRequest = probe(member, f.store, permission.name());
                 staffRequest.andExpect(status().is(active ? 200 : outage ? 500 : 403));
                 if (!active) staffRequest.andExpect(jsonPath("$.code").value(outage ? "INTERNAL_ERROR" : operation ? "ENTITLEMENT_REQUIRED" : "ACCESS_DENIED"));
-                var ownerRequest = probe(owner, f.store, permission.name());
+                ResultActions ownerRequest = probe(owner, f.store, permission.name());
                 ownerRequest.andExpect(status().is(!operation || active ? 200 : outage ? 500 : 403));
                 if (operation && !active) ownerRequest.andExpect(jsonPath("$.code").value(outage ? "INTERNAL_ERROR" : "ENTITLEMENT_REQUIRED"));
             }
         } finally { org.mockito.Mockito.reset(entitlements); }
         if (outage) {
-            for (var permission : StoreAuthorization.Permission.values()) {
+            for (StoreAuthorization.Permission permission : StoreAuthorization.Permission.values()) {
                 probe(member, f.store, permission.name()).andExpect(status().isOk());
             }
         }
     }
 
     @Test void permissionsAreIndependentAndEveryRequestUsesCurrentAssignment() throws Exception {
-        var f = fixture();
-        var manager = sessions.start(f.owner, AccountRole.OWNER).principal();
-        var login = sessions.start(f.member, AccountRole.STAFF);
+        StoreAuthorizationIntegrationTest.Fixture f = fixture();
+        AccountPrincipal manager = sessions.start(f.owner, AccountRole.OWNER).principal();
+        LoginSessions.Login login = sessions.start(f.member, AccountRole.STAFF);
         String access = tokens.issue(login.principal()).accessToken();
         mvc.perform(get("/api/stores/" + f.store + "/items").header("Authorization", "Bearer " + access)).andExpect(status().isOk());
         probe(access, f.store, "STORE_READ").andExpect(status().isOk());
@@ -116,7 +122,7 @@ class StoreAuthorizationIntegrationTest {
     }
 
     @Test void ownerScopeExpiredStaffAndOwnerReadAndWriteRulesAreDistinct() throws Exception {
-        var f = fixture(); var other = fixture();
+        StoreAuthorizationIntegrationTest.Fixture f = fixture(); StoreAuthorizationIntegrationTest.Fixture other = fixture();
         String owner = token(f.owner, AccountRole.OWNER), member = token(f.member, AccountRole.STAFF);
         jdbc.update("INSERT INTO store(owner_id,name,created_at,updated_at) VALUES (?,'동일 점주의 다른 점포',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", f.owner);
         long unassignedStore = jdbc.queryForObject("SELECT MAX(id) FROM store WHERE owner_id=?", Long.class, f.owner);
@@ -135,13 +141,13 @@ class StoreAuthorizationIntegrationTest {
     }
 
     @Test void authorizationReadsCommittedStateOutsideAnExistingPersistenceContext() {
-        var f = fixture();
-        var principal = sessions.start(f.member, AccountRole.STAFF).principal();
+        StoreAuthorizationIntegrationTest.Fixture f = fixture();
+        AccountPrincipal principal = sessions.start(f.member, AccountRole.STAFF).principal();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            var cached = entities.createQuery("SELECT a FROM StaffAssignment a WHERE a.staff.id=:id", StaffAssignment.class)
+            StaffAssignment cached = entities.createQuery("SELECT a FROM StaffAssignment a WHERE a.staff.id=:id", StaffAssignment.class)
                     .setParameter("id", f.member).getSingleResult();
             assertThat(cached.getDeletedAt()).isNull();
-            var independent = new TransactionTemplate(transactions);
+            TransactionTemplate independent = new TransactionTemplate(transactions);
             independent.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             independent.executeWithoutResult(inner -> jdbc.update("UPDATE staff_assignment SET deleted_at=UTC_TIMESTAMP(6),can_view_dashboard=false WHERE staff_id=?", f.member));
             assertThatThrownBy(() -> authorization.require(principal, f.store, StoreAuthorization.Permission.DASHBOARD))
@@ -151,10 +157,10 @@ class StoreAuthorizationIntegrationTest {
     }
 
     @Test void twoIndependentHttpContextsObserveRevocationAndRestorationWithTheSameJwt() throws Exception {
-        var f = fixture();
+        StoreAuthorizationIntegrationTest.Fixture f = fixture();
         String access = token(f.member, AccountRole.STAFF);
-        var manager = sessions.start(f.owner, AccountRole.OWNER).principal();
-        try (var second = new SpringApplicationBuilder(StockflowApplication.class, Probe.class)
+        AccountPrincipal manager = sessions.start(f.owner, AccountRole.OWNER).principal();
+        try (ConfigurableApplicationContext second = new SpringApplicationBuilder(StockflowApplication.class, Probe.class)
                 .run("--spring.profiles.active=ci", "--spring.jpa.hibernate.ddl-auto=validate", "--server.port=0")) {
             int otherPort = ((WebServerApplicationContext) second).getWebServer().getPort();
             assertThat(otherPort).isNotEqualTo(port);

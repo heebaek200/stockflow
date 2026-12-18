@@ -93,7 +93,7 @@ public class PaymentController {
             @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
             @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size
     ) {
-        var pagination = new PaginationRequest(page, size);
+        PaginationRequest pagination = new PaginationRequest(page, size);
         return success(payments.list(ownerId(principal), pagination));
     }
 

@@ -1,17 +1,27 @@
 package com.stockflow.stockflow.board;
 
+
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.stockflow.stockflow.board.entity.OwnerPost;
+import com.stockflow.stockflow.account.security.LoginSessions;
+import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.*;
 import com.stockflow.stockflow._core.error.*;
 import com.stockflow.stockflow.board.dto.BoardRequest;
 import com.stockflow.stockflow.board.repository.OwnerPostRepository;
 import com.stockflow.stockflow.board.service.OwnerBoardService;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.Future;
+import java.util.concurrent.ExecutorService;
+import java.time.Instant;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.MvcResult;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -150,7 +160,7 @@ class OwnerBoardApiIntegrationTest {
                 put(PATH + "/1").content(postBody("제목")), delete(PATH + "/1"),
                 get(PATH + "/1/comments"), post(PATH + "/1/comments").content("{\"content\":\"댓글\"}"),
                 put(PATH + "/1/comments/1").content("{\"content\":\"댓글\"}"), delete(PATH + "/1/comments/1"));
-        for (var request : requests) {
+        for (MockHttpServletRequestBuilder request : requests) {
             request.contentType(MediaType.APPLICATION_JSON);
             mvc.perform(request).andExpect(status().isUnauthorized());
             mvc.perform(request.header("Authorization", auth)).andExpect(status().isForbidden())
@@ -201,9 +211,9 @@ class OwnerBoardApiIntegrationTest {
         String auth = login(owner("시간 검증"), AccountRole.OWNER);
         long id = create(auth, "작성 시각");
         jdbc.update("UPDATE owner_post SET created_at = '2026-12-01 16:39:59.123456' WHERE id = ?", id);
-        var expected = Instant.parse("2026-12-01T16:39:59.123456Z");
-        var entity = posts.findById(id).orElseThrow();
-        var row = posts.findActivePage(1, 0).getFirst();
+        Instant expected = Instant.parse("2026-12-01T16:39:59.123456Z");
+        OwnerPost entity = posts.findById(id).orElseThrow();
+        OwnerPostRepository.PostRow row = posts.findActivePage(1, 0).getFirst();
         assertThat(row.getId()).isEqualTo(id);
         assertThat(entity.getCreatedAt().toInstant(ZoneOffset.UTC)).isEqualTo(expected);
         assertThat(row.getCreatedAt()).isEqualTo(entity.getCreatedAt());
@@ -222,7 +232,7 @@ class OwnerBoardApiIntegrationTest {
         mvc.perform(delete(PATH + "/" + deleted).header("Authorization", auth)).andExpect(status().isNoContent());
         jdbc.update("UPDATE owner SET display_name = ? WHERE id = ?", "새 이름", a);
         jdbc.update("UPDATE owner_post SET created_at = '2026-12-01 00:00:00' WHERE owner_id IN (?, ?)", a, b);
-        for (var request : List.of(get(PATH), get(PATH).param("title", "교대"))) {
+        for (MockHttpServletRequestBuilder request : List.of(get(PATH), get(PATH).param("title", "교대"))) {
             mvc.perform(request.header("Authorization", auth).param("size", "2"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(3))
                     .andExpect(jsonPath("$.data.items.length()").value(2))
@@ -344,14 +354,14 @@ class OwnerBoardApiIntegrationTest {
     @Test
     void parentDeletionSerializesEveryMutationAndRejectsWaitersAfterCommit() throws Exception {
         long owner = owner("동시성");
-        var principal = new AccountPrincipal(owner, AccountRole.OWNER, "서비스 검증");
-        var body = new BoardRequest.Post("FREE", "제목", "원문");
-        try (var pool = Executors.newSingleThreadExecutor()) {
+        AccountPrincipal principal = new AccountPrincipal(owner, AccountRole.OWNER, "서비스 검증");
+        BoardRequest.Post body = new BoardRequest.Post("FREE", "제목", "원문");
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
             for (int operation = 0; operation < 5; operation++) {
                 long p = board.create(principal, body).id();
                 long c = board.addComment(principal, p, new BoardRequest.Comment("댓글")).id();
                 int action = operation;
-                var future = new java.util.concurrent.atomic.AtomicReference<Future<?>>();
+                AtomicReference<Future<?>> future = new java.util.concurrent.atomic.AtomicReference<Future<?>>();
                 new TransactionTemplate(transactions).executeWithoutResult(tx -> {
                     jdbc.queryForList("SELECT id FROM owner_post WHERE id = ? FOR UPDATE", p);
                     future.set(pool.submit(() -> {
@@ -378,10 +388,10 @@ class OwnerBoardApiIntegrationTest {
     @Test
     void deletionWaitsForCommentRegistrationAndDeletesTheCommittedChild() throws Exception {
         long owner = owner("동시성 반대 순서");
-        var principal = new AccountPrincipal(owner, AccountRole.OWNER, "서비스 검증");
+        AccountPrincipal principal = new AccountPrincipal(owner, AccountRole.OWNER, "서비스 검증");
         long p = board.create(principal, new BoardRequest.Post("FREE", "제목", "원문")).id();
-        try (var pool = Executors.newSingleThreadExecutor()) {
-            var future = new java.util.concurrent.atomic.AtomicReference<Future<?>>();
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            AtomicReference<Future<?>> future = new java.util.concurrent.atomic.AtomicReference<Future<?>>();
             new TransactionTemplate(transactions).executeWithoutResult(tx -> {
                 board.addComment(principal, p, new BoardRequest.Comment("등록 원문"));
                 future.set(pool.submit(() -> board.delete(principal, p)));
@@ -412,16 +422,16 @@ class OwnerBoardApiIntegrationTest {
         owners.add(id); return id;
     }
     private String login(long id, AccountRole role) {
-        var login = sessions.start(id, role); logins.add(login);
+        LoginSessions.Login login = sessions.start(id, role); logins.add(login);
         return "Bearer " + tokens.issue(login.principal()).accessToken();
     }
     private long create(String auth, String title) throws Exception {
-        var result = mvc.perform(post(PATH).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON).content(postBody(title)))
+        MvcResult result = mvc.perform(post(PATH).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON).content(postBody(title)))
                 .andExpect(status().isCreated()).andReturn();
         return mapper.readTree(result.getResponse().getContentAsString()).get("data").get("id").longValue();
     }
     private long addComment(String auth, long p, String text) throws Exception {
-        var result = mvc.perform(post(PATH + "/" + p + "/comments").header("Authorization", auth)
+        MvcResult result = mvc.perform(post(PATH + "/" + p + "/comments").header("Authorization", auth)
                 .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("content", text))))
                 .andExpect(status().isCreated()).andReturn();
         return mapper.readTree(result.getResponse().getContentAsString()).get("data").get("id").longValue();

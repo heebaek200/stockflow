@@ -1,5 +1,6 @@
 package com.stockflow.stockflow.recommendation.service;
 
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -28,6 +29,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.JsonNode;
 
 /** 추천 스냅샷 조회와 월별 실제 발주량의 HTTP 계약을 검증한다. */
@@ -525,7 +527,7 @@ class RecommendationHistoryIntegrationTest extends RecommendationIntegrationSupp
             byte[] body = mvc.perform(get(path, storeId, saved.id()).header("Authorization", bearer))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
             JsonNode expected = mapper.readTree(mapper.writeValueAsBytes(saved.withAiExplanation(explanation)));
-            var data = (tools.jackson.databind.node.ObjectNode) mapper.readTree(body).get("data");
+            ObjectNode data = (tools.jackson.databind.node.ObjectNode) mapper.readTree(body).get("data");
             assertThat(data.remove("itemName").stringValue()).isEqualTo("추천 품목");
             assertThat(data.remove("itemDeletedAt").stringValue()).isNotBlank();
             assertThat(data).isEqualTo(expected);

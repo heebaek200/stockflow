@@ -1,11 +1,19 @@
 package com.stockflow.stockflow.account;
 
+
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.stockflow.stockflow.account.security.LoginSessions;
 import com.stockflow.stockflow._core.config.AuthSettings;
 import com.stockflow.stockflow.account.security.*;
+import java.util.concurrent.Future;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.CountDownLatch;
+import java.util.Map;
+import java.util.List;
+import java.sql.Timestamp;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
@@ -17,6 +25,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.*;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** 실제 DB·Redis와 기존 JWT를 통해 배정 관리 계약과 변경 경합을 검증한다. */
@@ -42,8 +51,8 @@ class StaffAssignmentIntegrationTest {
         long owner = owner(), store = store(owner), active = member(owner, store), revoked = member(owner, store);
         String manager = ownerToken(owner);
         revoke(manager, revoked).andExpect(status().isNoContent());
-        var before = jdbc.queryForList("SELECT * FROM staff_assignment WHERE staff_id IN (?,?) ORDER BY id", active, revoked);
-        var history = jdbc.queryForList("SELECT e.* FROM staff_assignment_event e JOIN staff_assignment a ON a.id=e.assignment_id WHERE a.staff_id IN (?,?) ORDER BY e.id", active, revoked);
+        List<Map<String,Object>> before = jdbc.queryForList("SELECT * FROM staff_assignment WHERE staff_id IN (?,?) ORDER BY id", active, revoked);
+        List<Map<String,Object>> history = jdbc.queryForList("SELECT e.* FROM staff_assignment_event e JOIN staff_assignment a ON a.id=e.assignment_id WHERE a.staff_id IN (?,?) ORDER BY e.id", active, revoked);
         if (state.equals("미구매")) jdbc.update("DELETE FROM entitlement WHERE owner_id=?", owner);
         if (state.equals("만료")) jdbc.update("UPDATE entitlement SET expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE owner_id=?", owner);
         if (state.equals("환불")) {
@@ -98,12 +107,12 @@ class StaffAssignmentIntegrationTest {
     @Test void revokeRetryRestoreAndPermissionNoOpPreserveHistoryAndAuthentication() throws Exception {
         long owner = owner(), store = store(owner), member = member(owner, store);
         String manager = ownerToken(owner);
-        var login = sessions.start(member, AccountRole.STAFF);
+        LoginSessions.Login login = sessions.start(member, AccountRole.STAFF);
         String access = tokens.issue(login.principal()).accessToken();
         permissions(manager, member, true, false).andExpect(status().isOk());
         assertThat(eventCount(member)).isZero();
         revoke(manager, member).andExpect(status().isNoContent()).andExpect(content().string(""));
-        var revokedAt = jdbc.queryForObject("SELECT deleted_at FROM staff_assignment WHERE staff_id=?", java.sql.Timestamp.class, member);
+        Timestamp revokedAt = jdbc.queryForObject("SELECT deleted_at FROM staff_assignment WHERE staff_id=?", java.sql.Timestamp.class, member);
         revoke(manager, member).andExpect(status().isNoContent());
         assertThat(eventCount(member)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT deleted_at FROM staff_assignment WHERE staff_id=?", java.sql.Timestamp.class, member)).isEqualTo(revokedAt);
@@ -118,14 +127,14 @@ class StaffAssignmentIntegrationTest {
         permissions(manager, member, true, false).andExpect(status().isOk());
         permissions(manager, member, true, false).andExpect(status().isOk());
         assertThat(eventCount(member)).isEqualTo(3);
-        var history = jdbc.queryForList("SELECT e.* FROM staff_assignment_event e JOIN staff_assignment a ON a.id=e.assignment_id WHERE a.staff_id=? ORDER BY e.id", member);
+        List<Map<String,Object>> history = jdbc.queryForList("SELECT e.* FROM staff_assignment_event e JOIN staff_assignment a ON a.id=e.assignment_id WHERE a.staff_id=? ORDER BY e.id", member);
         assertThat(history).allSatisfy(row -> {
             assertThat(row.get("actor_type")).isEqualTo("OWNER");
             assertThat(((Number) row.get("actor_owner_id")).longValue()).isEqualTo(owner);
             assertThat(row.get("actor_staff_id")).isNull();
         });
-        var before = json.readTree(history.get(0).get("previous_permissions").toString());
-        var after = json.readTree(history.get(0).get("current_permissions").toString());
+        JsonNode before = json.readTree(history.get(0).get("previous_permissions").toString());
+        JsonNode after = json.readTree(history.get(0).get("current_permissions").toString());
         assertThat(before.get("assignmentActive").asBoolean()).isTrue();
         assertThat(after.get("assignmentActive").asBoolean()).isFalse();
         assertThat(after.get("canViewDashboard").asBoolean()).isFalse();
@@ -225,7 +234,7 @@ class StaffAssignmentIntegrationTest {
     @Test void concurrentPermissionChangeAndRevokeKeepAContinuousHistory() throws Exception {
         long owner = owner(), member = member(owner, store(owner));
         String token = ownerToken(owner);
-        var result = race(() -> permissions(token, member, false, true).andReturn().getResponse().getStatus(),
+        List<Integer> result = race(() -> permissions(token, member, false, true).andReturn().getResponse().getStatus(),
                 () -> revoke(token, member).andReturn().getResponse().getStatus());
         assertThat(result.get(0)).isIn(200, 409);
         assertThat(result.get(1)).isEqualTo(204);
@@ -237,7 +246,7 @@ class StaffAssignmentIntegrationTest {
         long owner = owner(), member = member(owner, store(owner));
         String token = ownerToken(owner);
         revoke(token, member).andExpect(status().isNoContent());
-        var result = race(() -> restore(token, member, true, true).andReturn().getResponse().getStatus(),
+        List<Integer> result = race(() -> restore(token, member, true, true).andReturn().getResponse().getStatus(),
                 () -> mvc.perform(delete("/api/staff/" + member).header("Authorization", bearer(token))).andReturn().getResponse().getStatus());
         assertThat(result.get(0)).isIn(200, 404);
         assertThat(result.get(1)).isEqualTo(204);
@@ -253,12 +262,12 @@ class StaffAssignmentIntegrationTest {
     }
 
     private void assertHistoryEndsAtRevoked(long member) {
-        var history = jdbc.queryForList("SELECT e.previous_permissions,e.current_permissions FROM staff_assignment_event e JOIN staff_assignment a ON a.id=e.assignment_id WHERE a.staff_id=? ORDER BY e.id", member);
+        List<Map<String,Object>> history = jdbc.queryForList("SELECT e.previous_permissions,e.current_permissions FROM staff_assignment_event e JOIN staff_assignment a ON a.id=e.assignment_id WHERE a.staff_id=? ORDER BY e.id", member);
         for (int index = 1; index < history.size(); index++) {
             assertThat(json.readTree(history.get(index).get("previous_permissions").toString()))
                     .isEqualTo(json.readTree(history.get(index - 1).get("current_permissions").toString()));
         }
-        var last = json.readTree(history.getLast().get("current_permissions").toString());
+        JsonNode last = json.readTree(history.getLast().get("current_permissions").toString());
         assertThat(last.get("assignmentActive").asBoolean()).isFalse();
         assertThat(last.get("canViewDashboard").asBoolean()).isFalse();
         assertThat(last.get("canCorrectReceipt").asBoolean()).isFalse();
@@ -270,10 +279,10 @@ class StaffAssignmentIntegrationTest {
     }
 
     private List<Integer> race(Callable<Integer> firstAction, Callable<Integer> secondAction) throws Exception {
-        var gate = new CountDownLatch(1);
-        try (var workers = Executors.newFixedThreadPool(2)) {
-            var first = workers.submit(() -> { gate.await(); return firstAction.call(); });
-            var second = workers.submit(() -> { gate.await(); return secondAction.call(); });
+        CountDownLatch gate = new CountDownLatch(1);
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            Future<Integer> first = workers.submit(() -> { gate.await(); return firstAction.call(); });
+            Future<Integer> second = workers.submit(() -> { gate.await(); return secondAction.call(); });
             gate.countDown();
             return List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
         }

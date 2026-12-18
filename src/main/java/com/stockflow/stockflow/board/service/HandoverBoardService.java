@@ -61,11 +61,11 @@ public class HandoverBoardService {
     public BoardResponse.Page<HandoverResponse.Summary> list(AccountPrincipal p, long storeId,
                                                              Supplier<PaginationRequest> pageInput, Supplier<BoardRequest.Search> searchInput) {
         authorize(p, storeId, false);
-        var search = searchInput.get();
-        var page = pageInput.get();
+        BoardRequest.Search search = searchInput.get();
+        PaginationRequest page = pageInput.get();
         long count = posts.countSearch(storeId, search.titlePattern(), search.authorName());
         long offset = page.offset();
-        var items = offset >= count ? List.<HandoverResponse.Summary>of()
+        List<HandoverResponse.Summary> items = offset >= count ? List.<HandoverResponse.Summary>of()
                 : posts.findPage(storeId, search.titlePattern(), search.authorName(), page.size(), offset)
                 .stream().map(row -> new HandoverResponse.Summary(row.getId(),
                         row.getAuthorName(), row.getAuthorOwnerId() != null ? AccountRole.OWNER : AccountRole.STAFF,
@@ -86,7 +86,7 @@ public class HandoverBoardService {
     @Transactional
     public HandoverResponse.Post create(AccountPrincipal p, long storeId, Supplier<HandoverRequest.Post> input) {
         authorize(p, storeId, true);
-        var body = input.get();
+        HandoverRequest.Post body = input.get();
         return postResponse(posts.save(new HandoverPost(owner(p), member(p), stores.getReferenceById(storeId),
                 body.category(), body.title(), body.content(), now())), p);
     }
@@ -95,8 +95,8 @@ public class HandoverBoardService {
     @Transactional
     public HandoverResponse.Post edit(AccountPrincipal p, long storeId, long id, Supplier<HandoverRequest.Post> input) {
         authorize(p, storeId, true);
-        var body = input.get();
-        var post = active(storeId, id, true);
+        HandoverRequest.Post body = input.get();
+        HandoverPost post = active(storeId, id, true);
         own(p, post.getAuthorOwner(), post.getAuthorStaff());
         post.edit(body.category(), body.title(), body.content(), now());
         return postResponse(post, p);
@@ -106,9 +106,9 @@ public class HandoverBoardService {
     @Transactional
     public void delete(AccountPrincipal p, long storeId, long id) {
         authorize(p, storeId, true);
-        var post = active(storeId, id, true);
+        HandoverPost post = active(storeId, id, true);
         own(p, post.getAuthorOwner(), post.getAuthorStaff());
-        var time = now();
+        LocalDateTime time = now();
         post.delete(time);
         comments.deleteChildren(id, time);
     }
@@ -118,11 +118,11 @@ public class HandoverBoardService {
     public BoardResponse.Page<HandoverResponse.Comment> comments(AccountPrincipal p, long storeId, long id,
                                                                  Supplier<PaginationRequest> pageInput) {
         authorize(p, storeId, false);
-        var page = pageInput.get();
+        PaginationRequest page = pageInput.get();
         active(storeId, id, false);
         long count = comments.countByPost_IdAndDeletedAtIsNull(id);
         long offset = page.offset();
-        var items = offset >= count ? List.<HandoverResponse.Comment>of()
+        List<HandoverResponse.Comment> items = offset >= count ? List.<HandoverResponse.Comment>of()
                 : comments.findPage(id, page.toPageRequest()).stream().map(c -> commentResponse(c, p)).toList();
         return new BoardResponse.Page<>(items, page.page(), page.size(), count);
     }
@@ -131,8 +131,8 @@ public class HandoverBoardService {
     @Transactional
     public HandoverResponse.Comment addComment(AccountPrincipal p, long storeId, long id, Supplier<BoardRequest.Comment> input) {
         authorize(p, storeId, true);
-        var body = input.get();
-        var parent = active(storeId, id, true);
+        BoardRequest.Comment body = input.get();
+        HandoverPost parent = active(storeId, id, true);
         return commentResponse(comments.save(new HandoverPostComment(owner(p), member(p), parent, body.content(), now())), p);
     }
 
@@ -140,9 +140,9 @@ public class HandoverBoardService {
     @Transactional
     public HandoverResponse.Comment editComment(AccountPrincipal p, long storeId, long id, long commentId, Supplier<BoardRequest.Comment> input) {
         authorize(p, storeId, true);
-        var body = input.get();
+        BoardRequest.Comment body = input.get();
         active(storeId, id, true);
-        var comment = comment(id, commentId);
+        HandoverPostComment comment = comment(id, commentId);
         own(p, comment.getAuthorOwner(), comment.getAuthorStaff());
         comment.edit(body.content(), now());
         return commentResponse(comment, p);
@@ -153,14 +153,14 @@ public class HandoverBoardService {
     public void deleteComment(AccountPrincipal p, long storeId, long id, long commentId) {
         authorize(p, storeId, true);
         active(storeId, id, true);
-        var comment = comment(id, commentId);
+        HandoverPostComment comment = comment(id, commentId);
         own(p, comment.getAuthorOwner(), comment.getAuthorStaff());
         comment.delete(now());
     }
 
     private HandoverPost active(long storeId, long id, boolean lock) {
         BoardRequest.id(id, "postId");
-        var post = (lock ? posts.lockInStore(id, storeId) : posts.findByIdAndStore_Id(id, storeId))
+        HandoverPost post = (lock ? posts.lockInStore(id, storeId) : posts.findByIdAndStore_Id(id, storeId))
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if (post.getDeletedAt() != null) throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
         return post;

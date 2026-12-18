@@ -25,7 +25,7 @@ class NotificationPaginationMvcTest {
 
     @BeforeEach
     void setUp() {
-        var service = mock(NotificationService.class);
+        NotificationService service = mock(NotificationService.class);
         when(service.list(nullable(AccountPrincipal.class), any())).thenAnswer(invocation -> {
             com.stockflow.stockflow._core.pagination.PaginationRequest page = invocation.getArgument(1);
             return new NotificationResponse.Page(List.of(), page.page(), page.size(), 0, 0);

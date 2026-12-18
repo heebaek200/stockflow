@@ -1,5 +1,6 @@
 package com.stockflow.stockflow.notification.service;
 
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -26,6 +27,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
@@ -48,7 +50,7 @@ class EmailDeliveryServiceTest {
 
         service.sendIfPending(10L);
 
-        var message = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
+        ArgumentCaptor<SimpleMailMessage> message = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailSender).send(message.capture());
         assertThat(message.getValue().getFrom()).isEqualTo("stockflow@example.test");
         assertThat(message.getValue().getTo()).containsExactly("owner@example.test");
@@ -72,7 +74,7 @@ class EmailDeliveryServiceTest {
 
         service.sendIfPending(10L);
 
-        var message = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
+        ArgumentCaptor<SimpleMailMessage> message = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailSender).send(message.capture());
         assertThat(message.getValue().getSubject()).contains("이용권 만료");
         assertThat(message.getValue().getText()).contains(

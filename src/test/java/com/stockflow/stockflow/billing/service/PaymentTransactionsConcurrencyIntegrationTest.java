@@ -1,7 +1,9 @@
 package com.stockflow.stockflow.billing.service;
 
+
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.stockflow.stockflow.billing.dto.CurrentEntitlementResponse;
 import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.account.repository.OwnerRepository;
 import com.stockflow.stockflow.billing.entity.Payment;
@@ -184,7 +186,7 @@ class PaymentTransactionsConcurrencyIntegrationTest {
         assertThat(detail.status()).isEqualTo(PaymentStatus.APPROVED);
         assertThat(detail.refundStatus()).isEqualTo(RefundStatus.SUCCEEDED);
         assertThat(detail.refundable()).isFalse();
-        var current = entitlementService.current(ownerId);
+        CurrentEntitlementResponse current = entitlementService.current(ownerId);
         assertThat(current.state()).isEqualTo(com.stockflow.stockflow.billing.enums.EntitlementState.INACTIVE);
         assertThat(current.finalExpiresAt()).isNull();
     }
