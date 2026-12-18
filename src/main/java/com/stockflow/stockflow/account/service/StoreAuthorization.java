@@ -31,6 +31,16 @@ public class StoreAuthorization {
     /** 업무 처리 전에 호출한다. 기존 영속성 컨텍스트나 과거 스냅샷 대신 최신 커밋 상태를 검사한다. */
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public Scope require(AccountPrincipal principal, long storeId, Permission permission) {
+        return require(principal, storeId, permission, ErrorCode.ACCESS_DENIED);
+    }
+
+    /** 품목·재고 조회의 STORE_READ 계약에 따라 활성 배정이 없으면 점포를 찾을 수 없는 것으로 처리한다. */
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
+    public Scope requireInventoryRead(AccountPrincipal principal, long storeId) {
+        return require(principal, storeId, Permission.STORE_READ, ErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    private Scope require(AccountPrincipal principal, long storeId, Permission permission, ErrorCode inactiveAssignmentCode) {
         var store = stores.findById(storeId).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         long ownerId = store.getOwner().getId();
         boolean operation = permission == Permission.STORE_WRITE || permission == Permission.RECEIPT_CORRECTION;
@@ -39,12 +49,14 @@ public class StoreAuthorization {
             if (operation) requireActive(ownerId, false);
         } else {
             var assignment = assignments.findCurrentByStaffId(principal.accountId())
-                    .orElseThrow(() -> new BusinessException(ErrorCode.ACCESS_DENIED));
+                    .orElseThrow(() -> new BusinessException(inactiveAssignmentCode));
             if (assignment.getStore().getId() != storeId || assignment.getStaff().getOwner().getId() != ownerId) {
                 throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
             }
-            if (assignment.getDeletedAt() != null
-                    || (permission == Permission.DASHBOARD && !assignment.getCanViewDashboard())
+            if (assignment.getDeletedAt() != null) {
+                throw new BusinessException(inactiveAssignmentCode);
+            }
+            if ((permission == Permission.DASHBOARD && !assignment.getCanViewDashboard())
                     || (permission == Permission.RECEIPT_CORRECTION && !assignment.getCanCorrectReceipt())) {
                 throw new BusinessException(ErrorCode.ACCESS_DENIED);
             }

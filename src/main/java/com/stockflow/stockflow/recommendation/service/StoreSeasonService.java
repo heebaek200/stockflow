@@ -1,17 +1,13 @@
 package com.stockflow.stockflow.recommendation.service;
 
-import com.stockflow.stockflow._core.error.BusinessException;
-import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
-import com.stockflow.stockflow.account.security.AccountRole;
-import com.stockflow.stockflow.billing.service.EntitlementService;
+import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.recommendation.entity.StoreSeason;
 import com.stockflow.stockflow.recommendation.repository.StoreSeasonRepository;
 import com.stockflow.stockflow.store.entity.Store;
-import com.stockflow.stockflow.store.repository.StoreRepository;
-import com.stockflow.stockflow.store.service.StoreService;
+import com.stockflow.stockflow.store.service.OwnedStoreAccess;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.MonthDay;
@@ -30,34 +26,26 @@ public class StoreSeasonService {
     private static final int REFERENCE_YEAR = 2000;
     private static final int DAYS_IN_REFERENCE_YEAR = 366;
 
-    private final StoreService storeService;
-    private final StoreRepository stores;
+    private final OwnedStoreAccess ownedStores;
     private final StoreSeasonRepository seasons;
-    private final EntitlementService entitlements;
+    private final EntitlementAccessService entitlements;
     private final Clock clock;
 
     /** 소유 점포에 저장된 시즌 목록을 조회한다. */
     @Transactional(readOnly = true)
     public SeasonList get(AccountPrincipal principal, long storeId) {
-        storeService.get(principal, storeId);
+        ownedStores.requireStore(principal, storeId);
         return SeasonList.from(seasons.findByStore_IdOrderByIdAsc(storeId));
     }
 
     /** 유효 이용권이 있는 소유 점주의 시즌 목록을 한 트랜잭션에서 교체한다. */
     @Transactional
     public SeasonList replace(AccountPrincipal principal, long storeId, List<SeasonDraft> drafts) {
-        if (principal.role() != AccountRole.OWNER) {
-            throw new BusinessException(ErrorCode.ACCESS_DENIED);
-        }
-
         // 같은 점포에 전체 교체 요청이 동시에 들어와도 두 목록이 섞이지 않도록 직렬화한다.
-        Store store = stores.findLockedByIdAndOwnerId(storeId, principal.accountId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        Store store = ownedStores.lockStore(principal, storeId);
 
         LocalDateTime nowUtc = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        if (!entitlements.hasActiveUnrefundedEntitlement(principal.accountId(), nowUtc)) {
-            throw new BusinessException(ErrorCode.ENTITLEMENT_REQUIRED);
-        }
+        entitlements.requireActiveEntitlement(principal.accountId(), nowUtc);
 
         validateNoOverlap(drafts);
 

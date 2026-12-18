@@ -5,10 +5,8 @@ import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow._core.pagination.PaginationRequest;
-import com.stockflow.stockflow.account.entity.StaffAssignment;
-import com.stockflow.stockflow.account.repository.StaffAssignmentRepository;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
-import com.stockflow.stockflow.account.security.AccountRole;
+import com.stockflow.stockflow.account.service.StoreAuthorization;
 import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.inventory.dto.InventoryRequest.ItemValues;
 import com.stockflow.stockflow.inventory.dto.InventoryResponse;
@@ -23,7 +21,7 @@ import com.stockflow.stockflow.store.entity.Store;
 import com.stockflow.stockflow.store.entity.StoreOnboardingStep;
 import com.stockflow.stockflow.store.enums.OnboardingStepCode;
 import com.stockflow.stockflow.store.repository.StoreOnboardingStepRepository;
-import com.stockflow.stockflow.store.repository.StoreRepository;
+import com.stockflow.stockflow.store.service.OwnedStoreAccess;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -43,8 +41,8 @@ public class InventoryService {
     private final ItemRepository items;
     private final StockBalanceRepository balances;
     private final StockMovementRepository movements;
-    private final StoreRepository stores;
-    private final StaffAssignmentRepository assignments;
+    private final OwnedStoreAccess ownedStores;
+    private final StoreAuthorization authorization;
     private final StoreOnboardingStepRepository steps;
     private final EntitlementAccessService entitlements;
     private final StockChangeService changes;
@@ -53,7 +51,7 @@ public class InventoryService {
     /** 요청 점포의 활성 품목만 조회하고 페이지 적용 전 건수를 돌려준다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public InventoryResponse.ItemPage list(AccountPrincipal principal, long storeId, PaginationRequest pagination) {
-        requireReadAccess(principal, storeId);
+        authorization.requireInventoryRead(principal, storeId);
         long total = items.countByStore_IdAndDeletedAtIsNull(storeId);
 
         // 결과 범위 밖의 유효한 페이지는 목록 쿼리 없이 전체 건수를 유지해 반환한다.
@@ -86,7 +84,7 @@ public class InventoryService {
     /** 소유 범위에 있는 활성 품목의 기본 정보와 경고 기준을 조회한다. */
     @Transactional(readOnly = true)
     public InventoryResponse.ItemView get(AccountPrincipal principal, long storeId, long itemId) {
-        requireReadAccess(principal, storeId);
+        authorization.requireInventoryRead(principal, storeId);
         Item item = items.findByStore_IdAndIdAndDeletedAtIsNull(storeId, itemId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         return InventoryResponse.ItemView.from(item);
@@ -95,8 +93,8 @@ public class InventoryService {
     /** 재고 이력이 있으면 단위 변경만 잠그고 다른 품목 정보는 수정할 수 있게 한다. */
     @Transactional
     public InventoryResponse.ItemView update(AccountPrincipal principal, long storeId, long itemId, ItemValues values) {
-        Store store = ownedStore(principal, storeId);
-        requireSetupEntitlement(store.getOwner().getId());
+        Store store = ownedStores.requireStore(principal, storeId);
+        entitlements.requireInitialSetupAccess(store.getOwner().getId());
         Item item = lockActiveItem(storeId, itemId);
 
         if (item.getBaseUnit() != values.baseUnit()) {
@@ -121,15 +119,15 @@ public class InventoryService {
     /** 품목을 활성 목록에서 제외하고 기존 재고 행과 변동은 보존한다. */
     @Transactional
     public void delete(AccountPrincipal principal, long storeId, long itemId) {
-        Store store = ownedStore(principal, storeId);
-        requireActiveEntitlement(store.getOwner().getId());
+        Store store = ownedStores.requireStore(principal, storeId);
+        entitlements.requireActiveEntitlement(store.getOwner().getId());
         lockActiveItem(storeId, itemId).markDeleted(nowUtc());
     }
 
     /** 요청 점포에 속한 품목의 현재고와 버전을 조회한다. */
     @Transactional(readOnly = true)
     public InventoryResponse.Stock stock(AccountPrincipal principal, long storeId, long itemId) {
-        requireReadAccess(principal, storeId);
+        authorization.requireInventoryRead(principal, storeId);
         return InventoryResponse.Stock.from(findBalance(storeId, itemId));
     }
 
@@ -137,7 +135,7 @@ public class InventoryService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public InventoryResponse.Movements movements(
             AccountPrincipal principal, long storeId, long itemId, long afterVersion) {
-        requireReadAccess(principal, storeId);
+        authorization.requireInventoryRead(principal, storeId);
         StockBalance balance = findBalance(storeId, itemId);
         long currentVersion = balance.getVersion();
         if (afterVersion > currentVersion) {
@@ -166,53 +164,9 @@ public class InventoryService {
 
     /** 등록과 초기 재고는 점포를 먼저 잠가 체크리스트 중복 생성을 막는다. */
     private Store ownedStoreForSetup(AccountPrincipal principal, long storeId) {
-        requireOwner(principal);
-        Store store = stores.findLockedByIdAndOwnerId(storeId, principal.accountId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        requireSetupEntitlement(store.getOwner().getId());
+        Store store = ownedStores.lockStore(principal, storeId);
+        entitlements.requireInitialSetupAccess(store.getOwner().getId());
         return store;
-    }
-
-    /** 소유 점주만 쓰기 작업에 접근할 수 있다. */
-    private Store ownedStore(AccountPrincipal principal, long storeId) {
-        requireOwner(principal);
-        return stores.findByIdAndOwnerId(storeId, principal.accountId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-    }
-
-    /** 점주는 자기 점포를, 점원은 활성 이용권이 있는 배정 점포를 조회한다. */
-    private void requireReadAccess(AccountPrincipal principal, long storeId) {
-        if (principal.role() == AccountRole.OWNER) {
-            ownedStore(principal, storeId);
-            return;
-        }
-        StaffAssignment assignment = assignments.findByStaff_IdAndStore_IdAndDeletedAtIsNullAndStaff_DeletedAtIsNull(
-                        principal.accountId(), storeId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        long ownerId = assignment.getStore().getOwner().getId();
-        if (assignment.getStaff().getOwner().getId() != ownerId) {
-            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
-        }
-        if (!entitlements.hasActiveEntitlement(ownerId)) {
-            throw new BusinessException(ErrorCode.ACCESS_DENIED);
-        }
-    }
-
-    /** 첫 이용권 전에는 설정을 허용하고, 이후에는 유효한 이용권을 요구한다. */
-    private void requireSetupEntitlement(long ownerId) {
-        entitlements.requireInitialSetupAccess(ownerId);
-    }
-
-    /** 활성 이용권이 필요한 쓰기 작업의 접근 조건을 확인한다. */
-    private void requireActiveEntitlement(long ownerId) {
-        entitlements.requireActiveEntitlement(ownerId);
-    }
-
-    /** 점주 전용 API에 점원이 접근하면 공통 권한 오류를 반환한다. */
-    private static void requireOwner(AccountPrincipal principal) {
-        if (principal.role() != AccountRole.OWNER) {
-            throw new BusinessException(ErrorCode.ACCESS_DENIED);
-        }
     }
 
     /** 수정·삭제는 재고 변경과 같은 품목 행을 잠근 뒤 활성 여부를 확인한다. */

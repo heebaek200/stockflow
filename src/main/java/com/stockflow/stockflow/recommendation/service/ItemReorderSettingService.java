@@ -3,18 +3,15 @@ package com.stockflow.stockflow.recommendation.service;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
-import com.stockflow.stockflow.billing.service.EntitlementService;
+import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.inventory.entity.Item;
 import com.stockflow.stockflow.inventory.repository.ItemRepository;
 import com.stockflow.stockflow.recommendation.entity.ItemReorderSetting;
 import com.stockflow.stockflow.recommendation.enums.ForecastBasis;
 import com.stockflow.stockflow.recommendation.enums.SafetyStockBasis;
 import com.stockflow.stockflow.recommendation.repository.ItemReorderSettingRepository;
-import com.stockflow.stockflow.store.service.StoreService;
+import com.stockflow.stockflow.store.service.OwnedStoreAccess;
 import java.math.BigDecimal;
-import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,16 +20,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ItemReorderSettingService {
-    private final StoreService stores;
+    private final OwnedStoreAccess ownedStores;
     private final ItemRepository items;
     private final ItemReorderSettingRepository settings;
-    private final EntitlementService entitlements;
-    private final Clock clock;
+    private final EntitlementAccessService entitlements;
 
     /** 저장값을 우선 조회하고 설정 행이 없으면 초기값을 반환한다. */
     @Transactional(readOnly = true)
     public Settings get(AccountPrincipal principal, long storeId, long itemId) {
-        stores.get(principal, storeId);
+        ownedStores.requireStore(principal, storeId);
         Item item = items.findByStore_IdAndIdAndDeletedAtIsNull(storeId, itemId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
 
@@ -51,19 +47,14 @@ public class ItemReorderSettingService {
     /** 첫 결제 전이거나 유효 이용권이 있는 소유 점주의 설정을 저장한다. */
     @Transactional
     public Settings save(AccountPrincipal principal, long storeId, long itemId, Settings values) {
-        stores.get(principal, storeId);
+        ownedStores.requireStore(principal, storeId);
 
         // 품목을 먼저 잠가 첫 저장이 동시에 요청돼도 설정 행을 한 건만 생성한다.
         Item item = items.findLockedByStore_IdAndId(storeId, itemId)
                 .filter(candidate -> candidate.getDeletedAt() == null)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
 
-        LocalDateTime nowUtc = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        long ownerId = principal.accountId();
-        if (entitlements.hasEntitlementHistory(ownerId)
-                && !entitlements.hasActiveUnrefundedEntitlement(ownerId, nowUtc)) {
-            throw new BusinessException(ErrorCode.ENTITLEMENT_REQUIRED);
-        }
+        entitlements.requireCurrentInitialSetupAccess(principal.accountId());
 
         // 품목을 잠근 뒤 설정 행도 잠금 조회해 다른 요청이 먼저 커밋한 설정을 확인한다.
         ItemReorderSetting setting = settings.findLockedByItem_Id(itemId)

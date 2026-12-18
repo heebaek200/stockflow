@@ -1,17 +1,13 @@
 package com.stockflow.stockflow.inventory.service;
 
-import com.stockflow.stockflow._core.error.BusinessException;
-import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
 import com.stockflow.stockflow._core.error.InvalidFieldException;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
-import com.stockflow.stockflow.account.security.AccountRole;
-import com.stockflow.stockflow.billing.service.EntitlementService;
+import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.inventory.entity.StoreUsageDay;
 import com.stockflow.stockflow.inventory.repository.StoreUsageDayRepository;
 import com.stockflow.stockflow.store.entity.Store;
-import com.stockflow.stockflow.store.repository.StoreRepository;
-import com.stockflow.stockflow.store.service.StoreService;
+import com.stockflow.stockflow.store.service.OwnedStoreAccess;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -30,16 +26,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class StoreUsageDayService {
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Seoul");
 
-    private final StoreService storeService;
-    private final StoreRepository stores;
+    private final OwnedStoreAccess ownedStores;
     private final StoreUsageDayRepository usageDays;
-    private final EntitlementService entitlements;
+    private final EntitlementAccessService entitlements;
     private final Clock clock;
 
     /** 소유 점포의 업무일 마감 상태를 조회한다. 마감 기록이 없으면 미마감이다. */
     @Transactional(readOnly = true)
     public Closure get(AccountPrincipal principal, long storeId, LocalDate businessDate) {
-        Store store = storeService.get(principal, storeId);
+        Store store = ownedStores.requireStore(principal, storeId);
         validateBusinessDate(store, businessDate, clock.instant());
 
         return usageDays.findByStore_IdAndBusinessDate(storeId, businessDate)
@@ -50,19 +45,12 @@ public class StoreUsageDayService {
     /** 유효 이용권이 있는 소유 점주의 업무일 마감 상태를 변경한다. */
     @Transactional
     public Closure save(AccountPrincipal principal, long storeId, LocalDate businessDate, boolean closed) {
-        if (principal.role() != AccountRole.OWNER) {
-            throw new BusinessException(ErrorCode.ACCESS_DENIED);
-        }
-
         // 첫 마감 두 건이 동시에 들어와도 같은 점포의 마감 행을 중복 생성하지 않도록 직렬화한다.
-        Store store = stores.findLockedByIdAndOwnerId(storeId, principal.accountId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        Store store = ownedStores.lockStore(principal, storeId);
 
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         LocalDateTime nowUtc = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
-        if (!entitlements.hasActiveUnrefundedEntitlement(principal.accountId(), nowUtc)) {
-            throw new BusinessException(ErrorCode.ENTITLEMENT_REQUIRED);
-        }
+        entitlements.requireActiveEntitlement(principal.accountId(), nowUtc);
         validateBusinessDate(store, businessDate, now);
 
         StoreUsageDay day = usageDays.findByStore_IdAndBusinessDate(storeId, businessDate).orElse(null);
