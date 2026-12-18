@@ -78,9 +78,26 @@ export function App() {
   const isBillingReturnPath = pathname === routes.billingReturn || pathname.startsWith(`${routes.billingReturn}/`)
   const isInvalidBillingReturn = isBillingReturnPath && !returnMatch
   const publicPage = ['/', routes.login, routes.signup].includes(pathname)
+  const pathnameStoreRoute = routes.resolveStoreRoute(pathname)
+  const requestedBoardRoute = routes.resolveBoardRoute(pathname)
+  const isKnownStorePage = pathnameStoreRoute && (
+      pathnameStoreRoute.screen === 'handover'
+      || pathnameStoreRoute.screen === 'receipts'
+      || Object.hasOwn(storePages, pathnameStoreRoute.screen)
+  )
+  const isKnownPage = publicPage
+      || Object.hasOwn(pages, pathname)
+      || Boolean(requestedBoardRoute)
+      || Boolean(isKnownStorePage)
+      || isBillingReturnPath
+
   const authenticatedLanding = auth.status === 'authenticated' && publicPage
-  const requestedPath = auth.status === 'anonymous' && auth.generation && !publicPage ? routes.login
-    : authenticatedLanding ? routes.accountHomePath(auth.account) : pathname
+  const requestedPath = auth.status === 'anonymous'
+  && auth.generation
+  && !publicPage
+  && isKnownPage
+      ? routes.login
+      : authenticatedLanding ? routes.accountHomePath(auth.account) : pathname
   const requestedStoreRoute = routes.resolveStoreRoute(requestedPath)
   const isStaffBusinessPath = staffBusinessPath.test(requestedPath)
   // 점원은 업무 경로를 우선 최신 계정 정보로 확인해야 만료와 일반 권한 거절을 구분할 수 있다.
@@ -200,7 +217,9 @@ export function App() {
         ? { ...currentStaffAccount.staffContext, storeName: null } : null } : layoutAccount}
       notificationsAvailable={auth.status === 'authenticated'}
       path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || path === routes.stores || path === routes.staff}>
-      {auth.notice && <StatusMessage error={auth.notice.kind === 'failed'}>{auth.notice.message}</StatusMessage>}
+      {auth.notice && <StatusMessage error={['failed', 'expired'].includes(auth.notice.kind)}>
+        {auth.notice.message}
+      </StatusMessage>}
       {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>
         {checking && <><StatusMessage>{isStoreBusinessPath && auth.account?.role === 'STAFF' ? '최신 이용권 및 점원 권한을 확인하는 중입니다.' : '계정 정보를 확인하는 중입니다.'}</StatusMessage><FormError error={auth.error} />
           {auth.error && <Button onClick={() => { void restoreSession().catch(() => {}) }}>다시 확인</Button>}</>}
