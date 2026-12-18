@@ -391,6 +391,15 @@ test('failed refresh ends the shared login and queued requests do not refresh ag
   assert.equal(a.getSessionSnapshot().notice?.kind, 'expired')
   assert.equal(a.getSessionSnapshot().notice?.message, '인증이 만료되었습니다. 다시 로그인해 주세요.')
   assert.equal(b.getSessionSnapshot().notice?.kind, 'expired')
+
+  await env.login(b, 'B')
+  await tick()
+
+  for (const tab of [a, b]) {
+    assert.equal(tab.getSessionSnapshot().status, 'authenticated')
+    assert.equal(tab.getSessionSnapshot().account.accountId, 'B')
+    assert.equal(tab.getSessionSnapshot().notice, undefined)
+  }
 })
 
 test('403 and non-401 errors never refresh', async context => {

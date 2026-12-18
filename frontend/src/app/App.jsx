@@ -76,18 +76,18 @@ export function App() {
   const isBillingReturnPath = pathname === routes.billingReturn || pathname.startsWith(`${routes.billingReturn}/`)
   const isInvalidBillingReturn = isBillingReturnPath && !returnMatch
   const publicPage = ['/', routes.login, routes.signup].includes(pathname)
-  const requestedStoreRoute = routes.resolveStoreRoute(pathname)
+  const pathnameStoreRoute = routes.resolveStoreRoute(pathname)
   const requestedBoardRoute = routes.resolveBoardRoute(pathname)
-  const isKnownStorePage = requestedStoreRoute && (
-      requestedStoreRoute.screen === 'handover'
-      || requestedStoreRoute.screen === 'receipts'
-      || Object.hasOwn(storePages, requestedStoreRoute.screen)
+  const isKnownStorePage = pathnameStoreRoute && (
+      pathnameStoreRoute.screen === 'handover'
+      || pathnameStoreRoute.screen === 'receipts'
+      || Object.hasOwn(storePages, pathnameStoreRoute.screen)
   )
   const isKnownPage = publicPage
       || Object.hasOwn(pages, pathname)
       || Boolean(requestedBoardRoute)
       || Boolean(isKnownStorePage)
-      || Boolean(returnMatch)
+      || isBillingReturnPath
 
   const authenticatedLanding = auth.status === 'authenticated' && publicPage
   const requestedPath = auth.status === 'anonymous'
@@ -96,6 +96,7 @@ export function App() {
   && isKnownPage
       ? routes.login
       : authenticatedLanding ? routes.accountHomePath(auth.account) : pathname
+  const requestedStoreRoute = routes.resolveStoreRoute(requestedPath)
   const isStaffBusinessPath = staffBusinessPath.test(requestedPath)
   // 점원은 업무 경로를 우선 최신 계정 정보로 확인해야 만료와 일반 권한 거절을 구분할 수 있다.
   const authorizedPath = auth.status === 'authenticated' && !(auth.account?.role === 'STAFF' && isStaffBusinessPath)

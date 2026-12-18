@@ -137,6 +137,7 @@ function verifyAccount(active) {
         requireGeneration(generation)
         const account = await request('/api/auth/me', { accessToken: active.accessToken })
         requireGeneration(generation)
+        sessionNotice = undefined
         update({ generation, status: 'authenticated', account })
         return
       } catch (error) {
