@@ -28,10 +28,6 @@ public interface StaffAssignmentRepository extends JpaRepository<StaffAssignment
     @Query("SELECT a FROM StaffAssignment a JOIN FETCH a.staff s JOIN FETCH a.store WHERE s.id=:staffId AND s.deletedAt IS NULL")
     Optional<StaffAssignment> findCurrentByStaffId(@Param("staffId") long staffId);
 
-    /** 해당 점포에서 삭제되지 않은 점원의 활성 배정을 조회한다. */
-    Optional<StaffAssignment> findByStaff_IdAndStore_IdAndDeletedAtIsNullAndStaff_DeletedAtIsNull(
-            long staffId, long storeId);
-
     /** 계정 행 잠금 이후 배정 행을 잠가 삭제와 배정 변경의 정합성을 유지한다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT a FROM StaffAssignment a WHERE a.staff.id=:id")

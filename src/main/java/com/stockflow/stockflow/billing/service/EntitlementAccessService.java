@@ -3,6 +3,7 @@ package com.stockflow.stockflow.billing.service;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.billing.enums.EntitlementState;
+import java.time.LocalDateTime;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,9 +32,13 @@ public class EntitlementAccessService {
     /** 유효한 이용권이 필요한 기능에서 공통으로 호출 */
     @Transactional(readOnly = true)
     public void requireActiveEntitlement(long ownerId) {
-        if (!hasActiveEntitlement(ownerId)) {
-            throw new BusinessException(ErrorCode.ENTITLEMENT_REQUIRED);
-        }
+        requireAllowed(hasActiveEntitlement(ownerId));
+    }
+
+    /** 업무 트랜잭션에서 잠금 뒤에 정한 UTC 시각을 기준으로 활성 이용권을 확인한다. */
+    @Transactional(readOnly = true)
+    public void requireActiveEntitlement(long ownerId, LocalDateTime nowUtc) {
+        requireAllowed(entitlements.hasActiveUnrefundedEntitlement(ownerId, nowUtc));
     }
 
     /** 첫 결제 전 설정 또는 활성 이용권이 있는 점주의 설정 접근 여부를 반환 */
@@ -45,7 +50,11 @@ public class EntitlementAccessService {
     /** 첫 결제 전 점주와 활성 이용권 점주는 허용하고 만료 점주는 거절 */
     @Transactional(readOnly = true)
     public void requireInitialSetupAccess(long ownerId) {
-        if (!canAccessInitialSetup(ownerId)) {
+        requireAllowed(canAccessInitialSetup(ownerId));
+    }
+
+    private static void requireAllowed(boolean allowed) {
+        if (!allowed) {
             throw new BusinessException(ErrorCode.ENTITLEMENT_REQUIRED);
         }
     }

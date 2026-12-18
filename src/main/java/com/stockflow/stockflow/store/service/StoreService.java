@@ -6,7 +6,6 @@ import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.account.repository.OwnerRepository;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
-import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.store.dto.StoreRequest;
 import com.stockflow.stockflow.store.dto.StoreOnboardingResponse;
@@ -31,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class StoreService {
 
     private final StoreRepository storeRepository;
+    private final OwnedStoreAccess ownedStores;
     private final StoreOnboardingStepRepository onboardingSteps;
     private final OwnerRepository ownerRepository;
     private final EntitlementAccessService entitlementAccess;
@@ -39,9 +39,9 @@ public class StoreService {
     /** 첫 이용권 획득 전이거나 활성 이용권이 있는 점주의 점포를 저장한다. */
     @Transactional
     public Store create(AccountPrincipal principal, StoreRequest request) {
-        requireOwner(principal);
-        assertStoreSetupAllowed(principal.accountId());
-        Owner owner = ownerRepository.findById(principal.accountId())
+        long ownerId = ownedStores.requireOwner(principal);
+        entitlementAccess.requireInitialSetupAccess(ownerId);
+        Owner owner = ownerRepository.findById(ownerId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         Store store = Store.create(owner, request.name(), request.areaCode(), request.salesBand(), request.sizeBand());
         Store saved = storeRepository.save(store);
@@ -52,16 +52,14 @@ public class StoreService {
     /** 점주의 점포만 최신순 페이지로 조회한다. */
     @Transactional(readOnly = true)
     public Page<Store> list(AccountPrincipal principal, PaginationRequest pagination) {
-        requireOwner(principal);
-        return storeRepository.findAllByOwnerIdOrderByCreatedAtDescIdDesc(principal.accountId(), pagination.toPageRequest());
+        long ownerId = ownedStores.requireOwner(principal);
+        return storeRepository.findAllByOwnerIdOrderByCreatedAtDescIdDesc(ownerId, pagination.toPageRequest());
     }
 
     /** 점주의 소유 범위에 속한 점포 기본 정보를 조회한다. */
     @Transactional(readOnly = true)
     public Store get(AccountPrincipal principal, long storeId) {
-        requireOwner(principal);
-        return storeRepository.findByIdAndOwnerId(storeId, principal.accountId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        return ownedStores.requireStore(principal, storeId);
     }
 
     /** 점주 소유 점포의 단계별 첫 설정 진행 상태를 계약 순서로 조회한다. */
@@ -102,24 +100,9 @@ public class StoreService {
 
     /** 점포 설정 쓰기를 직렬화하고 기존 소유권·이용권 정책을 적용한다. */
     private Store lockOwnedStoreForSetup(AccountPrincipal principal, long storeId) {
-        requireOwner(principal);
-
-        // 역할을 확인한 후 소유 점포 행만 잠근다. 타 점포 ID는 404로 처리한다.
-        Store store = storeRepository.findLockedByIdAndOwnerId(storeId, principal.accountId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-
-        assertStoreSetupAllowed(principal.accountId());
+        Store store = ownedStores.lockStore(principal, storeId);
+        entitlementAccess.requireInitialSetupAccess(principal.accountId());
         return store;
-    }
-
-    private static void requireOwner(AccountPrincipal principal) {
-        if (principal.role() != AccountRole.OWNER) {
-            throw new BusinessException(ErrorCode.ACCESS_DENIED);
-        }
-    }
-
-    private void assertStoreSetupAllowed(long ownerId) {
-        entitlementAccess.requireInitialSetupAccess(ownerId);
     }
 
     /** 점포 등록과 같은 트랜잭션에서 단계 최초 완료 시각을 기록한다. */

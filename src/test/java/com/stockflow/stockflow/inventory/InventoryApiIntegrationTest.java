@@ -18,7 +18,9 @@ import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.account.security.AccessTokens;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.security.LoginSessions;
+import com.stockflow.stockflow.billing.enums.RefundStatus;
 import com.stockflow.stockflow.billing.service.EntitlementService;
+import com.stockflow.stockflow.billing.service.PaymentTransactions;
 import com.stockflow.stockflow.inventory.entity.Item;
 import com.stockflow.stockflow.inventory.entity.StockBalance;
 import com.stockflow.stockflow.inventory.entity.StockMovement;
@@ -39,6 +41,7 @@ import com.stockflow.stockflow.recommendation.enums.ForecastBasis;
 import com.stockflow.stockflow.recommendation.enums.SafetyStockBasis;
 import com.stockflow.stockflow.recommendation.service.ItemReorderSettingService;
 import com.stockflow.stockflow.recommendation.service.ItemReorderSettingService.Settings;
+import com.zaxxer.hikari.HikariDataSource;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -49,7 +52,9 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -57,6 +62,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -79,7 +85,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-@SpringBootTest
+@SpringBootTest(properties = "spring.jpa.properties.hibernate.session_factory.statement_inspector="
+        + "com.stockflow.stockflow.inventory.InventoryApiIntegrationTest$AccessOrderInspector")
 @AutoConfigureMockMvc
 @ActiveProfiles("ci")
 @EnabledIfEnvironmentVariable(named = "RUN_FOUNDATION_INTEGRATION", matches = "true")
@@ -103,6 +110,7 @@ class InventoryApiIntegrationTest {
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean NotificationRepository notifications;
     @Autowired ItemReorderSettingService reorderSettings;
     @Autowired EntitlementService entitlements;
+    @Autowired PaymentTransactions paymentTransactions;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean Clock clock;
     @Autowired TransactionTemplate transaction;
     @Autowired PlatformTransactionManager transactionManager;
@@ -110,6 +118,28 @@ class InventoryApiIntegrationTest {
 
     private final List<Long> owners = new ArrayList<>();
     private final List<LoginSessions.Login> logins = new ArrayList<>();
+
+    public static class AccessOrderInspector implements StatementInspector {
+        private static final ThreadLocal<List<String>> STATEMENTS = new ThreadLocal<>();
+        private static final ThreadLocal<Runnable> BEFORE_ITEM_LOCK = new ThreadLocal<>();
+
+        @Override
+        public String inspect(String sql) {
+            List<String> statements = STATEMENTS.get();
+            Runnable beforeItemLock = BEFORE_ITEM_LOCK.get();
+            if (statements != null || beforeItemLock != null) {
+                String normalized = sql.toLowerCase(Locale.ROOT);
+                boolean locksRows = normalized.contains(" for update");
+                if (statements != null && (locksRows || normalized.contains(" from entitlement "))) {
+                    statements.add(normalized);
+                }
+                if (beforeItemLock != null && locksRows && normalized.contains(" from item ")) {
+                    beforeItemLock.run();
+                }
+            }
+            return sql;
+        }
+    }
 
     /** 매분 0초를 기다리지 않고 CI에서 정리 중 실행될 예약 작업이 없는지 확인한다. */
     @Test
@@ -1269,6 +1299,140 @@ class InventoryApiIntegrationTest {
         assertThat(movementCount(item)).isZero();
     }
 
+    /** 품목 화면의 병렬 현재고 요청이 커넥션 풀을 모두 점유한 채 서로 대기하지 않는지 검증한다. */
+    @Test
+    void completesTwentyConcurrentStockReads() throws Exception {
+        StoreFixture fixture = createStore();
+        int requestCount = 20;
+        CyclicBarrier start = new CyclicBarrier(requestCount);
+        List<Callable<Void>> requests = new ArrayList<>();
+
+        for (int i = 0; i < requestCount; i++) {
+            long itemId = createReceiptItem(fixture, "동시 조회 품목 " + i);
+            requests.add(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                mvc.perform(get(items(fixture) + "/{itemId}/stock", itemId)
+                                .header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.itemId").value(is(itemId), Long.class))
+                        .andExpect(jsonPath("$.data.quantity").value(0));
+                return null;
+            });
+        }
+
+        try (ExecutorService workers = Executors.newFixedThreadPool(requestCount)) {
+            for (Future<Void> result : workers.invokeAll(requests, 20, TimeUnit.SECONDS)) {
+                result.get();
+            }
+        }
+    }
+
+    /** 권한·배정 회수와 계정 삭제가 커밋되면 기존 JWT의 업무 API 접근에 반영된다. */
+    @Test
+    void staffRevocationsAndDeletionPreserveBusinessApiResponses() throws Exception {
+        StoreFixture fixture = createStore();
+        long itemId = createItem(fixture);
+        long ownerId = fixture.login().principal().accountId();
+        grantEntitlement(ownerId);
+        long staffId = createStaff(ownerId, fixture.storeId());
+        String staffAuthorization = authorization(startLogin(staffId, AccountRole.STAFF));
+        String itemList = items(fixture);
+        String item = itemList + "/" + itemId;
+        List<String> paths = List.of(itemList, item, item + "/stock", item + "/stock/movements?afterVersion=0");
+        String dashboard = "/api/stores/" + fixture.storeId() + "/dashboard";
+
+        changeStaffPermissions(fixture, staffId, true, false).andExpect(status().isOk());
+        mvc.perform(get(dashboard).header(HttpHeaders.AUTHORIZATION, staffAuthorization))
+                .andExpect(status().isOk());
+        changeStaffPermissions(fixture, staffId, false, false).andExpect(status().isOk());
+        mvc.perform(get(dashboard).header(HttpHeaders.AUTHORIZATION, staffAuthorization))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        for (String path : paths) {
+            mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, staffAuthorization))
+                    .andExpect(status().isOk());
+        }
+
+        mvc.perform(delete("/api/staff/{staffId}/assignment", staffId)
+                        .header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isNoContent());
+
+        for (String path : paths) {
+            mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, staffAuthorization))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        }
+
+        mvc.perform(delete("/api/staff/{staffId}", staffId)
+                        .header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isNoContent());
+
+        for (String path : paths) {
+            mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, staffAuthorization))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        }
+        mvc.perform(get(dashboard).header(HttpHeaders.AUTHORIZATION, staffAuthorization))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    /** 만료·환불이 커밋돼도 소유 점주의 조회는 유지되고 점원의 조회와 양쪽의 운영 쓰기는 거절된다. */
+    @ParameterizedTest(name = "환불 확정 여부: {0}")
+    @ValueSource(booleans = {false, true})
+    void expiredOrRefundedEntitlementPreservesBusinessApiResponses(boolean refunded) throws Exception {
+        StoreFixture fixture = createStore();
+        long ownerId = fixture.login().principal().accountId();
+        grantEntitlement(ownerId);
+        long itemId = createItem(fixture);
+        long staffId = createStaff(ownerId, fixture.storeId());
+        String staffAuth = authorization(startLogin(staffId, AccountRole.STAFF));
+        String list = items(fixture);
+        String item = list + "/" + itemId;
+        List<String> readPaths = List.of(list, item, item + "/stock", item + "/stock/movements?afterVersion=0");
+        String receivedAt = clock.instant().toString();
+        String receiptLine = receiptInput(itemId, 2);
+
+        postReceipt(fixture, staffAuth, receivedAt, receiptLine).andExpect(status().isCreated());
+        for (String path : readPaths) {
+            mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, staffAuth)).andExpect(status().isOk());
+        }
+
+        Instant now = clock.instant();
+        expireOrRefundEntitlement(ownerId, refunded, now);
+
+        for (String path : readPaths) {
+            mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization())).andExpect(status().isOk());
+            mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, staffAuth))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        }
+        for (String auth : List.of(fixture.authorization(), staffAuth)) {
+            postReceipt(fixture, auth, receivedAt, receiptLine)
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        }
+        String closure = closurePath(fixture, now.atZone(ZoneId.of("Asia/Seoul")).toLocalDate());
+        String seasons = "/api/stores/" + fixture.storeId() + "/settings/seasons";
+        String reorder = item + "/reorder-settings";
+        saveClosure(fixture, closure, true)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        saveSeasons(fixture, seasons, "{\"seasons\":[]}")
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        saveReorderSettings(fixture, reorder, reorderRequest())
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        assertThat(balanceValue(itemId, "quantity")).isEqualTo(2);
+        assertThat(movementCount(itemId)).isEqualTo(1);
+        assertThat(settingCount(itemId)).isZero();
+    }
+
+    private ResultActions changeStaffPermissions(StoreFixture fixture, long staffId, boolean dashboard, boolean correction)
+            throws Exception {
+        return mvc.perform(put("/api/staff/{staffId}/permissions", staffId)
+                .header(HttpHeaders.AUTHORIZATION, fixture.authorization())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"canViewDashboard":%s,"canCorrectReceipt":%s}
+                        """.formatted(dashboard, correction)));
+    }
+
     /** 필수 nullable 필드의 명시적 null은 등록과 수정에서 허용한다. */
     @Test
     void acceptsExplicitNullForRequiredNullableItemFields() throws Exception {
@@ -1447,6 +1611,65 @@ class InventoryApiIntegrationTest {
 
     private static String closurePath(StoreFixture fixture, LocalDate businessDate) {
         return "/api/stores/" + fixture.storeId() + "/usage-days/" + businessDate + "/closure";
+    }
+
+    /** 마감과 시즌은 점포를, 발주 추천 설정은 품목을 먼저 잠근 뒤 이용권을 확인한다. */
+    @Test
+    void ownerSettingsPreserveLockAndEntitlementQueryOrder() throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        grantEntitlement(fixture.login().principal().accountId());
+        String closure = closurePath(fixture, LocalDate.now(ZoneId.of("Asia/Seoul")));
+        String seasons = "/api/stores/" + fixture.storeId() + "/settings/seasons";
+        String reorder = items(fixture) + "/" + item + "/reorder-settings";
+        List<String> statements = new ArrayList<>();
+
+        AccessOrderInspector.STATEMENTS.set(statements);
+        try {
+            saveClosure(fixture, closure, true).andExpect(status().isOk());
+            assertThat(statements).satisfiesExactly(
+                    sql -> assertThat(sql).contains(" from store ", " for update"),
+                    sql -> assertThat(sql).contains(" from entitlement ").doesNotContain(" for update"));
+            statements.clear();
+
+            saveSeasons(fixture, seasons, "{\"seasons\":[]}").andExpect(status().isOk());
+            assertThat(statements).satisfiesExactly(
+                    sql -> assertThat(sql).contains(" from store ", " for update"),
+                    sql -> assertThat(sql).contains(" from entitlement ").doesNotContain(" for update"));
+            statements.clear();
+
+            saveReorderSettings(fixture, reorder, reorderRequest()).andExpect(status().isOk());
+            assertThat(statements).satisfiesExactly(
+                    sql -> assertThat(sql).contains(" from item ", " for update"),
+                    sql -> assertThat(sql).contains(" from entitlement ").doesNotContain(" for update"),
+                    sql -> assertThat(sql).contains(" from item_reorder_setting ", " for update"));
+        } finally {
+            AccessOrderInspector.STATEMENTS.remove();
+        }
+    }
+
+    /** 점원 역할과 타 점주의 점포 범위를 이용권보다 먼저 확인한다. */
+    @Test
+    void ownerSettingsPreserveRoleAndStoreScopeErrors() throws Exception {
+        StoreFixture fixture = createStore();
+        StoreFixture foreign = createStore();
+        long item = createItem(fixture);
+        long member = createStaff(fixture.login().principal().accountId(), fixture.storeId());
+        String staff = authorization(startLogin(member, AccountRole.STAFF));
+        record SettingsRequest(String path, String body) {}
+        List<SettingsRequest> requests = List.of(
+                new SettingsRequest(closurePath(fixture, LocalDate.now(ZoneId.of("Asia/Seoul"))), "{\"closed\":true}"),
+                new SettingsRequest("/api/stores/" + fixture.storeId() + "/settings/seasons", "{\"seasons\":[]}"),
+                new SettingsRequest(items(fixture) + "/" + item + "/reorder-settings", reorderRequest().toString()));
+
+        for (SettingsRequest request : requests) {
+            mvc.perform(put(request.path()).header(HttpHeaders.AUTHORIZATION, staff)
+                            .contentType(MediaType.APPLICATION_JSON).content(request.body()))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+            mvc.perform(put(request.path()).header(HttpHeaders.AUTHORIZATION, foreign.authorization())
+                            .contentType(MediaType.APPLICATION_JSON).content(request.body()))
+                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        }
     }
 
     /** 연말을 넘는 시즌의 경계 중첩을 거절하고 기존 목록을 유지한다. */
@@ -1689,6 +1912,8 @@ class InventoryApiIntegrationTest {
 
         saveReorderSettings(fixture, path, reorderRequest().put("coverageDays", 22))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        saveReorderSettings(fixture, items(fixture) + "/" + Long.MAX_VALUE + "/reorder-settings", reorderRequest())
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
         mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.coverageDays").value(21));
     }
@@ -1716,6 +1941,113 @@ class InventoryApiIntegrationTest {
 
         assertThat(settingCount(item)).isEqualTo(1);
         assertThat(reorderSettings.get(principal, fixture.storeId(), item).coverageDays()).isEqualTo((short) 22);
+    }
+
+    /** 품목 잠금 대기 중 만료·환불이 커밋되면 API가 설정 변경을 거절한다. */
+    @ParameterizedTest(name = "잠금 대기 중 환불 확정 여부: {0}")
+    @ValueSource(booleans = {false, true})
+    void reorderSettingsRejectEntitlementChangedWhileWaitingForItemLock(boolean refunded) throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        long ownerId = fixture.login().principal().accountId();
+        grantEntitlement(ownerId);
+        String path = items(fixture) + "/" + item + "/reorder-settings";
+        saveReorderSettings(fixture, path, reorderRequest()).andExpect(status().isOk());
+        CountDownLatch itemLocked = new CountDownLatch(1);
+        CountDownLatch lockAttempted = new CountDownLatch(1);
+        CountDownLatch releaseItem = new CountDownLatch(1);
+
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            Future<?> itemLock = workers.submit(() -> transaction.executeWithoutResult(status -> {
+                jdbc.queryForObject("SELECT id FROM item WHERE id = ? FOR UPDATE", Long.class, item);
+                itemLocked.countDown();
+                awaitReorderLock(releaseItem);
+            }));
+            Future<?> save = workers.submit(() -> {
+                awaitReorderLock(itemLocked);
+                AccessOrderInspector.BEFORE_ITEM_LOCK.set(lockAttempted::countDown);
+                try {
+                    saveReorderSettings(fixture, path, reorderRequest().put("coverageDays", 22))
+                            .andExpect(status().isForbidden())
+                            .andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+                } finally {
+                    AccessOrderInspector.BEFORE_ITEM_LOCK.remove();
+                }
+                return null;
+            });
+
+            try {
+                awaitReorderLock(lockAttempted);
+                expireOrRefundEntitlement(ownerId, refunded, clock.instant());
+            } finally {
+                releaseItem.countDown();
+            }
+            itemLock.get(20, TimeUnit.SECONDS);
+            save.get(20, TimeUnit.SECONDS);
+        }
+
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, fixture.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.coverageDays").value(21));
+        assertThat(settingCount(item)).isEqualTo(1);
+    }
+
+    /** 모든 커넥션에 저장 요청이 걸려 있어도 같은 품목의 설정 저장을 순차적으로 완료한다. */
+    @Test
+    void concurrentReorderSettingsSavesCompleteWithAllPoolConnectionsInUse(
+            @Autowired HikariDataSource dataSource) throws Exception {
+        StoreFixture fixture = createStore();
+        long item = createItem(fixture);
+        grantEntitlement(fixture.login().principal().accountId());
+        String path = items(fixture) + "/" + item + "/reorder-settings";
+        int requestCount = dataSource.getMaximumPoolSize();
+        CountDownLatch lockAttempts = new CountDownLatch(requestCount);
+        List<Callable<Void>> requests = new ArrayList<>();
+
+        for (int i = 0; i < requestCount; i++) {
+            requests.add(() -> {
+                AccessOrderInspector.BEFORE_ITEM_LOCK.set(() -> {
+                    lockAttempts.countDown();
+                    awaitReorderLock(lockAttempts);
+                });
+                try {
+                    saveReorderSettings(fixture, path, reorderRequest()).andExpect(status().isOk());
+                } finally {
+                    AccessOrderInspector.BEFORE_ITEM_LOCK.remove();
+                }
+                return null;
+            });
+        }
+
+        try (ExecutorService workers = Executors.newFixedThreadPool(requestCount)) {
+            for (Future<Void> result : workers.invokeAll(requests, 20, TimeUnit.SECONDS)) {
+                result.get();
+            }
+        }
+        assertThat(settingCount(item)).isEqualTo(1);
+    }
+
+    private static void awaitReorderLock(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(10, TimeUnit.SECONDS)).as("추천 설정 품목 잠금 진행 신호").isTrue();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("추천 설정 품목 잠금 대기가 중단됐습니다.", interrupted);
+        }
+    }
+
+    private void expireOrRefundEntitlement(long ownerId, boolean refunded, Instant now) {
+        LocalDateTime nowUtc = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+        if (refunded) {
+            long paymentId = jdbc.queryForObject("SELECT payment_id FROM entitlement WHERE owner_id = ?", Long.class, ownerId);
+            String requestKey = UUID.randomUUID().toString();
+            PaymentTransactions.PreparedRefund pending =
+                    paymentTransactions.prepareRefund(ownerId, paymentId, requestKey, requestKey, nowUtc);
+            paymentTransactions.resolveRefund(ownerId, paymentId, pending.refund().getId(), RefundStatus.SUCCEEDED,
+                    "cancel-" + requestKey, nowUtc);
+        } else {
+            assertThat(jdbc.update("UPDATE entitlement SET expires_at = ? WHERE owner_id = ?", nowUtc, ownerId))
+                    .isEqualTo(1);
+        }
     }
 
     /** 같은 점주의 두 점포라도 경로의 점포와 품목이 일치해야 추천 설정에 접근할 수 있다. */
@@ -2316,13 +2648,17 @@ class InventoryApiIntegrationTest {
 
         postRevision(correction, staffAuth, receiptUpdate)
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
-        jdbc.update("UPDATE staff_assignment SET can_correct_receipt = true WHERE staff_id = ?", staff);
+        changeStaffPermissions(store, staff, false, true).andExpect(status().isOk());
         postRevision(correction, staffAuth, receiptUpdate)
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.stocks[0].quantity").value(3));
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM stock_movement m JOIN stock_movement original ON original.id = m.revises_movement_id
                 WHERE original.receipt_line_id = ? AND m.actor_type = 'STAFF' AND m.actor_staff_id = ?
                 """, Long.class, line, staff)).isEqualTo(1);
+        changeStaffPermissions(store, staff, false, false).andExpect(status().isOk());
+        postRevision(correction, staffAuth, receiptUpdate)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        changeStaffPermissions(store, staff, false, true).andExpect(status().isOk());
 
         postRevision(receipts(store) + "/" + receipt + "/cancellations", staffAuth, cancellation)
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
@@ -2855,9 +3191,14 @@ class InventoryApiIntegrationTest {
             jdbc.update("DELETE FROM store_onboarding_step WHERE store_id IN (SELECT id FROM store WHERE owner_id = ?)", owner);
             jdbc.update("DELETE FROM store_usage_day WHERE store_id IN (SELECT id FROM store WHERE owner_id = ?)", owner);
             jdbc.update("DELETE FROM store_season WHERE store_id IN (SELECT id FROM store WHERE owner_id = ?)", owner);
+            jdbc.update("""
+                    DELETE e FROM staff_assignment_event e JOIN staff_assignment a ON a.id = e.assignment_id
+                    JOIN staff s ON s.id = a.staff_id WHERE s.owner_id = ?
+                    """, owner);
             jdbc.update("DELETE FROM staff_assignment WHERE staff_id IN (SELECT id FROM staff WHERE owner_id = ?)", owner);
             jdbc.update("DELETE FROM staff WHERE owner_id = ?", owner);
             jdbc.update("DELETE FROM entitlement WHERE owner_id = ?", owner);
+            jdbc.update("DELETE r FROM refund r JOIN payment p ON p.id = r.payment_id WHERE p.owner_id = ?", owner);
             jdbc.update("DELETE FROM payment WHERE owner_id = ?", owner);
             jdbc.update("DELETE FROM store WHERE owner_id = ?", owner);
             jdbc.update("DELETE FROM owner WHERE id = ?", owner);
