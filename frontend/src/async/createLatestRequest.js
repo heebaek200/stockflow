@@ -1,6 +1,7 @@
 /**
  * 최신 조회 요청의 생명주기와 상태를 관리한다.
  * 업무별 응답 변환과 빈 결과 판단은 호출부에서 제공한다.
+ * load는 현재 요청의 완료 결과를 반환하며 취소되거나 교체된 요청은 반환값이 없다.
  */
 export function createLatestRequest(fetchData, {
   mapData = value => value,
@@ -69,12 +70,14 @@ export function createLatestRequest(fetchData, {
         const data = mapData(result)
         const status = isEmpty(data) ? 'empty' : 'success'
         publish({ status, pending: false, refreshing: false, data, error: null })
+        return { status, data }
       } catch (error) {
         if (current !== generation) return
         if (activeController.signal.aborted || error?.name === 'AbortError') {
           publish({ status: 'cancelled', pending: false, refreshing: false, data: previousData, error: null })
         } else {
           publish({ status: 'error', pending: false, refreshing: false, data: previousData, error })
+          return { status: 'error', error }
         }
       } finally {
         if (controller === activeController) controller = undefined

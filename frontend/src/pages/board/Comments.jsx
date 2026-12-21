@@ -6,27 +6,21 @@ import { Button } from '../../components/ui/Button.jsx'
 import { useDeleteConfirmation } from '../../components/ui/Dialogs.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
-import { lastPage, validateBoardInput } from './board.js'
-import { actions, Author, ContentField, Disclosure, Pager, useChange, useRead } from './BoardControls.jsx'
+import { validateBoardInput } from './board.js'
+import { actions, Author, boardReadState, ContentField, Disclosure, Pager, useChange } from './BoardControls.jsx'
+import { usePagedList } from '../../hooks/usePagedList.js'
 
 /** 댓글 작업 종류와 삭제 대상별로 오류를 표시하고 변경 후 페이지를 갱신한다. */
 export function Comments({ postId, name, api = ownerBoard, disclosure }) {
-  const [target, setTarget] = useState({ page: 0 })
   const [editing, setEditing] = useState(null)
   const [draft, setDraft] = useState('')
   const change = useChange()
   const confirmDelete = useDeleteConfirmation(postId)
   const [operation, setOperation] = useState(null)
   const [localFields, setLocalFields] = useState({})
-  const load = useCallback(async signal => {
-    const result = await api.comments(postId, target.page, { signal })
-    const last = lastPage(result)
-    if (result.page > last || (target.latest && result.page !== last)) {
-      return api.comments(postId, last, { signal })
-    }
-    return result
-  }, [postId, target, api])
-  const { data, status } = useRead(load)
+  const load = useCallback(({ page, size, signal }) => api.comments(postId, page, { size, signal }), [postId, api])
+  const list = usePagedList(load)
+  const { data, status } = boardReadState(list, list.retry)
 
   function edit(item) {
     change.clear()
@@ -37,7 +31,7 @@ export function Comments({ postId, name, api = ownerBoard, disclosure }) {
 
   function refresh(latest = false) {
     setEditing(null)
-    setTarget({ page: data.page, latest })
+    list.refresh(data.page, { newest: latest })
   }
 
   function submit(event) {
@@ -96,7 +90,7 @@ export function Comments({ postId, name, api = ownerBoard, disclosure }) {
         change.clear()
         setOperation(null)
         setLocalFields({})
-        setTarget({ page })
+        list.setPage(page)
       }} />}
       {!editing && form()}
     </>}

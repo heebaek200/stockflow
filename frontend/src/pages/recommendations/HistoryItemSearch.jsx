@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { listHistoryItems } from '../../api/recommendationApi.js'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
-import { isMaxPage } from '../../utils/pagination.js'
-import { useRecommendationRead } from './useRecommendationRead.js'
+import { Pagination } from '../../components/ui/Pagination.jsx'
+import { usePagedList } from '../../hooks/usePagedList.js'
 
 export const koreanTime = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'medium' })
 
@@ -20,21 +20,21 @@ export function itemLabel({ itemName, itemDeletedAt }) {
  */
 export function HistoryItemSearch({ storeId, purpose, value, onSelect }) {
   const [input, setInput] = useState('')
-  const [search, setSearch] = useState({ keyword: '', page: 0 })
-  const query = useMemo(() => ({ ...search, purpose }), [search, purpose])
-  const { data, error, pending, retry } = useRecommendationRead(listHistoryItems, storeId, query)
+  const load = useCallback(({ filters, page, size, signal }) => listHistoryItems(storeId, {
+    keyword: filters, purpose, page, size,
+  }, signal), [storeId, purpose])
+  const { data, error, pending, retry, filters, setFilters, setPage, page } = usePagedList(load, { initialFilters: '' })
   const keyword = input.trim()
-  const waiting = keyword !== search.keyword
+  const waiting = keyword !== filters
   useEffect(() => {
     if (!waiting) return
-    const timer = setTimeout(() => setSearch({ keyword, page: 0 }), 300)
+    const timer = setTimeout(() => setFilters(keyword), 300)
     return () => clearTimeout(timer)
-  }, [keyword, waiting])
+  }, [keyword, waiting, setFilters])
 
   const trend = purpose === 'TREND'
   const rows = waiting ? [] : data?.items ?? []
   const options = value && !rows.some(row => row.itemId === value.itemId) ? [value, ...rows] : rows
-  const more = data && BigInt(search.page + 1) * BigInt(data.size) < BigInt(data.totalElements)
   return <div className="recommendation-search">
     <TextField label="검색할 품목명" type="search" maxLength={150} value={input}
       placeholder="삭제 품목 포함" onChange={event => setInput(event.target.value)} />
@@ -52,10 +52,8 @@ export function HistoryItemSearch({ storeId, purpose, value, onSelect }) {
     {waiting || pending ? <StatusMessage kind="loading">품목을 불러오는 중입니다.</StatusMessage>
       : error ? <><FormError error={error} /><Button secondary onClick={retry}>품목 다시 불러오기</Button></>
         : !rows.length && <StatusMessage kind="empty">검색한 품목이 없습니다.</StatusMessage>}
-    {!waiting && (search.page > 0 || more) && <nav aria-label="품목 페이지" className="entry-pager">
-      <Button secondary disabled={!search.page || pending} onClick={() => setSearch({ keyword, page: search.page - 1 })}>이전 품목</Button>
-      <span>{search.page + 1}쪽</span>
-      <Button secondary disabled={!more || isMaxPage(search.page)} onClick={() => setSearch({ keyword, page: search.page + 1 })}>다음 품목</Button>
-    </nav>}
+    {!waiting && <Pagination label="품목 페이지" className="entry-pager" page={page} result={data}
+      disabled={pending} onPage={setPage} previousLabel="이전 품목" nextLabel="다음 품목"
+      renderPage={() => <span>{page + 1}쪽</span>} />}
   </div>
 }

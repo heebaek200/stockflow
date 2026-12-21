@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as PortOne from '@portone/browser-sdk/v2'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
@@ -13,6 +13,8 @@ import {
     refundPayment,
 } from '../../api/billingApi.js'
 import { routes } from '../../app/routes.js'
+import { createPageRequest } from '../../async/createPageRequest.js'
+import { DEFAULT_PAGE_SIZE } from '../../utils/pagination.js'
 import {
     clearRefundRequestKey,
     hasRefundRequestKey,
@@ -24,7 +26,6 @@ import {
     saveRefundAttemptMode,
 } from './refundAttemptStorage.js'
 
-const PAGE_SIZE = 20
 const PREPARE_KEY = 'stockflow.billing.prepare'
 const PAYMENT_REF_PREFIX = 'stockflow.billing.payment.'
 
@@ -137,12 +138,18 @@ function getReturnQuery() {
 /** 결제 준비·반환과 환불 시도의 상태를 보존하고 서버가 확인한 결과만 표시한다. */
 export function BillingPage({ account, returnParams, invalidReturnPath = false, onApiError }) {
     const [provider, setProvider] = useState('KAKAOPAY')
-    const [payments, setPayments] = useState([])
-    const [historyLoading, setHistoryLoading] = useState(true)
-    const [historyLoaded, setHistoryLoaded] = useState(false)
-    const [page, setPage] = useState(0)
-    const [totalElements, setTotalElements] = useState(0)
-    const [currentEntitlement, setCurrentEntitlement] = useState(null)
+    const historyRequest = useMemo(() => createPageRequest(async ({ page, size, signal }) => {
+        const [payments, entitlement] = await Promise.all([
+            getPayments({ page, size, signal }),
+            getCurrentEntitlement({ signal }),
+        ])
+        return { ...payments, entitlement }
+    }, { keepPreviousDataOnRefresh: true }), [account?.accountId])
+    const paymentHistory = useSyncExternalStore(historyRequest.subscribe, historyRequest.getSnapshot, historyRequest.getSnapshot)
+    const [requestedPage, setRequestedPage] = useState(0)
+    const page = paymentHistory.error ? requestedPage : paymentHistory.data?.page ?? requestedPage
+    const historyLoaded = Boolean(paymentHistory.data && !paymentHistory.error)
+    const historyLoading = paymentHistory.pending || paymentHistory.refreshing
     const [selectedPayment, setSelectedPayment] = useState(null)
     const [message, setMessage] = useState('')
     const [error, setError] = useState(null)
@@ -195,30 +202,15 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
 
     const refreshPage = useCallback(async (targetPage = 0, { preserveFeedback = false, signal } = {}) => {
         if (!preserveFeedback) setError(null)
-        setHistoryLoading(true)
-
-        try {
-            const [paymentResult, entitlementResult] = await Promise.all([
-                getPayments({ page: targetPage, size: PAGE_SIZE, signal }),
-                getCurrentEntitlement({ signal }),
-            ])
-
-            if (signal?.aborted) return
-            setPayments(paymentResult.items ?? [])
-            setPage(paymentResult.page ?? targetPage)
-            setTotalElements(paymentResult.totalElements ?? 0)
-            setCurrentEntitlement(entitlementResult)
-            setHistoryLoaded(true)
-        } catch (requestError) {
-            if (signal?.aborted) return
-            setHistoryLoaded(false)
-            setCurrentEntitlement(null)
-            reportAccessError(requestError)
-            throw requestError
-        } finally {
-            if (!signal?.aborted) setHistoryLoading(false)
+        setRequestedPage(targetPage)
+        const result = await historyRequest.load({ page: targetPage, signal })
+        if (result?.status === 'error' && !signal?.aborted) {
+            reportAccessError(result.error)
+            throw result.error
         }
-    }, [reportAccessError])
+    }, [historyRequest, reportAccessError])
+
+    useEffect(() => historyRequest.cancel, [historyRequest])
 
     useEffect(() => {
         if (account?.role !== 'OWNER' || invalidReturnPath) return
@@ -628,7 +620,8 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             const refunded = payment => payment?.paymentId === paymentId
                 ? { ...payment, refundStatus: result.status, refundable: false } : payment
             setSelectedPayment(refunded)
-            setPayments(current => current.map(refunded))
+            const current = historyRequest.getSnapshot().data
+            if (current) historyRequest.setData({ ...current, items: current.items.map(refunded) })
         }
         await clearRefundRequestKey(account.accountId, paymentId, requestKey)
         setRefundAttemptRevision((revision) => revision + 1)
@@ -697,9 +690,10 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
         <section className="billing-page">
             <h1 className="page-title">이용권 결제·환불</h1>
             {!selectedPayment && feedback}
-            <BillingSummary entitlement={currentEntitlement} loading={historyLoading}
+            <BillingSummary entitlement={historyLoaded ? paymentHistory.data.entitlement : null} loading={historyLoading}
                 provider={provider} onProvider={setProvider} pending={pending} onPayment={startPayment} />
-            <PaymentHistory payments={payments} page={page} size={PAGE_SIZE} totalElements={totalElements}
+            <PaymentHistory payments={paymentHistory.data?.items ?? []} page={page}
+                size={paymentHistory.data?.size ?? DEFAULT_PAGE_SIZE} totalElements={paymentHistory.data?.totalElements ?? 0}
                 loading={historyLoading} loaded={historyLoaded} pending={pending}
                 onPage={number => { void refreshPage(number).catch(setError) }}
                 onDetail={loadPaymentDetail} onReconcile={reconcilePayment} />

@@ -2,7 +2,7 @@ import { requestWithSession } from '../auth/session.js'
 import { ApiError } from './ApiError.js'
 import { request } from './http.js'
 import { parseInventoryJson } from './inventoryJson.js'
-import {isMaxPage} from "../utils/pagination.js";
+import { DEFAULT_PAGE_SIZE, pageInfo } from '../utils/pagination.js'
 
 function requestNotifications(path, method = 'GET', { signal } = {}) {
     return requestWithSession(accessToken => request(`/api/notifications${path}`, {
@@ -35,13 +35,11 @@ function validRead(data) {
 
 /** 조회 결과와 API의 페이지 상한을 기준으로 다음 알림 페이지가 있는지 확인한다. */
 export function hasNextNotificationPage(data) {
-    if (!data) return false
-    const page = BigInt(data.page)
-    return !isMaxPage(page) && (page + 1n) * BigInt(data.size) < BigInt(data.totalElements)
+    return Boolean(data && pageInfo(data).hasNext)
 }
 
 /** 알림 한 페이지와 전체 미열람 건수를 조회한다. */
-export async function listNotifications({ page = 0, size = 20, signal } = {}) {
+export async function listNotifications({ page = 0, size = DEFAULT_PAGE_SIZE, signal } = {}) {
     const query = new URLSearchParams({ page: String(page), size: String(size) })
     const data = validRead(await requestNotifications(`?${query}`, 'GET', { signal }))
     if (!integer(data.page) || BigInt(data.page) !== BigInt(page) || !integer(data.size, 1n, 100n)

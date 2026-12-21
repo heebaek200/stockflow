@@ -20,14 +20,16 @@ const { BillingPage } = await vite.ssrLoadModule('/src/pages/billing/BillingPage
 const { signIn } = await vite.ssrLoadModule('/src/auth/session.js')
 test.after(async () => { await vite.close(); dom.window.close() })
 
-for (const [total, expected] of [[0, '0 / 0'], [21, '1 / 2'], [429496741, '1 / 21474837']]) {
+for (const [total, expected] of [[0, '0 / 0'], [21, '1 / 2'], [429496741, '1 / 21474837'], [9223372036854775807n, '1 / 21474837']]) {
   test(`결제 ${total}건의 조회 가능한 전체 페이지 수를 표시한다`, async context => {
     const account = { accountId: 1, role: 'OWNER' }
     const token = Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')
     context.mock.method(globalThis, 'fetch', async url => {
       if (url === '/api/auth/owners/login') return Response.json({ data: { accessToken: `test.${token}.test`, expiresIn: 900 } })
       if (url === '/api/auth/me') return Response.json({ data: account })
-      if (url.startsWith('/api/payments?')) return Response.json({ data: { items: [], page: 0, size: 20, totalElements: total } })
+      if (url.startsWith('/api/payments?')) return Response.json({
+        data: { items: [], page: 0, size: 20, totalElements: JSON.rawJSON(String(total)) },
+      })
       if (url === '/api/entitlements/current') return Response.json({ data: null })
       throw new Error(`Unexpected request: ${url}`)
     })

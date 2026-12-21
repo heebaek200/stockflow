@@ -4,6 +4,7 @@ import { createLatestRequest } from '../../async/createLatestRequest.js'
 import { DetailDialog } from '../../components/ui/DetailDialog.jsx'
 import { formatAmount } from '../items/itemDisplay.js'
 import { EntryHistory, EntryRow, EntryTime } from './EntryHistory.jsx'
+import { useListQuery } from '../../hooks/usePagedList.js'
 
 const types = { CONSUMPTION_ISSUE: '소비', OTHER_ISSUE: '폐기·분실' }
 const size = 20
@@ -11,7 +12,7 @@ const size = 20
 /** 점포 단위 출고 목록이 없으므로 선택 품목의 실제 출고 변동만 최신 버전부터 표시한다. */
 export function IssueHistory({ storeId, item, reload }) {
     const [retry, setRetry] = useState(0)
-    const [page, setPage] = useState(0)
+    const { page, setPage } = useListQuery()
     const [detail, setDetail] = useState()
     const request = useMemo(() => createLatestRequest(
         signal => listItemMovements(storeId, item.id, 0, { signal }),
@@ -28,7 +29,7 @@ export function IssueHistory({ storeId, item, reload }) {
         setPage(0)
         void request.load()
         return request.cancel
-    }, [request, item])
+    }, [request, item, setPage])
 
     const items = state.data
     const rows = items?.slice(page * size, (page + 1) * size) ?? []
