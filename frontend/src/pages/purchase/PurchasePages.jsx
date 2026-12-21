@@ -14,9 +14,7 @@ import { AccessErrorPage } from '../AccessErrorPage.jsx'
 import { OrderForm, SupplierForm } from './PurchaseForms.jsx'
 import { canChangePurchase } from './purchaseForm.js'
 import { OrderHistory, PurchaseDetail, SupplierList } from './PurchaseHistory.jsx'
-import { usePurchaseList } from './usePurchaseList.js'
-
-const emptyFilters = {}
+import { usePagedList } from '../../hooks/usePagedList.js'
 export function SuppliersPage(props) { return <PurchasePage {...props} /> }
 export function OrdersPage(props) { return <PurchasePage {...props} orders /> }
 
@@ -56,9 +54,11 @@ function ChoiceStatus({ label, choices }) {
 /** 거래처와 발주의 목록·상세·편집 생명주기를 같은 규칙으로 유지한다. */
 function PurchaseWorkspace({ account, storeId, orders = false }) {
   const label = orders ? '발주' : '거래처'
-  const [filters, setFilters] = useState(emptyFilters)
-  const load = useCallback(query => orders ? api.listOrders(storeId, query) : api.listSuppliers(query), [orders, storeId])
-  const list = usePurchaseList(load, filters)
+  const load = useCallback(({ filters, ...paging }) => {
+    const query = { ...filters, ...paging }
+    return orders ? api.listOrders(storeId, query) : api.listSuppliers(query)
+  }, [orders, storeId])
+  const list = usePagedList(load)
   const [selected, setSelected] = useState()
   const [detail, setDetail] = useState({})
   const [detailRevision, setDetailRevision] = useState(0)
@@ -136,10 +136,10 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
         ? editing ? await api.updateOrder(storeId, selected, values) : await api.createOrder(storeId, values)
         : editing ? await api.updateSupplier(selected, values) : await api.createSupplier(values)
       if (editing) setDetail({ value })
-      else list.setPage(0)
       setEditor(undefined)
       setNotice(label + (editing ? ' 수정 사항을 저장했습니다.' : ' 등록을 완료했습니다.'))
-      list.refresh()
+      if (editing) list.refresh()
+      else list.refresh(0)
       if (orders) setChoiceRevision(current => current + 1)
     } catch (error) {
       if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(error.code)) setWriteDenied(true)
@@ -202,7 +202,7 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
   return <>
     {orders ? <EntryLayout title="발주" history={
       <OrderHistory list={list} items={apiOptions(items.data ?? [], knownItems)} locked={locked}
-        onSearch={next => { setFilters(next); list.setPage(0) }} selected={selected} onSelect={select} />
+        onSearch={list.setFilters} selected={selected} onSelect={select} />
     }>
       <EntryCard title="발주" icon="cart" tools={<div className="ml-auto flex flex-wrap items-center gap-x-2">
         <a className="purchase-link" href={routes.storeRecommendations(storeId)}>

@@ -1,5 +1,7 @@
 import { requestWithSession } from '../auth/session.js'
 import { request } from './http.js'
+import { parseInventoryJson } from './inventoryJson.js'
+import { DEFAULT_PAGE_SIZE } from '../utils/pagination.js'
 
 /** 선택한 결제 수단으로 서버에 결제 준비를 요청한다. 재시도에도 같은 키를 사용한다. */
 export function preparePayment(provider, requestKey) {
@@ -20,9 +22,11 @@ export function confirmPaymentResult(paymentId, action) {
 }
 
 /** 점주의 결제 목록을 조회한다. */
-export function getPayments({ page = 0, size = 20, signal } = {}) {
+export function getPayments({ page = 0, size = DEFAULT_PAGE_SIZE, signal } = {}) {
   const query = new URLSearchParams({ page: String(page), size: String(size) })
-  return requestWithSession((accessToken, requestSignal) => request(`/api/payments?${query}`, { accessToken, signal: requestSignal }), { signal })
+  return requestWithSession((accessToken, requestSignal) => request(`/api/payments?${query}`, {
+    accessToken, signal: requestSignal, parseJson: parseInventoryJson,
+  }), { signal })
 }
 
 /** 점주의 결제 상세를 조회한다. */

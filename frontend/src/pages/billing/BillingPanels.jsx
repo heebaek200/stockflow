@@ -139,7 +139,7 @@ function PaymentRow({ payment, pending, onDetail, onReconcile }) {
 /** 같은 목록을 좁은 화면에서는 결제별로 묶고 미확정 결제의 재확인 경로를 유지한다. */
 export function PaymentHistory({ payments, page, size, totalElements, loading, loaded, pending, onPage, onDetail, onReconcile }) {
     return <EntryCard heading="결제 내역" icon="receipt" className="billing-history" tools={<>
-        {loaded && <span className="billing-count">총 {totalElements.toLocaleString('ko-KR')}건</span>}
+        {loaded && <span className="billing-count">총 {BigInt(totalElements).toLocaleString('ko-KR')}건</span>}
         <Button secondary disabled={pending || loading} onClick={() => onPage(page)}>
             <Icon name="refresh" size={15} />새로고침
         </Button>

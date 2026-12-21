@@ -1,9 +1,10 @@
 import { requestWithSession } from '../auth/session.js'
 import { request } from './http.js'
 import { inventoryJsonInteger, parseInventoryJson } from './inventoryJson.js'
+import { DEFAULT_PAGE_SIZE } from '../utils/pagination.js'
 
 /** 점포의 활성 품목 목록을 한 페이지 조회한다. */
-export function listItems(storeId, { page = 0, size = 20, signal } = {}) {
+export function listItems(storeId, { page = 0, size = DEFAULT_PAGE_SIZE, signal } = {}) {
     const query = new URLSearchParams({ page: String(page), size: String(size) })
     return requestInventory(`${itemsPath(storeId)}?${query}`, { signal })
 }
@@ -51,7 +52,7 @@ export function createStocktake(storeId, { itemId, countedQuantity, expectedVers
 }
 
 /** 점주의 실사 이력을 기간과 품목 조건으로 조회한다. */
-export function listStocktakes(storeId, { page = 0, size = 20, fromDate, toDate, itemId, signal } = {}) {
+export function listStocktakes(storeId, { page = 0, size = DEFAULT_PAGE_SIZE, fromDate, toDate, itemId, signal } = {}) {
     const query = new URLSearchParams({ page: String(page), size: String(size) })
     if (fromDate) query.set('fromDate', fromDate)
     if (toDate) query.set('toDate', toDate)
@@ -91,7 +92,7 @@ export function createIssue(storeId, { itemId, quantity, loss = false }) {
 /** 점주의 점포별 판매 이력을 필터와 페이지 조건으로 조회한다. */
 export function listSales(
     storeId,
-    { page = 0, size = 20, fromDate, toDate, itemId, signal } = {},
+    { page = 0, size = DEFAULT_PAGE_SIZE, fromDate, toDate, itemId, signal } = {},
 ) {
     const query = new URLSearchParams({ page: String(page), size: String(size) })
     if (fromDate) query.set('fromDate', fromDate)

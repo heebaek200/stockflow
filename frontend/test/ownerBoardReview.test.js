@@ -24,9 +24,11 @@ test('서버 strip 공백 범위와 코드 포인트 경계를 적용한다', ()
   assert.deepEqual(Object.keys(validateBoardInput({})), ['category', 'title', 'content'])
 })
 
-const dom = new JSDOM('<div id="root"></div>')
+const dom = new JSDOM('<div id="root"></div>', { url: 'https://localhost/owner-posts' })
 globalThis.window = dom.window
 globalThis.document = window.document
+globalThis.location = window.location
+globalThis.history = window.history
 globalThis.FormData = window.FormData
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 globalThis.BroadcastChannel = class { addEventListener() {} postMessage() {} close() {} }
@@ -34,6 +36,7 @@ const { createRoot } = await import('react-dom/client')
 const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 const dialogs = await dialogHarness(vite, window)
 const { Comments } = await vite.ssrLoadModule('/src/pages/board/Comments.jsx')
+const { OwnerBoardPage } = await vite.ssrLoadModule('/src/pages/board/OwnerBoardPage.jsx')
 const { ownerBoard } = await vite.ssrLoadModule('/src/api/ownerBoardApi.js')
 after(async () => { await vite.close(); window.close() })
 
@@ -88,4 +91,28 @@ test('두 게시판의 공유 댓글 컴포넌트는 등록 후 서버 상한까
     assert.equal(saved, true)
     assert.deepEqual(pages, [0, 0, 21474836])
     await act(async () => root.unmount())
+})
+
+test('게시글 삭제 후 복귀한 목록은 현재 URL과 상세 링크를 같은 유효 페이지로 보정한다', async t => {
+  history.replaceState(null, '', '/owner-posts?page=4&size=20&title=stock')
+  const calls = []
+  const board = {
+    base: '/owner-posts', title: '점주 게시판', categories: { INFO: '정보 공유' },
+    api: { list: async query => {
+      calls.push(query)
+      const page = Number(new URLSearchParams(query).get('page'))
+      const items = page === 1 ? [{
+        id: 9, title: 'stock 기록', authorName: '점주', category: 'INFO', createdAt: '2026-12-16T00:00:00Z',
+      }] : []
+      return { items, page, size: 20, totalElements: 21 }
+    } },
+  }
+  const root = createRoot(document.getElementById('root'))
+  t.after(() => act(async () => root.unmount()))
+  await act(async () => root.render(React.createElement(OwnerBoardPage, {
+    account: { role: 'OWNER' }, boardRoute: { screen: 'list' }, board,
+  })))
+  assert.deepEqual(calls, ['page=4&size=20&title=stock', 'page=1&size=20&title=stock'])
+  assert.equal(location.search, '?page=1&size=20&title=stock')
+  assert.equal(document.querySelector('.board-rows a').getAttribute('href'), '/owner-posts/9?page=1&size=20&title=stock')
 })

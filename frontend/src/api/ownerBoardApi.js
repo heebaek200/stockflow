@@ -1,6 +1,7 @@
 import { requestWithSession } from '../auth/session.js'
 import { request } from './http.js'
 import { parseInventoryJson } from './inventoryJson.js'
+import { DEFAULT_PAGE_SIZE } from '../utils/pagination.js'
 
 /** 공통 세션과 응답 처리를 재사용해 게시판 API를 호출한다. */
 function call(path, method = 'GET', body, { signal } = {}) {
@@ -15,7 +16,7 @@ export const ownerBoard = {
   detail: (id, options) => call('/' + id, 'GET', undefined, options),
   save: (id, body) => id ? call('/' + id, 'PUT', body) : call('', 'POST', body),
   remove: id => call('/' + id, 'DELETE'),
-  comments: (id, page, options) => call(`/${id}/comments?page=${page}&size=20`, 'GET', undefined, options),
+  comments: (id, page, options) => call(`/${id}/comments?page=${page}&size=${options?.size ?? DEFAULT_PAGE_SIZE}`, 'GET', undefined, options),
   saveComment(id, commentId, content) {
     const path = `/${id}/comments`
     return commentId ? call(path + '/' + commentId, 'PUT', { content }) : call(path, 'POST', { content })

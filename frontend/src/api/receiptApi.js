@@ -1,9 +1,10 @@
 import {requestWithSession} from '../auth/session.js'
 import {request} from './http.js'
 import {inventoryJsonInteger, parseInventoryJson} from './inventoryJson.js'
+import {DEFAULT_PAGE_SIZE} from '../utils/pagination.js'
 
 /** 한국 업무일, 품목, 페이지 조건에 맞는 실입고 이력을 조회한다. */
-export function listReceipts(storeId, {page = 0, size = 20, fromDate, toDate, itemId, signal } = {}) {
+export function listReceipts(storeId, {page = 0, size = DEFAULT_PAGE_SIZE, fromDate, toDate, itemId, signal } = {}) {
     const query = new URLSearchParams({page: String(page), size: String(size)})
 
     // 선택하지 않은 조건은 생략해 서버가 해당 조건 없이 조회하도록 한다.
