@@ -5,6 +5,8 @@ import { JSDOM } from 'jsdom'
 import { createServer } from 'vite'
 
 const dom = new JSDOM('<div id="root"></div>', { url: 'https://localhost/billing' })
+dom.window.HTMLDialogElement.prototype.showModal ??= function () { this.open = true }
+dom.window.HTMLDialogElement.prototype.close ??= function () { this.open = false }
 for (const name of ['window', 'document', 'location', 'history', 'localStorage', 'sessionStorage']) {
   Object.defineProperty(globalThis, name, { configurable: true, value: name === 'window' ? dom.window : dom.window[name] })
 }
@@ -40,6 +42,45 @@ for (const [total, expected] of [[0, '0 / 0'], [21, '1 / 2'], [429496741, '1 / 2
     }
   })
 }
+
+test('Strict Mode에서 취소된 결제 반환 조회를 다시 실행한다', async context => {
+  const account = { accountId: 1, role: 'OWNER' }
+  const token = Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')
+  let paymentReads = 0
+  context.mock.method(globalThis, 'fetch', async url => {
+    if (url === '/api/auth/owners/login') return Response.json({ data: { accessToken: `test.${token}.test`, expiresIn: 900 } })
+    if (url === '/api/auth/me') return Response.json({ data: account })
+    if (url.startsWith('/api/payments?')) return Response.json({ data: { items: [], page: 0, size: 20, totalElements: 0 } })
+    if (url === '/api/entitlements/current') return Response.json({ data: null })
+    if (url === '/api/payments/10') {
+      paymentReads++
+      return Response.json({ data: { paymentId: 10, provider: 'KAKAOPAY', status: 'APPROVED' } })
+    }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  await signIn('owner', {})
+  history.replaceState({}, '', '/billing/return?paymentId=pg-10')
+  const root = createRoot(document.getElementById('root'))
+  try {
+    await act(async () => root.render(React.createElement(React.StrictMode, null,
+      React.createElement(BillingPage, {
+        account,
+        returnParams: { outcome: 'result', provider: 'kakaopay', paymentId: '10' },
+      }),
+    )))
+    assert.match(document.body.textContent, /서버에 저장된 상태만 표시합니다/)
+    assert.equal(paymentReads, 2)
+    await act(async () => root.render(React.createElement(React.StrictMode, null,
+      React.createElement(BillingPage, {
+        account,
+        returnParams: { outcome: 'result', provider: 'kakaopay', paymentId: '10' },
+      }),
+    )))
+    assert.equal(paymentReads, 2)
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
 
 for (const total of [429496740, 429496741]) {
   test(`결제 ${total}건일 때 최대 페이지로 이동하면 전체 페이지 수와 버튼이 일치한다`, async context => {

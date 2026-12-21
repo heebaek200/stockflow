@@ -22,15 +22,16 @@ export function StockAlertPanel({ storeId, entitlement }) {
 
   useEffect(() => {
     let current = true
+    const controller = new AbortController()
     setFields(undefined)
     setLoadError(undefined)
     setWriteDenied(undefined)
     save.clearError()
-    getStockAlertSettings(storeId).then(
+    getStockAlertSettings(storeId, { signal: controller.signal }).then(
       data => { if (current) setFields(data) },
-      error => { if (current) setLoadError(error) },
+      error => { if (current && !controller.signal.aborted) setLoadError(error) },
     )
-    return () => { current = false }
+    return () => { current = false; controller.abort() }
   }, [storeId, retry])
 
   function change(event) {

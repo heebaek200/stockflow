@@ -14,7 +14,8 @@ import { applyCafeTemplate, cafeTemplates, canEditOperations, canEditReorder, de
 export function ResourceStatus({ resource: r }) {
   return <>
     {r.loadError && <><FormError error={r.loadError} /><Button secondary onClick={r.retry}>다시 불러오기</Button></>}
-    {!r.data && !r.loadError && <StatusMessage kind="loading">설정을 불러오는 중입니다.</StatusMessage>}
+    {r.status === 'loading' && <StatusMessage kind="loading">설정을 불러오는 중입니다.</StatusMessage>}
+    {r.status === 'empty' && <StatusMessage>표시할 설정 정보가 없습니다.</StatusMessage>}
     {r.refreshing && <StatusMessage kind="loading">품목 목록을 갱신하는 중입니다. 현재 편집 내용은 유지됩니다.</StatusMessage>}
     {r.error !== r.loadError && <FormError error={r.error} />}
     {r.denied && <StatusMessage error>{r.denied} 입력값은 유지됩니다.</StatusMessage>}
@@ -59,7 +60,7 @@ function RecommendationSettings({ storeId, account, itemCatalog: items }) {
 }
 
 function ReorderEditor({ storeId, item, control, onMissingItem }) {
-  const r = useSettingsResource(() => getReorderSettings(storeId, item.id))
+  const r = useSettingsResource(signal => getReorderSettings(storeId, item.id, { signal }), `${storeId}:${item.id}`)
   const editable = control.canEdit && !r.denied
   const unit = unitLabels[item.baseUnit] ?? item.baseUnit
   useEffect(() => {
@@ -97,7 +98,7 @@ function SettingSelect({ label, options, error, ...props }) {
 }
 
 function SeasonEditor({ storeId, entitlement, control }) {
-  const r = useSettingsResource(() => getSeasons(storeId))
+  const r = useSettingsResource(signal => getSeasons(storeId, { signal }), `seasons:${storeId}`)
   const editable = canEditOperations(entitlement) && control.canEdit && !r.denied
   function rows(seasons) { if (editable && !control.isBusy()) r.change({ seasons }) }
   function change(index, name, value) { rows(r.data.seasons.map((row, i) => i === index ? { ...row, [name]: name === 'name' ? value : value === '' ? '' : Number(value) } : row)) }

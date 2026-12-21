@@ -28,8 +28,8 @@ function notificationTitle(type) {
   return Object.hasOwn(titles, type) ? titles[type] : '알림'
 }
 
-async function resolveName({ id, load }) {
-  const result = await load().catch(() => null)
+async function resolveName({ id, load }, signal) {
+  const result = await load(signal).catch(() => null)
   return String(result?.id) === String(id) && typeof result.name === 'string' ? result.name.trim() : ''
 }
 
@@ -43,10 +43,10 @@ function useNotificationNames(data, currentStoreId) {
     for (const { storeId, itemId } of data.items) {
       if (storeId == null) continue
       if (String(storeId) !== currentStoreId) {
-        requests.set(`store:${storeId}`, { id: storeId, load: () => getStore(storeId) })
+        requests.set(`store:${storeId}`, { id: storeId, load: signal => getStore(storeId, { signal }) })
       }
       if (itemId != null) {
-        requests.set(`item:${storeId}:${itemId}`, { id: itemId, load: () => getItem(storeId, itemId) })
+        requests.set(`item:${storeId}:${itemId}`, { id: itemId, load: signal => getItem(storeId, itemId, { signal }) })
       }
     }
     return { byKey: requests, scope: `${data.page}:${[...requests.keys()].sort().join(',')}` }
@@ -56,6 +56,7 @@ function useNotificationNames(data, currentStoreId) {
 
   useEffect(() => {
     if (!requests) return
+    const controller = new AbortController()
     if (cache.current?.scope !== requests.scope) {
       cache.current = { scope: requests.scope, names: new Map(), pending: new Set() }
     }
@@ -66,7 +67,7 @@ function useNotificationNames(data, currentStoreId) {
       if (current.names.get(key) || current.pending.has(key)) continue
       current.names.delete(key)
       current.pending.add(key)
-      void resolveName(request).then(name => {
+      void resolveName(request, controller.signal).then(name => {
         if (cache.current !== current) return
         current.pending.delete(key)
         current.names.set(key, name)
@@ -74,6 +75,7 @@ function useNotificationNames(data, currentStoreId) {
       })
     }
     publish()
+    return () => controller.abort()
   }, [requests])
 
   return result?.scope === requests?.scope ? result?.names : undefined
@@ -122,6 +124,8 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
   const container = useRef(null)
   const trigger = useRef(null)
   const pending = useRef(null)
+  const pageController = useRef(null)
+  const navigationController = useRef(null)
   const [open, setOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(null)
   const [view, setView] = useState({ status: 'loading', page: 0n })
@@ -134,6 +138,8 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
   /** 패널을 닫을 때 진행 중인 점포 이동의 응답을 무시하도록 한다. */
   const closePanel = useCallback(() => {
     if (pending.current?.kind === 'storeNavigation') {
+      navigationController.current?.abort()
+      navigationController.current = null
       pending.current = null
       setBusy(false)
     }
@@ -141,26 +147,36 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
   }, [])
 
   const loadPage = useCallback(async page => {
+    pageController.current?.abort()
+    const controller = new AbortController()
+    pageController.current = controller
     const operation = Symbol()
     pending.current = operation
     setView({ status: 'loading', page })
     setWriteError('')
     setNavigationError(null)
     try {
-      const data = await listNotifications({ page })
-      if (pending.current !== operation) return
+      const data = await listNotifications({ page, signal: controller.signal })
+      if (pending.current !== operation || controller.signal.aborted) return
       setView({ status: 'ready', page: BigInt(data.page), data })
       setUnreadCount(data.unreadCount)
     } catch {
-      if (pending.current === operation) setView({ status: 'failed', page })
+      if (pending.current === operation && !controller.signal.aborted) setView({ status: 'failed', page })
     } finally {
+      if (pageController.current === controller) pageController.current = null
       if (pending.current === operation) pending.current = null
     }
   }, [])
 
   useEffect(() => {
     void loadPage(0n)
-    return () => { pending.current = null }
+    return () => {
+      pageController.current?.abort()
+      pageController.current = null
+      navigationController.current?.abort()
+      navigationController.current = null
+      pending.current = null
+    }
   }, [loadPage])
 
   useEffect(() => {
@@ -209,13 +225,15 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
   async function openStore(storeId) {
     if (pending.current) return
     const operation = { kind: 'storeNavigation' }
+    const controller = new AbortController()
+    navigationController.current = controller
     pending.current = operation
     setBusy(true)
     setNavigationError(null)
     setWriteError('')
     try {
-      const target = await getStore(storeId)
-      if (pending.current !== operation) return
+      const target = await getStore(storeId, { signal: controller.signal })
+      if (pending.current !== operation || controller.signal.aborted) return
       if (String(target?.id) !== storeId) throw new Error('이동할 점포를 확인할 수 없습니다.')
       const previousStoreId = getSelectedStoreId(account.accountId)
       markStoreSelected(account.accountId, storeId)
@@ -227,8 +245,9 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
         throw error
       }
     } catch (error) {
-      if (pending.current === operation) setNavigationError(error)
+      if (pending.current === operation && !controller.signal.aborted) setNavigationError(error)
     } finally {
+      if (navigationController.current === controller) navigationController.current = null
       if (pending.current === operation) {
         pending.current = null
         setBusy(false)

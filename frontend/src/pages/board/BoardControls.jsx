@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createLatestRequest } from '../../async/createLatestRequest.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
@@ -10,27 +11,50 @@ export const actions = 'board-actions'
 
 /** 조회 상태를 관리하며 이전 요청의 지연 응답과 화면 이탈 후 결과를 폐기한다. */
 export function useRead(load) {
-  const [response, setResponse] = useState({})
   const [attempt, retry] = useState(0)
-  const result = response.load === load && response.attempt === attempt ? response : {}
+  const request = useMemo(
+      () => createLatestRequest(signal => load(signal)),
+      [load, attempt],
+  )
+  const state = useSyncExternalStore(
+      request.subscribe,
+      request.getSnapshot,
+      request.getSnapshot,
+  )
+
   useEffect(() => {
-    let current = true
-    const controller = new AbortController()
-    load(controller.signal).then(data => {
-      if (current) setResponse({ load, attempt, data })
-    }, error => {
-      if (current) setResponse({ load, attempt, error })
-    })
-    return () => {
-      current = false
-      controller.abort()
+    void request.load()
+    return request.cancel
+  }, [request])
+
+  if (state.status === 'success' && state.data) {
+    return { data: state.data, status: null }
+  }
+
+  if (state.status === 'error') {
+    return {
+      status: (
+          <div className="space-y-3">
+            {state.error.status === 404
+                ? <StatusMessage error>삭제되었거나 존재하지 않는 글입니다.</StatusMessage>
+                : (
+                    <>
+                      <FormError error={state.error} />
+                      <Button secondary onClick={() => retry(value => value + 1)}>
+                        다시 조회
+                      </Button>
+                    </>
+                )}
+          </div>
+      ),
+      error: state.error,
     }
-  }, [load, attempt])
-  if (result.data) return result
-  return { status: result.error ? <div className="space-y-3">
-    {result.error.status === 404 ? <StatusMessage error>삭제되었거나 존재하지 않는 글입니다.</StatusMessage>
-      : <><FormError error={result.error} /><Button secondary onClick={() => retry(attempt + 1)}>다시 조회</Button></>}
-  </div> : <StatusMessage kind="loading">불러오는 중입니다.</StatusMessage>, error: result.error }
+  }
+
+  return {
+    status: <StatusMessage kind="loading">불러오는 중입니다.</StatusMessage>,
+    error: state.error,
+  }
 }
 
 /** 중복 제출을 방지하며 실패·일반 성공 후 잠금을 해제한다. redirect 성공 시 화면 이동 전 재제출을 막도록 잠금을 유지한다. */
