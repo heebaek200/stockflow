@@ -150,6 +150,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
     const page = paymentHistory.error ? requestedPage : paymentHistory.data?.page ?? requestedPage
     const historyLoaded = Boolean(paymentHistory.data && !paymentHistory.error)
     const historyLoading = paymentHistory.pending || paymentHistory.refreshing
+    const currentEntitlement = historyLoaded && !historyLoading ? paymentHistory.data.entitlement : null
     const [selectedPayment, setSelectedPayment] = useState(null)
     const [message, setMessage] = useState('')
     const [error, setError] = useState(null)
@@ -690,7 +691,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
         <section className="billing-page">
             <h1 className="page-title">이용권 결제·환불</h1>
             {!selectedPayment && feedback}
-            <BillingSummary entitlement={historyLoaded ? paymentHistory.data.entitlement : null} loading={historyLoading}
+            <BillingSummary entitlement={currentEntitlement} loading={historyLoading}
                 provider={provider} onProvider={setProvider} pending={pending} onPayment={startPayment} />
             <PaymentHistory payments={paymentHistory.data?.items ?? []} page={page}
                 size={paymentHistory.data?.size ?? DEFAULT_PAGE_SIZE} totalElements={paymentHistory.data?.totalElements ?? 0}
