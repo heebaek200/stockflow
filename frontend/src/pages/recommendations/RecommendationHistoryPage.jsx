@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { HistoryItemSearch, itemLabel, koreanTime } from './HistoryItemSearch.jsx'
 import { getRecommendation, listRecommendations } from '../../api/recommendationApi.js'
 import { formatTurnoverMetric as format } from '../../api/turnoverJson.js'
@@ -15,8 +15,9 @@ import { EntryPager } from '../inventory/EntryHistory.jsx'
 import { ItemGlyph } from '../items/ItemGlyph.jsx'
 import { RecommendationResult, sources } from './RecommendationResult.jsx'
 import { useRecommendationRead } from './useRecommendationRead.js'
+import { usePagedList } from '../../hooks/usePagedList.js'
 
-const initialFilters = { itemId: '', item: null, fromDate: '', toDate: '', page: 0 }
+const initialFilters = { itemId: '', item: null, fromDate: '', toDate: '' }
 /** 이용권이 만료된 점주도 자신의 점포 이력을 열람할 수 있다. */
 export function RecommendationHistoryPage({ account, storeId }) {
   if (account?.role !== 'OWNER') return <AccessErrorPage error={{ code: 'ACCESS_DENIED' }} account={account} />
@@ -25,11 +26,14 @@ export function RecommendationHistoryPage({ account, storeId }) {
 
 /** 필터 변경 시 첫 페이지로 돌아가고 페이지 이동 시 검색 조건을 보존한다. */
 function History({ storeId }) {
-  const [filters, setFilters] = useState(initialFilters)
+  const load = useCallback(({ filters, page, size, signal }) =>
+    listRecommendations(storeId, { ...filters, page, size }, signal), [storeId])
   const [reset, setReset] = useState(0)
-  const invalid = filters.fromDate && filters.toDate && filters.fromDate > filters.toDate
+  const list = usePagedList(load, { initialFilters, validate: filters => !invalidDates(filters) })
+  const { filters, setFilters } = list
+  const invalid = invalidDates(filters)
   function change(event) {
-    setFilters({ ...filters, [event.target.name]: event.target.value, page: 0 })
+    setFilters({ ...filters, [event.target.name]: event.target.value })
   }
   return <section className="min-w-0 space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-2">
@@ -43,24 +47,27 @@ function History({ storeId }) {
     }>
       <div className="recommendation-filters">
         <HistoryItemSearch key={reset} storeId={storeId} purpose="HISTORY" value={filters.item}
-          onSelect={item => setFilters({ ...filters, item, itemId: item?.itemId ?? '', page: 0 })} />
+          onSelect={item => setFilters({ ...filters, item, itemId: item?.itemId ?? '' })} />
         <TextField label="산정 시작일 (한국)" type="date" name="fromDate" value={filters.fromDate} onChange={change} />
         <TextField label="산정 종료일 (한국)" type="date" name="toDate" value={filters.toDate} onChange={change}
           error={invalid ? '종료일은 시작일보다 빠를 수 없습니다.' : undefined} />
       </div>
     </EntryCard>
-    {!invalid && <HistoryList storeId={storeId} filters={filters}
-      move={page => setFilters({ ...filters, page })} />}
+    {!invalid && <HistoryList storeId={storeId} list={list} />}
   </section>
 }
 
+/** 잘못된 기간은 입력에 표시하고 이력 조회는 보류한다. */
+function invalidDates({ fromDate, toDate }) {
+  return Boolean(fromDate && toDate && fromDate > toDate)
+}
+
 /** 목록 조회가 바뀌면 펼쳐 둔 상세 요청도 함께 종료한다. */
-function HistoryList({ storeId, filters, move }) {
-  const { data, pending, error, retry } = useRecommendationRead(listRecommendations, storeId, filters)
+function HistoryList({ storeId, list }) {
+  const { data, pending, error, retry, page, setPage, info } = list
   if (pending) return <StatusMessage kind="loading">추천 이력을 불러오는 중입니다.</StatusMessage>
   if (error) return <ReadError error={error} retry={retry} />
-  const { page } = filters
-  const more = BigInt(page + 1) * BigInt(data.size) < BigInt(data.totalElements)
+  const beyondLimit = isMaxPage(page) && BigInt(page + 1) * BigInt(data.size) < info.total
   return <section aria-label="추천 이력 목록" className="space-y-3">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <strong className="text-sm">총 {format(data.totalElements)}건</strong>
@@ -68,8 +75,8 @@ function HistoryList({ storeId, filters, move }) {
     </div>
     {!data.items.length && <StatusMessage kind="empty">조회 조건에 해당하는 추천 이력이 없습니다.</StatusMessage>}
     {data.items.map(row => <HistoryEntry key={row.id} storeId={storeId} row={row} />)}
-    {(page > 0 || more) && <EntryPager label="추천 이력 페이지" page={page} result={data} onPage={move} showPageCount />}
-    {more && isMaxPage(page) && <StatusMessage>조회 가능한 페이지를 초과했습니다. 검색 기간을 좁혀 주세요.</StatusMessage>}
+    {(info.hasPrevious || info.hasNext) && <EntryPager label="추천 이력 페이지" page={page} result={data} onPage={setPage} showPageCount />}
+    {beyondLimit && <StatusMessage>조회 가능한 페이지를 초과했습니다. 검색 기간을 좁혀 주세요.</StatusMessage>}
   </section>
 }
 

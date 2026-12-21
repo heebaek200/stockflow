@@ -1,15 +1,17 @@
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
 import { DetailDialog } from '../../components/ui/DetailDialog.jsx'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { listStores } from '../../api/storeApi.js'
+import { createLatestRequest } from '../../async/createLatestRequest.js'
 import { listStaff, updateStaffPermissions, revokeStaffAssignment, restoreStaffAssignment } from '../../api/staffApi.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { StatusBadge, StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StaffCreateForm } from './StaffCreateForm.jsx'
 import { StaffAccountActions } from './StaffAccountActions.jsx'
-import { changeAssignment, fetchAllPages } from './staffManagement.js'
+import { changeAssignment } from './staffManagement.js'
+import { fetchAllPages } from '../../utils/pagination.js'
 
 /** 점원의 고정 소속 점포와 배정·권한을 관리하고 기존 계정 폼을 조립한다. */
 export function StaffPage({ account }) {
@@ -22,19 +24,21 @@ function StaffManagement({ account }) {
   const [storesError, setStoresError] = useState()
   const [storeReload, setStoreReload] = useState(0)
   const [storeId, setStoreId] = useState('')
-  const [items, setItems] = useState([])
-  const [pending, setPending] = useState(true)
-  const [error, setError] = useState()
+  const staffRequest = useMemo(() => createLatestRequest(
+    signal => fetchAllPages(listStaff, { storeId }, signal),
+    { initialStatus: 'loading', isEmpty: value => value.length === 0, keepPreviousDataOnRefresh: true },
+  ), [storeId])
+  const staffState = useSyncExternalStore(staffRequest.subscribe, staffRequest.getSnapshot, staffRequest.getSnapshot)
+  const items = staffState.data ?? []
+  const pending = staffState.pending
+  const refreshing = staffState.refreshing
+  const error = staffState.error
   const [revision, setRevision] = useState(0)
   const [selectedId, setSelectedId] = useState()
   const [saving, setSaving] = useState(false)
   const [accountPending, setAccountPending] = useState(false)
   const [result, setResult] = useState()
-  const sequence = useRef(0)
-  const refreshController = useRef()
   const mutation = useRef(false)
-  const currentStoreId = useRef(storeId)
-  currentStoreId.current = storeId
   const selected = items.find(staff => staff.id === selectedId)
 
   useEffect(() => {
@@ -46,32 +50,16 @@ function StaffManagement({ account }) {
   }, [storeReload])
 
   const refresh = useCallback(async () => {
-    const current = ++sequence.current
-    const controller = new AbortController()
-    refreshController.current?.abort()
-    refreshController.current = controller
-    setPending(true); setError(undefined)
-    try {
-      const value = await fetchAllPages(listStaff, { storeId: currentStoreId.current }, controller.signal)
-      if (sequence.current === current) {
-        setItems(value); setRevision(previous => previous + 1)
-        setResult(previous => previous?.refreshError ? { ...previous, refreshError: undefined } : previous)
-      }
-    } catch (failure) {
-      if (sequence.current === current) setError(failure)
-      throw failure
-    } finally {
-      if (refreshController.current === controller) refreshController.current = undefined
-      if (sequence.current === current) setPending(false)
-    }
-  }, [])
+    await staffRequest.load()
+    const state = staffRequest.getSnapshot()
+    if (state.status === 'error') throw state.error
+    setRevision(previous => previous + 1)
+    setResult(previous => previous?.refreshError ? { ...previous, refreshError: undefined } : previous)
+  }, [staffRequest])
   useEffect(() => {
     setSelectedId(undefined)
     void refresh().catch(() => {})
-    return () => {
-      sequence.current++
-      refreshController.current?.abort()
-    }
+    return staffRequest.cancel
   }, [refresh, storeId])
 
   /** 계정 저장과 목록 재조회 실패를 구분하고 삭제된 대상의 편집 창을 닫는다. */
@@ -99,7 +87,7 @@ function StaffManagement({ account }) {
 
   const canEdit = account.entitlementActive ?? (account.ownerContext?.entitlementState === 'ACTIVE')
   const showCreate = !storesError && (canEdit || stores?.length === 0)
-  const blocked = pending || Boolean(error) || saving || accountPending
+  const blocked = pending || refreshing || Boolean(error) || saving || accountPending
   return <section className="management-page">
     <header className="management-title">
       <h1 className="page-title">점원 관리</h1>
@@ -120,7 +108,7 @@ function StaffManagement({ account }) {
               {stores?.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
             </select>
           </label>
-          <Button secondary aria-label="목록 다시 불러오기" disabled={pending || saving || accountPending}
+          <Button secondary aria-label="목록 다시 불러오기" disabled={pending || refreshing || saving || accountPending}
             onClick={() => { void refresh().catch(() => {}) }}><Icon name="refresh" size={16} />새로고침</Button>
         </div>
         {result?.message && <StatusMessage kind="success">{result.message}</StatusMessage>}

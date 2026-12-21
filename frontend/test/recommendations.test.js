@@ -556,6 +556,43 @@ test('이력 품목을 요청한 페이지만 조회하고 마지막 검색어�
   assert.equal(field('검색할 품목명').value, '')
 })
 
+test('추세 품목 검색은 선택을 보존하고 이전 페이지의 늦은 응답을 폐기한다', async t => {
+  const selected = { itemId: 1, itemName: '원두', itemDeletedAt: null, baseUnit: 'G' }
+  const milk = { itemId: 2, itemName: '우유', itemDeletedAt: null, baseUnit: 'ML' }
+  let finishPrevious
+  const state = await mount(t, { route: url => {
+    if (!url.includes('/recommendations/items?')) return
+    const query = new URL(url, location.origin).searchParams
+    const page = Number(query.get('page'))
+    if (page === 1 && !query.has('keyword')) {
+      return new Promise(resolve => {
+        finishPrevious = () => resolve(ok({ items: [{ ...milk, itemName: '늦은 응답' }], page, size: 20, totalElements: 21 }))
+      })
+    }
+    return ok({ items: query.has('keyword') ? [milk] : [selected], page, size: 20, totalElements: 21 })
+  } })
+  await fill('추천 품목', '1')
+  await click('발주 추세 품목 검색 (삭제 품목 포함)')
+  await fill('추세 품목', '1')
+  await click('다음 품목')
+  assert.ok(finishPrevious)
+  await fill('검색할 품목명', '우유')
+  await act(async () => new Promise(resolve => setTimeout(resolve, 380)))
+  assert.equal(field('추세 품목').value, '1')
+  assert.match(field('추세 품목').textContent, /우유/)
+  await act(async () => finishPrevious())
+  assert.doesNotMatch(field('추세 품목').textContent, /늦은 응답/)
+  await click('다음 품목')
+  const queries = state.calls.filter(call => call.url.includes('/recommendations/items?')).map(call => {
+    const query = new URL(call.url, location.origin).searchParams
+    return [query.get('purpose'), query.get('page'), query.get('size'), query.get('keyword')]
+  })
+  assert.deepEqual(queries, [
+    ['TREND', '0', '20', null], ['TREND', '1', '20', null],
+    ['TREND', '0', '20', '우유'], ['TREND', '1', '20', '우유'],
+  ])
+})
+
 test('월 입력을 지원하지 않아도 잘못된 월과 미래 월은 요청하지 않는다', async t => {
   const state = await mount(t)
   await fill('추천 품목', '1')

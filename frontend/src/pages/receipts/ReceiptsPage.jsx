@@ -1,5 +1,6 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
 import {getItemStock, listItems} from '../../api/inventoryApi.js'
+import {createLatestRequest} from '../../async/createLatestRequest.js'
 import {cancelReceipt, correctReceiptLine, createReceipt, getReceipt, listReceipts} from '../../api/receiptApi.js'
 import {FormError} from '../../components/forms/FormError.jsx'
 import {Button} from '../../components/ui/Button.jsx'
@@ -10,21 +11,32 @@ import {canRecordInventory} from '../inventory/inventoryEntry.js'
 import {formatAmount, unitLabels} from '../items/itemDisplay.js'
 import {ReceiptCreateForm} from './ReceiptCreateForm.jsx'
 import {ReceiptHistory} from './ReceiptHistory.jsx'
-import {assertAllPagesAccessible} from '../../utils/pagination.js'
+import {fetchAllPages} from '../../utils/pagination.js'
+import {usePagedList} from '../../hooks/usePagedList.js'
 
-const pageSize = 20
-const catalogPageSize = 100
 const accessCodes = ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND']
 
 /** 점포의 실입고 등록과 이력 조회를 연결하고, 조회 범위와 등록 권한을 구분한다. */
 export function ReceiptsPage({account, storeId, onApiError}) {
     const attemptStorageKey = `stockflow.receipt-attempt:${account?.role}:${account?.accountId}:${storeId}`
-    const [query, setQuery] = useState({page: 0, filters: {}})
-    const [listing, setListing] = useState({loading: true})
+    const loadList = useCallback(({filters, ...paging}) => listReceipts(storeId, {...filters, ...paging}), [storeId])
+    const list = usePagedList(loadList)
+    const listing = {...list, loading: list.pending, filteredItemId: list.filters?.itemId}
     const [selected, setSelected] = useState()
-    const [detail, setDetail] = useState({})
-    const [catalog, setCatalog] = useState({loading: true})
+    const [detailRevision, setDetailRevision] = useState(0)
+    const detailRequest = useMemo(() => createLatestRequest(
+        signal => getReceipt(storeId, selected.id, {signal}),
+        {initialStatus: selected ? 'loading' : 'idle'},
+    ), [storeId, selected?.id, selected?.reload, detailRevision])
+    const detailState = useSyncExternalStore(detailRequest.subscribe, detailRequest.getSnapshot, detailRequest.getSnapshot)
+    const detail = {loading: detailState.pending, error: detailState.error ?? undefined, result: detailState.data ?? undefined}
     const [catalogRetry, setCatalogRetry] = useState(0)
+    const catalogRequest = useMemo(() => createLatestRequest(
+        signal => fetchAllPages(paging => listItems(storeId, paging), {}, signal),
+        {initialStatus: 'loading', isEmpty: items => items.length === 0},
+    ), [storeId, catalogRetry])
+    const catalogState = useSyncExternalStore(catalogRequest.subscribe, catalogRequest.getSnapshot, catalogRequest.getSnapshot)
+    const catalog = {loading: catalogState.pending, error: catalogState.error, items: catalogState.data ?? undefined}
     const [createdStocks, setCreatedStocks] = useState()
     const [stockMessage, setStockMessage] = useState('')
     const [mutationStocks, setMutationStocks] = useState([])
@@ -88,90 +100,31 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     }, [account?.role, onApiError, storeId])
 
     useEffect(() => {
-        let active = true
-        const controller = new AbortController()
-        setCatalog({loading: true})
+        void catalogRequest.load().then(() => {
+            const state = catalogRequest.getSnapshot()
+            if (state.status === 'error') void reportReadError(state.error, true)
+        })
+        return catalogRequest.cancel
+    }, [catalogRequest, reportReadError])
 
-        async function loadCatalog() {
-            const items = []
+    useEffect(() => {
+        if (list.error) void reportReadError(list.error, true)
+    }, [list.error, reportReadError])
 
-            try {
-                // 첫 페이지를 넘는 활성 품목도 등록과 필터에서 선택할 수 있게 한다.
-                for (let page = 0; active; page += 1) {
-                    const result = await listItems(storeId, {page, size: catalogPageSize, signal: controller.signal})
-                    if (!active) return
-                    assertAllPagesAccessible(result.totalElements, catalogPageSize)
-                    items.push(...result.items)
-
-                    if (result.items.length === 0
-                        || BigInt(page + 1) * BigInt(catalogPageSize) >= BigInt(result.totalElements)) {
-                        setCatalog({items})
-                        return
-                    }
-                }
-            } catch (error) {
-                if (!active) return
-                setCatalog({error})
-                void reportReadError(error, true)
+    useEffect(() => {
+        if (!selected) return undefined
+        void detailRequest.load().then(() => {
+            const state = detailRequest.getSnapshot()
+            if (state.status === 'error' && selectedReceiptIdRef.current === String(selected.id)) {
+                void reportReadError(state.error)
             }
-        }
-
-        void loadCatalog()
-        return () => {
-            active = false
-            controller.abort()
-        }
-    }, [storeId, catalogRetry, reportReadError])
-
-    useEffect(() => {
-        let active = true
-        const controller = new AbortController()
-        setListing({loading: true})
-
-        listReceipts(storeId, {...query.filters, page: query.page, size: pageSize, signal: controller.signal}).then(result => {
-            if (active) setListing({result, filteredItemId: query.filters.itemId})
-        }).catch(error => {
-            if (!active) return
-            setListing({error})
-            void reportReadError(error, true)
         })
-
-        // 필터나 페이지를 바꾼 후 도착한 이전 결과는 표시하지 않는다.
         return () => {
-            active = false
-            controller.abort()
-        }
-    }, [storeId, query, reportReadError])
-
-    useEffect(() => {
-        if (!selected) {
-            receiptDetailRequestRef.current += 1
-            setDetail({})
-            return undefined
-        }
-
-        const requestId = ++receiptDetailRequestRef.current
-        let active = true
-        const controller = new AbortController()
-        setDetail({loading: true})
-
-        getReceipt(storeId, selected.id, { signal: controller.signal }).then(result => {
-            if (active && requestId === receiptDetailRequestRef.current
-                && selectedReceiptIdRef.current === String(selected.id)) setDetail({result})
-        }).catch(error => {
-            if (!active || requestId !== receiptDetailRequestRef.current
-                || selectedReceiptIdRef.current !== String(selected.id)) return
-            setDetail({error})
-            void reportReadError(error)
-        })
-
-        return () => {
-            active = false
-            controller.abort()
+            detailRequest.cancel()
             receiptRefreshControllerRef.current?.abort()
             receiptDetailRequestRef.current += 1
         }
-    }, [storeId, selected, reportReadError])
+    }, [storeId, selected?.id, detailRequest, reportReadError])
 
     async function refreshAfterMutation(receiptId, result, message) {
         setCreatedStocks(result.stocks ?? [])
@@ -181,7 +134,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
             receiptDetailRequestRef.current += 1
             setMutationStocks(result.stocks ?? [])
         }
-        setQuery(current => ({...current}))
+        list.refresh()
         if (selectedReceiptIdRef.current === String(receiptId)) {
             setSelected(current => String(current?.id ?? '') === String(receiptId)
                 ? {...current, reload: (current.reload ?? 0) + 1} : current)
@@ -208,10 +161,10 @@ export function ReceiptsPage({account, storeId, onApiError}) {
             if (receiptRefreshControllerRef.current === controller) receiptRefreshControllerRef.current = undefined
         }
         if (selectedReceiptIdRef.current !== targetId || receiptDetailRequestRef.current !== requestId) return
-        setDetail({result: current})
+        detailRequest.setData(current)
         setMutationStocks(stocks)
         setStockRefreshToken(value => value + 1)
-        setQuery(value => ({...value}))
+        list.refresh()
     }
 
     async function correctLine(receiptId, lineId, body) {
@@ -229,13 +182,13 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     function search(filters) {
         selectedReceiptIdRef.current = ''
         setSelected(undefined)
-        setQuery({page: 0, filters})
+        list.setFilters(filters)
     }
 
     function changePage(page) {
         selectedReceiptIdRef.current = ''
         setSelected(undefined)
-        setQuery(current => ({...current, page}))
+        list.setPage(page)
     }
 
     /** 새 입고에는 새 키를 발급하고, 응답이 없으면 원본 입력과 키를 보존한다. */
@@ -308,7 +261,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         setStockRefreshToken(value => value + 1)
         setStockMessage('실입고를 저장했습니다.')
         selectReceipt(created.id)
-        setQuery(current => ({...current, page: 0}))
+        list.refresh(0)
     }
 
     if (account?.role === 'OWNER' && accessCodes.includes(listing.error?.code)) {
@@ -320,14 +273,14 @@ export function ReceiptsPage({account, storeId, onApiError}) {
 
     function selectReceipt(id) {
         selectedReceiptIdRef.current = id == null ? '' : String(id)
-        setDetail({})
+        setDetailRevision(value => value + 1)
         setMutationStocks([])
         setSelected(id == null ? undefined : {id})
     }
 
-    const history = <ReceiptHistory items={items} page={query.page} listing={listing} detail={detail}
+    const history = <ReceiptHistory items={items} page={list.page} listing={listing} detail={detail}
         selectedId={selected?.id} onSearch={search} onPageChange={changePage} onSelect={selectReceipt}
-        onRetry={() => setQuery(current => ({...current}))} canCorrect={canCorrect} canCancel={canCancel}
+        onRetry={list.retry} canCorrect={canCorrect} canCancel={canCancel}
         stocks={mutationStocks} onCorrectLine={correctLine} onCancelReceipt={cancelWholeReceipt}
         onRefreshDetail={refreshReceiptDetail} recentRevisionReason={recentRevisionReason} />
 

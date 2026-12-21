@@ -42,19 +42,43 @@ async function mount(context, respond, navigate, { mockItemDetails = true } = {}
         ? Response.json({ code: 'RESOURCE_NOT_FOUND' }, { status: 404 })
         : Response.json({ data: { id: Number(itemPath[1]), name: '사과' } })
     }
-    return respond(url, options.method)
+    return respond(url, options.method, options)
   })
   await signIn('owner', {})
   const root = createRoot(document.getElementById('root'))
-  context.after(() => act(async () => root.unmount()))
-  return (role, notificationsAvailable) => act(async () => {
+  let mounted = true
+  const unmount = async () => {
+    if (!mounted) return
+    mounted = false
+    await act(async () => root.unmount())
+  }
+  context.after(unmount)
+  const render = (role, notificationsAvailable) => act(async () => {
     const account = { role, accountId: 1 }
     const store = { id: 21, name: '해운대점' }
     root.render(navigate && role === 'OWNER' && notificationsAvailable !== false
       ? React.createElement(HeaderNotifications, { account, store, navigate })
       : React.createElement(AppLayout, { path: '/stores', account, store, notificationsAvailable }))
   })
+  render.unmount = unmount
+  return render
 }
+
+test('헤더 제거 시 진행 중인 알림 조회를 취소한다', async context => {
+  let signal
+  let finish
+  const render = await mount(context, (_path, method, options) => {
+    assert.equal(method, 'GET')
+    signal = options.signal
+    return new Promise(resolve => { finish = resolve })
+  })
+  await render('OWNER')
+  assert.ok(signal)
+  assert.equal(signal.aborted, false)
+  await render.unmount()
+  assert.equal(signal.aborted, true)
+  finish(Response.json({ data: { page: 0, size: 20, totalElements: 0, unreadCount: 0, items: [] } }))
+})
 
 test('점주 헤더는 전체 건수를 표시하고 읽음 성공 뒤 현재 페이지를 다시 조회한다', async context => {
   const calls = []

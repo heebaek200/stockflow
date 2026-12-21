@@ -2,6 +2,7 @@ import { requestWithSession } from '../auth/session.js'
 import { request } from './http.js'
 import { inventoryJsonInteger } from './inventoryJson.js'
 import { parseTurnoverJson } from './turnoverJson.js'
+import { DEFAULT_PAGE_SIZE } from '../utils/pagination.js'
 
 /** 추천 조회에서도 서버가 계산한 정수와 소수 원문을 보존한다. */
 function read(storeId, path, signal) {
@@ -16,15 +17,15 @@ export function getOrderTrend(storeId, { itemId, fromMonth, toMonth }, signal) {
 }
 
 /** 이력이 남은 삭제 품목까지 포함한 검색 선택지를 조회한다. */
-export function listHistoryItems(storeId, { purpose, keyword, page }, signal) {
-  const query = new URLSearchParams({ purpose, page, size: 20 })
+export function listHistoryItems(storeId, { purpose, keyword, page = 0, size = DEFAULT_PAGE_SIZE }, signal) {
+  const query = new URLSearchParams({ purpose, page, size })
   if (keyword) query.set('keyword', keyword)
   return read(storeId, `recommendations/items?${query}`, signal)
 }
 
 /** 입력하지 않은 검색 조건은 전송하지 않는다. */
-export function listRecommendations(storeId, { page, itemId, fromDate, toDate }, signal) {
-  const query = new URLSearchParams({ page, size: 20 })
+export function listRecommendations(storeId, { page = 0, size = DEFAULT_PAGE_SIZE, itemId, fromDate, toDate }, signal) {
+  const query = new URLSearchParams({ page, size })
   if (itemId) query.set('itemId', itemId)
   if (fromDate) query.set('fromDate', fromDate)
   if (toDate) query.set('toDate', toDate)

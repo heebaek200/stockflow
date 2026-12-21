@@ -1,9 +1,10 @@
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
 import { cafeTemplates } from './recommendationSettingsState.js'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { routes } from '../../app/routes.js'
 import { confirmStoreOnboardingStep, getStoreOnboarding } from '../../api/storeApi.js'
+import { createLatestRequest } from '../../async/createLatestRequest.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
@@ -28,40 +29,41 @@ export function StoreOnboardingConfirmationButton({ account, step, action, onCon
 
 /** 서버의 점포별 체크리스트로 첫 설정을 이어가고 확인 결과를 저장한다. */
 export function StoreOnboardingGuidePage({ account, storeId }) {
-  const [steps, setSteps] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState()
   const [action, setAction] = useState({ code: null, errorCode: null, error: null })
   const [reloadKey, setReloadKey] = useState(0)
   const confirmationGate = useRef(null)
   if (!confirmationGate.current) confirmationGate.current = createOnboardingConfirmationGate()
+  const request = useMemo(() => createLatestRequest(
+    signal => getStoreOnboarding(storeId, { signal }),
+    {
+      mapData: result => onboardingProgress(result?.steps),
+      isEmpty: steps => steps.length === 0,
+      initialStatus: 'loading',
+    },
+  ), [storeId, reloadKey])
+  const state = useSyncExternalStore(request.subscribe, request.getSnapshot, request.getSnapshot)
+  const [stepsOverride, setStepsOverride] = useState()
+  const steps = stepsOverride?.request === request ? stepsOverride.steps : state.data ?? []
+  const loading = state.pending
+  const loadError = state.error
   const entitlementState = account?.ownerContext?.entitlementState
   const completedCount = steps.filter(step => step.completedAt).length
 
-  const load = useCallback(async signal => {
-    setLoading(true)
-    setLoadError(undefined)
-    try {
-      const result = await getStoreOnboarding(storeId, { signal })
-      if (!signal.aborted) setSteps(onboardingProgress(result?.steps))
-    } catch (error) {
-      if (!signal.aborted) setLoadError(error)
-    } finally {
-      if (!signal.aborted) setLoading(false)
-    }
-  }, [storeId])
-
   useEffect(() => {
-    const controller = new AbortController()
-    void load(controller.signal)
-    return () => controller.abort()
-  }, [load, reloadKey])
+    void request.load()
+    return request.cancel
+  }, [request])
+
+  function updateSteps(update) {
+    const next = typeof update === 'function' ? update(steps) : update
+    setStepsOverride({ request, steps: next })
+  }
 
   async function confirm(stepCode) {
     return confirmationGate.current.run(() => submitOnboardingConfirmation({
       stepCode,
       send: code => confirmStoreOnboardingStep(storeId, code),
-      setSteps,
+      setSteps: updateSteps,
       setAction,
     }))
   }

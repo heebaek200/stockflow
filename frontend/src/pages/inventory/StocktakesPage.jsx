@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createStocktake, getItemStock, listItemMovements, listItems, listStocktakes } from '../../api/inventoryApi.js'
+import { createLatestRequest } from '../../async/createLatestRequest.js'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { Button } from '../../components/ui/Button.jsx'
@@ -10,10 +11,9 @@ import { BalancePreview, EntryActions, EntryCard, EntryLayout, useConfirmEntry }
 import { EntryHistory, EntryRow, EntryTime } from './EntryHistory.jsx'
 import { canRecordInventory } from './inventoryEntry.js'
 import { validateStocktakeQuantity } from './stocktakeForm.js'
-import { assertAllPagesAccessible } from '../../utils/pagination.js'
+import { fetchAllPages } from '../../utils/pagination.js'
+import { usePagedList } from '../../hooks/usePagedList.js'
 
-const pageSize = 20
-const catalogPageSize = 100
 const movementLabels = {
     INITIAL_STOCK: '초기 재고', RECEIPT: '실입고', SALE: '판매',
     CONSUMPTION_ISSUE: '소비 출고', OTHER_ISSUE: '폐기·분실 출고',
@@ -27,12 +27,22 @@ const dateTime = new Intl.DateTimeFormat('ko-KR', {
 export function StocktakesPage({ account, storeId, onApiError }) {
     const isOwner = account?.role === 'OWNER'
     const canRecord = canRecordInventory(account, storeId)
-    const [catalog, setCatalog] = useState({ pending: true, items: [] })
-    const [itemId, setItemId] = useState('')
     const [requestedItem] = useState(() => new URLSearchParams(globalThis.location?.search).get('itemId'))
+    const catalogRequest = useMemo(() => createLatestRequest(
+        signal => loadAllItems(storeId, signal),
+        { initialStatus: 'loading', isEmpty: items => items.length === 0 },
+    ), [storeId, requestedItem])
+    const catalogState = useSyncExternalStore(catalogRequest.subscribe, catalogRequest.getSnapshot, catalogRequest.getSnapshot)
+    const catalog = { ...catalogState, items: catalogState.data ?? [] }
+    const [itemId, setItemId] = useState('')
     const [stock, setStock] = useState()
     const [stockError, setStockError] = useState()
     const [stockRetry, setStockRetry] = useState(0)
+    const stockReadRequest = useMemo(() => createLatestRequest(
+        signal => getItemStock(storeId, itemId, {signal}),
+        {initialStatus: 'loading'},
+    ), [storeId, itemId, stockRetry])
+    const stockReadState = useSyncExternalStore(stockReadRequest.subscribe, stockReadRequest.getSnapshot, stockReadRequest.getSnapshot)
     const confirm = useConfirmEntry(`${storeId}:${itemId}:${canRecord}`)
     const [unavailableItemId, setUnavailableItemId] = useState()
     const [itemIssue, setItemIssue] = useState()
@@ -42,39 +52,34 @@ export function StocktakesPage({ account, storeId, onApiError }) {
     const [conflict, setConflict] = useState()
     const [saved, setSaved] = useState()
     const [detail, setDetail] = useState()
-    const [historyFilters, setHistoryFilters] = useState({})
-    const [historyPage, setHistoryPage] = useState(0)
-    const [history, setHistory] = useState({})
-    const [historyReload, setHistoryReload] = useState(0)
+    const loadHistory = useCallback(({ filters, ...paging }) => listStocktakes(storeId, { ...filters, ...paging }), [storeId])
+    const history = usePagedList(loadHistory, { enabled: isOwner })
     const stockRequest = useRef(0)
     const conflictController = useRef()
     const itemRecoveryController = useRef()
-    const historyRequest = useRef(0)
     const itemIdRef = useRef('')
+    const catalogSelectionInitialized = useRef(false)
 
     const selectedItem = catalog.items.find(item => String(item.id) === itemId)
     const itemById = new Map(catalog.items.map(item => [String(item.id), item]))
 
     useEffect(() => {
-        let active = true
-        const controller = new AbortController()
-        setCatalog({ pending: true, items: [] })
-        loadAllItems(storeId, controller.signal).then(items => {
-            if (!active) return
-            setCatalog({ pending: false, items })
-            // 상세에서 이동하는 사이 삭제된 품목 대신 첫 행에 실사를 기록하지 않도록 한다.
-            const next = requestedItem == null ? String(items[0]?.id ?? '')
-                : items.some(item => String(item.id) === requestedItem) ? requestedItem : ''
-            itemIdRef.current = next
-            setItemId(next)
-        }).catch(error => {
-            if (active) setCatalog({ pending: false, error, items: [] })
-        })
-        return () => {
-            active = false
-            controller.abort()
-        }
-    }, [storeId, requestedItem])
+        catalogSelectionInitialized.current = false
+        void catalogRequest.load()
+        return catalogRequest.cancel
+    }, [catalogRequest])
+
+    useEffect(() => {
+        if (catalogSelectionInitialized.current
+            || (catalogState.status !== 'success' && catalogState.status !== 'empty')) return
+        catalogSelectionInitialized.current = true
+        const items = catalogState.data ?? []
+        // 상세에서 이동하는 사이 삭제된 품목 대신 첫 행에 실사를 기록하지 않도록 한다.
+        const next = requestedItem == null ? String(items[0]?.id ?? '')
+            : items.some(item => String(item.id) === requestedItem) ? requestedItem : ''
+        itemIdRef.current = next
+        setItemId(next)
+    }, [catalogState.data, catalogState.status, requestedItem])
 
     useEffect(() => {
         if (!itemId || !selectedItem) {
@@ -82,50 +87,27 @@ export function StocktakesPage({ account, storeId, onApiError }) {
             setStockError(undefined)
             return undefined
         }
-        const requestId = ++stockRequest.current
-        let active = true
-        const controller = new AbortController()
         setStock(undefined)
         setStockError(undefined)
-        getItemStock(storeId, itemId, { signal: controller.signal }).then(result => {
-            if (active && requestId === stockRequest.current && itemIdRef.current === itemId) setStock(result)
-        }).catch(error => {
-            if (active && requestId === stockRequest.current && itemIdRef.current === itemId) {
-                setStockError(error)
-                void onApiError?.(error)
+        void stockReadRequest.load().then(() => {
+            const state = stockReadRequest.getSnapshot()
+            if (itemIdRef.current !== itemId) return
+            if (state.status === 'success') setStock(state.data)
+            else if (state.status === 'error') {
+                setStockError(state.error)
+                void onApiError?.(state.error)
             }
         })
         return () => {
-            active = false
-            stockRequest.current += 1
-            controller.abort()
+            stockReadRequest.cancel()
             conflictController.current?.abort()
             itemRecoveryController.current?.abort()
         }
-    }, [itemId, onApiError, selectedItem, storeId, stockRetry])
+    }, [itemId, onApiError, selectedItem, stockReadRequest])
 
     useEffect(() => {
-        if (!isOwner) {
-            setHistory({})
-            return undefined
-        }
-        const requestId = ++historyRequest.current
-        let active = true
-        const controller = new AbortController()
-        setHistory({ pending: true })
-        listStocktakes(storeId, { page: historyPage, size: pageSize, ...historyFilters, signal: controller.signal, }).then(result => {
-            if (active && requestId === historyRequest.current) setHistory({ result })
-        }).catch(error => {
-            if (active && requestId === historyRequest.current) {
-                setHistory({ error })
-                void onApiError?.(error)
-            }
-        })
-        return () => {
-            active = false
-            controller.abort()
-        }
-    }, [historyFilters, historyPage, historyReload, isOwner, onApiError, storeId])
+        if (history.error) void onApiError?.(history.error)
+    }, [history.error, onApiError])
 
     function changeItem(event) {
         const next = event.target.value
@@ -182,10 +164,7 @@ export function StocktakesPage({ account, storeId, onApiError }) {
             setSaveError(undefined)
             setSaved({ id: result.id, stock: result.stock, previousStock, countedQuantity: submittedQuantity })
             setCountedQuantity('')
-            if (isOwner) {
-                setHistoryPage(0)
-                setHistoryReload(value => value + 1)
-            }
+            if (isOwner) history.refresh(0)
         } catch (error) {
             if (itemIdRef.current !== itemId) return
             setSaveError(error)
@@ -207,18 +186,13 @@ export function StocktakesPage({ account, storeId, onApiError }) {
             if (controller.signal.aborted) return
             if (itemIdRef.current !== targetItemId) return
             if (items.some(item => String(item.id) === targetItemId)) {
-                setCatalog({ pending: false, items })
+                catalogRequest.setData(items)
                 setSaveError(error)
                 return
             }
 
             const removedItem = catalog.items.find(item => String(item.id) === targetItemId)
-            setCatalog({
-                pending: false,
-                items: removedItem
-                    ? [...items, removedItem]
-                    : items,
-            })
+            catalogRequest.setData(removedItem ? [...items, removedItem] : items)
             setUnavailableItemId(targetItemId)
             setItemIssue('선택한 품목이 삭제되어 실사를 저장할 수 없습니다. 입력한 수량은 유지했으니 다른 활성 품목을 선택해 주세요.')
             setSaveError(undefined)
@@ -267,9 +241,8 @@ export function StocktakesPage({ account, storeId, onApiError }) {
     }
 
     const ownerHistory = <>
-        <EntryHistory title="실사" listing={history} page={historyPage} onPage={setHistoryPage} items={catalog.items}
-            onSearch={filters => { setHistoryFilters(filters); setHistoryPage(0) }}
-            onRetry={() => setHistoryReload(value => value + 1)} empty="조건에 맞는 실사 기록이 없습니다."
+        <EntryHistory title="실사" listing={history} page={history.page} onPage={history.setPage} items={catalog.items}
+            onSearch={history.setFilters} onRetry={history.retry} empty="조건에 맞는 실사 기록이 없습니다."
             columns={['실물 수량', '구분']}>
             {history.result?.items.map(record => {
                 const item = itemById.get(String(record.itemId))
@@ -362,21 +335,8 @@ function ConflictPanel({ conflict, saving, onRetry, onReload }) {
 }
 
 /** 활성 품목 전체를 페이지 단위로 조회한다. */
-async function loadAllItems(storeId, signal) {
-    const first = await listItems(storeId, {
-        page: 0, size: catalogPageSize, signal,
-    })
-    assertAllPagesAccessible(first.totalElements, catalogPageSize)
-    const items = [...first.items]
-    const pageCount = Math.ceil(Number(first.totalElements) / catalogPageSize)
-
-    for (let page = 1; page < pageCount; page += 1) {
-        const result = await listItems(storeId, {
-            page, size: catalogPageSize, signal,
-        })
-        items.push(...result.items)
-    }
-    return items
+function loadAllItems(storeId, signal) {
+    return fetchAllPages(paging => listItems(storeId, paging), {}, signal)
 }
 
 /** 큰 정수 응답을 반올림하지 않고 화면에 표시한다. */

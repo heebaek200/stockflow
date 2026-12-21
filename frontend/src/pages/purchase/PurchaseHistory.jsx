@@ -20,7 +20,7 @@ function OrderLines({ items }) {
 /** 발주일은 한국 업무일 원문을 유지하고 이력 필터와 페이지 이동은 재고 화면과 공유한다. */
 export function OrderHistory({ list, items, onSearch, selected, onSelect, locked }) {
   return <EntryHistory title="발주" listing={list} page={list.page} items={items} columns={['수량', '거래처']}
-    onSearch={onSearch} onPage={list.setPage} onRetry={list.refresh} empty="조건에 맞는 발주 기록이 없습니다."
+    onSearch={onSearch} onPage={list.setPage} onRetry={list.retry} empty="조건에 맞는 발주 기록이 없습니다."
     itemLabel="조회 품목" retryLabel="다시 조회">
     {list.result?.items.map(order => <tr key={order.id} className="order-record">
       <th scope="row" colSpan={2}>
@@ -45,7 +45,7 @@ export function SupplierList({ list, onSelect, canEdit, locked }) {
     </div>
     {pending && <div className="entry-fields"><StatusMessage kind="loading">목록을 불러오는 중입니다.</StatusMessage></div>}
     {error && <div className="entry-fields"><FormError error={error} />
-      <Button secondary onClick={list.refresh}>다시 조회</Button></div>}
+      <Button secondary onClick={list.retry}>다시 조회</Button></div>}
     {result && (!result.items.length
       ? <div className="entry-fields"><StatusMessage kind="empty">등록된 활성 거래처가 없습니다.</StatusMessage></div>
       : <ul className="supplier-list">{result.items.map(supplier => {

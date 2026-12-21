@@ -1,8 +1,9 @@
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { routes } from '../../app/routes.js'
 import { getStoreOnboarding, listStores } from '../../api/storeApi.js'
+import { createLatestRequest } from '../../async/createLatestRequest.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
@@ -11,15 +12,11 @@ import { toSceneStores } from '../../components/three/sceneLayout.js'
 import { StoreCard } from './StoreCard.jsx'
 import { markStoreSelected } from './storeSelectionState.js'
 import { openStoreSelection } from './storeSelectionNavigation.js'
-import { assertAllPagesAccessible } from '../../utils/pagination.js'
+import { fetchAllPages } from '../../utils/pagination.js'
 
-async function fetchStores(signal) {
-  const first = await listStores({ page: 0, size: 100, signal })
-  let items = first.items ?? []
-  assertAllPagesAccessible(first.totalElements ?? items.length, first.size)
-  const count = Math.ceil((first.totalElements ?? items.length) / first.size)
-  for (let page = 1; page < count; page += 1) items = items.concat((await listStores({ page, size: first.size, signal })).items ?? [])
-  return items
+/** 점포 선택 화면의 카드와 3D 보기에 같은 전체 목록을 제공한다. */
+function fetchStores(signal) {
+  return fetchAllPages(listStores, {}, signal)
 }
 
 /** 점주가 소유 점포를 선택하거나 점포 등록 화면으로 이동한다. */
@@ -30,28 +27,25 @@ export function StoresPage({ account }) {
 
 /** 목록과 3D 보기가 같은 선택 상태와 진입 동작을 공유한다. */
 function StoreSelection({ account }) {
-  const [stores, setStores] = useState([])
-  const [pending, setPending] = useState(true)
-  const [error, setError] = useState()
   const [selectionError, setSelectionError] = useState()
   const [reloadKey, setReloadKey] = useState(0)
   const [webglAvailable, setWebglAvailable] = useState(null)
   const [focusedStoreId, setFocusedStoreId] = useState('')
   const [selectingStoreId, setSelectingStoreId] = useState('')
+  const request = useMemo(() => createLatestRequest(fetchStores, {
+    initialStatus: 'loading',
+    isEmpty: stores => stores.length === 0,
+  }), [account.accountId, reloadKey])
+  const state = useSyncExternalStore(request.subscribe, request.getSnapshot, request.getSnapshot)
+  const stores = state.data ?? []
+  const { pending, error } = state
   const sceneStores = useMemo(() => toSceneStores(stores), [stores])
   const focusedStore = stores.find(store => String(store.id) === focusedStoreId)
 
-  const load = useCallback(async signal => {
-    setPending(true); setError(undefined)
-    try { const result = await fetchStores(signal); if (!signal.aborted) setStores(result) }
-    catch (failure) { if (!signal.aborted) setError(failure) }
-    finally { if (!signal.aborted) setPending(false) }
-  }, [])
   useEffect(() => {
-    const controller = new AbortController()
-    void load(controller.signal)
-    return () => controller.abort()
-  }, [load, reloadKey])
+    void request.load()
+    return request.cancel
+  }, [request])
 
   const updateWebglStatus = useCallback(available => setWebglAvailable(available), [])
   const focusStore = useCallback(storeId => setFocusedStoreId(String(storeId ?? '')), [])

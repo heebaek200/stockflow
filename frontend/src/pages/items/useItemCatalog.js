@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { getItemStock, listItems } from '../../api/inventoryApi.js'
 import { loadChoices } from '../../api/purchaseApi.js'
+import { createLatestRequest } from '../../async/createLatestRequest.js'
 
 const stockConcurrency = 6
 
@@ -21,6 +22,11 @@ function mergeStock(current, id, stock) {
 export function useItemCatalog(storeId, onReadError) {
     const [listing, setListing] = useState({})
     const [source, setSource] = useState({})
+    const catalogRequest = useMemo(() => createLatestRequest(
+        signal => source.items ?? loadChoices(options => listItems(storeId, options), {signal}),
+        {initialStatus: 'loading', isEmpty: items => items.length === 0},
+    ), [storeId, source])
+    const catalogState = useSyncExternalStore(catalogRequest.subscribe, catalogRequest.getSnapshot, catalogRequest.getSnapshot)
     const reload = useCallback(() => setSource({}), [])
     // 회전율이 사라진 품목의 접근 권한을 확인하며 받아 온 전체 목록을 다시 요청하지 않는다.
     const replaceItems = useCallback(items => setSource({ items }), [])
@@ -30,14 +36,22 @@ export function useItemCatalog(storeId, onReadError) {
     }, [])
 
     useEffect(() => {
-        const controller = new AbortController()
-        const { signal } = controller
         setListing({})
+        const stockController = new AbortController()
+        const { signal } = stockController
         async function load() {
-            const all = source.items ?? await loadChoices(options => listItems(storeId, options), { signal })
+            await catalogRequest.load()
+            const catalog = catalogRequest.getSnapshot()
             if (signal.aborted) return
+            if (catalog.status !== 'success' && catalog.status !== 'empty') {
+                if (catalog.status === 'error') {
+                    setListing({error: catalog.error})
+                    void onReadError(catalog.error, true)
+                }
+                return
+            }
             // 조회 중 다른 사용자가 품목을 등록해 페이지 경계가 밀려도 같은 품목을 두 번 세지 않는다.
-            const items = [...new Map(all.map(item => [String(item.id), item])).values()]
+            const items = [...new Map((catalog.data ?? []).map(item => [String(item.id), item])).values()]
             setListing(current => ({ ...current, items }))
             let next = 0
             /** 한 요청이 끝나면 다른 응답을 기다리지 않고 다음 품목을 맡는다. */
@@ -46,7 +60,7 @@ export function useItemCatalog(storeId, onReadError) {
                     const id = String(items[next++].id)
                     let stock = null
                     try {
-                        stock = await getItemStock(storeId, id, { signal })
+                        stock = await getItemStock(storeId, id, {signal})
                     } catch (error) {
                         if (!signal.aborted) void onReadError(error)
                     }
@@ -55,13 +69,12 @@ export function useItemCatalog(storeId, onReadError) {
             }
             await Promise.all(Array.from({ length: Math.min(stockConcurrency, items.length) }, loadStocks))
         }
-        load().catch(error => {
-            if (signal.aborted) return
-            setListing({ error })
-            void onReadError(error, true)
-        })
-        return () => controller.abort()
-    }, [storeId, source, onReadError])
+        void load()
+        return () => {
+            stockController.abort()
+            catalogRequest.cancel()
+        }
+    }, [storeId, source, onReadError, catalogRequest])
 
     /** 저장 응답으로 이름과 기준을 즉시 갱신하고 불필요한 전체 현재고 재조회를 피한다. */
     function saveRow(item, created) {

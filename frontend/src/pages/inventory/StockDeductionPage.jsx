@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { cancelSale, correctSale, createIssue, createSale, getItemStock, getSale, listItems, listSales } from '../../api/inventoryApi.js'
+import { createLatestRequest } from '../../async/createLatestRequest.js'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { Button } from '../../components/ui/Button.jsx'
@@ -10,9 +11,8 @@ import { BalancePreview, EntryActions, EntryCard, EntryLayout, useConfirmEntry }
 import { canRecordInventory, deductionInput } from './inventoryEntry.js'
 import { SaleHistory } from './SaleHistory.jsx'
 import { IssueHistory } from './IssueHistory.jsx'
-import { assertAllPagesAccessible } from '../../utils/pagination.js'
-
-const pageSize = 20
+import { fetchAllPages } from '../../utils/pagination.js'
+import { usePagedList } from '../../hooks/usePagedList.js'
 
 /** 판매와 출고의 공통 입력을 제공하고, 점주에게만 판매 또는 선택 품목의 출고 이력을 제공한다. */
 export function StockDeductionPage({ account, storeId, mode }) {
@@ -20,22 +20,33 @@ export function StockDeductionPage({ account, storeId, mode }) {
     const isOwner = account?.role === 'OWNER'
     const title = isSale ? '판매' : '출고'
     const canRecord = canRecordInventory(account, storeId)
-    const [itemsState, setItemsState] = useState({ pending: true, items: [] })
+    const itemsRequest = useMemo(() => createLatestRequest(
+        signal => fetchAllPages(paging => listItems(storeId, paging), {}, signal),
+        { initialStatus: 'loading', isEmpty: items => items.length === 0 },
+    ), [storeId, isSale])
+    const itemsState = useSyncExternalStore(itemsRequest.subscribe, itemsRequest.getSnapshot, itemsRequest.getSnapshot)
     const [itemId, setItemId] = useState('')
     const [stockState, setStockState] = useState({ pending: false })
     const [stockRefreshToken, setStockRefreshToken] = useState(0)
+    const stockReadRequest = useMemo(() => createLatestRequest(
+        signal => getItemStock(storeId, itemId, {signal}),
+        {initialStatus: itemId ? 'loading' : 'idle'},
+    ), [storeId, itemId, stockRefreshToken])
     const [quantity, setQuantity] = useState('1')
     const [amount, setAmount] = useState('')
     const [amountEdited, setAmountEdited] = useState(false)
     const [loss, setLoss] = useState(false)
     const [savedMessage, setSavedMessage] = useState('')
-    const [historyPage, setHistoryPage] = useState(0)
     const [historyReload, setHistoryReload] = useState(0)
-    const [history, setHistory] = useState({})
-    const [filters, setFilters] = useState({ fromDate: '', toDate: '', itemId: '' })
     const [selectedSaleId, setSelectedSaleId] = useState('')
     const [saleDetailReload, setSaleDetailReload] = useState(0)
     const [saleDetail, setSaleDetail] = useState({})
+    const loadHistory = useCallback(({ filters, ...paging }) => listSales(storeId, { ...filters, ...paging }), [storeId])
+    const history = usePagedList(loadHistory, { enabled: isSale && isOwner })
+    const saleDetailReadRequest = useMemo(() => createLatestRequest(
+        signal => getSale(storeId, selectedSaleId, {signal}),
+        {initialStatus: selectedSaleId && isOwner ? 'loading' : 'idle'},
+    ), [isOwner, saleDetailReload, selectedSaleId, storeId])
     const [saleMutationStocks, setSaleMutationStocks] = useState([])
     const [recentSaleCancellationReason, setRecentSaleCancellationReason] = useState()
     const selectedSaleIdRef = useRef('')
@@ -45,51 +56,41 @@ export function StockDeductionPage({ account, storeId, mode }) {
     const save = useRequestState()
     const confirm = useConfirmEntry(`${storeId}:${mode}:${itemId}:${canRecord}`)
 
-    const eligibleItems = useMemo(() => isSale
-        ? itemsState.items.filter(item => item.itemKind === 'RETAIL')
-        : itemsState.items, [isSale, itemsState.items])
+    const eligibleItems = useMemo(() => {
+        const items = itemsState.data ?? []
+        return isSale ? items.filter(item => item.itemKind === 'RETAIL') : items
+    }, [isSale, itemsState.data])
     const selectedItem = eligibleItems.find(item => String(item.id) === itemId)
 
     useEffect(() => {
-        let active = true
-        const controller = new AbortController()
-        setItemsState({ pending: true, items: [] })
-        loadAllItems(storeId, controller.signal).then(items => {
-            if (!active) return
-            setItemsState({ items, pending: false })
-            setItemId(current => {
-                const next = eligibleId(current, items, isSale)
-                itemIdRef.current = next
-                return next
-            })
-        }).catch(error => {
-            if (active) setItemsState({ error, items: [], pending: false })
+        void itemsRequest.load()
+        return itemsRequest.cancel
+    }, [itemsRequest])
+
+    useEffect(() => {
+        if (itemsState.status !== 'success' && itemsState.status !== 'empty') return
+        const items = itemsState.data ?? []
+        setItemId(current => {
+            const next = eligibleId(current, items, isSale)
+            itemIdRef.current = next
+            return next
         })
-        return () => {
-            active = false
-            controller.abort()
-        }
-    }, [storeId, isSale])
+    }, [itemsState.data, itemsState.status, isSale])
 
     useEffect(() => {
         if (!itemId || !selectedItem) {
             setStockState({ pending: false })
             return undefined
         }
-        let active = true
-        const controller = new AbortController()
         // 재조회와 동시에 이전 변경 응답이 도착할 수 있으므로 최신 버전을 비교 기준으로 보존한다.
         setStockState(current => ({ ...current, pending: true, error: undefined }))
-        getItemStock(storeId, itemId, { signal: controller.signal }).then(stock => {
-            if (active) setStockState(current => withLatestStock(current, stock))
-        }).catch(error => {
-            if (active) setStockState(current => ({...current, error, pending: false}))
+        void stockReadRequest.load().then(() => {
+            const state = stockReadRequest.getSnapshot()
+            if (state.status === 'success') setStockState(current => withLatestStock(current, state.data))
+            else if (state.status === 'error') setStockState(current => ({...current, error: state.error, pending: false}))
         })
-        return () => {
-            active = false
-            controller.abort()
-        }
-    }, [storeId, itemId, selectedItem, stockRefreshToken])
+        return stockReadRequest.cancel
+    }, [storeId, itemId, selectedItem, stockReadRequest])
 
     useEffect(() => {
         if (!isSale || amountEdited) return
@@ -97,49 +98,20 @@ export function StockDeductionPage({ account, storeId, mode }) {
     }, [amountEdited, isSale, quantity, selectedItem])
 
     useEffect(() => {
-        if (!isSale || !isOwner) return undefined
-
-        let active = true
-        const controller = new AbortController()
-        setHistory({ pending: true })
-
-        listSales(storeId, {
-            page: historyPage,
-            size: pageSize,
-            ...filters,
-            signal: controller.signal,
-        }).then(result => {
-            if (active) setHistory({ result })
-        }).catch(error => {
-            if (active) setHistory({ error })
-        })
-
-        return () => {
-            active = false
-            controller.abort()
-        }
-    }, [filters, historyPage, historyReload, isOwner, isSale, storeId])
-
-    useEffect(() => {
         if (!selectedSaleId || !isOwner) return undefined
-        const requestId = ++saleDetailRequestRef.current
-        let active = true
-        const controller = new AbortController()
         setSaleDetail({ pending: true })
-        getSale(storeId, selectedSaleId, { signal: controller.signal }).then(result => {
-            if (active && requestId === saleDetailRequestRef.current
-                && selectedSaleIdRef.current === selectedSaleId) setSaleDetail({ result })
-        }).catch(error => {
-            if (active && requestId === saleDetailRequestRef.current
-                && selectedSaleIdRef.current === selectedSaleId) setSaleDetail({ error })
+        void saleDetailReadRequest.load().then(() => {
+            const state = saleDetailReadRequest.getSnapshot()
+            if (selectedSaleIdRef.current !== selectedSaleId) return
+            if (state.status === 'success') setSaleDetail({result: state.data})
+            else if (state.status === 'error') setSaleDetail({error: state.error})
         })
         return () => {
-            active = false
-            controller.abort()
+            saleDetailReadRequest.cancel()
             saleRefreshControllerRef.current?.abort()
             saleDetailRequestRef.current += 1
         }
-    }, [isOwner, saleDetailReload, selectedSaleId, storeId])
+    }, [isOwner, saleDetailReadRequest, selectedSaleId])
 
     function changeItem(event) {
         itemIdRef.current = event.target.value
@@ -190,8 +162,8 @@ export function StockDeductionPage({ account, storeId, mode }) {
         }
         reset()
         setSavedMessage(isSale ? '판매를 저장하고 현재고를 갱신했습니다.' : '출고를 저장하고 현재고를 갱신했습니다.')
-        setHistoryPage(0)
-        setHistoryReload(value => value + 1)
+        if (isSale) history.refresh(0)
+        else setHistoryReload(value => value + 1)
     }
 
     function selectSale(id = '') {
@@ -203,8 +175,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
 
     function applyFilters(next) {
         selectSale()
-        setHistoryPage(0)
-        setFilters(next)
+        history.setFilters(next)
     }
 
     async function refreshSaleAfterMutation(saleId, result) {
@@ -217,7 +188,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
         const selectedStock = stocks.find(stock => String(stock.itemId) === itemIdRef.current)
         if (selectedStock) setStockState(current => withLatestStock(current, selectedStock))
         setStockRefreshToken(value => value + 1)
-        setHistoryReload(value => value + 1)
+        history.refresh()
     }
 
     async function refreshSelectedSale() {
@@ -247,7 +218,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
         setSaleDetail({result})
         setSaleMutationStocks(current => mergeLatestStocks(current, [stock]))
         if (String(itemId) === itemIdRef.current) setStockState(current => withLatestStock(current, stock))
-        setHistoryReload(value => value + 1)
+        history.refresh()
     }
 
     async function correctSelectedSale(body) {
@@ -265,8 +236,8 @@ export function StockDeductionPage({ account, storeId, mode }) {
     }
 
     const ownerHistory = isSale
-        ? <SaleHistory items={itemsState.items} listing={history} page={historyPage} onPage={setHistoryPage}
-            onSearch={applyFilters} onRetry={() => setHistoryReload(value => value + 1)}
+        ? <SaleHistory items={itemsState.data ?? []} listing={history} page={history.page} onPage={history.setPage}
+            onSearch={applyFilters} onRetry={history.retry}
             selectedId={selectedSaleId} onSelect={selectSale}
             detail={{ state: saleDetail, stocks: saleMutationStocks, canMutate: canRecord,
                 cancellation: recentSaleCancellationReason, onClose: () => selectSale(),
@@ -327,20 +298,6 @@ export function StockDeductionPage({ account, storeId, mode }) {
             </form>}
         </EntryCard>
     </EntryLayout>
-}
-
-/** 결과가 여러 페이지면 전부 가져와 선택 목록과 필터의 품목을 완성한다. */
-async function loadAllItems(storeId, signal) {
-    const first = await listItems(storeId, { page: 0, size: 100, signal })
-    assertAllPagesAccessible(first.totalElements, 100)
-    const items = [...first.items]
-    const pageCount = Math.ceil(Number(first.totalElements) / 100)
-
-    for (let page = 1; page < pageCount; page += 1) {
-        const next = await listItems(storeId, { page, size: 100, signal })
-        items.push(...next.items)
-    }
-    return items
 }
 
 /** 현재 선택 품목이 조건에 맞지 않으면 첫 번째 판매 가능 품목을 선택한다. */

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createInitialStock, getItemStock, listItemMovements } from '../../api/inventoryApi.js'
+import { createLatestRequest } from '../../async/createLatestRequest.js'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { Button } from '../../components/ui/Button.jsx'
@@ -45,7 +46,12 @@ export function ItemStockPanel({ storeId, item, owner, canInitialize, canRecord,
     const [history, setHistory] = useState()
     const save = useRequestState()
     const [cursor, setCursor] = useState({ version: 0 })
-    const [loading, setLoading] = useState(true)
+    const movementRequest = useMemo(() => createLatestRequest(
+        signal => listItemMovements(storeId, itemId, cursor.version, {signal}),
+        {initialStatus: 'loading', isEmpty: result => result.items.length === 0},
+    ), [storeId, itemId, cursor])
+    const movementState = useSyncExternalStore(movementRequest.subscribe, movementRequest.getSnapshot, movementRequest.getSnapshot)
+    const loading = movementState.pending
     const [historyError, setHistoryError] = useState()
     const [initialForm, setInitialForm] = useState(false)
     const latestStock = useRef()
@@ -85,27 +91,24 @@ export function ItemStockPanel({ storeId, item, owner, canInitialize, canRecord,
     }, [storeId, itemId, refresh, applyStock, onReadError])
 
     useEffect(() => {
-        const controller = new AbortController()
-        const { signal } = controller
-        setLoading(true)
         setHistoryError(undefined)
         // 탭 이동은 이미 받은 내역을 사용한다. 새로고침만 마지막 변동 버전부터 이어서 조회한다.
-        listItemMovements(storeId, itemId, cursor.version, { signal }).then(result => {
-            if (signal.aborted) return
-            setHistory(previous => ({
-                version: result.stock.version,
-                items: [...(previous?.items ?? []), ...result.items],
-            }))
-            applyStock(result.stock)
-        }).catch(error => {
-            if (signal.aborted) return
-            setHistoryError(error)
-            void onReadError?.(error)
-        }).finally(() => {
-            if (!signal.aborted) setLoading(false)
+        void movementRequest.load().then(() => {
+            const state = movementRequest.getSnapshot()
+            if (state.status === 'success' || state.status === 'empty') {
+                const result = state.data
+                setHistory(previous => ({
+                    version: result.stock.version,
+                    items: [...(previous?.items ?? []), ...result.items],
+                }))
+                applyStock(result.stock)
+            } else if (state.status === 'error') {
+                setHistoryError(state.error)
+                void onReadError?.(state.error)
+            }
         })
-        return () => controller.abort()
-    }, [storeId, itemId, cursor, applyStock, onReadError])
+        return movementRequest.cancel
+    }, [movementRequest, applyStock, onReadError])
 
     const initialized = alreadyRecorded || (stock != null && String(stock.version) !== '0')
     const canSetInitial = canInitialize && stock && !stockError && !initialized

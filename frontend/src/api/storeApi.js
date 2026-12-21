@@ -28,11 +28,11 @@ export function updateStore(storeId, body) {
 }
 
 /** 점포의 재고 알림 채널과 한국 기준 일일 발송 시각을 조회한다. */
-export function getStockAlertSettings(storeId) {
-    return requestWithSession(accessToken => request(
+export function getStockAlertSettings(storeId, {signal} = {}) {
+    return requestWithSession((accessToken, requestSignal) => request(
         `/api/stores/${encodeURIComponent(storeId)}/settings/stock-alerts`,
-        {accessToken},
-    ))
+        {accessToken, signal: requestSignal},
+    ), {signal})
 }
 
 /** 두 채널의 사용 여부와 한국 시각(HH:mm)을 저장하고 서버 설정을 반환한다. */

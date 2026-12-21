@@ -1,36 +1,66 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createLatestRequest } from '../../async/createLatestRequest.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
-import { lastPage, stripText } from './board.js'
+import { stripText } from './board.js'
+import { Pagination } from '../../components/ui/Pagination.jsx'
 
 export const fieldStyle = 'block field font-normal'
 export const actions = 'board-actions'
 
 /** 조회 상태를 관리하며 이전 요청의 지연 응답과 화면 이탈 후 결과를 폐기한다. */
 export function useRead(load) {
-  const [response, setResponse] = useState({})
   const [attempt, retry] = useState(0)
-  const result = response.load === load && response.attempt === attempt ? response : {}
+  const request = useMemo(
+      () => createLatestRequest(signal => load(signal)),
+      [load, attempt],
+  )
+  const state = useSyncExternalStore(
+      request.subscribe,
+      request.getSnapshot,
+      request.getSnapshot,
+  )
+
   useEffect(() => {
-    let current = true
-    const controller = new AbortController()
-    load(controller.signal).then(data => {
-      if (current) setResponse({ load, attempt, data })
-    }, error => {
-      if (current) setResponse({ load, attempt, error })
-    })
-    return () => {
-      current = false
-      controller.abort()
+    void request.load()
+    return request.cancel
+  }, [request])
+
+  return boardReadState(state, () => retry(value => value + 1))
+}
+
+/** 글 상세와 페이지 목록에 동일한 조회 및 재시도 안내를 표시한다. */
+export function boardReadState(state, retry) {
+  if (state.data) {
+    return { data: state.data, status: null }
+  }
+
+  if (state.status === 'error') {
+    return {
+      status: (
+          <div className="space-y-3">
+            {state.error.status === 404
+                ? <StatusMessage error>삭제되었거나 존재하지 않는 글입니다.</StatusMessage>
+                : (
+                    <>
+                      <FormError error={state.error} />
+                      <Button secondary onClick={retry}>
+                        다시 조회
+                      </Button>
+                    </>
+                )}
+          </div>
+      ),
+      error: state.error,
     }
-  }, [load, attempt])
-  if (result.data) return result
-  return { status: result.error ? <div className="space-y-3">
-    {result.error.status === 404 ? <StatusMessage error>삭제되었거나 존재하지 않는 글입니다.</StatusMessage>
-      : <><FormError error={result.error} /><Button secondary onClick={() => retry(attempt + 1)}>다시 조회</Button></>}
-  </div> : <StatusMessage kind="loading">불러오는 중입니다.</StatusMessage>, error: result.error }
+  }
+
+  return {
+    status: <StatusMessage kind="loading">불러오는 중입니다.</StatusMessage>,
+    error: state.error,
+  }
 }
 
 /** 중복 제출을 방지하며 실패·일반 성공 후 잠금을 해제한다. redirect 성공 시 화면 이동 전 재제출을 막도록 잠금을 유지한다. */
@@ -64,13 +94,9 @@ export function useChange({ redirect = false } = {}) {
 
 /** 서버 응답을 기준으로 이전·다음 페이지 이동을 제공한다. */
 export function Pager({ data, move, disabled }) {
-  const last = lastPage(data)
-  if (!last && !data.page) return null
-  return <nav aria-label="페이지 이동" className="flex items-center justify-center gap-4 text-sm">
-    <Button secondary disabled={disabled || !data.page} onClick={() => move(data.page - 1)}>이전</Button>
-    <span aria-current="page">{data.page + 1} / {last + 1}</span>
-    <Button secondary disabled={disabled || data.page >= last} onClick={() => move(data.page + 1)}>다음</Button>
-  </nav>
+  return <Pagination result={data} onPage={move} disabled={disabled} label="페이지 이동"
+    className="flex items-center justify-center gap-4 text-sm"
+    renderPage={({ page, totalPages }) => <span aria-current="page">{page + 1} / {Math.max(1, totalPages)}</span>} />
 }
 
 /** 공개 이름을 일반 텍스트로 표시하고 작성 시각을 한국 시간으로 출력한다. */

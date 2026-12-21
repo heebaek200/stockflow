@@ -1,38 +1,40 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { listItems } from '../../api/inventoryApi.js'
 import { loadChoices } from '../../api/purchaseApi.js'
+import { createLatestRequest } from '../../async/createLatestRequest.js'
 
 /** 설정 목록 갱신은 기존 편집기를 유지해야 하므로 지표 조회와 상태 수명을 분리한다. */
 function createSettingsItemsRequest(fetchItems) {
-  let generation = 0
-  let snapshot = { pending: true, refreshing: false, data: null, error: null, missingNotices: {} }
+  let missingNotices = {}
   const listeners = new Set()
-  const publish = value => { snapshot = value; listeners.forEach(listener => listener()) }
+  const request = createLatestRequest(fetchItems, {
+    initialStatus: 'loading',
+    keepPreviousDataOnRefresh: true,
+    isEmpty: items => items.length === 0,
+  })
+  let snapshot = { ...request.getSnapshot(), missingNotices }
+  const publish = () => {
+    snapshot = { ...request.getSnapshot(), missingNotices }
+    listeners.forEach(listener => listener())
+  }
+  request.subscribe(publish)
   return {
     subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener) },
     getSnapshot: () => snapshot,
-    cancel: () => { generation++ },
+    cancel: request.cancel,
     reportMissing(notice) {
-      if (notice) publish({ ...snapshot, missingNotices: { ...snapshot.missingNotices, [notice.section]: notice } })
+      if (!notice) return
+      missingNotices = { ...missingNotices, [notice.section]: notice }
+      publish()
     },
-    async load() {
-      const current = ++generation
-      const initial = snapshot.data === null
-      publish({ ...snapshot, pending: initial, refreshing: !initial, error: null })
-      try {
-        const data = await fetchItems()
-        if (current === generation) publish({ ...snapshot, pending: false, refreshing: false, data, error: null })
-      } catch (error) {
-        if (current === generation) publish({ ...snapshot, pending: false, refreshing: false, error })
-      }
-    },
+    load: request.load,
   }
 }
 
 /** 설정 화면의 활성 품목을 한 번 읽고 두 편집기에 같은 조회 상태를 제공한다. */
 export function useStoreSettingsItems(storeId, enabled) {
-  const request = useMemo(() => createSettingsItemsRequest(() => enabled
-    ? loadChoices(query => listItems(storeId, query)) : Promise.resolve([])), [storeId, enabled])
+  const request = useMemo(() => createSettingsItemsRequest(signal => enabled
+    ? loadChoices(query => listItems(storeId, query), { signal }) : Promise.resolve([])), [storeId, enabled])
   const state = useSyncExternalStore(request.subscribe, request.getSnapshot, request.getSnapshot)
   const missing = useRef(new Set())
   useEffect(() => {

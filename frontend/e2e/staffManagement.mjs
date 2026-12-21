@@ -111,8 +111,24 @@ try {
       }
       await tab.getByRole('button', { name: '계정 관리: 첫 대상' }).click()
       await tab.getByLabel('새 비밀번호', { exact: true }).fill(password)
-      await changed(() => tab.getByRole('button', { name: '비밀번호 재설정', exact: true }).click())
+      let releasePasswordRefresh
+      const passwordRefreshGate = new Promise(resolve => { releasePasswordRefresh = resolve })
+      let passwordRefreshStarted
+      const passwordRefreshSeen = new Promise(resolve => { passwordRefreshStarted = resolve })
+      await tab.route('**/api/staff?**', async route => {
+        passwordRefreshStarted()
+        await passwordRefreshGate
+        await route.continue()
+      })
+      await tab.getByRole('button', { name: '비밀번호 재설정', exact: true }).click()
+      await passwordRefreshSeen
+      await expect(accountDialog).toBeVisible()
       await expect(accountDialog.getByText('비밀번호를 재설정했습니다.')).toBeVisible()
+      await expect(tab.locator('[aria-label="목록 다시 불러오기"]')).toBeDisabled()
+      releasePasswordRefresh()
+      await expect(accountDialog).toBeVisible()
+      await expect(accountDialog.getByText('비밀번호를 재설정했습니다.')).toBeVisible()
+      await tab.unroute('**/api/staff?**')
       await closeDialog.click()
       await expect(tab.getByLabel('소유 점포 필터')).toBeEnabled()
       await expect(tab.getByRole('button', { name: '계정 관리: 둘째 대상' })).toBeEnabled()

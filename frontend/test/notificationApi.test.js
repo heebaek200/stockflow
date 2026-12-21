@@ -29,11 +29,13 @@ test('알림 API는 인증을 적용하고 전체 미열람 건수와 큰 알림
     const accessToken = `test.${Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')}.test`
     const notificationId = '9223372036854775807'
     const calls = []
+    const signals = []
     context.mock.method(globalThis, 'fetch', async (url, options) => {
         if (url === '/api/auth/owners/login') return Response.json({ data: { accessToken, expiresIn: 900 } })
         if (url === '/api/auth/me') return Response.json({ data: { accountId: 1, role: 'OWNER' } })
 
         calls.push([url, options.method, options.headers.Authorization, options.body])
+        signals.push(options.signal)
         const base = '/api/notifications'
         switch (url) {
             case `${base}?page=0&size=20`:
@@ -52,7 +54,9 @@ test('알림 API는 인증을 적용하고 전체 미열람 건수와 큰 알림
     })
 
     await signIn('owner', {})
-    const empty = await listNotifications()
+    const controller = new AbortController()
+    const empty = await listNotifications({ signal: controller.signal })
+    assert.equal(signals[0], controller.signal)
     assert.deepEqual(empty.items, [])
     assert.equal(empty.unreadCount, 0)
 
