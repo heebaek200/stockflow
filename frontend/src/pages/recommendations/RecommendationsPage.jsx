@@ -120,7 +120,7 @@ const percent = new Intl.NumberFormat('ko-KR', { style: 'percent', maximumFracti
 
 /** 발주 조건은 조회 전에는 품목 설정, 산정 후에는 실제 계산에 쓰인 값으로 보여 준다. */
 function ConditionPreview({ storeId, item, result }) {
-  const resource = useSettingsResource(() => getReorderSettings(storeId, item.id))
+  const resource = useSettingsResource(signal => getReorderSettings(storeId, item.id, { signal }), `${storeId}:${item.id}`)
   const settings = result?.calculation?.settings ?? resource.data
   const unit = result?.unit ?? item.baseUnit
   return <section className="condition-preview" aria-label="발주 기준">

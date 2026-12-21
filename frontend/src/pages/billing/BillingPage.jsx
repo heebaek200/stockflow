@@ -301,6 +301,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
 
         handledReturn.current = true
         const controller = new AbortController()
+        let completed = false
 
         /**
          * 반환 경로와 PG 식별자를 서버 저장 정보와 대조한 뒤 결제 결과를 확인한다.
@@ -374,8 +375,14 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
         void handleReturn().catch((requestError) => {
             if (controller.signal.aborted) return
             if (!reportAccessError(requestError)) setError(requestError)
+        }).finally(() => {
+            completed = true
         })
-        return () => controller.abort()
+        return () => {
+            controller.abort()
+            // Strict Mode의 Effect 재실행은 첫 반환 조회를 취소하므로 다음 실행을 허용한다.
+            if (!completed) handledReturn.current = false
+        }
     }, [
         account?.accountId,
         account?.role,

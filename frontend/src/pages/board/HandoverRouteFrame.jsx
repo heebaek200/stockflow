@@ -28,7 +28,7 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
   const accountScope = account.role === 'STAFF'
     ? `${account.entitlementActive}:${account.staffContext?.storeId}:${account.staffContext?.storeName}` : ''
   const key = `${generation}:${account.role}:${account.accountId}:${storeId}:${path}:${accountScope}`
-  const scope = useMemo(() => ({ allowed: false, live: true }), [key])
+  const scope = useMemo(() => ({ allowed: false, live: true, controller: null }), [key])
   const [state, setState] = useState({})
   const [retry, setRetry] = useState(0)
   const visible = state.key === key ? state : {}
@@ -48,6 +48,7 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
     if (!current() || !scope.allowed || !selected()) throw denied('SCOPE_CHANGED')
   }, async error => {
     if (!current() || !scope.allowed) return
+    const signal = scope.controller?.signal
     // 글·댓글과 검색 결과를 먼저 제거하고 현재 계정 조회 결과를 기다린다.
     scope.allowed = false
     setState({ key, status: 'checking' })
@@ -55,7 +56,7 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
     let returnAccount = null
     if (account.role === 'STAFF' && error.code === 'ACCESS_DENIED') {
       try {
-        const latest = await getCurrentAccount()
+        const latest = await getCurrentAccount({ signal })
         returnAccount = returnMenuAccount(latest, storeId)
         if (String(latest.staffContext?.storeId ?? '') === String(storeId) && !latest.entitlementActive) {
           failure = denied('ENTITLEMENT_REQUIRED')
@@ -64,18 +65,21 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
         failure = reason
       }
     }
-    if (current()) setState({ key, status: 'failed', error: failure, returnAccount })
+    if (current() && !signal?.aborted) setState({ key, status: 'failed', error: failure, returnAccount })
   }), [scope])
 
   useEffect(() => {
     let active = true
+    const controller = new AbortController()
+    const { signal } = controller
+    scope.controller = controller
     scope.live = true
     scope.allowed = false
     setState({ key, status: 'checking' })
     async function load() {
       if (!selected()) throw denied('ACCESS_DENIED')
       if (account.role === 'STAFF') {
-        const latest = await getCurrentAccount()
+        const latest = await getCurrentAccount({ signal })
         if (latest.role !== 'STAFF') {
           throw denied('ACCESS_DENIED')
         }
@@ -86,20 +90,21 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
         if (!latest.staffContext.storeName) throw new Error('배정 점포명을 확인하지 못했습니다.')
         return { account: latest, store: { id: storeId, name: latest.staffContext.storeName } }
       }
-      const store = await getStore(storeId)
+      const store = await getStore(storeId, { signal })
       if (String(store.id) !== String(storeId)) throw denied('RESOURCE_NOT_FOUND')
       return { account, store }
     }
     load().then(context => {
-      if (active && current() && selected()) {
+      if (active && !signal.aborted && current() && selected()) {
         scope.allowed = !context.error
         setState({ key, status: context.error ? 'failed' : 'ready', ...context })
       }
     }).catch(error => {
-      if (active && current()) setState({ key, status: 'failed', error })
+      if (active && !signal.aborted && current()) setState({ key, status: 'failed', error })
     })
     function selectionChanged() {
       if (!selected()) {
+        controller.abort()
         scope.allowed = false
         setState({ key, status: 'failed', error: denied('ACCESS_DENIED') })
       }
@@ -109,6 +114,8 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
       active = false
       scope.allowed = false
       scope.live = false
+      controller.abort()
+      if (scope.controller === controller) scope.controller = null
       window.removeEventListener('storage', selectionChanged)
     }
   }, [scope, retry])

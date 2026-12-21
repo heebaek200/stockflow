@@ -4,10 +4,10 @@ import { request } from './http.js'
 import { parseInventoryJson } from './inventoryJson.js'
 import {isMaxPage} from "../utils/pagination.js";
 
-function requestNotifications(path, method = 'GET') {
+function requestNotifications(path, method = 'GET', { signal } = {}) {
     return requestWithSession(accessToken => request(`/api/notifications${path}`, {
-        accessToken, method, parseJson: parseInventoryJson,
-    }))
+        accessToken, method, parseJson: parseInventoryJson, signal,
+    }), { signal })
 }
 
 function integer(value, min = 0n, max = 9223372036854775807n) {
@@ -41,9 +41,9 @@ export function hasNextNotificationPage(data) {
 }
 
 /** 알림 한 페이지와 전체 미열람 건수를 조회한다. */
-export async function listNotifications({ page = 0, size = 20 } = {}) {
+export async function listNotifications({ page = 0, size = 20, signal } = {}) {
     const query = new URLSearchParams({ page: String(page), size: String(size) })
-    const data = validRead(await requestNotifications(`?${query}`))
+    const data = validRead(await requestNotifications(`?${query}`, 'GET', { signal }))
     if (!integer(data.page) || BigInt(data.page) !== BigInt(page) || !integer(data.size, 1n, 100n)
         || BigInt(data.size) !== BigInt(size) || !integer(data.totalElements)
         || !Array.isArray(data.items) || !data.items.every(validItem)) {

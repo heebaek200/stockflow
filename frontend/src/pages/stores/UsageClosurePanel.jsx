@@ -41,7 +41,7 @@ function UsageClosure({ account, storeId, store }) {
 
 /** 업무일 변경 시 이전 상태를 폐기하고 조회가 끝나야 저장을 허용한다. */
 function ClosureEditor({ storeId, date, control }) {
-  const r = useSettingsResource(() => getUsageClosure(storeId, date))
+  const r = useSettingsResource(signal => getUsageClosure(storeId, date, { signal }), `${storeId}:${date}`)
   const editable = control.canEdit && !r.denied
   return <div className="space-y-3">
     <ResourceStatus resource={r} />

@@ -41,7 +41,7 @@ const list = () => ok({ items: [item], totalElements: 1 })
 const mountPoint = document.getElementById('root')
 
 /** 실제 화면과 세션을 사용하고, 테스트가 제어해야 하는 API 응답만 대체한다. */
-async function mount(context, { account = owner, currentAccount = () => account, inventory }) {
+async function mount(context, { account = owner, currentAccount = () => account, inventory, strict = false }) {
   window.history.replaceState(null, '', '/stores/21/items')
   const token = Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')
   const unexpected = []
@@ -67,7 +67,7 @@ async function mount(context, { account = owner, currentAccount = () => account,
   async function render(nextAccount) {
     const view = nextAccount.role === 'STAFF' ? React.createElement(App)
       : React.createElement(ItemsPage, { account: nextAccount, storeId: '21' })
-    await act(async () => root.render(dialogs.wrap(view)))
+    await act(async () => root.render(dialogs.wrap(strict ? React.createElement(React.StrictMode, null, view) : view)))
   }
   await render(account)
   return render
@@ -100,6 +100,71 @@ async function selectOption(select, value) {
 
 const rowQuantity = () => mountPoint.querySelector('[data-field="quantity"]')?.textContent
 const initialQuantity = () => mountPoint.querySelector('input[name="quantity"]')
+
+test('취소된 이전 이력 요청의 늦은 종료는 새 이력 요청의 로딩을 해제하지 않는다', async context => {
+  const first = Promise.withResolvers()
+  const second = Promise.withResolvers()
+  const movementSignals = []
+  await mount(context, { strict: true, inventory(path, _query, options) {
+    if (path === itemsPath) return list()
+    if (path === itemsPath + '/7') return ok(item)
+    if (path.endsWith('/stock')) return ok(stock(1, 5))
+    if (path.endsWith('/movements')) {
+      movementSignals.push(options.signal)
+      return movementSignals.length === 1 ? first.promise : second.promise
+    }
+  } })
+
+  await click('원두')
+  assert.equal(movementSignals.length, 2)
+  assert.equal(movementSignals[0].aborted, true)
+  assert.equal(movementSignals[1].aborted, false)
+
+  await act(async () => first.resolve(ok({ stock: stock(1, 5), items: [] })))
+  const refresh = [...mountPoint.querySelectorAll('button')]
+    .find(element => element.textContent.includes('변동 확인') || element.textContent.includes('조회 중'))
+  assert.ok(refresh)
+  assert.equal(refresh.textContent.includes('조회 중'), true)
+  assert.equal(refresh.disabled, true)
+
+  await act(async () => second.resolve(ok({ stock: stock(1, 5), items: [] })))
+  const completed = [...mountPoint.querySelectorAll('button')]
+    .find(element => element.textContent.includes('새 변동 확인'))
+  assert.ok(completed)
+  assert.equal(completed.disabled, false)
+})
+
+test('취소된 이전 이력 요청의 늦은 실패도 새 요청을 오류나 완료 상태로 바꾸지 않는다', async context => {
+  const first = Promise.withResolvers()
+  const second = Promise.withResolvers()
+  const movementSignals = []
+  await mount(context, { strict: true, inventory(path, _query, options) {
+    if (path === itemsPath) return list()
+    if (path === itemsPath + '/7') return ok(item)
+    if (path.endsWith('/stock')) return ok(stock(1, 5))
+    if (path.endsWith('/movements')) {
+      movementSignals.push(options.signal)
+      return movementSignals.length === 1 ? first.promise : second.promise
+    }
+  } })
+
+  await click('원두')
+  assert.equal(movementSignals.length, 2)
+  assert.equal(movementSignals[0].aborted, true)
+  await act(async () => first.reject(new Error('이전 요청의 늦은 실패')))
+  const refresh = [...mountPoint.querySelectorAll('button')]
+    .find(element => element.textContent.includes('변동 확인') || element.textContent.includes('조회 중'))
+  assert.ok(refresh)
+  assert.equal(refresh.textContent.includes('조회 중'), true)
+  assert.equal(refresh.disabled, true)
+  assert.doesNotMatch(mountPoint.textContent, /이전 요청의 늦은 실패/)
+
+  await act(async () => second.resolve(ok({ stock: stock(1, 5), items: [] })))
+  const completed = [...mountPoint.querySelectorAll('button')]
+    .find(element => element.textContent.includes('새 변동 확인'))
+  assert.ok(completed)
+  assert.equal(completed.disabled, false)
+})
 
 test('늦게 도착한 버전 0은 최신 이력의 현재고를 되돌리거나 초기 입력을 열지 않는다', async context => {
   const delayedStock = Promise.withResolvers()
