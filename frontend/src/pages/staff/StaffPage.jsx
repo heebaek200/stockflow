@@ -25,11 +25,12 @@ function StaffManagement({ account }) {
   const [storeId, setStoreId] = useState('')
   const staffRequest = useMemo(() => createLatestRequest(
     signal => fetchAllPages(listStaff, { storeId }, signal),
-    { initialStatus: 'loading', isEmpty: value => value.length === 0 },
+    { initialStatus: 'loading', isEmpty: value => value.length === 0, keepPreviousDataOnRefresh: true },
   ), [storeId])
   const staffState = useSyncExternalStore(staffRequest.subscribe, staffRequest.getSnapshot, staffRequest.getSnapshot)
   const items = staffState.data ?? []
   const pending = staffState.pending
+  const refreshing = staffState.refreshing
   const error = staffState.error
   const [revision, setRevision] = useState(0)
   const [selectedId, setSelectedId] = useState()
@@ -85,7 +86,7 @@ function StaffManagement({ account }) {
 
   const canEdit = account.entitlementActive ?? (account.ownerContext?.entitlementState === 'ACTIVE')
   const showCreate = !storesError && (canEdit || stores?.length === 0)
-  const blocked = pending || Boolean(error) || saving || accountPending
+  const blocked = pending || refreshing || Boolean(error) || saving || accountPending
   return <section className="management-page">
     <header className="management-title">
       <h1 className="page-title">점원 관리</h1>
@@ -106,7 +107,7 @@ function StaffManagement({ account }) {
               {stores?.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
             </select>
           </label>
-          <Button secondary aria-label="목록 다시 불러오기" disabled={pending || saving || accountPending}
+          <Button secondary aria-label="목록 다시 불러오기" disabled={pending || refreshing || saving || accountPending}
             onClick={() => { void refresh().catch(() => {}) }}><Icon name="refresh" size={16} />새로고침</Button>
         </div>
         {result?.message && <StatusMessage kind="success">{result.message}</StatusMessage>}
