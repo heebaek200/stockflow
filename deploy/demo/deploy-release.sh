@@ -31,6 +31,7 @@ stage=baseline
 backend_switched=false
 candidate=
 archive_container=
+public_files=()
 
 # Write only the image override so the original Compose environment and networks are reused.
 write_override() {
@@ -43,7 +44,7 @@ fi
 
 # Restore the two old components if promotion has started. Leave a failed run failed after recovery.
 finish() {
-  local status=$? restored=true
+  local status=$? restored=true path
   trap - EXIT INT TERM
   set +e
   if [[ -d "$work/docker-config" ]]; then rm -f "$work/docker-config/config.json"; fi
@@ -52,6 +53,15 @@ finish() {
   if (( status != 0 )); then
     printf 'DEPLOY_FAILED_STAGE=%s\n' "$stage"
     if [[ -s "$work/previous-frontend/index.html" ]]; then
+      # Fixed URLs must match the restored entry page, including on first install.
+      for path in "${public_files[@]}"; do
+        if [[ -f "$work/previous-frontend/$path" ]]; then
+          cp -p "$work/previous-frontend/$path" "$work/restore-public" &&
+            mv -Tf "$work/restore-public" "$web_root/$path" || restored=false
+        else
+          rm -f -- "$web_root/$path" || restored=false
+        fi
+      done
       # Keep both generations of hashed assets reachable even during rollback.
       cp -p "$work/previous-frontend/index.html" "$work/restore-index" &&
         mv -Tf "$work/restore-index" "$web_root/index.html" || restored=false
@@ -138,8 +148,18 @@ import sys
 
 source, live = map(Path, sys.argv[1:])
 os.umask(0o022)  # Nginx needs to traverse newly added asset directories.
-if {p.name for p in source.iterdir()} != {"index.html", "assets"}:
+entries = {p.name for p in source.iterdir()}
+if not {"index.html", "assets"} <= entries <= {"index.html", "assets", "favicon.svg", "fonts"}:
     sys.exit("Unexpected frontend layout")
+if any(p.is_symlink() for p in source.rglob("*")) or not (source / "assets").is_dir():
+    sys.exit("Invalid frontend entry")
+if "fonts" in entries:
+    fonts = source / "fonts"
+    if not fonts.is_dir() or (live / "fonts").is_symlink():
+        sys.exit("Invalid fonts directory")
+    for font in fonts.iterdir():
+        if font.name.startswith(".") or font.suffix not in {".woff2", ".txt"} or not font.is_file():
+            sys.exit("Unexpected font file")
 for item in (source / "assets").rglob("*"):
     if not item.is_file():
         continue
@@ -154,6 +174,14 @@ for item in (source / "assets").rglob("*"):
         os.link(item, dest)
 PY
 
+# Older releases have no public files. Validate fixed paths before switching either component.
+for file in "$work/next-frontend/favicon.svg" "$work/next-frontend/fonts/"*; do
+  [[ -e "$file" ]] || continue
+  path=${file#"$work/next-frontend/"}
+  [[ -f "$file" && -s "$file" && ! -L "$web_root/$path" && ! -d "$web_root/$path" ]]
+  public_files+=("$path")
+done
+
 stage=switch-backend
 backend_switched=true
 docker compose -f compose.yaml -f "$override" up -d --no-deps --pull never backend >> "$work/deploy.log" 2>&1
@@ -165,6 +193,12 @@ fi
 stage=switch-frontend
 cp -al "$web_root" "$work/frontend-snapshot"
 mv -T "$work/frontend-snapshot" "$work/previous-frontend"
+if [[ -d "$work/next-frontend/fonts" ]]; then
+  mkdir -p -m 755 "$web_root/fonts"
+fi
+for path in "${public_files[@]}"; do
+  mv -Tf "$work/next-frontend/$path" "$web_root/$path"
+done
 mv -Tf "$work/next-frontend/index.html" "$web_root/index.html"
 
 stage=verify-https

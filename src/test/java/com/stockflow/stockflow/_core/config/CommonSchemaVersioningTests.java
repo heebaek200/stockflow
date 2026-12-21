@@ -1,8 +1,11 @@
 package com.stockflow.stockflow._core.config;
 
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.concurrent.Future;
+import java.util.concurrent.ExecutorService;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -227,11 +230,11 @@ class CommonSchemaVersioningTests {
 
     @Test
     void serializesTwoInstancesApplyingTheSameVersion() throws Exception {
-        var ready = new CountDownLatch(2);
-        var start = new CountDownLatch(1);
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            var first = executor.submit(() -> awaitAndStart(ready, start));
-            var second = executor.submit(() -> awaitAndStart(ready, start));
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<Long> first = executor.submit(() -> awaitAndStart(ready, start));
+            Future<Long> second = executor.submit(() -> awaitAndStart(ready, start));
             assertThat(ready.await(15, TimeUnit.SECONDS)).isTrue();
             start.countDown();
             assertThat(List.of(first.get(45, TimeUnit.SECONDS), second.get(45, TimeUnit.SECONDS)))
@@ -368,11 +371,11 @@ class CommonSchemaVersioningTests {
     }
 
     private long start(JdbcTemplate jdbc, String profile) throws Exception {
-        var environment = new MockEnvironment();
+        MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles(profile);
         Thread thread = Thread.currentThread();
         ClassLoader parent = thread.getContextClassLoader();
-        try (var loader = new URLClassLoader(new URL[]{fixtures.toUri().toURL()}, parent)) {
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{fixtures.toUri().toURL()}, parent)) {
             thread.setContextClassLoader(loader);
             long before = alterCount(jdbc);
             new CommonSchema(jdbc, environment).afterPropertiesSet();

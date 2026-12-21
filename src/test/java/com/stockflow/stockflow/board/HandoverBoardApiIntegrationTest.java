@@ -1,14 +1,22 @@
 package com.stockflow.stockflow.board;
 
+
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import com.stockflow.stockflow.account.security.LoginSessions;
+import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.*;
 import com.stockflow.stockflow.board.dto.*;
 import com.stockflow.stockflow.board.service.HandoverBoardService;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.Future;
+import java.util.concurrent.ExecutorService;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -81,7 +89,7 @@ class HandoverBoardApiIntegrationTest {
                     jdbc.update("INSERT INTO handover_post_comment(handover_post_id,author_staff_id,content,created_at,updated_at) VALUES(?,?,'측정 댓글',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", first, member);
                 }
             }
-            var stats = entityManagerFactory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+            Statistics stats = entityManagerFactory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
             stats.clear();
             SqlInspector.queries.set(new ArrayList<>());
             mvc.perform(get(path(st)).header("Authorization", auth)).andExpect(status().isOk())
@@ -111,7 +119,7 @@ class HandoverBoardApiIntegrationTest {
         String a = login(o, AccountRole.OWNER);
         long p = create(a, st, "원문");
         long c = addComment(a, st, p, "댓글");
-        for (var request : List.of(get(path(st)), post(path(st)).content(body("추가")),
+        for (MockHttpServletRequestBuilder request : List.of(get(path(st)), post(path(st)).content(body("추가")),
                 put(path(st)+"/"+p).content(body("수정")), get(path(st)+"/"+p+"/comments"),
                 post(path(st)+"/"+p+"/comments").content("{\"content\":\"추가\"}"),
                 put(path(st)+"/"+p+"/comments/"+c).content("{\"content\":\"수정\"}"))) {
@@ -126,7 +134,7 @@ class HandoverBoardApiIntegrationTest {
         // 실제 만료 상태의 권한 오류가 검색 중복·페이지 범위·본문 필드 오류보다 우선한다.
         for (boolean revoked : List.of(false, true)) {
             if (revoked) jdbc.update("UPDATE staff_assignment SET deleted_at=UTC_TIMESTAMP(6) WHERE staff_id=?", member);
-            for (var request : invalidRequests(st, p, c)) {
+            for (MockHttpServletRequestBuilder request : invalidRequests(st, p, c)) {
                 org.mockito.Mockito.clearInvocations(authorization);
                 boolean read = request.buildRequest(new org.springframework.mock.web.MockServletContext()).getMethod().equals("GET");
                 mvc.perform(request.header("Authorization", b).contentType(MediaType.APPLICATION_JSON))
@@ -136,10 +144,10 @@ class HandoverBoardApiIntegrationTest {
             }
         }
         String outsider = login(owner("범위 밖 점주"), AccountRole.OWNER);
-        for (var request : invalidRequests(st, p, c)) {
+        for (MockHttpServletRequestBuilder request : invalidRequests(st, p, c)) {
             mvc.perform(request.header("Authorization", outsider).contentType(MediaType.APPLICATION_JSON)).andExpect(status().isNotFound());
         }
-        for (var request : invalidRequests(st, p, c)) {
+        for (MockHttpServletRequestBuilder request : invalidRequests(st, p, c)) {
             mvc.perform(request.header("Authorization", a).contentType(MediaType.APPLICATION_JSON)).andExpect(status().isBadRequest());
         }
         mvc.perform(get(path(st)).header("Authorization", a).param("title", "제목").param("authorName", "이름").param("page", "-1"))
@@ -343,7 +351,7 @@ class HandoverBoardApiIntegrationTest {
     }
     @Test
     void rejectsAllNineUnauthenticatedRequests() throws Exception {
-        for (var request : List.of(get(path(1)), post(path(1)).content(body("글")), get(path(1)+"/1"), put(path(1)+"/1").content(body("글")),
+        for (MockHttpServletRequestBuilder request : List.of(get(path(1)), post(path(1)).content(body("글")), get(path(1)+"/1"), put(path(1)+"/1").content(body("글")),
                 delete(path(1)+"/1"), get(path(1)+"/1/comments"), post(path(1)+"/1/comments").content("{\"content\":\"댓글\"}"),
                 put(path(1)+"/1/comments/1").content("{\"content\":\"댓글\"}"), delete(path(1)+"/1/comments/1"))) {
             mvc.perform(request.contentType(MediaType.APPLICATION_JSON)).andExpect(status().isUnauthorized());
@@ -352,11 +360,11 @@ class HandoverBoardApiIntegrationTest {
     @Test
     void serializesParentDeletionAndCommentCreationInBothOrders() throws Exception {
         long o = owner("잠금"), st = store(o);
-        var principal = new AccountPrincipal(o, AccountRole.OWNER, "서비스 검증");
+        AccountPrincipal principal = new AccountPrincipal(o, AccountRole.OWNER, "서비스 검증");
         for (boolean deletingFirst : List.of(true, false)) {
             long p = board.create(principal, st, () -> new HandoverRequest.Post("GENERAL", "제목", "원문")).id();
-            try (var pool = Executors.newSingleThreadExecutor()) {
-                var future = new java.util.concurrent.atomic.AtomicReference<Future<?>>();
+            try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+                AtomicReference<Future<?>> future = new java.util.concurrent.atomic.AtomicReference<Future<?>>();
                 new TransactionTemplate(transactions).executeWithoutResult(tx -> {
                     if (deletingFirst) board.delete(principal, st, p);
                     else board.addComment(principal, st, p, () -> new BoardRequest.Comment("등록 원문"));
@@ -374,7 +382,7 @@ class HandoverBoardApiIntegrationTest {
         }
     }
     private void denyAll(String auth, long st, long p, int statusCode, boolean entitlement) throws Exception {
-        for (var request : List.of(get(path(st)), get(path(st)+"/"+p), get(path(st)+"/"+p+"/comments"),
+        for (MockHttpServletRequestBuilder request : List.of(get(path(st)), get(path(st)+"/"+p), get(path(st)+"/"+p+"/comments"),
                 post(path(st)).content(body("글")), put(path(st)+"/"+p).content(body("글")), delete(path(st)+"/"+p),
                 post(path(st)+"/"+p+"/comments").content("{\"content\":\"댓글\"}"),
                 put(path(st)+"/"+p+"/comments/1").content("{\"content\":\"댓글\"}"), delete(path(st)+"/"+p+"/comments/1"))) {
@@ -423,7 +431,7 @@ class HandoverBoardApiIntegrationTest {
         return id;
     }
     private String login(long id, AccountRole role) {
-        var l = sessions.start(id, role); logins.add(l);
+        LoginSessions.Login l = sessions.start(id, role); logins.add(l);
         return "Bearer "+tokens.issue(l.principal()).accessToken();
     }
     private void entitlement(long owner, boolean active) {

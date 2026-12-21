@@ -1,10 +1,13 @@
 package com.stockflow.stockflow.board;
 
+
 import static org.assertj.core.api.Assertions.*;
 import com.stockflow.stockflow._core.config.CommonSchema;
+import java.util.Map;
 import java.sql.*;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import org.springframework.core.io.ClassPathResource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.core.io.*;
@@ -31,19 +34,19 @@ class HandoverBoardSchemaIntegrationTest {
                     String schema = new ClassPathResource("db/schema.sql").getContentAsString(StandardCharsets.UTF_8);
                     if (legacy) schema = schema.substring(0, schema.indexOf("-- 기존 데이터와 마이그레이션"));
                     ScriptUtils.executeSqlScript(connection, new ByteArrayResource(schema.getBytes(StandardCharsets.UTF_8)));
-                    var env = new MockEnvironment(); env.setActiveProfiles("ci");
-                    var existingHistory = new java.util.LinkedHashMap<Integer,String>();
+                    MockEnvironment env = new MockEnvironment(); env.setActiveProfiles("ci");
+                    Map<Integer,String> existingHistory = new java.util.LinkedHashMap<>();
                     if (legacy) {
                         // 이전 버전만 적용한 실제 이력을 기록한 뒤 새 버전을 추가한다.
                         for (String file : new String[]{"V001__common_constraints.sql","V002__purchase_order_unit.sql","V003__owner_board_category.sql"}) {
-                            var resource = new ClassPathResource("db/constraints/"+file);
+                            ClassPathResource resource = new ClassPathResource("db/constraints/"+file);
                             ScriptUtils.executeSqlScript(connection, resource);
                             String text = resource.getContentAsString(StandardCharsets.UTF_8).replace("\r\n","\n").replace('\r','\n');
                             existingHistory.put(Integer.parseInt(file.substring(1,4)), java.util.HexFormat.of().formatHex(
                                     java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))));
                         }
                         jdbc.execute("CREATE TABLE common_schema_history(version INT NOT NULL PRIMARY KEY,script_name VARCHAR(255) NOT NULL,checksum CHAR(64) NOT NULL,applied_at DATETIME(6) NOT NULL)");
-                        for (var entry : existingHistory.entrySet()) {
+                        for (Map.Entry<Integer,String> entry : existingHistory.entrySet()) {
                             String file = switch(entry.getKey()) {
                                 case 1 -> "V001__common_constraints.sql"; case 2 -> "V002__purchase_order_unit.sql"; default -> "V003__owner_board_category.sql";
                             };
@@ -57,7 +60,7 @@ class HandoverBoardSchemaIntegrationTest {
                     if (legacy) env.setActiveProfiles("dev");
                     new CommonSchema(jdbc,env).afterPropertiesSet();
                     new CommonSchema(jdbc,env).afterPropertiesSet();
-                    for (var entry : existingHistory.entrySet())
+                    for (Map.Entry<Integer,String> entry : existingHistory.entrySet())
                         assertThat(jdbc.queryForObject("SELECT checksum FROM common_schema_history WHERE version=?",String.class,entry.getKey())).isEqualTo(entry.getValue());
                     String post = "INSERT INTO handover_post(store_id,author_owner_id,author_staff_id,category,title,content,created_at,updated_at) VALUES(1,?,?,?,'제목','원문',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))";
                     jdbc.update(post,1,null,"GENERAL");

@@ -1,5 +1,6 @@
 package com.stockflow.stockflow;
 
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -9,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.stockflow.stockflow.account.dto.TokenResponse;
 import com.stockflow.stockflow._core.config.AuthSettings;
 import com.stockflow.stockflow.account.service.TestMailbox;
 import com.stockflow.stockflow.account.security.AccountRole;
@@ -439,7 +441,7 @@ class StockflowApplicationTests {
             assertThat(redis.getExpire(key, TimeUnit.MILLISECONDS)).isPositive().isLessThanOrEqualTo(remaining);
             assertThat(redis.opsForHash().get(key, "activity")).isEqualTo(activity);
 
-            var token = localTokens().issue(login.principal());
+            TokenResponse token = localTokens().issue(login.principal());
             assertThat(token.expiresIn()).isEqualTo(43_200);
             redis.expireAt(key, Instant.now().minusSeconds(1));
             assertThat(sessions.isActive(login.principal(), false)).isFalse();

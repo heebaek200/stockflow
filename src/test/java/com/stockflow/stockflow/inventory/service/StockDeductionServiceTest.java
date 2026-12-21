@@ -32,14 +32,14 @@ class StockDeductionServiceTest {
     @ParameterizedTest
     @EnumSource(value = MovementType.class, names = {"SALE", "CONSUMPTION_ISSUE", "OTHER_ISSUE"})
     void usesTimeAfterItemLockEvenWhenTheWaitCrossesKoreanMidnight(MovementType type) {
-        var principal = new AccountPrincipal(1L, AccountRole.OWNER, "session");
-        var items = mock(ItemRepository.class);
-        var item = mock(Item.class);
-        var clock = mock(Clock.class);
-        var changes = mock(StockChangeService.class);
-        var balance = mock(StockBalance.class);
-        var movement = mock(StockMovement.class);
-        var time = new AtomicReference<>(BEFORE_KST_MIDNIGHT);
+        AccountPrincipal principal = new AccountPrincipal(1L, AccountRole.OWNER, "session");
+        ItemRepository items = mock(ItemRepository.class);
+        Item item = mock(Item.class);
+        Clock clock = mock(Clock.class);
+        StockChangeService changes = mock(StockChangeService.class);
+        StockBalance balance = mock(StockBalance.class);
+        StockMovement movement = mock(StockMovement.class);
+        AtomicReference<Instant> time = new AtomicReference<>(BEFORE_KST_MIDNIGHT);
 
         when(clock.instant()).thenAnswer(invocation -> time.get());
         when(items.findLockedByStore_IdAndId(2L, 3L)).thenAnswer(invocation -> {
@@ -56,7 +56,7 @@ class StockDeductionServiceTest {
         when(changes.apply(eq(principal), eq(2L), eq(3L), eq(type), eq(-1L), any(), any()))
                 .thenReturn(movement);
 
-        var service = new StockDeductionService(mock(StoreAuthorization.class), items,
+        StockDeductionService service = new StockDeductionService(mock(StoreAuthorization.class), items,
                 mock(StockMovementRepository.class), changes, mock(EntityManager.class), clock);
         if (type == MovementType.SALE) {
             service.createSale(principal, 2L, new StockDeductionRequest.Sale(3L, 1L, 0L));

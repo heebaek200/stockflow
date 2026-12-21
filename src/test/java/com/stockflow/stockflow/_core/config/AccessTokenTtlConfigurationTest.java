@@ -1,9 +1,12 @@
 package com.stockflow.stockflow._core.config;
 
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.stockflow.stockflow._core.error.ApiResponse;
+import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.stockflow.stockflow.account.controller.AuthApiController;
 import com.stockflow.stockflow.account.dto.TokenResponse;
@@ -22,6 +25,8 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.ResponseEntity;
+import org.springframework.core.env.ConfigurableEnvironment;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -96,7 +101,7 @@ class AccessTokenTtlConfigurationTest {
             if (ttl != null) {
                 variables.put("JWT_ACCESS_TOKEN_TTL", ttl);
             }
-            var environment = application.getEnvironment();
+            ConfigurableEnvironment environment = application.getEnvironment();
             environment.getPropertySources().replace(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
                     new SystemEnvironmentPropertySource(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, variables));
             environment.setActiveProfiles(profiles.isEmpty() ? new String[0] : profiles.split(","));
@@ -115,15 +120,15 @@ class AccessTokenTtlConfigurationTest {
         AuthApiController controller = new AuthApiController(accounts, mock(EmailVerification.class), sessions,
                 tokens, settings);
 
-        var login = controller.ownerLogin(new AuthApiController.OwnerLogin("owner@example.test", "password"));
-        var refresh = controller.refresh(ORIGIN, "original-cookie");
+        ResponseEntity<ApiResponse<TokenResponse>> login = controller.ownerLogin(new AuthApiController.OwnerLogin("owner@example.test", "password"));
+        ResponseEntity<ApiResponse<TokenResponse>> refresh = controller.refresh(ORIGIN, "original-cookie");
         assertLifetime(login.getBody().data(), seconds);
         assertLifetime(refresh.getBody().data(), seconds);
         assertThat(refresh.getHeaders().getFirst("Set-Cookie")).startsWith("stockflow_refresh=rotated-cookie;");
     }
 
     private static void assertLifetime(TokenResponse token, long seconds) throws ParseException {
-        var claims = SignedJWT.parse(token.accessToken()).getJWTClaimsSet();
+        JWTClaimsSet claims = SignedJWT.parse(token.accessToken()).getJWTClaimsSet();
         assertThat(token.expiresIn()).isEqualTo(seconds);
         assertThat(Duration.between(claims.getIssueTime().toInstant(), claims.getExpirationTime().toInstant()))
                 .isEqualTo(Duration.ofSeconds(seconds));

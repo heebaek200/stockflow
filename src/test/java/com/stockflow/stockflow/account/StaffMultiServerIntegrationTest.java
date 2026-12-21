@@ -1,10 +1,17 @@
 package com.stockflow.stockflow.account;
 
+
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.stockflow.stockflow.account.security.LoginSessions;
+import com.stockflow.stockflow.account.security.AccountPrincipal;
+import com.stockflow.stockflow.account.entity.Staff;
 import com.stockflow.stockflow.StockflowApplication;
 import com.stockflow.stockflow._core.config.AuthSettings;
 import com.stockflow.stockflow.account.security.*;
+import java.util.concurrent.Future;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.CountDownLatch;
 import java.net.URI;
 import java.net.http.*;
 import java.util.UUID;
@@ -52,10 +59,10 @@ class StaffMultiServerIntegrationTest {
 
     @Test void authenticationReadsCommittedVersionOutsideTheCallersPersistenceContext() {
         long member = fixture();
-        var login = sessions.start(member, AccountRole.STAFF);
-        var changer = second.getBean(LoginSessions.class).start(member, AccountRole.STAFF);
+        LoginSessions.Login login = sessions.start(member, AccountRole.STAFF);
+        LoginSessions.Login changer = second.getBean(LoginSessions.class).start(member, AccountRole.STAFF);
         new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status -> {
-            var cached = entities.find(com.stockflow.stockflow.account.entity.Staff.class, member);
+            Staff cached = entities.find(com.stockflow.stockflow.account.entity.Staff.class, member);
             assertThat(cached.getAuthVersion()).isZero();
             second.getBean(com.stockflow.stockflow.account.service.StaffService.class)
                     .changePassword(changer.principal(), "valid-password-123", "changed-password");
@@ -67,11 +74,11 @@ class StaffMultiServerIntegrationTest {
 
     @Test void committedPasswordChangeInvalidatesAccessAndRefreshOnBothServers() throws Exception {
         long member = fixture();
-        var login = sessions.start(member, AccountRole.STAFF);
+        LoginSessions.Login login = sessions.start(member, AccountRole.STAFF);
         String token = tokens.issue(login.principal()).accessToken();
         assertThat(me(firstPort, token)).isEqualTo(200);
         assertThat(me(secondPort, token)).isEqualTo(200);
-        var other = second.getBean(LoginSessions.class).start(member, AccountRole.STAFF);
+        LoginSessions.Login other = second.getBean(LoginSessions.class).start(member, AccountRole.STAFF);
         second.getBean(com.stockflow.stockflow.account.service.StaffService.class)
                 .changePassword(other.principal(), "valid-password-123", "changed-password");
         assertThat(me(firstPort, token)).isEqualTo(401);
@@ -85,10 +92,10 @@ class StaffMultiServerIntegrationTest {
     @Test void delayedOldCredentialLoginNeverAcquiresTheNewVersion() throws Exception {
         long member = fixture();
         long verifiedVersion = jdbc.queryForObject("SELECT auth_version FROM staff WHERE id=?", Long.class, member);
-        var other = second.getBean(LoginSessions.class).start(member, AccountRole.STAFF);
+        LoginSessions.Login other = second.getBean(LoginSessions.class).start(member, AccountRole.STAFF);
         second.getBean(com.stockflow.stockflow.account.service.StaffService.class)
                 .changePassword(other.principal(), "valid-password-123", "changed-password");
-        var delayed = sessions.startStaff(member, verifiedVersion);
+        LoginSessions.Login delayed = sessions.startStaff(member, verifiedVersion);
         String token = tokens.issue(delayed.principal()).accessToken();
         assertThat(me(firstPort, token)).isEqualTo(401);
         assertThat(me(secondPort, token)).isEqualTo(401);
@@ -99,23 +106,23 @@ class StaffMultiServerIntegrationTest {
         long member = fixture();
         String loginId = jdbc.queryForObject("SELECT login_id FROM staff WHERE id=?", String.class, member);
         String hash = jdbc.queryForObject("SELECT password_hash FROM staff WHERE id=?", String.class, member);
-        var changer = second.getBean(LoginSessions.class).start(member, AccountRole.STAFF);
-        var read = new java.util.concurrent.CountDownLatch(1);
-        var release = new java.util.concurrent.CountDownLatch(1);
+        LoginSessions.Login changer = second.getBean(LoginSessions.class).start(member, AccountRole.STAFF);
+        CountDownLatch read = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
         org.mockito.Mockito.doAnswer(invocation -> {
             boolean valid = (boolean) invocation.callRealMethod();
             read.countDown();
             if (!release.await(20, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("로그인 재개 대기 시간 초과");
             return valid;
         }).when(loginPasswords).matches("valid-password-123", hash);
-        try (var worker = java.util.concurrent.Executors.newSingleThreadExecutor()) {
-            var login = worker.submit(() -> accounts.loginStaff(loginId, "valid-password-123"));
+        try (ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            Future<LoginSessions.Login> login = worker.submit(() -> accounts.loginStaff(loginId, "valid-password-123"));
             try {
                 assertThat(read.await(20, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
                 second.getBean(com.stockflow.stockflow.account.service.StaffService.class)
                         .changePassword(changer.principal(), "valid-password-123", "changed-password");
             } finally { release.countDown(); }
-            var delayed = login.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            LoginSessions.Login delayed = login.get(20, java.util.concurrent.TimeUnit.SECONDS);
             String token = tokens.issue(delayed.principal()).accessToken();
             assertThat(me(firstPort, token)).isEqualTo(401);
             assertThat(me(secondPort, token)).isEqualTo(401);
@@ -126,7 +133,7 @@ class StaffMultiServerIntegrationTest {
     @Test void ownerWithoutEntitlementNeverAllowsManagement() {
         long member = fixture();
         long owner = jdbc.queryForObject("SELECT owner_id FROM staff WHERE id=?", Long.class, member);
-        var principal = sessions.start(owner, AccountRole.OWNER).principal();
+        AccountPrincipal principal = sessions.start(owner, AccountRole.OWNER).principal();
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.resetPassword(principal, member, "changed-password"))
                 .isInstanceOfSatisfying(com.stockflow.stockflow._core.error.BusinessException.class,
                         error -> assertThat(error.code()).isEqualTo(com.stockflow.stockflow._core.error.ErrorCode.ENTITLEMENT_REQUIRED));
@@ -134,13 +141,13 @@ class StaffMultiServerIntegrationTest {
     }
 
     @Test void concurrentRefreshAndPasswordChangeCannotLeaveAValidOldLogin() throws Exception {
-        try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+        try (ExecutorService workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
             for (int iteration = 0; iteration < 10; iteration++) {
                 long member = fixture();
-                var login = sessions.start(member, AccountRole.STAFF);
-                var changer = second.getBean(LoginSessions.class).start(member, AccountRole.STAFF);
-                var gate = new java.util.concurrent.CountDownLatch(1);
-                var refreshed = workers.submit(() -> {
+                LoginSessions.Login login = sessions.start(member, AccountRole.STAFF);
+                LoginSessions.Login changer = second.getBean(LoginSessions.class).start(member, AccountRole.STAFF);
+                CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+                Future<LoginSessions.Login> refreshed = workers.submit(() -> {
                     gate.await();
                     try { return sessions.rotate(login.refreshCookie()); }
                     catch (com.stockflow.stockflow._core.error.BusinessException error) {
@@ -148,7 +155,7 @@ class StaffMultiServerIntegrationTest {
                         return null;
                     }
                 });
-                var changed = workers.submit(() -> {
+                Future<Boolean> changed = workers.submit(() -> {
                     gate.await();
                     second.getBean(com.stockflow.stockflow.account.service.StaffService.class)
                             .changePassword(changer.principal(), "valid-password-123", "changed-password");
@@ -156,7 +163,7 @@ class StaffMultiServerIntegrationTest {
                 });
                 gate.countDown();
                 assertThat(changed.get(20, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-                var result = refreshed.get(20, java.util.concurrent.TimeUnit.SECONDS);
+                LoginSessions.Login result = refreshed.get(20, java.util.concurrent.TimeUnit.SECONDS);
                 if (result != null) {
                     String token = tokens.issue(result.principal()).accessToken();
                     assertThat(me(firstPort, token)).isEqualTo(401);
@@ -170,15 +177,15 @@ class StaffMultiServerIntegrationTest {
 
     @Test void simultaneousPasswordChangesHaveOneWinnerAndOneVersionIncrement() throws Exception {
         long member = fixture();
-        var first = sessions.start(member, AccountRole.STAFF);
-        var otherSessions = second.getBean(LoginSessions.class);
-        var other = otherSessions.start(member, AccountRole.STAFF);
-        var gate = new java.util.concurrent.CountDownLatch(1);
-        try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+        LoginSessions.Login first = sessions.start(member, AccountRole.STAFF);
+        LoginSessions otherSessions = second.getBean(LoginSessions.class);
+        LoginSessions.Login other = otherSessions.start(member, AccountRole.STAFF);
+        CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        try (ExecutorService workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
             java.util.concurrent.Callable<Boolean> changeFirst = () -> change(gate,
                     second.getBean(com.stockflow.stockflow.account.service.StaffService.class), other.principal());
-            var a = workers.submit(() -> change(gate, firstService(), first.principal()));
-            var b = workers.submit(changeFirst);
+            Future<Boolean> a = workers.submit(() -> change(gate, firstService(), first.principal()));
+            Future<Boolean> b = workers.submit(changeFirst);
             gate.countDown();
             assertThat(java.util.List.of(a.get(20, java.util.concurrent.TimeUnit.SECONDS), b.get(20, java.util.concurrent.TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(true, false);

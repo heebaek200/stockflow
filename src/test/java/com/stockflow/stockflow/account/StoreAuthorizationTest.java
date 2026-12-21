@@ -1,8 +1,10 @@
 package com.stockflow.stockflow.account;
 
+
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.stockflow.stockflow.account.service.StoreAuthorization;
 import com.stockflow.stockflow._core.error.*;
 import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.account.repository.StaffAssignmentRepository;
@@ -11,6 +13,7 @@ import com.stockflow.stockflow.account.service.*;
 import com.stockflow.stockflow.store.entity.Store;
 import com.stockflow.stockflow.store.repository.StoreRepository;
 import java.util.Optional;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
@@ -21,7 +24,7 @@ class StoreAuthorizationTest {
     private final AccountPrincipal owner = new AccountPrincipal(1, AccountRole.OWNER, "test-session");
 
     @Test void missingEntitlementIntegrationRejectsOperationsButPreservesOwnerReads() {
-        var access = authorization();
+        StoreAuthorization access = authorization();
         assertThat(access.require(owner, 2, StoreAuthorization.Permission.STORE_READ))
                 .isEqualTo(new StoreAuthorization.Scope(2, 1));
         assertThatThrownBy(() -> access.require(owner, 2, StoreAuthorization.Permission.STORE_WRITE))
@@ -29,15 +32,15 @@ class StoreAuthorizationTest {
     }
 
     @Test void entitlementFailurePropagatesAndNeverReturnsAnAuthorizedScope() {
-        var unavailable = new org.springframework.dao.DataAccessResourceFailureException("검증용 조회 장애");
+        DataAccessResourceFailureException unavailable = new org.springframework.dao.DataAccessResourceFailureException("검증용 조회 장애");
         beans.addBean("entitlement", (StaffEntitlementAccess) id -> { throw unavailable; });
-        var access = authorization();
+        StoreAuthorization access = authorization();
         assertThatThrownBy(() -> access.require(owner, 2, StoreAuthorization.Permission.STORE_WRITE)).isSameAs(unavailable);
     }
 
     @Test void databaseFailurePropagatesBeforeAnyAccessIsGranted() {
-        var access = authorization();
-        var unavailable = new org.springframework.dao.DataAccessResourceFailureException("검증용 DB 장애");
+        StoreAuthorization access = authorization();
+        DataAccessResourceFailureException unavailable = new org.springframework.dao.DataAccessResourceFailureException("검증용 DB 장애");
         when(stores.findById(2L)).thenThrow(unavailable);
         assertThatThrownBy(() -> access.require(owner, 2, StoreAuthorization.Permission.STORE_READ)).isSameAs(unavailable);
     }

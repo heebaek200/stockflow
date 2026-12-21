@@ -1,5 +1,6 @@
 package com.stockflow.stockflow.recommendation;
 
+
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -7,11 +8,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.stockflow.stockflow.account.security.*;
 import com.stockflow.stockflow.inventory.repository.StockMovementRepository;
 import com.stockflow.stockflow.recommendation.service.TurnoverService;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import org.hibernate.stat.Statistics;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -116,7 +119,7 @@ class TurnoverApiIntegrationTest {
     }
 
     private void compareOpeningQuantity(long balance, long version, LocalDate fromDate, String expected) {
-        try (var entityManager=factory.createEntityManager()) {
+        try (EntityManager entityManager=factory.createEntityManager()) {
             Object nativeResult=entityManager.createNativeQuery("""
                     SELECT COALESCE(SUM(quantity_delta), 0) FROM stock_movement
                     WHERE stock_balance_id = :balanceId AND balance_version <= :version
@@ -305,7 +308,7 @@ class TurnoverApiIntegrationTest {
         movement(other,"2026-12-01","SALE",-50,null);
         turnover(principal,store,other,"2026-12-01","2026-12-03").andExpect(status().isNotFound());
         mvc.perform(get(base(store,other)+"/turnover-settings").header("Authorization",auth(principal))).andExpect(status().isNotFound());
-        var stats=factory.unwrap(SessionFactory.class).getStatistics();
+        Statistics stats=factory.unwrap(SessionFactory.class).getStatistics();
         stats.clear(); service.get(principal,store,item,"2026-12-01","2026-12-03"); long count=stats.getPrepareStatementCount();
         stats.clear(); service.get(principal,store,item,"2020-01-01","2026-12-03");
         assertThat(stats.getPrepareStatementCount()).isEqualTo(count);

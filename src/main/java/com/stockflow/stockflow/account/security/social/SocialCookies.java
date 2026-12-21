@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.account.security.social;
 
+
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import org.springframework.http.ResponseCookie;
@@ -19,7 +21,7 @@ public final class SocialCookies {
     }
     public static String read(HttpServletRequest request, String name) {
         String value = null;
-        if (request.getCookies() != null) for (var cookie : request.getCookies()) if (name.equals(cookie.getName())) {
+        if (request.getCookies() != null) for (Cookie cookie : request.getCookies()) if (name.equals(cookie.getName())) {
             if (value != null) return null;
             value = cookie.getValue();
         }

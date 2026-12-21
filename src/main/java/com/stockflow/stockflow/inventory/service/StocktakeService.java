@@ -1,5 +1,8 @@
 package com.stockflow.stockflow.inventory.service;
 
+
+import com.stockflow.stockflow.inventory.entity.Stocktake;
+import com.stockflow.stockflow.inventory.entity.StockMovement;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow._core.error.FieldErrorCode;
@@ -13,6 +16,7 @@ import com.stockflow.stockflow.inventory.dto.StocktakeRequest;
 import com.stockflow.stockflow.inventory.dto.StocktakeResponse;
 import com.stockflow.stockflow.inventory.repository.ItemRepository;
 import com.stockflow.stockflow.inventory.repository.StocktakeRepository;
+import java.time.Instant;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -20,6 +24,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,8 +58,8 @@ public class StocktakeService {
             throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
         }
 
-        var countedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        var movement = changes.applyStocktake(principal, storeId, request.itemId(),
+        Instant countedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        StockMovement movement = changes.applyStocktake(principal, storeId, request.itemId(),
                 request.expectedVersion(), request.countedQuantity(), countedAt);
 
         // POST 계약의 ID는 변동에 연결된 원본 실사 기록의 ID다.
@@ -81,7 +86,7 @@ public class StocktakeService {
         LocalDateTime fromUtc = fromDate == null ? null : dayStartUtc(fromDate);
         // 종료일 다음 날의 한국 시간 자정 미만으로 조회해 종료일 전체를 포함한다.
         LocalDateTime toUtc = toDate == null ? null : dayStartUtc(toDate.plusDays(1));
-        var result = stocktakes.findHistory(storeId, fromUtc, toUtc, itemId,
+        Page<Stocktake> result = stocktakes.findHistory(storeId, fromUtc, toUtc, itemId,
                 pagination.toPageRequest());
 
         return new StocktakeResponse.History(

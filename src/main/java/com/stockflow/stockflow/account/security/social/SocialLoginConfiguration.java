@@ -1,12 +1,15 @@
 package com.stockflow.stockflow.account.security.social;
 
+
 import com.stockflow.stockflow._core.config.AuthSettings;
 import com.stockflow.stockflow._core.config.SocialClientSettings;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.account.service.SocialAccounts;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.Map;
 import java.util.LinkedHashMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,10 +38,10 @@ import tools.jackson.databind.ObjectMapper;
 public class SocialLoginConfiguration {
     @Bean
     ClientRegistrationRepository socialClients(SocialClientSettings settings, AuthSettings auth) {
-        var values = new LinkedHashMap<String, ClientRegistration>();
+        Map<String, ClientRegistration> values = new LinkedHashMap<>();
         if (settings.google() != null && settings.google().configured()) {
-            var client = settings.google();
-            var builder = CommonOAuth2Provider.GOOGLE.getBuilder("google").clientId(client.clientId()).clientSecret(client.clientSecret())
+            SocialClientSettings.Client client = settings.google();
+            ClientRegistration.Builder builder = CommonOAuth2Provider.GOOGLE.getBuilder("google").clientId(client.clientId()).clientSecret(client.clientSecret())
                     .scope("openid", "email", "profile").redirectUri(auth.origin() + "/api/auth/social/google/callback");
             if (client.authorizationUri() != null) builder.authorizationUri(client.authorizationUri());
             if (client.tokenUri() != null) builder.tokenUri(client.tokenUri());
@@ -48,7 +51,7 @@ public class SocialLoginConfiguration {
             values.put("google", builder.build());
         }
         if (settings.naver() != null && settings.naver().configured()) {
-            var client = settings.naver();
+            SocialClientSettings.Client client = settings.naver();
             values.put("naver", ClientRegistration.withRegistrationId("naver").clientId(client.clientId()).clientSecret(client.clientSecret())
                     .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_POST).authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                     .authorizationUri(or(client.authorizationUri(), "https://nid.naver.com/oauth2.0/authorize"))
@@ -78,18 +81,18 @@ public class SocialLoginConfiguration {
         }
 
         public void configure(HttpSecurity http) throws Exception {
-            var tokenClient = new RestClientAuthorizationCodeTokenResponseClient();
+            RestClientAuthorizationCodeTokenResponseClient tokenClient = new RestClientAuthorizationCodeTokenResponseClient();
             tokenClient.addParametersConverter(grant -> {
-                var params = new LinkedMultiValueMap<String, String>();
+                MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
                 if ("naver".equals(grant.getClientRegistration().getRegistrationId())) {
                     params.set("state", grant.getAuthorizationExchange().getAuthorizationRequest().getState());
                 }
                 return params;
             });
-            var naver = new DefaultOAuth2UserService();
+            DefaultOAuth2UserService naver = new DefaultOAuth2UserService();
             naver.setAttributesConverter(request -> attributes -> {
-                var profile = SocialProfile.naver(attributes);
-                var flat = new LinkedHashMap<>(attributes); flat.put("id", profile.subject());
+                SocialProfile profile = SocialProfile.naver(attributes);
+                Map<String, Object> flat = new LinkedHashMap<>(attributes); flat.put("id", profile.subject());
                 return flat;
             });
             http.securityContext(config -> config.securityContextRepository(new NullSecurityContextRepository()))

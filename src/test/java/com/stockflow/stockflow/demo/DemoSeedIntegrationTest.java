@@ -1,8 +1,10 @@
 package com.stockflow.stockflow.demo;
 
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.stockflow.stockflow.inventory.entity.StockBalance;
 import com.stockflow.stockflow.account.dto.CurrentAccount;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.service.AccountService;
@@ -17,6 +19,7 @@ import com.stockflow.stockflow.recommendation.dto.RecommendationResponse;
 import com.stockflow.stockflow.recommendation.enums.RecommendationDataSource;
 import com.stockflow.stockflow.recommendation.service.RecommendationExecutionService;
 import com.stockflow.stockflow.recommendation.service.RecommendationSettings;
+import java.sql.ResultSet;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -176,7 +179,7 @@ class DemoSeedIntegrationTest {
                 }
                 assertThat(rejected).containsExactly("CHECK", "DROP", "CREATE", "DROP");
                 assertThat(procedureDefinition()).isEqualTo(original);
-                try (var result = sql.executeQuery("SELECT @unrelated_called, @@SESSION.transaction_read_only")) {
+                try (ResultSet result = sql.executeQuery("SELECT @unrelated_called, @@SESSION.transaction_read_only")) {
                     assertThat(result.next()).isTrue();
                     assertThat(result.getInt(1)).isZero();
                     assertThat(result.getInt(2)).isZero();
@@ -387,7 +390,7 @@ class DemoSeedIntegrationTest {
     /** 자체 이력으로 추천되는 품목까지 포함해 외부 설정과 실제 상권 자료를 대조한다. */
     private void verifyMappings() {
         assertThat(settings.itemMappings()).hasSize(73);
-        for (var mapping : settings.itemMappings()) {
+        for (RecommendationSettings.ItemMapping mapping : settings.itemMappings()) {
             assertThat(jdbc.queryForObject("""
                     SELECT COUNT(*)
                       FROM store s
@@ -404,7 +407,7 @@ class DemoSeedIntegrationTest {
     /** 로그인 파일의 행 순서와 매장 번호는 독립적이다. 각 점주와 두 점원의 실제 배정을 검증한다. */
     private void verifyAccounts(List<String> logins) {
         record Assignment(String ownerName, int firstStore, List<String> storeNames) {}
-        var assignments = List.of(
+        List<Assignment> assignments = List.of(
                 new Assignment("나루", 4, List.of("나루 골목점", "나루 본점")),
                 new Assignment("여울", 6, List.of("여울 정원점", "여울 본점")),
                 new Assignment("노을", 8, List.of("노을 테라스점", "노을 본점")),
@@ -433,11 +436,11 @@ class DemoSeedIntegrationTest {
             assertThat(context.ownerContext().activeStoreIds())
                     .isEqualTo(hasSecondStore ? List.of(firstId, firstId + 1) : List.of(firstId));
             long staffStore = n <= 5 ? firstId + 1 : firstId;
-            var viewer = accounts.current(accounts.loginStaff(row[2], row[3]).principal()).staffContext();
+            CurrentAccount.StaffContext viewer = accounts.current(accounts.loginStaff(row[2], row[3]).principal()).staffContext();
             assertThat(viewer.storeId()).isEqualTo(staffStore);
             assertThat(viewer.canViewDashboard()).isTrue();
             assertThat(viewer.canCorrectReceipt()).isFalse();
-            var corrector = accounts.current(accounts.loginStaff(row[4], row[5]).principal()).staffContext();
+            CurrentAccount.StaffContext corrector = accounts.current(accounts.loginStaff(row[4], row[5]).principal()).staffContext();
             assertThat(corrector.storeId()).isEqualTo(staffStore);
             assertThat(corrector.canViewDashboard()).isFalse();
             assertThat(corrector.canCorrectReceipt()).isTrue();
@@ -454,10 +457,10 @@ class DemoSeedIntegrationTest {
 
     /** 여울 정원점은 상권 일평균이 원두 3,304.8g, 컵 119.3개인 중형 매장이다. */
     private void verifyNewStore(AccountPrincipal owner, int store) {
-        var beans = recommend(owner, store, 1, RecommendationDataSource.AREA_REFERENCE);
+        RecommendationResponse beans = recommend(owner, store, 1, RecommendationDataSource.AREA_REFERENCE);
         recommend(owner, store, 2, RecommendationDataSource.AREA_REFERENCE);
         recommend(owner, store, 3, RecommendationDataSource.AREA_REFERENCE);
-        var cups = recommend(owner, store, 4, RecommendationDataSource.AREA_REFERENCE);
+        RecommendationResponse cups = recommend(owner, store, 4, RecommendationDataSource.AREA_REFERENCE);
         recommend(owner, store, 5, RecommendationDataSource.NONE);
         if (store != 6) {
             return;
@@ -468,7 +471,7 @@ class DemoSeedIntegrationTest {
         assertThat(beans.calculation().settings().orderMultiple()).isEqualTo(100);
         assertOrder(beans, "23133.6", "3305", "1321.92", "21150.52", 21200);
 
-        var tomorrow = recommendations.recommend(owner, 880000L + store,
+        RecommendationResponse tomorrow = recommendations.recommend(owner, 880000L + store,
                 new RecommendationRequest(beans.itemId(), SEED_DAY.plusDays(1)));
         assertThat(tomorrow.sourceType()).isEqualTo(RecommendationDataSource.AREA_REFERENCE);
         assertThat(BigDecimal.valueOf(tomorrow.calculation().currentStock())
@@ -480,25 +483,25 @@ class DemoSeedIntegrationTest {
     }
 
     private void verifyHistory(AccountPrincipal owner, int store) {
-        var beans = recommend(owner, store, 1, RecommendationDataSource.STORE_HISTORY);
+        RecommendationResponse beans = recommend(owner, store, 1, RecommendationDataSource.STORE_HISTORY);
         if (store == 7) {
             verifyHistoryOrder(880000L + store, beans);
         }
-        var nine = recommend(owner, store, 9, RecommendationDataSource.AREA_REFERENCE);
+        RecommendationResponse nine = recommend(owner, store, 9, RecommendationDataSource.AREA_REFERENCE);
         assertThat(nine.calculation().receiptCount()).isEqualTo(9);
         assertThat(nine.calculation().observedDays()).isEqualTo(7);
-        var six = recommend(owner, store, 10, RecommendationDataSource.AREA_REFERENCE);
+        RecommendationResponse six = recommend(owner, store, 10, RecommendationDataSource.AREA_REFERENCE);
         assertThat(six.calculation().receiptCount()).isEqualTo(10);
         assertThat(six.calculation().observedDays()).isEqualTo(6);
-        var seven = recommend(owner, store, 11, RecommendationDataSource.STORE_HISTORY);
+        RecommendationResponse seven = recommend(owner, store, 11, RecommendationDataSource.STORE_HISTORY);
         assertThat(seven.calculation().receiptCount()).isEqualTo(10);
         assertThat(seven.calculation().observedDays()).isEqualTo(7);
     }
 
     /** 여울 본점의 1월 2~29일에는 공휴일 없이 각 요일이 네 번씩 있어 7일 수요는 관측 합계의 1/4이다. */
     private void verifyHistoryOrder(long storeId, RecommendationResponse beans) {
-        var balance = balances.findByStore_IdAndItem_Id(storeId, beans.itemId()).orElseThrow();
-        var days = movements.findRecommendationConsumption(balance.getId(), balance.getVersion(),
+        StockBalance balance = balances.findByStore_IdAndItem_Id(storeId, beans.itemId()).orElseThrow();
+        List<StockMovementRepository.DailyConsumption> days = movements.findRecommendationConsumption(balance.getId(), balance.getVersion(),
                 MovementType.CONSUMPTION_ISSUE, SEED_DAY.minusDays(28), SEED_DAY);
         assertThat(days).hasSize(28);
         BigDecimal total = days.stream().map(StockMovementRepository.DailyConsumption::getQuantity)
@@ -524,7 +527,7 @@ class DemoSeedIntegrationTest {
     private void assertOrder(RecommendationResponse result, String coverage, String available,
                              String safety, String additional, long quantity) {
         assertThat(result.calculatedAt().toInstant()).isEqualTo(clock.instant());
-        var calculation = result.calculation();
+        RecommendationResponse.Calculation calculation = result.calculation();
         assertThat(calculation.expectedCoverageConsumption()).isEqualByComparingTo(coverage);
         assertThat(calculation.expectedAvailableStock()).isEqualByComparingTo(available);
         assertThat(calculation.safetyStock()).isEqualByComparingTo(safety);
@@ -536,18 +539,18 @@ class DemoSeedIntegrationTest {
 
     /** 나루 본점에서 실제 입고·마감 서비스를 거쳐 기존 추천을 재조회하지 않고 매번 새로 산정한다. */
     private void verifySourceTransitions(String[] login) {
-        var owner = accounts.loginOwner(login[0], login[1]).principal();
-        var beans = recommend(owner, 5, 9, RecommendationDataSource.AREA_REFERENCE);
+        AccountPrincipal owner = accounts.loginOwner(login[0], login[1]).principal();
+        RecommendationResponse beans = recommend(owner, 5, 9, RecommendationDataSource.AREA_REFERENCE);
         assertOrder(beans, "23133.6", "6609", "1321.92", "17846.52", 17900);
         receipts.create(owner, 880005L, UUID.randomUUID().toString(),
                 new StockReceiptRequest.Create(SEED_TIME, List.of(new StockReceiptRequest.Line(0, beans.itemId(), 100))));
-        var tenth = recommend(owner, 5, 9, RecommendationDataSource.STORE_HISTORY);
+        RecommendationResponse tenth = recommend(owner, 5, 9, RecommendationDataSource.STORE_HISTORY);
         assertThat(tenth.calculation().receiptCount()).isEqualTo(10);
         assertThat(tenth.calculation().observedDays()).isEqualTo(7);
         assertThat(tenth.calculation().currentStock()).isEqualTo(6709);
         assertThat(tenth.recommendedQuantity()).isEqualTo(17000L);
 
-        var syrup = recommend(owner, 5, 11, RecommendationDataSource.STORE_HISTORY);
+        RecommendationResponse syrup = recommend(owner, 5, 11, RecommendationDataSource.STORE_HISTORY);
         assertOrder(syrup, "6222", "927", "666.6429", "5961.6429", 6000);
 
         // 우유 소비가 없는 당일은 마감해도 관측 대상이 아니다. 다음 날부터 마감 여부가 표본을 바꾼다.
@@ -556,10 +559,10 @@ class DemoSeedIntegrationTest {
         usageDays.save(owner, 880005L, SEED_DAY, false);
         clock.now.set(SEED_TIME.plus(1, ChronoUnit.DAYS));
         try {
-            var nextDayOwner = accounts.loginOwner(login[0], login[1]).principal();
+            AccountPrincipal nextDayOwner = accounts.loginOwner(login[0], login[1]).principal();
             verifySixDayMilk(nextDayOwner);
             usageDays.save(nextDayOwner, 880005L, SEED_DAY, true);
-            var seventh = recommend(nextDayOwner, 5, 10, RecommendationDataSource.STORE_HISTORY);
+            RecommendationResponse seventh = recommend(nextDayOwner, 5, 10, RecommendationDataSource.STORE_HISTORY);
             assertThat(seventh.calculation().receiptCount()).isEqualTo(10);
             assertThat(seventh.calculation().observedDays()).isEqualTo(7);
             assertOrder(seventh, "36506.5714", "30239", "3042.2143", "9309.7857", 9400);
@@ -572,7 +575,7 @@ class DemoSeedIntegrationTest {
 
     /** 미마감·무소비일을 제외하면 여섯 날만 남아 흰 우유의 상권 참고량을 쓴다. */
     private void verifySixDayMilk(AccountPrincipal owner) {
-        var milk = recommend(owner, 5, 10, RecommendationDataSource.AREA_REFERENCE);
+        RecommendationResponse milk = recommend(owner, 5, 10, RecommendationDataSource.AREA_REFERENCE);
         assertThat(milk.calculation().receiptCount()).isEqualTo(10);
         assertThat(milk.calculation().observedDays()).isEqualTo(6);
         assertOrder(milk, "45360", "30239", "3780", "18901", 19000);
@@ -581,8 +584,8 @@ class DemoSeedIntegrationTest {
     private RecommendationResponse recommend(AccountPrincipal owner, int store, int code,
                                               RecommendationDataSource expected) {
         long item = 880000L + store * 100L + code;
-        var request = new RecommendationRequest(item, LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul"))));
-        var result = recommendations.recommend(owner, 880000L + store, request);
+        RecommendationRequest request = new RecommendationRequest(item, LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul"))));
+        RecommendationResponse result = recommendations.recommend(owner, 880000L + store, request);
         assertThat(result.sourceType()).as("item %s", item).isEqualTo(expected);
         if (expected == RecommendationDataSource.NONE) {
             assertThat(result.recommendedQuantity()).isNull();

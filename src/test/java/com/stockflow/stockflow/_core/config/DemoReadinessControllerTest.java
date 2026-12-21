@@ -1,5 +1,7 @@
 package com.stockflow.stockflow._core.config;
 
+
+import org.springframework.http.ResponseEntity;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.RedisCallback;
@@ -40,7 +42,7 @@ class DemoReadinessControllerTest {
         when(jdbc.queryForObject("SELECT 1", Integer.class)).thenReturn(1);
         when(redis.execute(org.mockito.ArgumentMatchers.<RedisCallback<String>>any()))
                 .thenThrow(new IllegalStateException("connection unavailable"));
-        var response = controller.ready();
+        ResponseEntity<Void> response = controller.ready();
         assertEquals(503, response.getStatusCode().value());
         assertNull(response.getBody());
     }

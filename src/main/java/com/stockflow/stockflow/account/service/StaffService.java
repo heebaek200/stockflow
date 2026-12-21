@@ -1,5 +1,8 @@
 package com.stockflow.stockflow.account.service;
 
+
+import tools.jackson.databind.JsonNode;
+import com.stockflow.stockflow.store.entity.Store;
 import com.stockflow.stockflow._core.error.*;
 import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.dto.StaffRequests.*;
@@ -9,6 +12,7 @@ import com.stockflow.stockflow.account.security.*;
 import com.stockflow.stockflow.store.repository.StoreRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
+import org.springframework.data.domain.Page;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -60,7 +64,7 @@ public class StaffService {
 
     private Created createInTransaction(AccountPrincipal principal, Create request) {
         Owner owner = manager(principal);
-        var store = stores.findById(request.storeId())
+        Store store = stores.findById(request.storeId())
                 .filter(value -> value.getOwner().getId().equals(owner.getId()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         validatePassword(request.password(), "password");
@@ -89,7 +93,7 @@ public class StaffService {
         if (storeId != null && stores.findByIdAndOwnerId(storeId, principal.accountId()).isEmpty()) {
             throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
         }
-        var result = assignments.findOwnedPage(principal.accountId(), storeId,
+        Page<StaffAssignment> result = assignments.findOwnedPage(principal.accountId(), storeId,
                 pagination.toPageRequest());
         return new StaffPage(result.getContent().stream().map(StaffService::view).toList(), pagination.page(), pagination.size(), result.getTotalElements());
     }
@@ -102,7 +106,7 @@ public class StaffService {
         if (assignment.getDeletedAt() != null) throw new BusinessException(ErrorCode.CONFLICT);
         if (assignment.getCanViewDashboard() != request.canViewDashboard().booleanValue()
                 || assignment.getCanCorrectReceipt() != request.canCorrectReceipt().booleanValue()) {
-            var before = assignment.permissions();
+            JsonNode before = assignment.permissions();
             assignment.changePermissions(request.canViewDashboard(), request.canCorrectReceipt());
             events.save(StaffAssignmentEvent.record(assignment, owner, now(), before));
         }
@@ -115,7 +119,7 @@ public class StaffService {
         Owner owner = manager(principal);
         StaffAssignment assignment = ownedAssignment(id, owner.getId());
         if (assignment.getDeletedAt() == null) {
-            var before = assignment.permissions();
+            JsonNode before = assignment.permissions();
             LocalDateTime now = now();
             assignment.delete(now);
             events.save(StaffAssignmentEvent.record(assignment, owner, now, before));
@@ -128,7 +132,7 @@ public class StaffService {
         Owner owner = manager(principal);
         StaffAssignment assignment = ownedAssignment(id, owner.getId());
         if (assignment.getDeletedAt() == null) throw new BusinessException(ErrorCode.CONFLICT);
-        var before = assignment.permissions();
+        JsonNode before = assignment.permissions();
         assignment.restore(request.canViewDashboard(), request.canCorrectReceipt());
         events.save(StaffAssignmentEvent.record(assignment, owner, now(), before));
         return view(assignment);
@@ -179,7 +183,7 @@ public class StaffService {
         }
         LocalDateTime now = now();
         if (assignment.getDeletedAt() == null) {
-            var before = assignment.permissions();
+            JsonNode before = assignment.permissions();
             assignment.delete(now);
             events.save(StaffAssignmentEvent.record(assignment, owner, now, before));
         }

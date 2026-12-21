@@ -1,5 +1,6 @@
 package com.stockflow.stockflow.notification;
 
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -28,6 +29,8 @@ import com.stockflow.stockflow.notification.service.StockAlertProcessor;
 import com.stockflow.stockflow.notification.service.StockAlertScheduleService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.time.LocalTime;
+import java.time.LocalDate;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -374,7 +377,7 @@ class NotificationScheduleProcessorIntegrationTest {
     @Test
     void committedNotificationEventSendsEmailAndRecordsSentState() {
         StockFixture fixture = createStockFixture(2, 5L, null, true, true);
-        var businessDate = NOW.atZone(BUSINESS_ZONE).toLocalDate();
+        LocalDate businessDate = NOW.atZone(BUSINESS_ZONE).toLocalDate();
         String eventKey = "stock:" + fixture.storeId() + ":item:" + fixture.itemId()
                 + ":STOCK_SHORTAGE:" + businessDate;
 
@@ -459,7 +462,7 @@ class NotificationScheduleProcessorIntegrationTest {
     }
 
     private StockAlertCandidate findStockCandidate(StockFixture fixture) {
-        var nowKorea = NOW.atZone(BUSINESS_ZONE).toLocalTime();
+        LocalTime nowKorea = NOW.atZone(BUSINESS_ZONE).toLocalTime();
         int currentMinute = nowKorea.toSecondOfDay() / 60;
         List<StockAlertCandidate> candidates = balances.findStockAlertsDueBefore(currentMinute);
         return candidates.stream()

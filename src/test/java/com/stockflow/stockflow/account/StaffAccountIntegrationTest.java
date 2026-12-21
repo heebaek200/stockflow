@@ -1,12 +1,19 @@
 package com.stockflow.stockflow.account;
 
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import jakarta.servlet.http.Cookie;
+import com.stockflow.stockflow.account.security.LoginSessions;
 import com.stockflow.stockflow._core.config.AuthSettings;
 import com.stockflow.stockflow.account.security.*;
+import java.util.concurrent.Future;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.CountDownLatch;
 import java.util.UUID;
+import org.springframework.test.web.servlet.MvcResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** 전용 MySQL·Redis에서 점원 계정의 공개 API 계약을 검증한다. */
@@ -56,9 +64,9 @@ class StaffAccountIntegrationTest {
         long store = jdbc.queryForObject("SELECT store_id FROM staff_assignment WHERE staff_id=?", Long.class, member);
         String loginId = jdbc.queryForObject("SELECT login_id FROM staff WHERE id=?", String.class, member);
         String manager = ownerToken(owner);
-        var login = loginResult(loginId, PASSWORD);
+        MvcResult login = loginResult(loginId, PASSWORD);
         String access = json.readTree(login.getResponse().getContentAsString()).get("data").get("accessToken").asString();
-        var refresh = login.getResponse().getCookie("stockflow_refresh");
+        Cookie refresh = login.getResponse().getCookie("stockflow_refresh");
         mvc.perform(get("/api/issue27-test/stores/" + store).header("Authorization", "Bearer " + access)).andExpect(status().isOk());
         if (state.equals("미구매")) jdbc.update("DELETE FROM entitlement WHERE owner_id=?", owner);
         if (state.equals("만료")) jdbc.update("UPDATE entitlement SET expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE owner_id=?", owner);
@@ -93,9 +101,9 @@ class StaffAccountIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM staff_assignment_event e JOIN staff_assignment a ON a.id=e.assignment_id WHERE a.staff_id=?", Long.class, member)).isZero();
         assertThat(jdbc.queryForObject("SELECT auth_version FROM staff WHERE id=? AND deleted_at IS NULL", Long.class, member)).isZero();
         assertThat(passwords.matches(PASSWORD, jdbc.queryForObject("SELECT password_hash FROM staff WHERE id=?", String.class, member))).isTrue();
-        var renewed = mvc.perform(post("/api/auth/refresh").header("Origin", authSettings.origin().toString()).cookie(refresh))
+        MvcResult renewed = mvc.perform(post("/api/auth/refresh").header("Origin", authSettings.origin().toString()).cookie(refresh))
                 .andExpect(status().isOk()).andReturn();
-        var renewedRefresh = renewed.getResponse().getCookie("stockflow_refresh");
+        Cookie renewedRefresh = renewed.getResponse().getCookie("stockflow_refresh");
         login(loginId, PASSWORD);
         mvc.perform(put("/api/staff/me/password").header("Authorization", "Bearer " + access)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -149,8 +157,8 @@ class StaffAccountIntegrationTest {
         long owner = owner();
         long member = member(owner);
         String loginId = jdbc.queryForObject("SELECT login_id FROM staff WHERE id=?", String.class, member);
-        var first = login(loginId, PASSWORD);
-        var second = login(loginId, PASSWORD);
+        JsonNode first = login(loginId, PASSWORD);
+        JsonNode second = login(loginId, PASSWORD);
         String access = first.get("accessToken").asString();
         mvc.perform(put("/api/staff/me/password").header("Authorization", "Bearer " + access)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"currentPassword\":\"wrong\",\"newPassword\":\"changed-password\"}"))
@@ -173,18 +181,18 @@ class StaffAccountIntegrationTest {
         long member = member(owner);
         String ownerToken = ownerToken(owner);
         String loginId = jdbc.queryForObject("SELECT login_id FROM staff WHERE id=?", String.class, member);
-        var previousLogin = loginResult(loginId, PASSWORD);
+        MvcResult previousLogin = loginResult(loginId, PASSWORD);
         String previous = json.readTree(previousLogin.getResponse().getContentAsString()).get("data").get("accessToken").asString();
-        var previousRefresh = previousLogin.getResponse().getCookie("stockflow_refresh");
+        Cookie previousRefresh = previousLogin.getResponse().getCookie("stockflow_refresh");
         assertThat(previousRefresh).isNotNull();
         mvc.perform(put("/api/staff/" + member + "/password").header("Authorization", "Bearer " + ownerToken)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"newPassword\":\"reset-password\"}"))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + previous)).andExpect(status().isUnauthorized());
         assertRefreshRejected(previousRefresh);
-        var latestLogin = loginResult(loginId, "reset-password");
+        MvcResult latestLogin = loginResult(loginId, "reset-password");
         String latest = json.readTree(latestLogin.getResponse().getContentAsString()).get("data").get("accessToken").asString();
-        var latestRefresh = latestLogin.getResponse().getCookie("stockflow_refresh");
+        Cookie latestRefresh = latestLogin.getResponse().getCookie("stockflow_refresh");
         assertThat(latestRefresh).isNotNull();
         long assignment = jdbc.queryForObject("SELECT id FROM staff_assignment WHERE staff_id=?", Long.class, member);
         jdbc.update("INSERT INTO staff_assignment_event(assignment_id,occurred_at,actor_type,actor_staff_id,current_permissions) VALUES (?,UTC_TIMESTAMP(6),'STAFF',?,JSON_OBJECT('assignmentActive',true,'canViewDashboard',true,'canCorrectReceipt',false))", assignment, member);
@@ -248,15 +256,15 @@ class StaffAccountIntegrationTest {
     @Test void rollbackKeepsPasswordVersionAndBothTokensValid() throws Exception {
         long owner = owner();
         long member = member(owner);
-        var login = sessions.start(member, AccountRole.STAFF);
-        var manager = sessions.start(owner, AccountRole.OWNER);
+        LoginSessions.Login login = sessions.start(member, AccountRole.STAFF);
+        LoginSessions.Login manager = sessions.start(owner, AccountRole.OWNER);
         new org.springframework.transaction.support.TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             staffService.resetPassword(manager.principal(), member, "rolled-back-password");
             status.setRollbackOnly();
         });
         assertThat(jdbc.queryForObject("SELECT auth_version FROM staff WHERE id=?", Long.class, member)).isZero();
         assertThat(sessions.isActive(login.principal(), false)).isTrue();
-        var rotated = sessions.rotate(login.refreshCookie());
+        LoginSessions.Login rotated = sessions.rotate(login.refreshCookie());
         assertThat(sessions.isActive(rotated.principal(), false)).isTrue();
         String hash = jdbc.queryForObject("SELECT password_hash FROM staff WHERE id=?", String.class, member);
         assertThat(passwords.matches(PASSWORD, hash)).isTrue();
@@ -265,8 +273,8 @@ class StaffAccountIntegrationTest {
     @Test void deletionRollbackKeepsAssignmentHistoryAndAuthentication() throws Exception {
         long owner = owner();
         long member = member(owner);
-        var login = sessions.start(member, AccountRole.STAFF);
-        var manager = sessions.start(owner, AccountRole.OWNER);
+        LoginSessions.Login login = sessions.start(member, AccountRole.STAFF);
+        LoginSessions.Login manager = sessions.start(owner, AccountRole.OWNER);
         new org.springframework.transaction.support.TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             staffService.delete(manager.principal(), member);
             status.setRollbackOnly();
@@ -279,7 +287,7 @@ class StaffAccountIntegrationTest {
 
     @Test void missingLegacyVersionAndDatabaseFailureNeverAuthorizeStaff() throws Exception {
         long member = member(owner());
-        var login = sessions.start(member, AccountRole.STAFF);
+        LoginSessions.Login login = sessions.start(member, AccountRole.STAFF);
         String token = tokens.issue(login.principal()).accessToken();
         org.mockito.Mockito.doThrow(new org.springframework.dao.DataAccessResourceFailureException("injected DB failure"))
                 .when(authentication).currentVersion(member);
@@ -293,7 +301,7 @@ class StaffAccountIntegrationTest {
         mvc.perform(post("/api/auth/refresh").header("Origin", authSettings.origin().toString())
                 .cookie(new jakarta.servlet.http.Cookie("stockflow_refresh", login.refreshCookie())))
                 .andExpect(status().isOk());
-        var legacy = sessions.start(member, AccountRole.STAFF);
+        LoginSessions.Login legacy = sessions.start(member, AccountRole.STAFF);
         redis.opsForHash().delete("stockflow:login:" + legacy.principal().sessionId(), "authVersion");
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + tokens.issue(legacy.principal()).accessToken()))
                 .andExpect(status().isUnauthorized());
@@ -305,8 +313,8 @@ class StaffAccountIntegrationTest {
     @Test void redisFailureIsClosedAndCommittedResetDoesNotDependOnRedisCleanup() throws Exception {
         long owner = owner();
         long member = member(owner);
-        var login = sessions.start(member, AccountRole.STAFF);
-        var manager = sessions.start(owner, AccountRole.OWNER);
+        LoginSessions.Login login = sessions.start(member, AccountRole.STAFF);
+        LoginSessions.Login manager = sessions.start(owner, AccountRole.OWNER);
         String token = tokens.issue(login.principal()).accessToken();
         org.mockito.Mockito.doThrow(new org.springframework.data.redis.RedisConnectionFailureException("injected Redis failure"))
                 .when(redis).execute(org.mockito.ArgumentMatchers.<org.springframework.data.redis.core.script.RedisScript<Long>>any(),
@@ -353,8 +361,8 @@ class StaffAccountIntegrationTest {
         long store = store(owner);
         String login = "race-" + UUID.randomUUID();
         String token = ownerToken(owner);
-        var gate = new java.util.concurrent.CountDownLatch(1);
-        var verified = new java.util.concurrent.CountDownLatch(2);
+        CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch verified = new java.util.concurrent.CountDownLatch(2);
         org.mockito.Mockito.doAnswer(invocation -> {
             Object hash = invocation.callRealMethod();
             verified.countDown();
@@ -367,9 +375,9 @@ class StaffAccountIntegrationTest {
             gate.await();
             return create(token, store, login, PASSWORD).andReturn().getResponse().getStatus();
         };
-        try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var a = workers.submit(attempt);
-            var b = workers.submit(attempt);
+        try (ExecutorService workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            Future<Integer> a = workers.submit(attempt);
+            Future<Integer> b = workers.submit(attempt);
             gate.countDown();
             assertThat(java.util.List.of(a.get(20, java.util.concurrent.TimeUnit.SECONDS), b.get(20, java.util.concurrent.TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(201, 409);
