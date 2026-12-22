@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fetchAllPages, changeAssignment, assignmentFailure } from '../src/pages/staff/staffManagement.js'
+import { changeAssignment, assignmentFailure } from '../src/pages/staff/staffManagement.js'
+import { fetchAllPages } from '../src/utils/pagination.js'
 import { ownerAccessPath } from '../src/app/routes.js'
 
 test('점원 관리 경로는 점주에게만 허용한다', () => {

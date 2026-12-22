@@ -20,14 +20,16 @@ const { BillingPage } = await vite.ssrLoadModule('/src/pages/billing/BillingPage
 const { signIn } = await vite.ssrLoadModule('/src/auth/session.js')
 test.after(async () => { await vite.close(); dom.window.close() })
 
-for (const [total, expected] of [[0, '0 / 0'], [21, '1 / 2'], [429496741, '1 / 21474837']]) {
+for (const [total, expected] of [[0, '0 / 0'], [21, '1 / 2'], [429496741, '1 / 21474837'], [9223372036854775807n, '1 / 21474837']]) {
   test(`결제 ${total}건의 조회 가능한 전체 페이지 수를 표시한다`, async context => {
     const account = { accountId: 1, role: 'OWNER' }
     const token = Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')
     context.mock.method(globalThis, 'fetch', async url => {
       if (url === '/api/auth/owners/login') return Response.json({ data: { accessToken: `test.${token}.test`, expiresIn: 900 } })
       if (url === '/api/auth/me') return Response.json({ data: account })
-      if (url.startsWith('/api/payments?')) return Response.json({ data: { items: [], page: 0, size: 20, totalElements: total } })
+      if (url.startsWith('/api/payments?')) return Response.json({
+        data: { items: [], page: 0, size: 20, totalElements: JSON.rawJSON(String(total)) },
+      })
       if (url === '/api/entitlements/current') return Response.json({ data: null })
       throw new Error(`Unexpected request: ${url}`)
     })
@@ -42,6 +44,52 @@ for (const [total, expected] of [[0, '0 / 0'], [21, '1 / 2'], [429496741, '1 / 2
     }
   })
 }
+
+test('이용권 조회 실패 후 재시도 중에는 이전 상태 대신 확인 중을 표시한다', async context => {
+  const account = { accountId: 1, role: 'OWNER' }
+  const token = Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')
+  let entitlementReads = 0
+  let completeRetry
+  context.mock.method(globalThis, 'fetch', async url => {
+    if (url === '/api/auth/owners/login') return Response.json({ data: { accessToken: `test.${token}.test`, expiresIn: 900 } })
+    if (url === '/api/auth/me') return Response.json({ data: account })
+    if (url.startsWith('/api/payments?')) return Response.json({ data: { items: [], page: 0, size: 20, totalElements: 0 } })
+    if (url === '/api/entitlements/current') {
+      entitlementReads++
+      if (entitlementReads === 1) {
+        return Response.json({ data: { state: 'ACTIVE', finalExpiresAt: '2026-12-22T00:00:00Z' } })
+      }
+      if (entitlementReads === 2) {
+        return Response.json({ code: 'INTERNAL_ERROR', message: '조회 실패' }, { status: 500 })
+      }
+      return new Promise(resolve => {
+        completeRetry = () => resolve(Response.json({ data: { state: 'INACTIVE' } }))
+      })
+    }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+
+  await signIn('owner', {})
+  const root = createRoot(document.getElementById('root'))
+  const summary = () => document.querySelector('.billing-summary')
+  const refresh = () => act(async () => document.querySelector('.billing-history button').click())
+  try {
+    await act(async () => root.render(React.createElement(BillingPage, { account })))
+    assert.equal(summary().querySelector('.billing-value strong').textContent, '이용 중')
+
+    await refresh()
+    assert.match(summary().textContent, /이용권 정보를 불러오지 못했습니다/)
+    await refresh()
+    assert.equal(entitlementReads, 3)
+    assert.match(summary().textContent, /이용권을 확인하는 중입니다/)
+    assert.equal(summary().querySelector('.billing-value'), null)
+
+    await act(async () => completeRetry())
+    assert.equal(summary().querySelector('.billing-value strong').textContent, '만료')
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
 
 test('Strict Mode에서 취소된 결제 반환 조회를 다시 실행한다', async context => {
   const account = { accountId: 1, role: 'OWNER' }

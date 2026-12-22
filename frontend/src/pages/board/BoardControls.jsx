@@ -4,7 +4,8 @@ import { Button } from '../../components/ui/Button.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
-import { lastPage, stripText } from './board.js'
+import { stripText } from './board.js'
+import { Pagination } from '../../components/ui/Pagination.jsx'
 
 export const fieldStyle = 'block field font-normal'
 export const actions = 'board-actions'
@@ -27,7 +28,12 @@ export function useRead(load) {
     return request.cancel
   }, [request])
 
-  if (state.status === 'success' && state.data) {
+  return boardReadState(state, () => retry(value => value + 1))
+}
+
+/** 글 상세와 페이지 목록에 동일한 조회 및 재시도 안내를 표시한다. */
+export function boardReadState(state, retry) {
+  if (state.data) {
     return { data: state.data, status: null }
   }
 
@@ -40,7 +46,7 @@ export function useRead(load) {
                 : (
                     <>
                       <FormError error={state.error} />
-                      <Button secondary onClick={() => retry(value => value + 1)}>
+                      <Button secondary onClick={retry}>
                         다시 조회
                       </Button>
                     </>
@@ -88,13 +94,9 @@ export function useChange({ redirect = false } = {}) {
 
 /** 서버 응답을 기준으로 이전·다음 페이지 이동을 제공한다. */
 export function Pager({ data, move, disabled }) {
-  const last = lastPage(data)
-  if (!last && !data.page) return null
-  return <nav aria-label="페이지 이동" className="flex items-center justify-center gap-4 text-sm">
-    <Button secondary disabled={disabled || !data.page} onClick={() => move(data.page - 1)}>이전</Button>
-    <span aria-current="page">{data.page + 1} / {last + 1}</span>
-    <Button secondary disabled={disabled || data.page >= last} onClick={() => move(data.page + 1)}>다음</Button>
-  </nav>
+  return <Pagination result={data} onPage={move} disabled={disabled} label="페이지 이동"
+    className="flex items-center justify-center gap-4 text-sm"
+    renderPage={({ page, totalPages }) => <span aria-current="page">{page + 1} / {Math.max(1, totalPages)}</span>} />
 }
 
 /** 공개 이름을 일반 텍스트로 표시하고 작성 시각을 한국 시간으로 출력한다. */

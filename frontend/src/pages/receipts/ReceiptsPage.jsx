@@ -11,24 +11,17 @@ import {canRecordInventory} from '../inventory/inventoryEntry.js'
 import {formatAmount, unitLabels} from '../items/itemDisplay.js'
 import {ReceiptCreateForm} from './ReceiptCreateForm.jsx'
 import {ReceiptHistory} from './ReceiptHistory.jsx'
-import {assertAllPagesAccessible} from '../../utils/pagination.js'
+import {fetchAllPages} from '../../utils/pagination.js'
+import {usePagedList} from '../../hooks/usePagedList.js'
 
-const pageSize = 20
-const catalogPageSize = 100
 const accessCodes = ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND']
 
 /** 점포의 실입고 등록과 이력 조회를 연결하고, 조회 범위와 등록 권한을 구분한다. */
 export function ReceiptsPage({account, storeId, onApiError}) {
     const attemptStorageKey = `stockflow.receipt-attempt:${account?.role}:${account?.accountId}:${storeId}`
-    const [query, setQuery] = useState({page: 0, filters: {}})
-    const [listRevision, setListRevision] = useState(0)
-    const listRequest = useMemo(() => createLatestRequest(
-        signal => listReceipts(storeId, {...query.filters, page: query.page, size: pageSize, signal}),
-        {initialStatus: 'loading', isEmpty: result => result.items.length === 0},
-    ), [storeId, query, listRevision])
-    const listState = useSyncExternalStore(listRequest.subscribe, listRequest.getSnapshot, listRequest.getSnapshot)
-    const listing = {loading: listState.pending, error: listState.error ?? undefined,
-        result: listState.data ?? undefined, filteredItemId: query.filters.itemId}
+    const loadList = useCallback(({filters, ...paging}) => listReceipts(storeId, {...filters, ...paging}), [storeId])
+    const list = usePagedList(loadList)
+    const listing = {...list, loading: list.pending, filteredItemId: list.filters?.itemId}
     const [selected, setSelected] = useState()
     const [detailRevision, setDetailRevision] = useState(0)
     const detailRequest = useMemo(() => createLatestRequest(
@@ -38,16 +31,10 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     const detailState = useSyncExternalStore(detailRequest.subscribe, detailRequest.getSnapshot, detailRequest.getSnapshot)
     const detail = {loading: detailState.pending, error: detailState.error ?? undefined, result: detailState.data ?? undefined}
     const [catalogRetry, setCatalogRetry] = useState(0)
-    const catalogRequest = useMemo(() => createLatestRequest(async signal => {
-        const items = []
-        for (let page = 0; ; page += 1) {
-            const result = await listItems(storeId, {page, size: catalogPageSize, signal})
-            assertAllPagesAccessible(result.totalElements, catalogPageSize)
-            items.push(...result.items)
-            if (result.items.length === 0
-                || BigInt(page + 1) * BigInt(catalogPageSize) >= BigInt(result.totalElements)) return items
-        }
-    }, {initialStatus: 'loading', isEmpty: items => items.length === 0}), [storeId, catalogRetry])
+    const catalogRequest = useMemo(() => createLatestRequest(
+        signal => fetchAllPages(paging => listItems(storeId, paging), {}, signal),
+        {initialStatus: 'loading', isEmpty: items => items.length === 0},
+    ), [storeId, catalogRetry])
     const catalogState = useSyncExternalStore(catalogRequest.subscribe, catalogRequest.getSnapshot, catalogRequest.getSnapshot)
     const catalog = {loading: catalogState.pending, error: catalogState.error, items: catalogState.data ?? undefined}
     const [createdStocks, setCreatedStocks] = useState()
@@ -121,12 +108,8 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     }, [catalogRequest, reportReadError])
 
     useEffect(() => {
-        void listRequest.load().then(() => {
-            const state = listRequest.getSnapshot()
-            if (state.status === 'error') void reportReadError(state.error, true)
-        })
-        return listRequest.cancel
-    }, [listRequest, reportReadError])
+        if (list.error) void reportReadError(list.error, true)
+    }, [list.error, reportReadError])
 
     useEffect(() => {
         if (!selected) return undefined
@@ -151,7 +134,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
             receiptDetailRequestRef.current += 1
             setMutationStocks(result.stocks ?? [])
         }
-        setQuery(current => ({...current}))
+        list.refresh()
         if (selectedReceiptIdRef.current === String(receiptId)) {
             setSelected(current => String(current?.id ?? '') === String(receiptId)
                 ? {...current, reload: (current.reload ?? 0) + 1} : current)
@@ -181,7 +164,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         detailRequest.setData(current)
         setMutationStocks(stocks)
         setStockRefreshToken(value => value + 1)
-        setQuery(value => ({...value}))
+        list.refresh()
     }
 
     async function correctLine(receiptId, lineId, body) {
@@ -199,13 +182,13 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     function search(filters) {
         selectedReceiptIdRef.current = ''
         setSelected(undefined)
-        setQuery({page: 0, filters})
+        list.setFilters(filters)
     }
 
     function changePage(page) {
         selectedReceiptIdRef.current = ''
         setSelected(undefined)
-        setQuery(current => ({...current, page}))
+        list.setPage(page)
     }
 
     /** 새 입고에는 새 키를 발급하고, 응답이 없으면 원본 입력과 키를 보존한다. */
@@ -278,7 +261,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         setStockRefreshToken(value => value + 1)
         setStockMessage('실입고를 저장했습니다.')
         selectReceipt(created.id)
-        setQuery(current => ({...current, page: 0}))
+        list.refresh(0)
     }
 
     if (account?.role === 'OWNER' && accessCodes.includes(listing.error?.code)) {
@@ -295,9 +278,9 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         setSelected(id == null ? undefined : {id})
     }
 
-    const history = <ReceiptHistory items={items} page={query.page} listing={listing} detail={detail}
+    const history = <ReceiptHistory items={items} page={list.page} listing={listing} detail={detail}
         selectedId={selected?.id} onSearch={search} onPageChange={changePage} onSelect={selectReceipt}
-        onRetry={() => setQuery(current => ({...current}))} canCorrect={canCorrect} canCancel={canCancel}
+        onRetry={list.retry} canCorrect={canCorrect} canCancel={canCancel}
         stocks={mutationStocks} onCorrectLine={correctLine} onCancelReceipt={cancelWholeReceipt}
         onRefreshDetail={refreshReceiptDetail} recentRevisionReason={recentRevisionReason} />
 

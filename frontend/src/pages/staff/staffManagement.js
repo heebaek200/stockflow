@@ -1,16 +1,3 @@
-import { assertAllPagesAccessible } from '../../utils/pagination.js'
-
-/** 소유 점포와 점원 목록을 API의 페이지 계약에 따라 끝까지 조회한다. */
-export async function fetchAllPages(fetchPage, filter = {}, signal) {
-  const first = await fetchPage({ ...filter, page: 0, size: 100, signal })
-  let items = first.items ?? []
-  assertAllPagesAccessible(first.totalElements ?? items.length, first.size || 100)
-  const pages = Math.ceil((first.totalElements ?? items.length) / (first.size || 100))
-  for (let page = 1; page < pages; page++) {
-    items = items.concat((await fetchPage({ ...filter, page, size: first.size || 100, signal })).items ?? [])
-  }
-  return items
-}
 
 export function assignmentFailure(error) {
   if (error.code === 'ENTITLEMENT_REQUIRED') return new Error('이용권이 만료되었거나 유효하지 않습니다. 이용권을 확인해 주세요.')

@@ -8,9 +8,10 @@ import { useDeleteConfirmation } from '../../components/ui/Dialogs.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { AccessErrorPage } from '../AccessErrorPage.jsx'
-import { categories, lastPage, listContext, validateBoardInput } from './board.js'
-import { actions, Author, ContentField, Disclosure, fieldStyle, Pager, useChange, useRead } from './BoardControls.jsx'
+import { categories, listContext, validateBoardInput } from './board.js'
+import { actions, Author, boardReadState, ContentField, Disclosure, fieldStyle, Pager, useChange, useRead } from './BoardControls.jsx'
 import { Comments } from './Comments.jsx'
+import { usePageRead } from '../../hooks/usePagedList.js'
 
 const ownerContext = { api: ownerBoard, categories, base: '/owner-posts', title: '점주 게시판', requireOwner: true }
 
@@ -39,11 +40,17 @@ function Denied({ account }) {
 function PostList({ list, board }) {
   const [field, setField] = useState(list.field)
   const [error, setError] = useState()
-  const load = useCallback(signal => board.api.list(list.query, { signal }), [list.query, board.api])
-  const { data, status } = useRead(load)
-  const correction = data && data.page > lastPage(data) ? list.href('', lastPage(data)) : null
+  const load = useCallback(({ page, signal }) => {
+    const query = new URLSearchParams(list.query)
+    query.set('page', page)
+    return board.api.list(query.toString(), { signal })
+  }, [list.query, board.api])
+  const result = usePageRead(load, { page: list.page })
+  const { data, status } = boardReadState(result, result.retry)
+  const correction = data && data.page !== list.page ? list.href('', data.page) : null
+  const current = correction ? listContext(new URL(correction, location.origin).search, board.base) : list
   useEffect(() => {
-    if (correction) location.replace(correction)
+    if (correction) history.replaceState(history.state, '', correction)
   }, [correction])
 
   function search(event) {
@@ -57,7 +64,7 @@ function PostList({ list, board }) {
   return <>
     <div className="board-bar">
       <h1 className="page-title">{board.title}</h1>
-      <a href={list.href('/new')} className="action action-primary"><Icon name="edit" size={16} />글쓰기</a>
+      <a href={current.href('/new')} className="action action-primary"><Icon name="edit" size={16} />글쓰기</a>
     </div>
     <EntryCard className="board-list" icon={board.storeName ? 'store' : 'people'} heading={scope}
       tools={<form role="search" aria-label="게시글 검색" onSubmit={search} className="board-search">
@@ -73,7 +80,7 @@ function PostList({ list, board }) {
       </form>}>
       <StatusMessage error>{error}</StatusMessage>
       {status}
-      {data && !correction && <>
+      {data && <>
         <div className="board-summary">
           <span>{list.keyword ? '검색 결과' : '전체'} <strong>{data.totalElements}건</strong> · 최신순</span>
           {list.keyword && <a href={board.base}><Icon name="refresh" size={14} />전체 보기</a>}
@@ -81,7 +88,7 @@ function PostList({ list, board }) {
         {!data.items.length ? <StatusMessage kind="empty">{list.keyword ? '검색 결과가 없습니다.' : '아직 등록된 글이 없습니다.'}</StatusMessage>
           : <ul className="board-rows">
             {data.items.map(item => <li key={item.id}>
-              <a href={list.href('/' + item.id)}>
+              <a href={current.href('/' + item.id)}>
                 <Category post={item} categories={board.categories} />
                 <span className="grid min-w-0 gap-1">
                   <strong className="whitespace-pre-wrap">{item.title}</strong>
@@ -91,7 +98,7 @@ function PostList({ list, board }) {
               </a>
             </li>)}
           </ul>}
-        {data.items.length > 0 && <Pager data={data} move={page => location.assign(list.href('', page))} />}
+        {data.items.length > 0 && <Pager data={data} move={page => location.assign(current.href('', page))} />}
       </>}
     </EntryCard>
   </>

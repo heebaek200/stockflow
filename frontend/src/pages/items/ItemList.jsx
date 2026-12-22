@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Button } from '../../components/ui/Button.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { Pager } from '../board/BoardControls.jsx'
-import { lastPage } from '../board/board.js'
+import { pageInfo } from '../../utils/pagination.js'
+import { useListQuery } from '../../hooks/usePagedList.js'
 import { ItemGlyph } from './ItemGlyph.jsx'
 import { formatAmount, kindLabels, stockLabels, inventorySummary } from './itemDisplay.js'
 
@@ -99,27 +100,21 @@ function ItemTable({ rows, owner, onSelect }) {
 /** 현재고 갱신이나 삭제로 마지막 페이지가 사라져도 선택 가능한 목록을 유지한다. */
 export function ItemList({ catalog, owner, onSelect, initialState = '' }) {
     const { items, stocks, error, reload } = catalog
-    const [filters, setFilters] = useState({ ...emptyFilters, state: initialState })
-    const [page, setPage] = useState(0)
+    const { filters, setFilters, page, setPage } = useListQuery({ ...emptyFilters, state: initialState })
     const { rows, counts } = useMemo(() => inventorySummary(items, stocks), [items, stocks])
     const term = filters.term.trim().toLowerCase()
     const matches = rows.filter(({ item, state }) => (!term || item.name.toLowerCase().includes(term))
         && (!filters.kind || filters.kind === item.itemKind) && (!filters.state || filters.state === state))
     const data = { totalElements: matches.length, size: pageSize }
-    const current = Math.min(page, lastPage(data))
+    const current = Math.min(page, pageInfo(data).lastPage)
     const start = current * pageSize
 
-    function filter(next) {
-        setPage(0)
-        setFilters(next)
-    }
-
     return <>
-        <StockMetrics counts={counts} filters={filters} onFilter={filter} />
+        <StockMetrics counts={counts} filters={filters} onFilter={setFilters} />
         <section className="rounded-panel border border-line bg-surface shadow-xs" aria-labelledby="items-title">
             <div className="flex flex-wrap items-center justify-between gap-3 p-3 sm:px-5 sm:py-4">
                 <h2 id="items-title" className="font-bold sm:text-lg">품목 목록</h2>
-                <Filters filters={filters} onFilter={filter} />
+                <Filters filters={filters} onFilter={setFilters} />
             </div>
             {error && <div className="space-y-3 p-4"><FormError error={error} />
                 <Button secondary onClick={reload}>다시 조회</Button></div>}

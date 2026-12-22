@@ -10,7 +10,8 @@ import { StatusBadge, StatusMessage } from '../../components/ui/StatusMessage.js
 import { FormError } from '../../components/forms/FormError.jsx'
 import { StaffCreateForm } from './StaffCreateForm.jsx'
 import { StaffAccountActions } from './StaffAccountActions.jsx'
-import { changeAssignment, fetchAllPages } from './staffManagement.js'
+import { changeAssignment } from './staffManagement.js'
+import { fetchAllPages } from '../../utils/pagination.js'
 
 /** 점원의 고정 소속 점포와 배정·권한을 관리하고 기존 계정 폼을 조립한다. */
 export function StaffPage({ account }) {
