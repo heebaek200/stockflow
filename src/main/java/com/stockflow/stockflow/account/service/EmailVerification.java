@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service;
 public class EmailVerification {
     static final int CODE_VALIDITY_MINUTES = 5;
     private static final Pattern IDENTIFIER = Pattern.compile("[a-f0-9]{64}\\.[a-f0-9-]{36}");
-    private static final DefaultRedisScript<Long> SEND = script("""
+    private static final DefaultRedisScript<Long> SEND = script(String.format(Locale.ROOT, """
             local cooldown = redis.call('TTL', KEYS[2])
             if cooldown >= 0 then return math.max(1, cooldown) end
             redis.call('SET', KEYS[2], ARGV[1], 'EX', 60)
@@ -30,7 +30,7 @@ public class EmailVerification {
                        'code', ARGV[3], 'attempts', 5)
             redis.call('EXPIRE', KEYS[1], %d)
             return 0
-            """.formatted(CODE_VALIDITY_MINUTES * 60));
+            """, CODE_VALIDITY_MINUTES * 60));
     private static final DefaultRedisScript<Long> CONFIRM = script("""
             if redis.call('HGET', KEYS[1], 'id') ~= ARGV[1] then return 0 end
             if redis.call('HGET', KEYS[1], 'code') ~= ARGV[2] then
