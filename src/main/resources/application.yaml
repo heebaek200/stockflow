@@ -12,6 +12,8 @@ spring:
   data:
     redis:
       url: ${REDIS_URL}
+      connect-timeout: 3s
+      timeout: 5s
       repositories:
         enabled: false
   jpa:

@@ -284,6 +284,8 @@ Spring Security에서 JWT와 로그인 상태를 검증합니다. Controller는 
 | `local`, `ci` | 각각 Docker MySQL 8.4와 Redis를 사용합니다. 로컬 브라우저는 HTTPS Vite 개발 서버에서 같은 출처의 `/api` 프록시를 사용합니다. CI에는 테스트 전용 환경값을 주입합니다. |
 | `dev`, `demo`, `prod` | 환경마다 분리된 RDS MySQL과 Redis를 사용합니다. 같은 환경의 애플리케이션 서버는 Redis와 JWT 검증 키를 공유합니다. 웹과 API는 환경별 HTTPS 출처 하나를 사용합니다. |
 
+모든 프로파일의 공통 Redis 설정은 연결 타임아웃(`spring.data.redis.connect-timeout`) `3s`와 명령 타임아웃(`spring.data.redis.timeout`) `5s`를 적용합니다.
+
 | 설정 | 환경변수 |
 |---|---|
 | 프로파일과 접속 | `SPRING_PROFILES_ACTIVE`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_URL`, `APP_ORIGIN` |
