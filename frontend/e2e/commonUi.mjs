@@ -5,6 +5,7 @@ import { checkStoreSelection } from './storeSelection.mjs'
 import { checkInventory } from './inventory.mjs'
 import { checkDashboard } from './dashboard.mjs'
 import { checkItems } from './items.mjs'
+import { checkStoreMenuContext } from './navigation.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -203,6 +204,8 @@ async function check(browser, origin, width, suite) {
         })), page: 0, size: 20, totalElements: 5, unreadCount: 5 })
       case '/api/stores/21': return reply({ id: 21, name: storeName })
       case '/api/stores': return reply({ items: [], page: 0, size: 100, totalElements: 0 })
+      case '/api/suppliers':
+      case '/api/staff': return reply({ items: [], page: 0, size: 100, totalElements: 0 })
       case '/api/stores/21/items': return reply({ items: [], totalElements: 0 })
       case '/api/stores/21/handover-posts': return reply({ items: [], page: 0, size: 20, totalElements: 0 })
       case '/api/stores/21/dashboard': return reply({ months: [{ month: '2026-12', revenue: 123456, itemSales: [] }] })
@@ -257,6 +260,9 @@ async function check(browser, origin, width, suite) {
       assert.deepEqual(errors, [])
       console.log(width + 'px 발주·거래처·추천 검증 통과')
       return
+    }
+    if (!process.env.UI_TEST_DASHBOARD_ONLY && [1440, 390].includes(width)) {
+      await checkStoreMenuContext(page, origin)
     }
     await page.goto(origin + '/stores/21/dashboard')
     await page.locator('canvas').first().waitFor()

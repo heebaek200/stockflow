@@ -207,7 +207,7 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
       <EntryCard title="발주" icon="cart" tools={<div className="ml-auto flex flex-wrap items-center gap-x-2">
         <a className="purchase-link" href={routes.storeRecommendations(storeId)}>
           <Icon name="spark" size={16} />발주 추천</a>
-        <a className="purchase-link" href={routes.suppliers}><Icon name="truck" size={16} />거래처 관리</a>
+        <a className="purchase-link" href={routes.storeManagement(routes.suppliers, storeId)}><Icon name="truck" size={16} />거래처 관리</a>
       </div>}>
         {!dialog && feedback}
         {orderFields()}

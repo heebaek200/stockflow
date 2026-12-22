@@ -3,6 +3,8 @@ import { getScenePositions } from './sceneLayout.js'
 import './threeStorePicker.css'
 
 const THREE_MODULE = 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js'
+const ARROW_STEPS = new Map([['ArrowLeft', -1], ['ArrowUp', -1], ['ArrowRight', 1], ['ArrowDown', 1]])
+const WASD_DIRECTIONS = new Map([['w', 'ArrowUp'], ['a', 'ArrowLeft'], ['s', 'ArrowDown'], ['d', 'ArrowRight']])
 
 /** Renders store models and reports selection to the page that owns navigation. */
 export function ThreeStorePicker({
@@ -12,6 +14,7 @@ export function ThreeStorePicker({
   onLifecycle,
   onFocusStore,
   selectable = true,
+  focusOnNavigationKeys = false,
   forceUnavailable = false,
   focusedStoreId,
 }) {
@@ -28,13 +31,13 @@ export function ThreeStorePicker({
     let resizeObserver
     let sceneResources = []
     let mountedAt
-    const removeListeners = []
+    const inputListeners = new AbortController()
 
     function cleanup() {
       const resourceCount = sceneResources.length
       renderer?.setAnimationLoop(null)
       resizeObserver?.disconnect()
-      removeListeners.forEach(remove => remove())
+      inputListeners.abort()
       sceneResources.forEach(resource => resource.dispose())
       sceneResources = []
       renderer?.dispose()
@@ -59,11 +62,11 @@ export function ThreeStorePicker({
         canvas.tabIndex = selectable ? 0 : -1
         canvas.setAttribute('role', selectable ? 'group' : 'img')
         canvas.setAttribute('aria-label', selectable
-          ? '3D 점포 선택. Tab으로 장면에 들어가고 화살표로 모델을 이동합니다.'
+          ? '3D 점포 선택'
           : `${stores[0].name} 배정 점포의 3D 표시`)
         if (selectable) {
           canvas.setAttribute('aria-describedby', 'store-keyboard-help')
-          canvas.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Home End Enter Space')
+          canvas.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Home End W A S D Enter Space')
         }
 
         renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' })
@@ -120,14 +123,14 @@ export function ThreeStorePicker({
           group.userData.storeId = store.id
           const accent = new THREE.Color(store.accent)
           const platformGeometry = new THREE.CylinderGeometry(1.62, 1.78, 0.28, 6)
-          const platformMaterial = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.72 })
+          const platformMaterial = new THREE.MeshStandardMaterial({ color: 0x9b9b9b, roughness: 0.72 })
           const platform = new THREE.Mesh(platformGeometry, platformMaterial)
           platform.position.y = 0.05
           group.add(platform)
           sceneResources.push(platformGeometry, platformMaterial)
 
           const buildingGeometry = new THREE.BoxGeometry(1.35, 1.38, 1.1)
-          const buildingMaterial = new THREE.MeshStandardMaterial({ color: 0xfffcf5, roughness: 0.8 })
+          const buildingMaterial = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.8 })
           const building = new THREE.Mesh(buildingGeometry, buildingMaterial)
           building.position.y = 0.87
           group.add(building)
@@ -171,7 +174,14 @@ export function ThreeStorePicker({
           renderer.setSize(width, height, false)
           camera.aspect = width / height
           overviewFov = camera.aspect > 2 ? 38 : 34
+          // 세로로 긴 화면에서도 좌우 끝 점포가 장면 안에 들어오도록 시점을 조정한다.
+          const halfHorizontalView = Math.tan(THREE.MathUtils.degToRad(overviewFov / 2)) * camera.aspect
+          const distance = Math.max(cameraDistance, (maxX - minX + 4) / (2 * halfHorizontalView) + maxZ)
+          overviewCameraPosition.set(0, distance * 0.52, distance)
+          camera.far = distance * 8
           if (!cameraFollowsFocus) {
+            desiredCameraPosition.copy(overviewCameraPosition)
+            camera.position.copy(overviewCameraPosition)
             camera.fov = overviewFov
             desiredFov = overviewFov
           }
@@ -211,7 +221,7 @@ export function ThreeStorePicker({
           focusRings.forEach((ring, storeId) => { ring.visible = storeId === store.id })
           focusLabel.textContent = store.name
           focusLabel.hidden = false
-          canvas.setAttribute('aria-label', `3D 점포 초점: ${store.name}, 점포 ID ${store.id}. 방향키로 이동하고 Enter 또는 Space로 엽니다.`)
+          canvas.setAttribute('aria-label', `3D 점포 초점: ${store.name}, 점포 ID ${store.id}`)
           onFocusStore?.(store.id, '3d')
           if (followCamera) {
             const target = storeGroups.get(store.id).getWorldPosition(new THREE.Vector3())
@@ -227,45 +237,65 @@ export function ThreeStorePicker({
           if (focusedStore) {
             canvas.setAttribute('aria-label', `선택된 점포: ${focusedStore.name}, 점포 ID ${focusedStore.id}. 다시 초점을 두고 Enter 또는 Space로 엽니다.`)
           } else {
-            canvas.setAttribute('aria-label', '3D 점포 선택. Tab으로 장면에 들어가고 화살표로 모델을 이동합니다.')
+            canvas.setAttribute('aria-label', '3D 점포 선택')
           }
           desiredCameraPosition.copy(overviewCameraPosition)
           desiredLookTarget.copy(overviewLookTarget)
           desiredFov = overviewFov
           cameraFollowsFocus = false
         }
+        function selectedIndex() {
+          return stores.findIndex(store => String(store.id) === String(focusedStoreIdRef.current))
+        }
+
+        let focusingFromKey = false
         function onKeyDown(event) {
-          if (!selectable) return
-          if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+          if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return
+          const active = document.activeElement
+          const hasSceneFocus = active === canvas
+          if (!hasSceneFocus && (!focusOnNavigationKeys || event.shiftKey || (active && !active.matches('body, html, main')))) return
+
+          const key = hasSceneFocus ? WASD_DIRECTIONS.get(event.key.toLowerCase()) ?? event.key : event.key
+          if (hasSceneFocus && (key === 'Enter' || key === ' ' || key === 'Spacebar')) {
             event.preventDefault()
             const store = stores[Math.max(0, focusIndex)]
             if (store) onSelectRef.current?.(store.id, 'keyboard')
             return
           }
-          let nextIndex = focusIndex < 0 ? 0 : focusIndex
-          if (event.key === 'Home') nextIndex = 0
-          else if (event.key === 'End') nextIndex = stores.length - 1
-          else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex -= 1
-          else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex += 1
-          else return
+          let nextIndex
+          if (key === 'Home') nextIndex = 0
+          else if (key === 'End') nextIndex = stores.length - 1
+          else {
+            const step = ARROW_STEPS.get(key)
+            if (step === undefined) return
+            nextIndex = Math.max(0, hasSceneFocus ? focusIndex : selectedIndex()) + step
+          }
+
+          if (!hasSceneFocus) {
+            // 포커스 이벤트에서 기본 점포를 다시 선택하지 않고 첫 키의 결과만 반영한다.
+            focusingFromKey = true
+            canvas.focus({ preventScroll: true })
+            focusingFromKey = false
+            if (document.activeElement !== canvas) return
+          }
           event.preventDefault()
           focusStore(nextIndex, true)
         }
         function onFocus() {
-          if (!selectable) return
-          const selectedIndex = stores.findIndex(store => String(store.id) === String(focusedStoreIdRef.current))
-          if (selectedIndex >= 0) focusStore(selectedIndex, true)
+          if (focusingFromKey) return
+          const index = selectedIndex()
+          if (index >= 0) focusStore(index, true)
           else if (focusIndex < 0) focusStore(0)
         }
 
-        renderer.domElement.addEventListener('pointerup', pick)
-        removeListeners.push(() => renderer?.domElement.removeEventListener('pointerup', pick))
-        renderer.domElement.addEventListener('focus', onFocus)
-        removeListeners.push(() => renderer?.domElement.removeEventListener('focus', onFocus))
-        renderer.domElement.addEventListener('blur', leaveScene)
-        removeListeners.push(() => renderer?.domElement.removeEventListener('blur', leaveScene))
-        renderer.domElement.addEventListener('keydown', onKeyDown)
-        removeListeners.push(() => renderer?.domElement.removeEventListener('keydown', onKeyDown))
+        if (selectable) {
+          const { signal } = inputListeners
+          canvas.addEventListener('pointerup', pick, { signal })
+          canvas.addEventListener('focus', onFocus, { signal })
+          canvas.addEventListener('blur', leaveScene, { signal })
+          const keyboardTarget = focusOnNavigationKeys ? window : canvas
+          keyboardTarget.addEventListener('keydown', onKeyDown, { signal })
+        }
 
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
         let previousFrameTime
@@ -334,7 +364,7 @@ export function ThreeStorePicker({
         onLifecycle?.({ event: 'disposed', at: disposedAt, resourceCount })
       }
     }
-  }, [forceUnavailable, onFocusStore, onLifecycle, onStatus, selectable, stores])
+  }, [forceUnavailable, focusOnNavigationKeys, onFocusStore, onLifecycle, onStatus, selectable, stores])
 
   return <div className="scene-frame" ref={hostRef} />
 }

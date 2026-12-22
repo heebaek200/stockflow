@@ -26,7 +26,8 @@ import { StoreWorkPage } from '../pages/stores/StoreWorkPage.jsx'
 import { StoreSettingsPage } from '../pages/stores/StoreSettingsPage.jsx'
 import { StoreRouteFrame } from '../pages/stores/StoreRouteFrame.jsx'
 import { getSelectedStoreId, markStoreSelected, subscribeStoreSelection } from '../pages/stores/storeSelectionState.js'
-import { routes } from './routes.js'
+import { managementStoreId, routes } from './routes.js'
+import { useManagementStore } from './useManagementStore.js'
 import { HandoverRouteFrame } from '../pages/board/HandoverRouteFrame.jsx'
 import { OwnerBoardPage } from '../pages/board/OwnerBoardPage.jsx'
 import { StaffPage } from '../pages/staff/StaffPage.jsx'
@@ -126,6 +127,11 @@ export function App() {
       ? requestedStoreRoute.storeId : getSelectedStoreId(auth.account.accountId))
     : authorizedPath
   const storeRoute = routes.resolveStoreRoute(path)
+  const requestedManagementStoreId = managementStoreId(path, location.search)
+  const managementStore = useManagementStore(
+    auth.status === 'authenticated' && auth.account?.role === 'OWNER' ? auth.account.accountId : null,
+    auth.generation, requestedManagementStoreId,
+  )
   const boardRoute = routes.resolveBoardRoute(path)
   const isStoreBusinessPath = staffBusinessPath.test(path)
   const protectedPath = isProtectedPath(path)
@@ -245,6 +251,8 @@ export function App() {
       account={hideStoreName ? { ...layoutAccount, staffContext: currentStaffAccount?.staffContext
         ? { ...currentStaffAccount.staffContext, storeName: null } : null } : layoutAccount}
       notificationsAvailable={auth.status === 'authenticated'}
+      hideWorkMenu={managementStore.pending || (checking && Boolean(storeRoute || requestedManagementStoreId))}
+      store={managementStore.store}
       path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || Page === BillingPage || path === routes.stores || path === routes.staff || path === routes.suppliers}>
       {auth.notice && <StatusMessage error={['failed', 'expired'].includes(auth.notice.kind)}>
         {auth.notice.message}

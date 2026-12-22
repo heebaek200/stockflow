@@ -12,7 +12,7 @@ function activeDestination(path) {
 }
 
 /** 점포 선택 전에도 사용할 수 있는 계정 메뉴를 구성한다. */
-function accountMenu(account, path) {
+function accountMenu(account, path, storeId) {
   const profile = { label: '내 계정', href: routes.account, icon: 'user' }
   if (!account) return [
     { label: '로그인', href: routes.login },
@@ -21,8 +21,8 @@ function accountMenu(account, path) {
   if (account.role !== 'OWNER') return [profile]
   return [
     { label: '점주 게시판', href: routes.ownerPosts, icon: 'board' },
-    { label: '거래처 관리', href: routes.suppliers, icon: 'truck' },
-    { label: '점원 관리', href: routes.staff, icon: 'people' },
+    { label: '거래처 관리', href: routes.storeManagement(routes.suppliers, storeId), icon: 'truck' },
+    { label: '점원 관리', href: routes.storeManagement(routes.staff, storeId), icon: 'people' },
     ...(path === routes.stores ? [] : [{ label: '점포 관리', href: routes.stores, icon: 'store' }]),
     { label: '결제·환불', href: routes.billing, icon: 'wallet' },
     profile,
@@ -56,11 +56,11 @@ function storeGroups(storeId, staff) {
       { label: '발주', href: base + '/orders', icon: 'cart' },
       { label: '발주 추천', href: routes.storeRecommendations(storeId), icon: 'spark' },
       { label: '추천 이력', href: routes.storeRecommendationHistory(storeId), icon: 'list' },
-      { label: '거래처', href: routes.suppliers, icon: 'truck' },
+      { label: '거래처', href: routes.storeManagement(routes.suppliers, storeId), icon: 'truck' },
     ] },
     { title: '점포 관리', links: [
       handover,
-      { label: '점원 관리', href: routes.staff, icon: 'people' },
+      { label: '점원 관리', href: routes.storeManagement(routes.staff, storeId), icon: 'people' },
       { label: '점포 설정', href: routes.storeSettings(storeId), icon: 'settings' },
       { label: '첫 설정 안내', href: routes.storeOnboarding(storeId), icon: 'checklist' },
     ] },
@@ -68,20 +68,23 @@ function storeGroups(storeId, staff) {
 }
 
 /** 확인된 배정 정보만 사용한다. 거절된 점포 주소로 링크를 만들거나 숨겨진 점포명을 복원하지 않는다. */
-export function layoutNavigation({ account, path, store, storeId }) {
-  const current = activeDestination(path)
-  const links = accountMenu(account, path)
+export function layoutNavigation({ account, path, store, storeId, hideWorkMenu = false }) {
   const requested = store?.id ?? storeId
   const owner = account?.role === 'OWNER'
   const staff = account?.role === 'STAFF' && account.entitlementActive ? account.staffContext : null
-  const selected = requested && (owner ? requested : staff?.storeId)
+  const selected = !hideWorkMenu && requested && (owner ? requested : staff?.storeId)
+  const ownerStore = owner ? selected : undefined
+  const destination = activeDestination(path)
+  const current = destination === routes.suppliers || destination === routes.staff
+    ? routes.storeManagement(destination, ownerStore) : destination
+  const links = accountMenu(account, path, ownerStore)
   let groups = []
   let storeName
   if (selected) {
     groups = storeGroups(selected, staff)
     if (owner) storeName = store?.name ?? `점포 ${selected}`
     else if (String(requested) === String(selected)) storeName = staff.storeName
-  } else if (owner) {
+  } else if (!hideWorkMenu && owner) {
     groups = [
       { title: '점주 업무', links: [
         { label: '점포 선택', href: routes.stores, icon: 'store' },

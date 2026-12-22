@@ -25,6 +25,7 @@ const [{ App }, { StoreDashboardPage }, { StoreSettingsPage }, { StoreOnboarding
   vite.ssrLoadModule('/src/pages/items/ItemsPage.jsx'),
   vite.ssrLoadModule('/src/pages/account/AccountPage.jsx'),
 ])
+const { StoreRouteFrame } = await vite.ssrLoadModule('/src/pages/stores/StoreRouteFrame.jsx')
 
 test('품목 등록은 첫 결제 전 또는 유효 이용권 상태의 점주에게만 표시한다', () => {
   const accounts = [
@@ -179,6 +180,15 @@ test('store layout remains renderable while account restoration is pending', () 
   }))
   assert.match(html, /계정 확인 중/)
   assert.doesNotMatch(html, /점포 메뉴/)
+})
+
+test('점포 확인 중에는 메인 메뉴를 표시하지 않고 사이드바 자리를 유지한다', () => {
+  const html = renderToStaticMarkup(React.createElement(StoreRouteFrame, {
+    account: { role: 'OWNER' }, path: '/stores/21/dashboard', storeId: '21', page: StoreDashboardPage,
+  }))
+  assert.match(html, /점포 정보를 확인하는 중입니다/)
+  assert.match(html, /app-shell with-navigation/)
+  assert.doesNotMatch(html, /aria-label="(?:전체 메뉴|점포 메뉴)(?: 열기)?"/)
 })
 
 test('store navigation exposes the documented destinations without duplicating management on the store list', () => {
