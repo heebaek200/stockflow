@@ -1,4 +1,7 @@
-const STORE_ACCENTS = ['#d38c5c', '#729b83', '#8a7bb1', '#c06f73', '#618ca5', '#b59654']
+const STORE_ACCENTS = [
+  '#d38c5c', '#729b83', '#8a7bb1', '#c06f73', '#618ca5', '#b59654',
+  '#2d8f90', '#bd6f9f', '#7d8951', '#5366b0', '#a45e49', '#cdbb9e',
+]
 
 /** Returns a repeatable accent color for a store ID. */
 export function getStoreAccent(storeId) {
