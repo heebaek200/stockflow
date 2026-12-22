@@ -593,6 +593,8 @@ erDiagram
 
 `UNIQUE (owner_id, event_key)`. 재고 알림은 점포·품목·상태·업무일, 이용권 알림은 최종 만료 시각·사전 일수로 발생 키를 구성한다.
 
+<a id="email-delivery"></a>
+
 ### `email_delivery` · 이메일 발송
 
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
@@ -603,8 +605,16 @@ erDiagram
 | `attempt_count` | 발송 시도 횟수 | `INT` | 불가 | `0` | `≥ 0` |
 | `last_attempt_at` | 최종 발송 시도 시각 | `DATETIME(6)` | 허용 | — | — |
 | `sent_at` | 발송 성공 시각 | `DATETIME(6)` | 허용 | — | — |
+| `stock_item_name` | 알림 생성 시 품목명 | `VARCHAR(150)` | 허용 | — | — |
+| `stock_quantity` | 알림 생성 시 현재고 | `BIGINT` | 허용 | — | `≥ 0` |
+| `stock_threshold` | 알림 생성 시 해당 유형의 기준 수량 | `BIGINT` | 허용 | — | `≥ 0` |
+| `stock_base_unit` | 알림 생성 시 기준 단위 | `VARCHAR(32)` | 허용 | — | — |
 
 재시도는 동일 발송 행에 누적한다.
+
+신규 재고 메일의 네 재고 필드는 필수다. 즉시·일일 알림 모두 판정에 사용한 값을 알림 및 발송 행과 같은 트랜잭션에서 저장한다. 이용권 메일과 기존 발송 행의 네 필드는 모두 `NULL`이다. 기존 발송 대기 건에 저장값이 없으면 재고 상세 패널을 생략하고 기존 점포·계정 정보를 발송한다.
+
+기존 시연·운영 DB는 [컬럼 추가 SQL](../src/main/resources/db/migration/V011__stock_mail_snapshot.sql), [CHECK 추가 SQL](../src/main/resources/db/constraints/V005__stock_mail_snapshot_checks.sql) 순서로 적용한 후 앱을 기동한다.
 
 <a id="owner-post"></a>
 

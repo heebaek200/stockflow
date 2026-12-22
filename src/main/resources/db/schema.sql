@@ -331,12 +331,16 @@ CREATE TABLE notification (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 CREATE TABLE email_delivery (
-    id              BIGINT      NOT NULL AUTO_INCREMENT PRIMARY KEY
-  , notification_id BIGINT      NOT NULL
-  , status          VARCHAR(32) NOT NULL
-  , attempt_count   INT         NOT NULL DEFAULT 0
-  , last_attempt_at DATETIME(6) NULL
-  , sent_at         DATETIME(6) NULL
+    id              BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY
+  , notification_id BIGINT       NOT NULL
+  , status          VARCHAR(32)  NOT NULL
+  , attempt_count   INT          NOT NULL DEFAULT 0
+  , last_attempt_at DATETIME(6)  NULL
+  , sent_at         DATETIME(6)  NULL
+  , stock_item_name VARCHAR(150) NULL
+  , stock_quantity  BIGINT       NULL
+  , stock_threshold BIGINT       NULL
+  , stock_base_unit VARCHAR(32)  NULL
   , CONSTRAINT uq_email_delivery_notification_id UNIQUE (notification_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 

@@ -223,7 +223,7 @@ class NotificationApiIntegrationTest {
                 .containsEntry("status", "SENT")
                 .containsEntry("attempt_count", 1);
         org.mockito.Mockito.verify(mailSender, org.mockito.Mockito.times(1))
-                .send(org.mockito.ArgumentMatchers.any(org.springframework.mail.SimpleMailMessage.class));
+                .send(org.mockito.ArgumentMatchers.any(org.springframework.mail.javamail.MimeMessagePreparator.class));
 
         // 테스트의 원자 선점 경쟁은 아직 시도되지 않은 PENDING/0 행에서 시작한다.
         jdbc.update("""

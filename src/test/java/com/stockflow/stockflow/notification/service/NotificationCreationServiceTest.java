@@ -1,5 +1,6 @@
 package com.stockflow.stockflow.notification.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -8,8 +9,10 @@ import static org.mockito.Mockito.when;
 
 import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.inventory.entity.Item;
+import com.stockflow.stockflow.inventory.enums.InventoryUnit;
 import com.stockflow.stockflow.notification.entity.EmailDelivery;
 import com.stockflow.stockflow.notification.entity.Notification;
+import com.stockflow.stockflow.notification.entity.StockMailSnapshot;
 import com.stockflow.stockflow.notification.enums.NotificationType;
 import com.stockflow.stockflow.notification.event.NotificationEmailRequested;
 import com.stockflow.stockflow.notification.repository.EmailDeliveryRepository;
@@ -20,6 +23,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 
 class NotificationCreationServiceTest {
@@ -43,10 +47,13 @@ class NotificationCreationServiceTest {
                 notifications, deliveries, events, entityManager);
 
         service.createStockAlert(1L, 2L, 3L, NotificationType.STOCK_SHORTAGE,
-                LocalDate.of(2026, 12, 14), LocalDateTime.of(2026, 12, 14, 1, 0), true, true);
+                LocalDate.of(2026, 12, 14), LocalDateTime.of(2026, 12, 14, 1, 0), true, new StockMailSnapshot("종이컵", 2, 5, InventoryUnit.EA));
 
         verify(notifications).save(any(Notification.class));
-        verify(deliveries).save(any(EmailDelivery.class));
+        ArgumentCaptor<EmailDelivery> delivery = ArgumentCaptor.forClass(EmailDelivery.class);
+        verify(deliveries).save(delivery.capture());
+        assertThat(delivery.getValue().stockSnapshot()).isEqualTo(
+                new StockMailSnapshot("종이컵", 2, 5, InventoryUnit.EA));
         verify(events).publishEvent(new NotificationEmailRequested(10L));
     }
 
@@ -66,7 +73,7 @@ class NotificationCreationServiceTest {
                 notifications, deliveries, events, entityManager);
 
         service.createStockAlert(1L, 2L, 3L, NotificationType.STOCK_SHORTAGE,
-                LocalDate.of(2026, 12, 14), LocalDateTime.of(2026, 12, 14, 1, 0), true, false);
+                LocalDate.of(2026, 12, 14), LocalDateTime.of(2026, 12, 14, 1, 0), true, null);
 
         verify(notifications).save(any(Notification.class));
         verify(deliveries, never()).save(any(EmailDelivery.class));

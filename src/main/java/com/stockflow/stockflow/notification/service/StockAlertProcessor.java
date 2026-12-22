@@ -6,6 +6,7 @@ import com.stockflow.stockflow.inventory.repository.ItemRepository;
 import com.stockflow.stockflow.inventory.repository.StockBalanceRepository;
 import com.stockflow.stockflow.inventory.service.StockAlertState;
 import com.stockflow.stockflow.notification.enums.NotificationType;
+import com.stockflow.stockflow.notification.entity.StockMailSnapshot;
 import com.stockflow.stockflow.store.entity.Store;
 import com.stockflow.stockflow.store.repository.StoreRepository;
 import java.time.Clock;
@@ -72,6 +73,6 @@ public class StockAlertProcessor {
         NotificationType type = state.notificationType();
         LocalDateTime notifiedAt = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
         notifications.createStockAlert(ownerId, storeId, itemId, type, localNow.toLocalDate(), notifiedAt,
-                headerVisible, emailEnabled);
+                headerVisible, emailEnabled ? StockMailSnapshot.capture(item, balance.getQuantity(), type) : null);
     }
 }

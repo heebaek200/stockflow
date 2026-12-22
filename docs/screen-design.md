@@ -58,6 +58,18 @@ flowchart TD
 | 헤더 알림 | `헤더 패널` | NTF-001 · NTF-002 | 점주 | 미열람 수, 개별·전체 읽음 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/notifications.html) |
 | 접근 안내 | `공통 오류 화면` | ACC-001 · STR-002 · BIL-001 | 상태별 | 인증 만료·권한 오류·이용권 만료·404 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/errors.html) |
 
+## 메일
+
+가입 인증, 재고 부족·과잉, 이용권 만료 메일에 StockFlow 라이트 테마를 적용한다. [승인된 시안](design/issue-245/mail-light-theme-draft.png)의 네이비 브랜드 헤더, 흰색 카드, 유형별 핵심 정보 패널을 사용한다.
+
+| 메일 | 표시 순서 |
+|---|---|
+| 가입 인증 | 가입 이메일 인증 제목 → 인증번호와 유효 시간 패널 → 요청하지 않았다면 메일을 무시하라는 안내. 유효 시간은 [가입·인증 API](api-design.md#가입인증)를 따른다. |
+| 재고 부족·과잉 | 유형 제목 → 품목명·현재고·해당 기준 수량 패널 → 점포·계정 정보. 패널에 알림 생성 당시의 값임을 표시한다. |
+| 이용권 만료 | 만료 예정 제목 → 남은 기간 패널 → 전체 점포 적용 안내 → 계정 정보. |
+
+알림 메일의 필수 정보는 [알림 업무 규칙](business-rules.md#알림)을 따른다.
+
 ## 입력과 목록
 
 | 대상 | 표시·제어 |

@@ -15,7 +15,13 @@ import com.stockflow.stockflow.notification.entity.EmailDelivery;
 import com.stockflow.stockflow.notification.entity.Notification;
 import com.stockflow.stockflow.notification.enums.NotificationType;
 import com.stockflow.stockflow.store.entity.Store;
+import com.stockflow.stockflow.inventory.enums.InventoryUnit;
+import com.stockflow.stockflow.notification.entity.StockMailSnapshot;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
+import jakarta.mail.internet.MimeMultipart;
 import java.net.URI;
+import java.util.Properties;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -30,7 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 import org.springframework.mail.MailSendException;
-import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.MimeMessagePreparator;
 import org.springframework.mail.javamail.JavaMailSender;
 
 class EmailDeliveryServiceTest {
@@ -39,10 +45,11 @@ class EmailDeliveryServiceTest {
 
     /** SMTP 발송 성공 시 메일 내용과 SENT 상태, 시도 시각을 기록한다. */
     @Test
-    void sendsStockNotificationAndRecordsSuccess() {
+    void sendsStockNotificationAndRecordsSuccess() throws Exception {
         EmailDeliveryStateService deliveries = mock(EmailDeliveryStateService.class);
         JavaMailSender mailSender = mock(JavaMailSender.class);
         EmailDelivery delivery = stockDelivery();
+        when(delivery.stockSnapshot()).thenReturn(new StockMailSnapshot("종이컵 <대>", 2, 5, InventoryUnit.EA));
         when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenReturn(true);
         when(deliveries.findForSending(10L)).thenReturn(Optional.of(delivery));
         when(deliveries.markSent(10L, NOW_UTC)).thenReturn(1);
@@ -50,20 +57,21 @@ class EmailDeliveryServiceTest {
 
         service.sendIfPending(10L);
 
-        ArgumentCaptor<SimpleMailMessage> message = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(mailSender).send(message.capture());
-        assertThat(message.getValue().getFrom()).isEqualTo("stockflow@example.test");
-        assertThat(message.getValue().getTo()).containsExactly("owner@example.test");
-        assertThat(message.getValue().getSubject()).contains("재고 부족");
-        assertThat(message.getValue().getText())
-                .contains("점주 표시 이름: 테스트 점주", "가입 방식: EMAIL", "계정 ID: 1", "점포: 테스트 매장");
+        MimeMessage message = capture(mailSender);
+        assertThat(message.getFrom()).extracting(Object::toString).containsExactly("stockflow@example.test");
+        assertThat(message.getAllRecipients()).extracting(Object::toString).containsExactly("owner@example.test");
+        assertThat(message.getSubject()).contains("재고 부족");
+        assertThat(body(message, 0))
+                .contains("점주 표시 이름: 테스트 점주", "가입 방식: 직접 가입", "계정 ID: 1", "점포명: 테스트 매장",
+                        "품목명: 종이컵 <대>", "현재고: 2개", "부족 기준: 5개");
+        assertThat(body(message, 1)).contains("종이컵 &lt;대&gt;", "cid:stockflow-logo", "#fff1df");
         verify(deliveries).markSent(10L, NOW_UTC);
         verify(deliveries, never()).markFailed(10L);
     }
 
     /** 이용권 메일은 7일 문구와 점주 계정의 모든 점포 적용 안내를 포함한다. */
     @Test
-    void includesAccountWideExpiryInformationInEntitlementEmail() {
+    void includesAccountWideExpiryInformationInEntitlementEmail() throws Exception {
         EmailDeliveryStateService deliveries = mock(EmailDeliveryStateService.class);
         JavaMailSender mailSender = mock(JavaMailSender.class);
         EmailDelivery delivery = expiryDelivery();
@@ -74,11 +82,10 @@ class EmailDeliveryServiceTest {
 
         service.sendIfPending(10L);
 
-        ArgumentCaptor<SimpleMailMessage> message = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(mailSender).send(message.capture());
-        assertThat(message.getValue().getSubject()).contains("이용권 만료");
-        assertThat(message.getValue().getText()).contains(
-                "가입 방식: GOOGLE", "이용권 만료 1주일 전입니다.", "점주 계정 전체의 모든 점포에 적용됩니다.");
+        MimeMessage message = capture(mailSender);
+        assertThat(message.getSubject()).contains("이용권 만료");
+        assertThat(body(message, 0)).contains(
+                "가입 방식: Google", "이용권 만료 1주일 전입니다.", "점주 계정 전체의 모든 점포에 적용됩니다.");
         verify(deliveries).markSent(10L, NOW_UTC);
     }
 
@@ -91,7 +98,7 @@ class EmailDeliveryServiceTest {
         when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenReturn(true);
         when(deliveries.findForSending(10L)).thenReturn(Optional.of(delivery));
         org.mockito.Mockito.doThrow(new MailSendException("SMTP unavailable"))
-                .when(mailSender).send(any(SimpleMailMessage.class));
+                .when(mailSender).send(any(MimeMessagePreparator.class));
         EmailDeliveryService service = service(deliveries, mailSender);
 
         service.sendIfPending(10L);
@@ -110,7 +117,7 @@ class EmailDeliveryServiceTest {
 
         service.sendIfPending(10L);
 
-        verify(mailSender, never()).send(any(SimpleMailMessage.class));
+        verify(mailSender, never()).send(any(MimeMessagePreparator.class));
         verify(deliveries, never()).findForSending(10L);
     }
 
@@ -138,8 +145,39 @@ class EmailDeliveryServiceTest {
             second.get(10, TimeUnit.SECONDS);
         }
 
-        verify(mailSender, org.mockito.Mockito.times(1)).send(any(SimpleMailMessage.class));
+        verify(mailSender, org.mockito.Mockito.times(1)).send(any(MimeMessagePreparator.class));
         verify(deliveries).markSent(10L, NOW_UTC);
+    }
+
+    @Test
+    void sendsLegacyPendingStockMailWithAccountInformation() throws Exception {
+        EmailDeliveryStateService deliveries = mock(EmailDeliveryStateService.class);
+        JavaMailSender mailSender = mock(JavaMailSender.class);
+        EmailDelivery delivery = stockDelivery();
+        when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenReturn(true);
+        when(deliveries.findForSending(10L)).thenReturn(Optional.of(delivery));
+        when(deliveries.markSent(10L, NOW_UTC)).thenReturn(1);
+
+        service(deliveries, mailSender).sendIfPending(10L);
+
+        MimeMessage message = capture(mailSender);
+        assertThat(body(message, 0)).contains("점포명: 테스트 매장").doesNotContain("현재고");
+        assertThat(body(message, 1)).contains("StockFlow").doesNotContain("부족 기준");
+    }
+
+    private static MimeMessage capture(JavaMailSender mailSender) throws Exception {
+        ArgumentCaptor<MimeMessagePreparator> preparator = ArgumentCaptor.forClass(MimeMessagePreparator.class);
+        verify(mailSender).send(preparator.capture());
+        MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
+        preparator.getValue().prepare(message);
+        message.saveChanges();
+        return message;
+    }
+
+    private static String body(MimeMessage message, int index) throws Exception {
+        MimeMultipart related = (MimeMultipart) message.getContent();
+        MimeMultipart alternative = (MimeMultipart) related.getBodyPart(0).getContent();
+        return (String) alternative.getBodyPart(index).getContent();
     }
 
     private final AtomicBoolean claimed = new AtomicBoolean();
