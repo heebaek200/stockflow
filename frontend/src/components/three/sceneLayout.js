@@ -13,7 +13,7 @@ export function getScenePositions(count) {
   if (count <= 0) return []
   const columns = Math.ceil(Math.sqrt(count))
   const rows = Math.ceil(count / columns)
-  const spacing = 3.2
+  const spacing = 4.35
   return Array.from({ length: count }, (_, index) => {
     const row = Math.floor(index / columns)
     const rowCount = Math.min(columns, count - row * columns)

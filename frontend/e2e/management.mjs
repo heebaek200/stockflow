@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getStoreAccent } from '../src/components/three/sceneLayout.js'
+import { getScenePositions, getStoreAccent } from '../src/components/three/sceneLayout.js'
 import { mockItems } from './items.mjs'
 
 const storePath = '/api/stores/21'
@@ -89,13 +89,19 @@ async function managementFixture({ page, origin, owner }) {
     const core = await readFile(path, 'utf8')
     // 실제 렌더링 직전에 각 점포의 외벽과 받침대에 적용된 재질을 기록한다.
     return route.fulfill({ ...options, body: core + `
-      Scene.prototype.onBeforeRender = function () {
+      Scene.prototype.onBeforeRender = function (renderer, scene, camera) {
+        const direction = camera.getWorldDirection(new Vector3()).toArray();
+        const frame = { position: camera.position.toArray(), direction, height: camera.top - camera.bottom,
+          orthographic: camera.isOrthographicCamera };
+        window.__storeCamera = frame;
+        window.__storeCameraTrace?.push(frame);
         if (window.__storeMaterials) return;
         window.__storeMaterials = Object.fromEntries(this.children
           .filter(group => group.userData.storeId)
           .map(group => [group.userData.storeId, {
-            wall: group.children.find(mesh => mesh.geometry?.type === 'BoxGeometry').material.color.getHexString(),
-            platform: group.children.find(mesh => mesh.geometry?.type === 'CylinderGeometry').material.color.getHexString(),
+            wall: group.getObjectByName('walls').material.color.getHexString(),
+            platform: group.getObjectByName('platform').material.color.getHexString(),
+            platformShape: group.getObjectByName('platform').geometry.type,
           }]));
       };
     ` })
@@ -126,7 +132,7 @@ async function checkStoreKeyboard(page, scene, stores) {
     assert.ok(await selected(index), key + ' 점포 선택')
   }
 
-  for (const key of ['w', 'a', 's', 'd', 'Control+ArrowRight']) await page.keyboard.press(key)
+  await page.keyboard.press('Control+ArrowRight')
   assert.equal(await hasSceneFocus(), false)
   assert.equal(await page.locator('.store-choice[data-selected="true"]').count(), 0)
 
@@ -137,6 +143,10 @@ async function checkStoreKeyboard(page, scene, stores) {
   assert.equal(await page.locator('.store-choice[data-selected="true"]').count(), 0)
   await register.evaluate(node => node.blur())
 
+  await pressAndCheck('d', 1)
+  await blurScene()
+  await pressAndCheck('Home', 0)
+  await blurScene()
   for (const [key, index] of [['ArrowRight', 1], ['ArrowDown', 2], ['ArrowLeft', 1], ['ArrowUp', 0]]) {
     await pressAndCheck(key, index)
     await blurScene()
@@ -147,6 +157,34 @@ async function checkStoreKeyboard(page, scene, stores) {
   for (const [key, index] of [['d', 1], ['S', 2], ['a', 1], ['W', 0]]) {
     await pressAndCheck(key, index)
   }
+
+  const overview = page.getByRole('button', { name: '전체 보기', exact: true })
+  const positions = getScenePositions(stores.length)
+  const settleOn = index => page.waitForFunction(x => Math.abs(window.__storeCamera.position[0] - x - 1.25) < 0.001,
+    positions[index].x)
+  await overview.waitFor()
+  await settleOn(0)
+  const front = await page.evaluate(() => {
+    window.__storeCameraTrace = []
+    return window.__storeCamera
+  })
+  await pressAndCheck('ArrowRight', 1)
+  await settleOn(1)
+  const travel = await page.evaluate(() => {
+    const frames = window.__storeCameraTrace
+    delete window.__storeCameraTrace
+    return frames
+  })
+  assert.ok(travel.length > 1)
+  assert.ok(travel.every(frame => frame.direction.every((component, i) => Math.abs(component - front.direction[i]) < 0.003)
+    && Math.abs(frame.height - front.height) < 0.005))
+  await page.keyboard.press('Escape')
+  await overview.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => {
+    const { orthographic, direction } = window.__storeCamera
+    return orthographic && Math.abs(direction[0] - direction[1]) < 0.005 && Math.abs(direction[1] - direction[2]) < 0.005
+  })
+  await pressAndCheck('Home', 0)
 }
 
 /** 점포·설정·점원·계정 흐름을 검증하고 의도적으로 거절한 API 응답만 반환한다. */
@@ -205,7 +243,7 @@ export async function checkManagement(context) {
       await scene.waitFor()
       const ownerScene = await readStoreMaterials(page)
       for (const { id } of state.stores) {
-        assert.deepEqual(ownerScene[id], { wall: getStoreAccent(id).slice(1), platform: '9b9b9b' })
+        assert.deepEqual(ownerScene[id], { wall: getStoreAccent(id).slice(1), platform: '9b9b9b', platformShape: 'BoxGeometry' })
       }
       assert.notEqual(ownerScene[21].wall, ownerScene[22].wall)
       ownerMaterials = ownerScene[21]
@@ -215,6 +253,13 @@ export async function checkManagement(context) {
       const trayBounds = await page.getByRole('region', { name: '내 점포' }).boundingBox()
       assert.ok(sceneBounds && trayBounds && sceneBounds.y + sceneBounds.height <= trayBounds.y)
       assert.ok(Math.abs(sceneBounds.width - trayBounds.width) <= 2)
+      const background = () => scene.evaluate(node => getComputedStyle(node.closest('.scene-frame')).backgroundImage)
+      const day = await background()
+      await button('다크 모드').click()
+      assert.notEqual(await background(), day)
+      await button('라이트 모드').click()
+      assert.equal(await background(), day)
+      await button('라이트 모드').evaluate(node => node.blur())
       await checkStoreKeyboard(page, scene, state.stores)
       await page.keyboard.press('Space')
       await page.waitForURL('**/stores/21/onboarding')

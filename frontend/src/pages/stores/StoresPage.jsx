@@ -83,7 +83,7 @@ function StoreSelection({ account }) {
         <ThreeStorePicker stores={sceneStores} focusedStoreId={focusedStoreId} focusOnNavigationKeys
           onSelect={openStore} onFocusStore={focusStore} onStatus={updateWebglStatus} />
         <p id="store-keyboard-help" className="management-hint">
-          모델을 누르거나 방향키·Home·End로 점포를 고를 수 있습니다. 장면에 포커스가 있으면 WASD로도 이동할 수 있습니다.
+          모델을 누르거나 방향키·WASD·Home·End로 점포를 고를 수 있습니다. Esc로 전체 보기를 열 수 있습니다.
           점포를 고른 뒤 Enter·Space 또는 아래 ‘선택 점포 열기’를 누르세요.
         </p>
       </section>}
