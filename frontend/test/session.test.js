@@ -14,6 +14,39 @@ const errorResponse = (status, code, message = '요청을 처리할 수 없습�
   status, code, message, data: null, errors: [], traceId: 'test',
 }, { status })
 
+test('마지막 로그인 유형은 로그아웃과 로그인 실패 후 유지되고 다음 성공 시 갱신된다', async context => {
+  const env = await browser(context), tab = await env.tab()
+  assert.equal(tab.lastLoginRole(), 'owner')
+  await tab.signIn('staff', { loginId: 'staff01', password: 'password' })
+  await tab.signOut()
+  const next = await env.tab()
+  assert.equal(next.lastLoginRole(), 'staff')
+  const failure = context.mock.method(globalThis, 'fetch', async () => errorResponse(401, 'INVALID_CREDENTIALS'))
+  await assert.rejects(env.login(next, 'wrong'))
+  failure.mock.restore()
+  next.clearLoginError()
+  assert.equal(next.lastLoginRole(), 'staff')
+  await env.login(next, 'owner@example.test')
+  assert.equal(localStorage.getItem('stockflow.auth.lastRole'), 'owner')
+})
+
+test('페이지를 10회 연속 다시 열어도 유효한 갱신 응답이면 같은 로그인 세대를 유지한다', async context => {
+  const env = await browser(context)
+  let tab = await env.tab()
+  await env.login(tab, 'owner@example.test')
+  const generation = tab.getSessionSnapshot().generation
+  for (let i = 0; i < 10; i++) {
+    env.close(tab)
+    tab = await env.tab(tab)
+    await tab.restoreSession()
+    const current = tab.getSessionSnapshot()
+    assert.equal(current.status, 'authenticated')
+    assert.equal(current.generation, generation)
+    assert.equal(current.account.displayName, 'owner@example.test')
+  }
+  assert.equal(env.refreshes, 10)
+})
+
 test('로그인 탭 전환은 익명 로그인 오류만 지우고 세대와 인증 상태는 유지한다', async context => {
   const env = await browser(context), tab = await env.tab()
   context.mock.method(globalThis, 'fetch', async () => errorResponse(401, 'INVALID_CREDENTIALS', '로그인 실패'))
@@ -188,7 +221,6 @@ test('새 로그인 세대의 갱신 도중 이전 세대 종료 요청은 새 �
 async function browser(context) {
   const channels = []
   const storage = new Map()
-  const events = new EventTarget()
   const lockQueues = new Map()
   let account = 'A', serverSid = crypto.randomUUID(), tokenNumber = 0, refreshes = 0, delayTokens = false, firstToken
   let brokenLogin = false, refreshFailure
@@ -211,7 +243,8 @@ async function browser(context) {
     }
     if (path.endsWith('/login') || path.endsWith('/refresh')) {
       if (path.endsWith('/login')) {
-        account = JSON.parse(options.body).email
+        const credentials = JSON.parse(options.body)
+        account = credentials.email ?? credentials.loginId
         serverSid = crypto.randomUUID()
       } else {
         refreshes++
@@ -241,7 +274,6 @@ async function browser(context) {
     Object.defineProperty(globalThis, name, { value, configurable: true })
   }
   install('localStorage', { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) })
-  install('window', events)
   install('location', { pathname: '/login', search: '', hash: '', assign(path) { this.destination = path } })
   install('history', { replaceState(_state, _unused, path) { location.search = new URL(path, 'https://localhost').search } })
   install('navigator', { locks: { request: (name, action) => {
@@ -269,6 +301,8 @@ async function browser(context) {
     }
   })
   const tab = async (reloaded) => {
+    if (!originals.has('window')) install('window', undefined)
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() })
     const tabStorage = reloaded ? tabs.get(reloaded).storage : new Map()
     if (!originals.has('sessionStorage')) install('sessionStorage', undefined)
     Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {

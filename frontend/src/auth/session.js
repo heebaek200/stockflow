@@ -267,6 +267,10 @@ export async function restoreSession() {
   await verifyAccount(active)
 }
 
+export function lastLoginRole() {
+  return localStorage.getItem('stockflow.auth.lastRole') === 'staff' ? 'staff' : 'owner'
+}
+
 /** A new login gets a new generation; rotation keeps the existing generation. */
 export async function signIn(role, credentials) {
   const active = await navigator.locks.request(lockName, async () => {
@@ -288,6 +292,7 @@ export async function signIn(role, credentials) {
     }
   })
   await verifyAccount(active)
+  localStorage.setItem('stockflow.auth.lastRole', role)
 }
 
 /** 최초 요청과 인증 갱신 후 재시도를 같은 로그인과 업무 화면에 한정한다. */
