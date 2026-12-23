@@ -7,6 +7,17 @@ const THREE_MODULE = 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.mod
 const ARROW_STEPS = new Map([['ArrowLeft', -1], ['ArrowUp', -1], ['ArrowRight', 1], ['ArrowDown', 1]])
 const WASD_DIRECTIONS = new Map([['w', 'ArrowUp'], ['a', 'ArrowLeft'], ['s', 'ArrowDown'], ['d', 'ArrowRight']])
 
+function navigationIndex(key, index, count) {
+  if (key === 'Home') return 0
+  if (key === 'End') return count - 1
+  const step = ARROW_STEPS.get(WASD_DIRECTIONS.get(key.toLowerCase()) ?? key)
+  if (step !== undefined) return Math.max(0, Math.min(Math.max(0, index) + step, count - 1))
+}
+
+function canTakeKeyboardFocus() {
+  return document.activeElement?.matches('body, html, main') ?? true
+}
+
 /** Renders store models and reports selection to the page that owns navigation. */
 export function ThreeStorePicker({
   stores,
@@ -34,8 +45,33 @@ export function ThreeStorePicker({
     let sceneResources = []
     let mountedAt
     let focusTimer
+    let handleSceneKey
+    let focusAfterLoading = false
     const overviewButton = overviewButtonRef.current
     const inputListeners = new AbortController()
+
+    function selectedIndex() {
+      return stores.findIndex(store => String(store.id) === String(focusedStoreIdRef.current))
+    }
+
+    function selectStore(store) {
+      focusedStoreIdRef.current = store.id
+      onFocusStore?.(store.id)
+    }
+
+    function onKeyDown(event) {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return
+      if (handleSceneKey) {
+        handleSceneKey(event)
+        return
+      }
+      if (event.shiftKey || !canTakeKeyboardFocus()) return
+      const index = navigationIndex(event.key, selectedIndex(), stores.length)
+      if (index === undefined) return
+      event.preventDefault()
+      focusAfterLoading = true
+      selectStore(stores[index])
+    }
 
     function cleanup() {
       const resourceCount = sceneResources.length
@@ -173,9 +209,7 @@ export function ThreeStorePicker({
           if (object?.userData.storeId) {
             const index = stores.findIndex(store => String(store.id) === String(object.userData.storeId))
             if (index >= 0) {
-              transferringFocus = true
-              canvas.focus({ preventScroll: true })
-              transferringFocus = false
+              focusCanvas()
               focusStore(index, 'immediate')
             }
           }
@@ -197,7 +231,7 @@ export function ThreeStorePicker({
           focusLabel.textContent = store.name
           focusLabel.hidden = false
           canvas.setAttribute('aria-label', `3D 점포 초점: ${store.name}, 점포 ID ${store.id}`)
-          onFocusStore?.(store.id, '3d')
+          selectStore(store)
           // 정면 보기에서는 현재 각도와 배율을 유지한 채 다음 점포로 평행 이동한다.
           if (cameraFollowsFocus || framing === 'immediate') frameSelectedStore()
           else if (framing === 'settle') focusTimer = setTimeout(frameSelectedStore, 700)
@@ -218,18 +252,18 @@ export function ThreeStorePicker({
           }
           showOverview()
         }
-        function selectedIndex() {
-          return stores.findIndex(store => String(store.id) === String(focusedStoreIdRef.current))
+        let transferringFocus = false
+        function focusCanvas() {
+          transferringFocus = true
+          canvas.focus({ preventScroll: true })
+          transferringFocus = false
         }
 
-        let transferringFocus = false
-        function onKeyDown(event) {
-          if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return
-          const active = document.activeElement
-          const hasSceneFocus = active === canvas
-          if (!hasSceneFocus && (!focusOnNavigationKeys || event.shiftKey || (active && !active.matches('body, html, main')))) return
+        function onSceneKeyDown(event) {
+          const hasSceneFocus = document.activeElement === canvas
+          if (!hasSceneFocus && (!focusOnNavigationKeys || event.shiftKey || !canTakeKeyboardFocus())) return
 
-          const key = WASD_DIRECTIONS.get(event.key.toLowerCase()) ?? event.key
+          const { key } = event
           if (hasSceneFocus && key === 'Escape') {
             event.preventDefault()
             showOverview()
@@ -241,20 +275,12 @@ export function ThreeStorePicker({
             if (store) onSelectRef.current?.(store.id, 'keyboard')
             return
           }
-          let nextIndex
-          if (key === 'Home') nextIndex = 0
-          else if (key === 'End') nextIndex = stores.length - 1
-          else {
-            const step = ARROW_STEPS.get(key)
-            if (step === undefined) return
-            nextIndex = Math.max(0, hasSceneFocus ? focusIndex : selectedIndex()) + step
-          }
+          const nextIndex = navigationIndex(key, hasSceneFocus ? focusIndex : selectedIndex(), stores.length)
+          if (nextIndex === undefined) return
 
           if (!hasSceneFocus) {
             // 포커스 이벤트에서 기본 점포를 다시 선택하지 않고 첫 키의 결과만 반영한다.
-            transferringFocus = true
-            canvas.focus({ preventScroll: true })
-            transferringFocus = false
+            focusCanvas()
             if (document.activeElement !== canvas) return
           }
           event.preventDefault()
@@ -279,8 +305,12 @@ export function ThreeStorePicker({
           overviewButton.addEventListener('blur', event => {
             if (event.relatedTarget !== canvas) showOverview()
           }, { signal })
-          const keyboardTarget = focusOnNavigationKeys ? window : canvas
-          keyboardTarget.addEventListener('keydown', onKeyDown, { signal })
+          handleSceneKey = onSceneKeyDown
+          if (!focusOnNavigationKeys) canvas.addEventListener('keydown', onKeyDown, { signal })
+          const takeFocus = focusAfterLoading && canTakeKeyboardFocus()
+          if (takeFocus) focusCanvas()
+          const index = selectedIndex()
+          if (index >= 0) focusStore(index, takeFocus ? 'settle' : undefined)
         }
 
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -341,6 +371,9 @@ export function ThreeStorePicker({
       }
     }
 
+    if (selectable && focusOnNavigationKeys && stores.length) {
+      window.addEventListener('keydown', onKeyDown, { signal: inputListeners.signal })
+    }
     void initialize()
     return () => {
       disposed = true

@@ -12,7 +12,7 @@ function activeDestination(path) {
 }
 
 /** 점포 선택 전에도 사용할 수 있는 계정 메뉴를 구성한다. */
-function accountMenu(account, path, storeId) {
+function accountMenu(account, path, storeId, storePending) {
   const profile = { label: '내 계정', href: routes.account, icon: 'user' }
   if (!account) return [
     { label: '로그인', href: routes.login },
@@ -21,8 +21,8 @@ function accountMenu(account, path, storeId) {
   if (account.role !== 'OWNER') return [profile]
   return [
     { label: '점주 게시판', href: routes.ownerPosts, icon: 'board' },
-    { label: '거래처 관리', href: routes.storeManagement(routes.suppliers, storeId), icon: 'truck' },
-    { label: '점원 관리', href: routes.storeManagement(routes.staff, storeId), icon: 'people' },
+    { label: '거래처 관리', href: storePending ? undefined : routes.storeManagement(routes.suppliers, storeId), icon: 'truck' },
+    { label: '점원 관리', href: storePending ? undefined : routes.storeManagement(routes.staff, storeId), icon: 'people' },
     ...(path === routes.stores ? [] : [{ label: '점포 관리', href: routes.stores, icon: 'store' }]),
     { label: '결제·환불', href: routes.billing, icon: 'wallet' },
     profile,
@@ -77,7 +77,7 @@ export function layoutNavigation({ account, path, store, storeId, hideWorkMenu =
   const destination = activeDestination(path)
   const current = destination === routes.suppliers || destination === routes.staff
     ? routes.storeManagement(destination, ownerStore) : destination
-  const links = accountMenu(account, path, ownerStore)
+  const links = accountMenu(account, path, ownerStore, hideWorkMenu)
   let groups = []
   let storeName
   if (selected) {

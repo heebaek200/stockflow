@@ -114,18 +114,21 @@ export async function checkStoreMenuContext(page, origin) {
   const mainMenu = () => page.getByRole('navigation', { name: '전체 메뉴', exact: true })
   const mainMenuButton = page.getByRole('button', { name: '전체 메뉴 열기' })
   const heading = name => page.getByRole('heading', { name, exact: true, level: 1 })
+  const accountMenu = page.getByRole('navigation', { name: '계정 메뉴', exact: true })
   const waitForMainMenu = async () => {
     await (page.viewportSize().width < 1024 ? mainMenuButton : mainMenu()).waitFor()
   }
-  const load = async path => {
+  const load = async (path, whileChecking, navigate = () => page.goto(origin + path)) => {
     const response = Promise.withResolvers()
     const delayStore = route => response.promise.then(() => route.fallback())
     await page.route(storeDetail, delayStore)
     try {
-      await Promise.all([page.waitForRequest(storeDetail), page.goto(origin + path)])
+      await Promise.all([page.waitForRequest(storeDetail), navigate()])
+      await page.getByText('점포 정보를 확인하는 중입니다.', { exact: true }).waitFor()
       assert.equal(await page.locator('nav[aria-label="전체 메뉴"], button[aria-label="전체 메뉴 열기"]').count(), 0)
+      await whileChecking?.()
       response.resolve()
-      await checkCurrentMenu(page, path)
+      await page.getByText('점포 정보를 확인하는 중입니다.', { exact: true }).waitFor({ state: 'hidden' })
     } finally {
       response.resolve()
       await page.unroute(storeDetail, delayStore)
@@ -133,18 +136,34 @@ export async function checkStoreMenuContext(page, origin) {
   }
 
   await load(dashboard)
+  await checkCurrentMenu(page, dashboard)
   await load(items)
+  await checkCurrentMenu(page, items)
   await page.goBack()
   await checkCurrentMenu(page, dashboard)
   await page.goForward()
   await checkCurrentMenu(page, items)
 
-  for (const [base, label, title] of [['/suppliers', '거래처', '거래처'], ['/staff', '점원 관리', '점원 관리']]) {
+  for (const [base, accountLabel, title] of [['/suppliers', '거래처 관리', '거래처'], ['/staff', '점원 관리', '점원 관리']]) {
     await page.goto(origin + dashboard)
-    const menu = await openStoreMenu(page)
+    await checkCurrentMenu(page, dashboard)
+    const accountLink = accountMenu.getByRole('link', { name: accountLabel, exact: true })
     const path = base + '?storeId=21'
-    await menu.getByRole('link', { name: label, exact: true }).click()
+    await load(dashboard, async () => {
+      await page.locator('summary[aria-label="계정 메뉴"]').click()
+      for (const name of ['거래처 관리', '점원 관리']) {
+        const unavailable = accountMenu.getByRole('link', { name, exact: true })
+        assert.ok(await unavailable.isDisabled(), name)
+        assert.equal(await unavailable.getAttribute('href'), null)
+        await unavailable.click({ force: true })
+        assert.equal(page.url(), origin + dashboard)
+      }
+      assert.equal(await accountMenu.getByRole('link', { name: '내 계정', exact: true }).getAttribute('href'), '/account')
+    }, () => page.reload())
+    assert.equal(await accountLink.getAttribute('href'), path)
+    await accountLink.click()
     await heading(title).waitFor()
+    assert.equal(page.url(), origin + path)
     await checkCurrentMenu(page, path)
     await page.reload()
     await checkCurrentMenu(page, path)
@@ -160,7 +179,7 @@ export async function checkStoreMenuContext(page, origin) {
     const mobile = page.viewportSize().width < 1024
     if (mobile) await mainMenuButton.click()
     const entryMenu = mobile ? page.getByRole('navigation', { name: '모바일 전체 메뉴' }) : mainMenu()
-    await entryMenu.getByRole('link', { name: base === '/suppliers' ? '거래처 관리' : label, exact: true }).click()
+    await entryMenu.getByRole('link', { name: accountLabel, exact: true }).click()
     await heading(title).waitFor()
     await waitForMainMenu()
     assert.equal(page.url(), origin + base)

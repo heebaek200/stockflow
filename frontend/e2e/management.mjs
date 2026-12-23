@@ -49,6 +49,8 @@ async function managementFixture({ page, origin, owner }) {
       if (method === 'PUT') Object.assign(stores[0], request.postDataJSON())
       return reply(stores[0])
     }
+    if (method === 'GET' && pathname === '/api/stores/22') return reply(stores[1])
+    if (method === 'GET' && pathname === '/api/stores/22/onboarding') return reply({ storeId: 22, steps })
     if (pathname.startsWith(storePath + '/onboarding')) {
       if (method === 'PUT') steps.find(row => row.stepCode === pathname.split('/')[5]).completedAt = '2026-12-17T06:30:00Z'
       return reply({ storeId: 21, steps })
@@ -85,7 +87,10 @@ async function managementFixture({ page, origin, owner }) {
     if (!state.scene || !['three.core.js', 'three.module.js'].includes(name)) return route.abort()
     const path = join(process.env.UI_TEST_THREE_BUILD, name)
     const options = { contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': origin } }
-    if (name === 'three.module.js') return route.fulfill({ ...options, path })
+    if (name === 'three.module.js') {
+      await state.sceneLoad
+      return route.fulfill({ ...options, path })
+    }
     const core = await readFile(path, 'utf8')
     // 실제 렌더링 직전에 각 점포의 외벽과 받침대에 적용된 재질을 기록한다.
     return route.fulfill({ ...options, body: core + `
@@ -118,6 +123,54 @@ async function managementFixture({ page, origin, owner }) {
 async function readStoreMaterials(page) {
   await page.waitForFunction(() => window.__storeMaterials?.['21'])
   return page.evaluate(() => window.__storeMaterials)
+}
+
+/** CDN 응답을 받기 전 카드 선택과 응답 후 장면으로 이어지는 키보드 진입을 확인한다. */
+async function checkLoadingStoreKeyboard(page, origin, state, openKey) {
+  const load = Promise.withResolvers()
+  state.sceneLoad = load.promise
+  const selected = index => page.getByRole('button', {
+    name: state.stores[index].name + ' 선택', exact: true, pressed: true,
+  })
+  const scene = page.locator('.scene-canvas')
+  const register = page.getByRole('link', { name: '점포 등록', exact: true })
+  const hasFocus = locator => locator.evaluate(node => node === document.activeElement)
+  try {
+    await page.goto(origin + '/stores')
+    await page.locator('#store-keyboard-help').waitFor()
+    assert.equal(await scene.count(), 0)
+    await register.focus()
+    for (const key of ['ArrowRight', 'Home', 'End', 'd']) await page.keyboard.press(key)
+    assert.ok(await hasFocus(register))
+    assert.equal(await page.locator('.store-choice[data-selected="true"]').count(), 0)
+    await register.evaluate(node => node.blur())
+
+    await page.keyboard.press('ArrowRight')
+    await selected(1).waitFor()
+    await page.keyboard.press('End')
+    await selected(state.stores.length - 1).waitFor()
+    await page.keyboard.press('Home')
+    await selected(0).waitFor()
+    await page.keyboard.press('d')
+    await selected(1).waitFor()
+    assert.equal(await scene.count(), 0)
+    if (openKey === 'Space') await register.focus()
+  } finally {
+    load.resolve()
+    delete state.sceneLoad
+  }
+
+  await scene.waitFor()
+  assert.match(await scene.getAttribute('aria-label'), /점포 ID 22/)
+  if (openKey === 'Space') {
+    assert.ok(await hasFocus(register))
+    await scene.focus()
+  }
+  assert.ok(await hasFocus(scene))
+  await selected(1).waitFor()
+  await page.keyboard.press(openKey)
+  await page.waitForURL('**/stores/22/onboarding')
+  await page.getByText('3/5 완료').waitFor()
 }
 
 /** 장면 바깥의 첫 이동 키와 장면 안의 이동·열기 키를 실제 포커스로 확인한다. */
@@ -238,7 +291,9 @@ export async function checkManagement(context) {
     assert.equal(state.stores.at(-1).name, '모닝베이크 잠실점')
     if (process.env.UI_TEST_THREE_BUILD) {
       state.scene = true
-      await page.reload()
+      await checkLoadingStoreKeyboard(page, origin, state, 'Enter')
+      await checkLoadingStoreKeyboard(page, origin, state, 'Space')
+      await visit('/stores')
       const scene = page.locator('.scene-canvas')
       await scene.waitFor()
       const ownerScene = await readStoreMaterials(page)

@@ -11,10 +11,12 @@ export function Brand() {
 
 /** 메뉴 한 곳에서만 링크와 현재 화면 표시를 그린다. */
 export function NavigationLinks({ links, current }) {
-  return links.map(({ href, label, icon }) =>
-    <a key={href} href={href} aria-current={href === current ? 'page' : undefined}>
-      {icon && <Icon name={icon} />}{label}
-    </a>)
+  return links.map(({ href, label, icon }) => {
+    const content = <>{icon && <Icon name={icon} />}{label}</>
+    return href
+      ? <a key={label} href={href} aria-current={href === current ? 'page' : undefined}>{content}</a>
+      : <span key={label} role="link" aria-disabled="true">{content}</span>
+  })
 }
 
 /** 고정 사이드바와 모바일 메뉴의 그룹 및 현재 점포 표기를 공유한다. */
