@@ -19,6 +19,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -28,8 +30,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.*;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** 실제 MySQL·Redis에서 점포 격리·현재 권한·작성자 및 부모 잠금 계약을 검증한다. */
@@ -476,7 +480,7 @@ class HandoverBoardApiIntegrationTest {
                                 .isInstanceOf(com.stockflow.stockflow._core.error.BusinessException.class);
                         else board.delete(principal, st, p);
                     }));
-                    awaitLockWait();
+                    awaitLockWait(p);
                 });
                 future.get().get(10, TimeUnit.SECONDS);
                 assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM handover_post_comment WHERE handover_post_id=? AND deleted_at IS NULL", Long.class, p)).isZero();
@@ -484,6 +488,68 @@ class HandoverBoardApiIntegrationTest {
             }
         }
     }
+
+    private enum DeleteTarget { POST, COMMENT }
+
+    private record Deletion(LocalDateTime deletedAt, Long deletedByOwnerId) {}
+
+    @ParameterizedTest(name = "{0} 동시 삭제 시 먼저 삭제한 {1}의 시각과 실행자를 보존한다")
+    @CsvSource({"POST, OWNER", "POST, STAFF", "COMMENT, OWNER", "COMMENT, STAFF"})
+    void concurrentDeletesPreserveFirstDeletion(DeleteTarget target, AccountRole firstRole) throws Exception {
+        long ownerId = owner("점주"), storeId = store(ownerId);
+        entitlement(ownerId, true);
+        String ownerAuth = login(ownerId, AccountRole.OWNER);
+        String authorAuth = login(staff(ownerId, storeId, "작성자"), AccountRole.STAFF);
+        String firstAuth = firstRole == AccountRole.OWNER ? ownerAuth : authorAuth;
+        String secondAuth = firstRole == AccountRole.OWNER ? authorAuth : ownerAuth;
+
+        long postId = create(authorAuth, storeId, "동시 삭제 대상");
+        long commentId = addComment(authorAuth, storeId, postId, "작성자 댓글");
+        long otherId = addComment(ownerAuth, storeId, postId, "점주 댓글");
+        long previousId = addComment(authorAuth, storeId, postId, "기존 삭제 이력");
+        String postUrl = path(storeId) + "/" + postId;
+        mvc.perform(delete(postUrl + "/comments/" + previousId).header("Authorization", secondAuth))
+                .andExpect(status().isNoContent());
+        Deletion previous = deletion(DeleteTarget.COMMENT, previousId);
+
+        long targetId = target == DeleteTarget.POST ? postId : commentId;
+        String url = target == DeleteTarget.POST ? postUrl : postUrl + "/comments/" + commentId;
+        Deletion first;
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<ResultActions> second;
+            // 첫 요청의 변경을 DB에 반영하되, 두 번째 요청이 같은 글의 잠금을 기다릴 때까지 커밋을 보류한다.
+            TransactionStatus tx = transactions.getTransaction(TransactionDefinition.withDefaults());
+            try {
+                mvc.perform(delete(url).header("Authorization", firstAuth)).andExpect(status().isNoContent());
+                tx.flush();
+                first = deletion(target, targetId);
+                assertThat(first.deletedAt()).isNotNull();
+                assertThat(first.deletedByOwnerId()).isEqualTo(firstRole == AccountRole.OWNER ? ownerId : null);
+                second = pool.submit(() -> mvc.perform(delete(url).header("Authorization", secondAuth)));
+                awaitLockWait(postId);
+                transactions.commit(tx);
+            } finally {
+                if (!tx.isCompleted()) transactions.rollback(tx);
+            }
+            second.get(10, TimeUnit.SECONDS).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        }
+
+        Deletion expectedForOthers = target == DeleteTarget.POST ? first : new Deletion(null, null);
+        assertThat(deletion(DeleteTarget.POST, postId)).isEqualTo(expectedForOthers);
+        assertThat(deletion(DeleteTarget.COMMENT, commentId)).isEqualTo(first);
+        assertThat(deletion(DeleteTarget.COMMENT, otherId)).isEqualTo(expectedForOthers);
+        assertThat(deletion(DeleteTarget.COMMENT, previousId)).isEqualTo(previous);
+    }
+
+    private Deletion deletion(DeleteTarget target, long id) {
+        String sql = target == DeleteTarget.POST
+                ? "SELECT deleted_at, deleted_by_owner_id FROM handover_post WHERE id = ?"
+                : "SELECT deleted_at, deleted_by_owner_id FROM handover_post_comment WHERE id = ?";
+        return jdbc.queryForObject(sql, (rs, row) -> new Deletion(
+                rs.getObject("deleted_at", LocalDateTime.class), rs.getObject("deleted_by_owner_id", Long.class)), id);
+    }
+
     private void denyAll(String auth, long st, long p, int statusCode, boolean entitlement) throws Exception {
         for (MockHttpServletRequestBuilder request : List.of(get(path(st)), get(path(st)+"/"+p), get(path(st)+"/"+p+"/comments"),
                 post(path(st)).content(body("글")), put(path(st)+"/"+p).content(body("글")), delete(path(st)+"/"+p),
@@ -496,14 +562,15 @@ class HandoverBoardApiIntegrationTest {
                     .andExpect(status().is(statusCode)).andExpect(jsonPath("$.code").value(code));
         }
     }
-    private void awaitLockWait() {
+    private void awaitLockWait(long postId) {
         long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (System.nanoTime() < until) {
             if (jdbc.queryForList("SHOW FULL PROCESSLIST").stream().map(r -> Objects.toString(r.get("Info"), "").toLowerCase(Locale.ROOT))
-                    .anyMatch(sql -> sql.contains("handover_post") && sql.contains("for update"))) return;
+                    .anyMatch(sql -> sql.contains(" from handover_post ") && sql.contains(".id=" + postId + " ")
+                            && sql.contains("for update"))) return;
             try { Thread.sleep(20); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new AssertionError(e); }
         }
-        throw new AssertionError("부모 잠금 대기를 확인하지 못했습니다.");
+        throw new AssertionError("부모 글 " + postId + "의 잠금 대기를 확인하지 못했습니다.");
     }
     private String path(long st) { return "/api/stores/"+st+"/handover-posts"; }
     private String body(String title) { return mapper.writeValueAsString(Map.of("category", "GENERAL", "title", title, "content", "  원문 본문  ")); }
