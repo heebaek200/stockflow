@@ -16,6 +16,13 @@ import { usePagedList } from '../../hooks/usePagedList.js'
 
 /** 판매와 출고의 공통 입력을 제공하고, 점주에게만 판매 또는 선택 품목의 출고 이력을 제공한다. */
 export function StockDeductionPage({ account, storeId, mode }) {
+    const storageKey = `stockflow.deduction-attempt:${account?.role}:${account?.accountId}:${storeId}:${mode}`
+
+    return <StockDeductionForm key={storageKey} {...{ account, storeId, mode, storageKey }} />
+}
+
+function StockDeductionForm({ account, storeId, mode, storageKey }) {
+    const [unknownSave, setUnknownSave] = useState(() => readPendingAttempt(storageKey))
     const isSale = mode === 'sale'
     const isOwner = account?.role === 'OWNER'
     const title = isSale ? '판매' : '출고'
@@ -25,17 +32,17 @@ export function StockDeductionPage({ account, storeId, mode }) {
         { initialStatus: 'loading', isEmpty: items => items.length === 0 },
     ), [storeId, isSale])
     const itemsState = useSyncExternalStore(itemsRequest.subscribe, itemsRequest.getSnapshot, itemsRequest.getSnapshot)
-    const [itemId, setItemId] = useState('')
+    const [itemId, setItemId] = useState(unknownSave?.body.itemId ?? '')
     const [stockState, setStockState] = useState({ pending: false })
     const [stockRefreshToken, setStockRefreshToken] = useState(0)
     const stockReadRequest = useMemo(() => createLatestRequest(
         signal => getItemStock(storeId, itemId, {signal}),
         {initialStatus: itemId ? 'loading' : 'idle'},
     ), [storeId, itemId, stockRefreshToken])
-    const [quantity, setQuantity] = useState('1')
-    const [amount, setAmount] = useState('')
-    const [amountEdited, setAmountEdited] = useState(false)
-    const [loss, setLoss] = useState(false)
+    const [quantity, setQuantity] = useState(unknownSave?.body.quantity ?? '1')
+    const [amount, setAmount] = useState(unknownSave?.body.amount ?? '')
+    const [amountEdited, setAmountEdited] = useState(Boolean(unknownSave))
+    const [loss, setLoss] = useState(unknownSave?.body.loss ?? false)
     const [savedMessage, setSavedMessage] = useState('')
     const [historyReload, setHistoryReload] = useState(0)
     const [selectedSaleId, setSelectedSaleId] = useState('')
@@ -54,6 +61,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
     const saleRefreshControllerRef = useRef()
     const itemIdRef = useRef('')
     const save = useRequestState()
+    const inputLocked = save.pending || Boolean(unknownSave)
     const confirm = useConfirmEntry(`${storeId}:${mode}:${itemId}:${canRecord}`)
 
     const eligibleItems = useMemo(() => {
@@ -69,13 +77,12 @@ export function StockDeductionPage({ account, storeId, mode }) {
 
     useEffect(() => {
         if (itemsState.status !== 'success' && itemsState.status !== 'empty') return
-        const items = itemsState.data ?? []
         setItemId(current => {
-            const next = eligibleId(current, items, isSale)
+            const next = unknownSave?.body.itemId ?? (current || String(eligibleItems[0]?.id ?? ''))
             itemIdRef.current = next
             return next
         })
-    }, [itemsState.data, itemsState.status, isSale])
+    }, [eligibleItems, itemsState.status, unknownSave])
 
     useEffect(() => {
         if (!itemId || !selectedItem) {
@@ -137,7 +144,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
     /** 확인한 수량과 금액을 그대로 전송하고, 거절된 입력은 다음 시도를 위해 유지한다. */
     async function submit(event) {
         event.preventDefault()
-        if (!canRecord || save.pending || !selectedItem || !stock || shortage) return
+        if (!canRecord || save.pending || unknownSave || !selectedItem || !stock || shortage) return
         setSavedMessage('')
         const input = save.validate(() => deductionInput(quantity, isSale ? amount : undefined))
         if (!input) return
@@ -147,8 +154,51 @@ export function StockDeductionPage({ account, storeId, mode }) {
             ['저장 후 예상 재고', formatAmount(BigInt(stock.quantity) - BigInt(input.quantity), stock.unit)],
         ])
         if (!accepted) return
-        const result = await save.run(() => isSale ? createSale(storeId, { itemId, ...input })
-            : createIssue(storeId, { itemId, quantity: input.quantity, loss }))
+        const body = isSale
+            ? { itemId, ...input }
+            : { itemId, quantity: input.quantity, loss }
+
+        await submitAttempt({ key: crypto.randomUUID(), body })
+    }
+
+    async function submitAttempt(attempt) {
+        if (!canRecord || save.pending) return
+
+        const result = await save.run(async () => {
+            sessionStorage.setItem(storageKey, JSON.stringify(attempt))
+
+            try {
+                const created = isSale
+                    ? await createSale(storeId, attempt.body, attempt.key)
+                    : await createIssue(storeId, attempt.body, attempt.key)
+
+                if (created?.id == null || !created.stock) {
+                    throw new Error('저장 결과를 확인할 수 없습니다.')
+                }
+
+                sessionStorage.removeItem(storageKey)
+                setUnknownSave(undefined)
+                return created
+            } catch (error) {
+                const missing = error?.status === 404 && error.code === 'RESOURCE_NOT_FOUND'
+                const catalog = missing ? await itemsRequest.load() : undefined
+                const removed = Array.isArray(catalog?.data)
+                    && !catalog.data.some(item => String(item.id) === attempt.body.itemId)
+                const rejected = removed || error?.code === 'VALIDATION_FAILED'
+                    || error?.code === 'INSUFFICIENT_STOCK'
+                    || (!unknownSave && error?.status >= 400
+                        && error.status < 500 && error.status !== 408)
+
+                if (rejected) {
+                    sessionStorage.removeItem(storageKey)
+                    setUnknownSave(undefined)
+                } else {
+                    setUnknownSave(attempt)
+                }
+
+                throw error
+            }
+        })
         if (!result) return
 
         if (result.stock && String(result.stock.itemId) === itemIdRef.current) {
@@ -161,7 +211,10 @@ export function StockDeductionPage({ account, storeId, mode }) {
                     && isStockAtLeastAsNew(result.stock, stock) ? result.stock : stock))
         }
         reset()
-        setSavedMessage(isSale ? '판매를 저장하고 현재고를 갱신했습니다.' : '출고를 저장하고 현재고를 갱신했습니다.')
+        if (unknownSave) setStockRefreshToken(value => value + 1)
+        setSavedMessage(unknownSave
+            ? `${title} 저장을 확인했습니다.`
+            : `${title}를 저장하고 현재고를 갱신했습니다.`)
         if (isSale) history.refresh(0)
         else setHistoryReload(value => value + 1)
     }
@@ -249,25 +302,47 @@ export function StockDeductionPage({ account, storeId, mode }) {
         <EntryCard title={title} icon={isSale ? 'receipt' : 'outgoing'}>
             {itemsState.pending && <StatusMessage kind="loading">품목을 불러오는 중입니다.</StatusMessage>}
             <FormError error={itemsState.error} />
+            {itemsState.error && (
+                <Button secondary onClick={() => itemsRequest.load()}>품목 다시 조회</Button>
+            )}
             {!itemsState.pending && !itemsState.error && eligibleItems.length === 0 && (
                 <StatusMessage kind="empty">{isSale ? '판매할 수 있는 활성 판매 품목이 없습니다.' : '출고할 수 있는 활성 품목이 없습니다.'}</StatusMessage>
             )}
             {!canRecord && <StatusMessage>기록하려면 유효한 이용권이 필요합니다.</StatusMessage>}
-            {eligibleItems.length > 0 && <form className="entry-form" onSubmit={submit}>
+            <FormError error={save.error} />
+            {savedMessage && <StatusMessage kind="success">{savedMessage}</StatusMessage>}
+            {unknownSave && (
+                <div className="grid gap-3">
+                    <StatusMessage warning>
+                        {title} 저장 결과를 확인하지 못했습니다.
+                        중복 반영을 방지하기 위해 같은 요청으로 다시 확인해 주세요.
+                    </StatusMessage>
+                    <Button
+                        disabled={save.pending || !canRecord || itemsState.pending || Boolean(itemsState.error)}
+                        onClick={() => submitAttempt(unknownSave)}
+                    >
+                        {save.pending ? '확인 중…' : '같은 요청 다시 확인'}
+                    </Button>
+                </div>
+            )}
+            {(eligibleItems.length > 0 || unknownSave) && <form className="entry-form" onSubmit={submit}>
                 <label className="grid gap-1.5 font-semibold">품목
-                    <select name="itemId" required value={itemId} onChange={changeItem} disabled={save.pending} className="field">
+                    <select name="itemId" required value={itemId} onChange={changeItem} disabled={inputLocked} className="field">
+                        {itemId && !selectedItem && (
+                            <option value={itemId} disabled>선택할 수 없는 품목 · #{itemId}</option>
+                        )}
                         {eligibleItems.map(item => <option key={item.id} value={String(item.id)}>
                             {item.name} · {unitLabels[item.baseUnit] ?? item.baseUnit}
                         </option>)}
                     </select>
                 </label>
-                <BalancePreview stock={stock} quantity={quantity} label={title} disabled={save.pending}
+                <BalancePreview stock={stock} quantity={quantity} label={title} disabled={inputLocked}
                     error={stockState.error} onRefresh={() => setStockRefreshToken(value => value + 1)} />
                 <FormError error={stockState.error} />
                 <TextField label={title + ' 수량'} suffix={unitLabels[selectedItem?.baseUnit]} placeholder="수량 입력"
                     name="quantity" type="text" inputMode="numeric" pattern="[0-9]+" required error={save.error?.fields?.quantity}
                     value={quantity} onChange={event => { setQuantity(event.target.value); setSavedMessage(''); save.clearError() }}
-                    disabled={save.pending || !canRecord} />
+                    disabled={inputLocked || !canRecord} />
                 {isSale ? <div>
                     <TextField label="실제 판매 금액" suffix="원" name="amount" type="text" inputMode="numeric" pattern="[0-9]+"
                         placeholder="비워 두면 0원" value={amount} error={save.error?.fields?.amount} onChange={event => {
@@ -275,7 +350,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
                             setAmountEdited(true)
                             setSavedMessage('')
                             save.clearError()
-                        }} disabled={save.pending || !canRecord} />
+                        }} disabled={inputLocked || !canRecord} />
                     <p className="entry-hint">
                         {selectedItem?.defaultSaleUnitPrice != null && <>예상 금액 <strong>{suggestionLabel(selectedItem, quantity)}</strong> · </>}
                         금액을 비우면 0원으로 저장됩니다.
@@ -284,26 +359,30 @@ export function StockDeductionPage({ account, storeId, mode }) {
                     <label className="flex items-center gap-2 font-semibold">
                         <input type="checkbox" name="loss" className="size-[18px]" checked={loss}
                             onChange={event => { setLoss(event.target.checked); setSavedMessage(''); save.clearError() }}
-                            disabled={save.pending || !canRecord} />
+                            disabled={inputLocked || !canRecord} />
                         폐기·분실 출고로 기록
                     </label>
                     <p className="entry-hint">체크하지 않으면 소비 출고로 기록합니다.</p>
                 </div>}
-                <FormError error={save.error} />
                 {save.error?.code === 'INSUFFICIENT_STOCK' && !shortage &&
                     <Button secondary disabled={stockState.pending} onClick={() => setStockRefreshToken(value => value + 1)}>현재고 다시 조회</Button>}
-                {savedMessage && <StatusMessage kind="success">{savedMessage}</StatusMessage>}
-                {canRecord && <EntryActions title={title} onReset={reset} pending={save.pending}
-                    disabled={!stock || shortage || !quantity} />}
+                {canRecord && !unknownSave && <EntryActions title={title} onReset={reset} pending={save.pending}
+                    disabled={!selectedItem || !stock || shortage || !quantity} />}
             </form>}
         </EntryCard>
     </EntryLayout>
 }
 
-/** 현재 선택 품목이 조건에 맞지 않으면 첫 번째 판매 가능 품목을 선택한다. */
-function eligibleId(currentId, items, isSale) {
-    const candidates = isSale ? items.filter(item => item.itemKind === 'RETAIL') : items
-    return candidates.some(item => String(item.id) === currentId) ? currentId : String(candidates[0]?.id ?? '')
+function readPendingAttempt(storageKey) {
+    try {
+        const attempt = JSON.parse(sessionStorage.getItem(storageKey))
+        return typeof attempt?.key === 'string'
+            && typeof attempt.body?.itemId === 'string'
+            && typeof attempt.body?.quantity === 'string'
+            ? attempt : undefined
+    } catch {
+        return undefined
+    }
 }
 
 /** 기본 단가와 양의 정수 수량으로 예상 금액을 계산한다. */

@@ -270,7 +270,7 @@ class NotificationScheduleProcessorIntegrationTest {
         try (ExecutorService issueWorker = Executors.newSingleThreadExecutor();
              ExecutorService scheduleWorker = Executors.newSingleThreadExecutor(task ->
                      new Thread(task, "scheduled-stock-alert"))) {
-            Future<?> issueResult = issueWorker.submit(() -> deductions.createIssue(principal, first.storeId(),
+            Future<?> issueResult = issueWorker.submit(() -> deductions.createIssue(principal, first.storeId(), null,
                     new StockDeductionRequest.Issue(first.itemId(), 4, false)));
             if (!issueWaitingToSave.await(10, TimeUnit.SECONDS)) {
                 issueResult.get(1, TimeUnit.SECONDS);

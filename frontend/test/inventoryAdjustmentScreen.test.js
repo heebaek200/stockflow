@@ -46,6 +46,152 @@ async function fill(input, value) {
   })
 }
 
+for (const mode of ['sale', 'issue']) {
+  test(`${mode} 응답 유실 후 화면을 다시 열어도 최초 키와 본문으로만 재확인한다`, async context => {
+    sessionStorage.clear()
+    const token = Buffer.from(JSON.stringify({sid: crypto.randomUUID()})).toString('base64url')
+    const requests = []
+    const endpoint = mode === 'sale' ? '/sales' : '/issues'
+    const stock = {itemId: 7, quantity: 10, unit: 'EA', version: 1}
+    context.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+      if (url === '/api/auth/owners/login') return ok({accessToken: `test.${token}.test`, expiresIn: 900})
+      if (url === '/api/auth/me') return ok(account)
+      const path = new URL(url, window.location.origin).pathname
+      if (path.endsWith('/items')) {
+        return ok({items: [{id: 7, name: '쿠키', itemKind: 'RETAIL', baseUnit: 'EA'}], totalElements: 1})
+      }
+      if (path.endsWith('/stock')) return ok(stock)
+      if (options.method === 'POST' && path.endsWith(endpoint)) {
+        requests.push({key: options.headers['Idempotency-Key'], body: options.body})
+        if (requests.length === 1) Object.assign(stock, {quantity: 3, version: 2})
+        if (requests.length < 3) throw new TypeError('연결 끊김')
+        return ok({id: 35, stock})
+      }
+      return ok({stock, items: [], totalElements: 0, page: 0, size: 20})
+    })
+    await signIn('owner', {})
+    const root = createRoot(mountPoint)
+    context.after(async () => { await act(async () => root.unmount()) })
+    const render = key => act(async () => root.render(dialogs.wrap(
+      React.createElement(StockDeductionPage, {key, account, storeId: '21', mode}))))
+    const button = label => [...mountPoint.querySelectorAll('button')].find(node => node.textContent === label)
+    const field = name => mountPoint.querySelector(`[name="${name}"]`)
+    await render('first')
+    await fill(field('quantity'), '7')
+    if (mode === 'sale') await fill(field('amount'), '14000')
+    else await act(async () => field('loss').click())
+    await clickButton(button(mode === 'sale' ? '판매 저장' : '출고 저장'))
+    if (mode === 'issue') await dialogs.accept('저장')
+    assert.equal(requests.length, 1)
+    assert.match(requests[0].key, /^[0-9a-f-]{36}$/)
+    await render('restored')
+    assert.equal(field('quantity').value, '7')
+    assert.equal(field('itemId').disabled, true)
+    assert.equal(field(mode === 'sale' ? 'amount' : 'loss').disabled, true)
+    await clickButton(button('같은 요청 다시 확인'))
+    assert.equal(field('quantity').disabled, true)
+    await clickButton(button('같은 요청 다시 확인'))
+    assert.deepEqual(requests, Array(3).fill(requests[0]))
+    assert.equal(button('같은 요청 다시 확인'), undefined)
+    assert.equal(field('quantity').disabled, false)
+    await render('complete')
+    assert.equal(field('quantity').value, '1')
+    assert.equal(button('같은 요청 다시 확인'), undefined)
+  })
+}
+
+test('마지막 판매 품목이 삭제돼도 미확정 입력과 최초 저장 성공 결과를 표시한다', async context => {
+  sessionStorage.clear()
+  const token = Buffer.from(JSON.stringify({sid: crypto.randomUUID()})).toString('base64url')
+  const key = crypto.randomUUID()
+  const storageKey = 'stockflow.deduction-attempt:OWNER:1:21:sale'
+  const body = {itemId: '7', quantity: '7', amount: '14000'}
+  const requests = []
+  context.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+    if (url === '/api/auth/owners/login') return ok({accessToken: `test.${token}.test`, expiresIn: 900})
+    if (url === '/api/auth/me') return ok(account)
+    if (options.method === 'POST' && url.endsWith('/sales')) {
+      requests.push({key: options.headers['Idempotency-Key'], body: JSON.parse(options.body)})
+      return ok({id: 35, stock: {itemId: 7, quantity: 3, unit: 'EA', version: 2}})
+    }
+    return ok({items: [], totalElements: 0, page: 0, size: 20})
+  })
+  await signIn('owner', {})
+  sessionStorage.setItem(storageKey, JSON.stringify({key, body}))
+  const root = createRoot(mountPoint)
+  context.after(async () => { await act(async () => root.unmount()); sessionStorage.clear() })
+  await act(async () => root.render(dialogs.wrap(React.createElement(StockDeductionPage, {account, storeId: '21', mode: 'sale'}))))
+  const quantity = mountPoint.querySelector('[name="quantity"]')
+  assert.equal(quantity?.value, '7')
+  assert.equal(quantity.disabled, true)
+  assert.equal(mountPoint.querySelector('[name="amount"]').value, '14000')
+  await clickButton([...mountPoint.querySelectorAll('button')].find(node => node.textContent === '같은 요청 다시 확인'))
+  assert.deepEqual(requests, [{key, body: {itemId: 7, quantity: 7, amount: 14000}}])
+  assert.equal(sessionStorage.getItem(storageKey), null)
+  assert.match(mountPoint.textContent, /판매.*저장.*확인/)
+  assert.doesNotMatch(mountPoint.textContent, /현재고를 갱신/)
+})
+
+for (const accessible of [true, false]) {
+  test(`판매 재확인 404 후 ${accessible ? '품목 삭제를 확인하면 입력을 유지하고 새 키로 저장한다' : '점포 접근이 거절되면 기존 키를 보존한다'}`, async context => {
+    sessionStorage.clear()
+    const token = Buffer.from(JSON.stringify({sid: crypto.randomUUID()})).toString('base64url')
+    const requests = []
+    const failure = (status, code) => Response.json({status, code, message: '조회 실패', errors: []}, {status})
+    context.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+      if (url === '/api/auth/owners/login') return ok({accessToken: `test.${token}.test`, expiresIn: 900})
+      if (url === '/api/auth/me') return ok(account)
+      const path = new URL(url, window.location.origin).pathname
+      if (path.endsWith('/items')) {
+        if (requests.length && !accessible) return failure(403, 'ACCESS_DENIED')
+        const items = (requests.length ? [8] : [7, 8]).map(id => ({
+          id, name: '쿠키' + id, itemKind: 'RETAIL', baseUnit: 'EA',
+        }))
+        return ok({items, totalElements: items.length})
+      }
+      if (path.endsWith('/stock')) return ok({itemId: Number(path.split('/').at(-2)), quantity: 20, unit: 'EA', version: 1})
+      if (options.method === 'POST' && path.endsWith('/sales')) {
+        requests.push({key: options.headers['Idempotency-Key'], body: options.body})
+        if (requests.length === 1) throw new TypeError('연결 끊김')
+        if (requests.length === 2) return failure(404, 'RESOURCE_NOT_FOUND')
+        return ok({id: 35, stock: {itemId: 8, quantity: 13, unit: 'EA', version: 2}})
+      }
+      return ok({items: [], totalElements: 0, page: 0, size: 20})
+    })
+    await signIn('owner', {})
+    const root = createRoot(mountPoint)
+    context.after(async () => { await act(async () => root.unmount()); sessionStorage.clear() })
+    await act(async () => root.render(dialogs.wrap(React.createElement(StockDeductionPage, {account, storeId: '21', mode: 'sale'}))))
+    const button = label => [...mountPoint.querySelectorAll('button')].find(node => node.textContent === label)
+    const field = name => mountPoint.querySelector(`[name="${name}"]`)
+    await fill(field('quantity'), '7')
+    await fill(field('amount'), '14000')
+    await clickButton(button('판매 저장'))
+    await clickButton(button('같은 요청 다시 확인'))
+    assert.deepEqual(requests[1], requests[0])
+    const stored = sessionStorage.getItem('stockflow.deduction-attempt:OWNER:1:21:sale')
+    if (!accessible) {
+      assert.equal(JSON.parse(stored).key, requests[0].key)
+      assert.ok(button('같은 요청 다시 확인'))
+      assert.equal(button('판매 저장'), undefined)
+      return
+    }
+    assert.equal(stored, null)
+    assert.equal(field('quantity').value, '7')
+    assert.equal(field('amount').value, '14000')
+    assert.equal(field('itemId').disabled, false)
+    assert.equal(button('판매 저장').disabled, true)
+    await act(async () => {
+      const select = field('itemId')
+      select.value = '8'
+      select.dispatchEvent(new window.Event('change', {bubbles: true}))
+    })
+    await clickButton(button('판매 저장'))
+    assert.notEqual(requests[2].key, requests[0].key)
+    assert.equal(JSON.parse(requests[2].body).itemId, 8)
+  })
+}
+
 test('늦은 이전 판매 정정 성공은 현재 판매 폼의 입력과 오류를 초기화하지 않는다', async context => {
   const firstCorrection = Promise.withResolvers()
   const correctionBodies = []

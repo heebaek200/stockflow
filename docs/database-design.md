@@ -5,12 +5,12 @@
 | 도메인 | 테이블 수 |
 |---|---:|
 | 계정·점포 | 8 |
-| 품목·재고·발주 | 10 |
+| 품목·재고·발주 | 11 |
 | 추천·분석 | 5 |
 | 결제·이용권·알림 | 6 |
 | 점주 게시판 | 2 |
 | 점포별 인수인계 게시판 | 2 |
-| **합계** | **33** |
+| **합계** | **34** |
 
 <a id="db-환경과-스키마-관리"></a>
 
@@ -125,6 +125,7 @@ erDiagram
     store ||--o{ stock_balance : maintains
     item ||--|| stock_balance : tracked_in
     stock_balance ||--o{ stock_movement : has
+    stock_movement |o--o| stock_deduction_request : identifies
     stock_balance ||--o{ stocktake : counts
     item ||--o| item_reorder_setting : configures
     store ||--o{ store_season : defines
@@ -351,6 +352,21 @@ erDiagram
 | `response_body` | 최초 성공 데이터 | `JSON` | 허용 | — | — |
 
 `PRIMARY KEY (store_id, actor_type, actor_account_id, request_key)`. 요청 기록과 최초 성공 데이터는 입고·재고 반영과 같은 트랜잭션에서 확정한다. 재요청 동작은 [실입고 등록 API](api-design.md#post-api-stores-storeid-receipts)를 따른다.
+
+### `stock_deduction_request` · 판매·출고 요청
+
+| 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
+|---|---|---|---|---|---|
+| `store_id` | 점포 ID | `BIGINT` | 불가 | — | — |
+| `actor_type` | 작업자 역할 | `VARCHAR(32)` | 불가 | — | — |
+| `actor_account_id` | 작업자 계정 ID | `BIGINT` | 불가 | — | — |
+| `api_type` | 등록 API | `VARCHAR(16)` | 불가 | — | `SALES`, `ISSUES` |
+| `request_key` | 요청 키 | `VARCHAR(36)` | 불가 | — | — |
+| `request_hash` | 본문 비교값 | `BINARY(32)` | 불가 | — | 기본값 적용 후 SHA-256 |
+| `movement_id` | 재고 변동 ID | `BIGINT` | 허용 | — | `UNIQUE` · FK `stock_movement.id` |
+| `response_body` | 최초 성공 데이터 | `JSON` | 허용 | — | — |
+
+`PRIMARY KEY (store_id, actor_type, actor_account_id, api_type, request_key)`. 요청 기록과 최초 성공 데이터는 재고 차감·변동 이력과 같은 트랜잭션에서 확정한다. 실패 시 함께 롤백한다. 기존 `stock_receipt_request`의 키·비교값·응답은 그대로 보존한다.
 
 ### `stock_receipt_line` · 실입고 상세
 

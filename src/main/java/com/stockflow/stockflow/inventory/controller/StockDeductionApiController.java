@@ -3,6 +3,8 @@ package com.stockflow.stockflow.inventory.controller;
 import com.stockflow.stockflow._core.error.ApiResponse;
 import static com.stockflow.stockflow._core.validation.RequestParameter.parseDate;
 import static com.stockflow.stockflow._core.validation.RequestParameter.requireRange;
+import com.stockflow.stockflow.inventory.dto.StockRequestKey;
+import org.springframework.web.bind.annotation.RequestHeader;
 import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.inventory.dto.StockDeductionRequest;
@@ -34,12 +36,14 @@ public class StockDeductionApiController {
     public ResponseEntity<ApiResponse<StockDeductionResponse.Created>> createSale(
             @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable long storeId,
+            @RequestHeader(name = "Idempotency-Key", required = false) String requestKey,
             @RequestBody JsonNode body) {
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
 
         // JSON 정수 타입을 검사하고, 생략·null인 판매 금액을 0원으로 확정한 뒤 전달한다.
         StockDeductionRequest.Sale request = StockDeductionRequest.sale(body);
-        return created(deductions.createSale(principal, storeId, request));
+        return created(deductions.createSale(principal, storeId,
+                StockRequestKey.parse(requestKey), request));
     }
 
     /** 소비·폐기·분실 출고를 등록하고 변동 ID와 차감 직후 현재고를 반환한다. */
@@ -47,12 +51,14 @@ public class StockDeductionApiController {
     public ResponseEntity<ApiResponse<StockDeductionResponse.Created>> createIssue(
             @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable long storeId,
+            @RequestHeader(name = "Idempotency-Key", required = false) String requestKey,
             @RequestBody JsonNode body) {
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
 
         // DTO에서 불리언 타입을 확인한 뒤, 서비스가 loss에 맞는 재고 변동 유형을 선택한다.
         StockDeductionRequest.Issue request = StockDeductionRequest.issue(body);
-        return created(deductions.createIssue(principal, storeId, request));
+        return created(deductions.createIssue(principal, storeId,
+                StockRequestKey.parse(requestKey), request));
     }
 
     /** 한국 업무일·품목 조건에 맞는 판매 목록과 전체 건수를 반환한다. */

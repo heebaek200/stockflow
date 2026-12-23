@@ -1,6 +1,5 @@
 package com.stockflow.stockflow.inventory.service;
 
-
 import com.stockflow.stockflow._core.error.ApiResponse;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
@@ -23,14 +22,10 @@ import com.stockflow.stockflow.inventory.entity.StockReceiptAttempt.Key;
 import com.stockflow.stockflow.inventory.enums.MovementType;
 import com.stockflow.stockflow.inventory.repository.ItemRepository;
 import com.stockflow.stockflow.inventory.repository.StockReceiptAttemptRepository;
-import com.stockflow.stockflow.inventory.repository.StockReceiptAttemptRepository.StoredAttempt;
 import com.stockflow.stockflow.inventory.repository.StockReceiptLineRepository;
 import com.stockflow.stockflow.inventory.repository.StockReceiptRepository;
 import com.stockflow.stockflow.store.entity.Store;
 import jakarta.persistence.EntityManager;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -49,7 +44,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
 /** 점포별 실입고 등록과 이력 조회를 처리한다. */
 @Service
@@ -64,7 +58,7 @@ public class StockReceiptService {
     private final StockChangeService changes;
     private final EntityManager entityManager;
     private final StockReceiptAttemptRepository attempts;
-    private final ObjectMapper json;
+    private final StockAttemptService attemptService;
 
     /**
      * 실제 입고 한 건을 등록하고, 반영 직후 품목별 현재고와 버전을 반환한다.
@@ -85,17 +79,23 @@ public class StockReceiptService {
         Instant receivedAt = request.receivedAt().truncatedTo(ChronoUnit.MICROS);
         Key attemptKey = requestKey == null ? null
                 : new Key(storeId, principal.role().name(), principal.accountId(), requestKey);
-        if (attemptKey != null) {
-            byte[] hash = requestHash(receivedAt, request.items());
-            StoredAttempt prior = attempts.lock(attemptKey, hash);
-            if (!MessageDigest.isEqual(hash, prior.requestHash())) {
-                throw new BusinessException(ErrorCode.CONFLICT);
-            }
-            if (prior.responseBody() != null) {
-                return json.readValue(prior.responseBody(), StockReceiptResponse.Created.class);
-            }
-        }
+        // 현재 권한과 이용권을 확인한 뒤 동일 요청의 성공 여부를 검사한다.
+        // 기존 성공 기록이 있으면 실제 입고 업무를 다시 실행하지 않는다.
+        return attemptService.execute(
+                attempts,
+                attemptKey,
+                () -> canonicalBody(receivedAt, request.items()),
+                StockReceiptResponse.Created.class,
+                StockReceiptResponse.Created::id,
+                () -> createReceipt(principal, storeId, request, receivedAt));
+    }
 
+    /** 신규 요청에 대해서만 입고 헤더·상세·현재고·변동 이력을 저장한다. */
+    private StockReceiptResponse.Created createReceipt(
+            AccountPrincipal principal,
+            long storeId,
+            StockReceiptRequest.Create request,
+            Instant receivedAt) {
         Set<Long> seenItemIds = new HashSet<>();
         for (StockReceiptRequest.Line input : request.items()) {
             // 정렬 전에 검사해 중복 품목의 원래 요청 위치를 오류에 담는다.
@@ -157,24 +157,19 @@ public class StockReceiptService {
             // 현재고 응답은 잠금 순서와 별개로 원래 요청 순서를 유지한다.
             stocks[input.index()] = InventoryResponse.Stock.from(movement.getStockBalance());
         }
-        StockReceiptResponse.Created created = new StockReceiptResponse.Created(receipt.getId(), List.of(stocks));
-        if (attemptKey != null) {
-            attempts.complete(attemptKey, created.id(), json.writeValueAsString(created));
-        }
-        return created;
+        return new StockReceiptResponse.Created(receipt.getId(), List.of(stocks));
     }
 
-    /** 저장 정밀도의 시각과 요청 순서의 정수 값으로 본문 비교값을 만든다. */
-    private static byte[] requestHash(Instant receivedAt, List<StockReceiptRequest.Line> lines) {
+    /** 기존 실입고 요청과 동일한 형식으로 비교용 본문을 생성한다. */
+    private static String canonicalBody(Instant receivedAt, List<StockReceiptRequest.Line> lines) {
+        // 기존 요청 키와의 호환성을 위해 입고 시각과 품목 입력 순서를 유지한다.
         StringBuilder canonical = new StringBuilder(receivedAt.toString());
+
         for (StockReceiptRequest.Line line : lines) {
             canonical.append('|').append(line.itemId()).append(':').append(line.quantity());
         }
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("실입고 요청 비교값을 생성하지 못했습니다.", exception);
-        }
+
+        return canonical.toString();
     }
 
     /** 한국 업무일과 품목으로 필터링한 입고 목록을 조회한다. */
