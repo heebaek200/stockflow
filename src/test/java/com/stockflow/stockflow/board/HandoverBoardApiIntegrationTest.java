@@ -22,6 +22,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
@@ -214,6 +215,17 @@ class HandoverBoardApiIntegrationTest {
         mvc.perform(delete(path(store)+"/"+own+"/comments/"+comment).header("Authorization", c)).andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT deleted_by_owner_id FROM handover_post_comment WHERE id=?", Long.class, comment)).isNull();
         mvc.perform(get(path(store)+"/"+own).header("Authorization", a)).andExpect(status().isOk());
+        long staffDeleted = create(b, store, "점원 삭제 대상");
+        long child = addComment(c, store, staffDeleted, "함께 삭제되는 댓글");
+        mvc.perform(delete(path(store)+"/"+staffDeleted).header("Authorization", b)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM handover_post p
+                JOIN handover_post_comment c ON c.handover_post_id = p.id
+                WHERE c.id = ?
+                  AND p.deleted_at = c.deleted_at
+                  AND p.deleted_by_owner_id IS NULL
+                  AND c.deleted_by_owner_id IS NULL
+                """, Long.class, child)).isEqualTo(1);
         jdbc.update("UPDATE entitlement SET expires_at=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 DAY) WHERE owner_id=?", o);
         create(a, store, "만료 점주 작성");
         mvc.perform(delete(path(store)+"/"+own).header("Authorization", b)).andExpect(status().isForbidden())
@@ -273,6 +285,33 @@ class HandoverBoardApiIntegrationTest {
                     .containsEntry("content", "하위 댓글 원문").containsEntry("author_staff_id", member);
         }
     }
+    @Test
+    void hibernateSchemaRejectsUnknownDeletionOwnerOnPostsAndComments() throws Exception {
+        long owner = owner("점주"), store = store(owner);
+        String auth = login(owner, AccountRole.OWNER);
+        long post = create(auth, store, "인수인계 글");
+        long comment = addComment(auth, store, post, "인수인계 댓글");
+        long unknownOwnerId = -1;
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM owner WHERE id = ?", Long.class, unknownOwnerId)).isZero();
+
+        assertThatThrownBy(() -> jdbc.update("""
+                UPDATE handover_post
+                   SET deleted_at = UTC_TIMESTAMP(6)
+                     , deleted_by_owner_id = ?
+                 WHERE id = ?
+                """, unknownOwnerId, post))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasStackTraceContaining("fk_handover_post_deleted_by_owner");
+        assertThatThrownBy(() -> jdbc.update("""
+                UPDATE handover_post_comment
+                   SET deleted_at = UTC_TIMESTAMP(6)
+                     , deleted_by_owner_id = ?
+                 WHERE id = ?
+                """, unknownOwnerId, comment))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasStackTraceContaining("fk_handover_comment_deleted_by_owner");
+    }
+
     @Test
     void isolatesCountsSearchDetailsChangesAndCommentParents() throws Exception {
         long o = owner("같은 점주"), aStore = store(o), bStore = store(o), other = owner("다른 점주"), foreign = store(other);

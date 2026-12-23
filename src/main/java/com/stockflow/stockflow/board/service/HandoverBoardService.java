@@ -110,10 +110,10 @@ public class HandoverBoardService {
     public void delete(AccountPrincipal p, long storeId, long id) {
         authorize(p, storeId, true);
         HandoverPost post = active(storeId, id, true);
-        Long deletedByOwnerId = deleteActor(p, post.getAuthorOwner(), post.getAuthorStaff());
+        Owner deletedByOwner = deleteActor(p, post.getAuthorOwner(), post.getAuthorStaff());
         LocalDateTime time = now();
-        post.delete(time, deletedByOwnerId);
-        comments.deleteChildren(id, time, deletedByOwnerId);
+        post.delete(time, deletedByOwner);
+        comments.deleteChildren(id, time, deletedByOwner);
     }
 
     /** 인가 후 페이지를 검사하고 점포 내 부모 글을 확인한다. 같은 트랜잭션에서 건수와 작성자를 포함한 댓글 페이지를 조회한다. */
@@ -157,8 +157,8 @@ public class HandoverBoardService {
         authorize(p, storeId, true);
         active(storeId, id, true);
         HandoverPostComment comment = comment(id, commentId);
-        Long deletedByOwnerId = deleteActor(p, comment.getAuthorOwner(), comment.getAuthorStaff());
-        comment.delete(now(), deletedByOwnerId);
+        Owner deletedByOwner = deleteActor(p, comment.getAuthorOwner(), comment.getAuthorStaff());
+        comment.delete(now(), deletedByOwner);
     }
 
     private HandoverPost active(long storeId, long id, boolean lock) {
@@ -197,10 +197,10 @@ public class HandoverBoardService {
         return p.role() == AccountRole.OWNER || mine;
     }
 
-    /** 삭제 권한을 확인하고 점주가 실행한 경우에만 감사용 계정 ID를 반환한다. */
-    private static Long deleteActor(AccountPrincipal p, Owner owner, Staff staff) {
+    /** 삭제 권한을 확인하고 점주가 실행한 경우에만 해당 점주 참조를 반환한다. */
+    private Owner deleteActor(AccountPrincipal p, Owner owner, Staff staff) {
         if (!canDelete(p, mine(p, owner, staff))) throw new BusinessException(ErrorCode.ACCESS_DENIED);
-        return p.role() == AccountRole.OWNER ? p.accountId() : null;
+        return owner(p);
     }
 
     private static AccountRole role(Owner owner) {

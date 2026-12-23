@@ -1,5 +1,6 @@
 package com.stockflow.stockflow.board.repository;
 
+import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.board.entity.HandoverPostComment;
 
 import java.time.LocalDateTime;
@@ -32,10 +33,10 @@ public interface HandoverPostCommentRepository extends JpaRepository<HandoverPos
     @Query("""
             UPDATE HandoverPostComment c
                SET c.deletedAt = :now
-                 , c.deletedByOwnerId = :deletedByOwnerId
+                 , c.deletedByOwner = :deletedByOwner
              WHERE c.post.id = :postId
                AND c.deletedAt IS NULL
             """)
     void deleteChildren(@Param("postId") long postId, @Param("now") LocalDateTime now,
-                        @Param("deletedByOwnerId") Long deletedByOwnerId);
+                        @Param("deletedByOwner") Owner deletedByOwner);
 }
