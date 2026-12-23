@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { getScenePositions, getStoreAccent } from '../src/components/three/sceneLayout.js'
 import { mockItems } from './items.mjs'
 
 const storePath = '/api/stores/21'
@@ -47,6 +49,8 @@ async function managementFixture({ page, origin, owner }) {
       if (method === 'PUT') Object.assign(stores[0], request.postDataJSON())
       return reply(stores[0])
     }
+    if (method === 'GET' && pathname === '/api/stores/22') return reply(stores[1])
+    if (method === 'GET' && pathname === '/api/stores/22/onboarding') return reply({ storeId: 22, steps })
     if (pathname.startsWith(storePath + '/onboarding')) {
       if (method === 'PUT') steps.find(row => row.stepCode === pathname.split('/')[5]).completedAt = '2026-12-17T06:30:00Z'
       return reply({ storeId: 21, steps })
@@ -78,12 +82,34 @@ async function managementFixture({ page, origin, owner }) {
   await page.route(pattern, mock)
   // 기본 검사는 CDN 장애 시의 대체 동선을 확인한다. 지정한 로컬 모듈이 있으면 실제 장면도 확인한다.
   const three = 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.*.js'
-  const localModule = route => {
+  const localModule = async route => {
     const name = new URL(route.request().url()).pathname.split('/').at(-1)
-    return state.scene && ['three.core.js', 'three.module.js'].includes(name)
-      ? route.fulfill({ path: join(process.env.UI_TEST_THREE_BUILD, name), contentType: 'text/javascript',
-        headers: { 'Access-Control-Allow-Origin': origin } })
-      : route.abort()
+    if (!state.scene || !['three.core.js', 'three.module.js'].includes(name)) return route.abort()
+    const path = join(process.env.UI_TEST_THREE_BUILD, name)
+    const options = { contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': origin } }
+    if (name === 'three.module.js') {
+      await state.sceneLoad
+      return route.fulfill({ ...options, path })
+    }
+    const core = await readFile(path, 'utf8')
+    // 실제 렌더링 직전에 각 점포의 외벽과 받침대에 적용된 재질을 기록한다.
+    return route.fulfill({ ...options, body: core + `
+      Scene.prototype.onBeforeRender = function (renderer, scene, camera) {
+        const direction = camera.getWorldDirection(new Vector3()).toArray();
+        const frame = { position: camera.position.toArray(), direction, height: camera.top - camera.bottom,
+          orthographic: camera.isOrthographicCamera };
+        window.__storeCamera = frame;
+        window.__storeCameraTrace?.push(frame);
+        if (window.__storeMaterials) return;
+        window.__storeMaterials = Object.fromEntries(this.children
+          .filter(group => group.userData.storeId)
+          .map(group => [group.userData.storeId, {
+            wall: group.getObjectByName('walls').material.color.getHexString(),
+            platform: group.getObjectByName('platform').material.color.getHexString(),
+            platformShape: group.getObjectByName('platform').geometry.type,
+          }]));
+      };
+    ` })
   }
   await page.route(three, localModule)
   state.dispose = async () => {
@@ -92,6 +118,126 @@ async function managementFixture({ page, origin, owner }) {
     await items.dispose()
   }
   return state
+}
+
+async function readStoreMaterials(page) {
+  await page.waitForFunction(() => window.__storeMaterials?.['21'])
+  return page.evaluate(() => window.__storeMaterials)
+}
+
+/** CDN 응답을 받기 전 카드 선택과 응답 후 장면으로 이어지는 키보드 진입을 확인한다. */
+async function checkLoadingStoreKeyboard(page, origin, state, openKey) {
+  const load = Promise.withResolvers()
+  state.sceneLoad = load.promise
+  const selected = index => page.getByRole('button', {
+    name: state.stores[index].name + ' 선택', exact: true, pressed: true,
+  })
+  const scene = page.locator('.scene-canvas')
+  const register = page.getByRole('link', { name: '점포 등록', exact: true })
+  const hasFocus = locator => locator.evaluate(node => node === document.activeElement)
+  try {
+    await page.goto(origin + '/stores')
+    await page.locator('#store-keyboard-help').waitFor()
+    assert.equal(await scene.count(), 0)
+    await register.focus()
+    for (const key of ['ArrowRight', 'Home', 'End', 'd']) await page.keyboard.press(key)
+    assert.ok(await hasFocus(register))
+    assert.equal(await page.locator('.store-choice[data-selected="true"]').count(), 0)
+    await register.evaluate(node => node.blur())
+
+    await page.keyboard.press('ArrowRight')
+    await selected(1).waitFor()
+    await page.keyboard.press('End')
+    await selected(state.stores.length - 1).waitFor()
+    await page.keyboard.press('Home')
+    await selected(0).waitFor()
+    await page.keyboard.press('d')
+    await selected(1).waitFor()
+    assert.equal(await scene.count(), 0)
+    if (openKey === 'Space') await register.focus()
+  } finally {
+    load.resolve()
+    delete state.sceneLoad
+  }
+
+  await scene.waitFor()
+  assert.match(await scene.getAttribute('aria-label'), /점포 ID 22/)
+  if (openKey === 'Space') {
+    assert.ok(await hasFocus(register))
+    await scene.focus()
+  }
+  assert.ok(await hasFocus(scene))
+  await selected(1).waitFor()
+  await page.keyboard.press(openKey)
+  await page.waitForURL('**/stores/22/onboarding')
+  await page.getByText('3/5 완료').waitFor()
+}
+
+/** 장면 바깥의 첫 이동 키와 장면 안의 이동·열기 키를 실제 포커스로 확인한다. */
+async function checkStoreKeyboard(page, scene, stores) {
+  const selected = index => page.getByRole('button', { name: stores[index].name + ' 선택', exact: true })
+    .evaluate(node => node.getAttribute('aria-pressed') === 'true')
+  const hasSceneFocus = () => scene.evaluate(node => node === document.activeElement)
+  const blurScene = () => scene.evaluate(node => node.blur())
+  const pressAndCheck = async (key, index) => {
+    await page.keyboard.press(key)
+    assert.ok(await hasSceneFocus(), key + ' 포커스')
+    assert.ok(await selected(index), key + ' 점포 선택')
+  }
+
+  await page.keyboard.press('Control+ArrowRight')
+  assert.equal(await hasSceneFocus(), false)
+  assert.equal(await page.locator('.store-choice[data-selected="true"]').count(), 0)
+
+  const register = page.getByRole('link', { name: '점포 등록', exact: true })
+  await register.focus()
+  for (const key of ['ArrowRight', 'Home', 'End', 'd']) await page.keyboard.press(key)
+  assert.ok(await register.evaluate(node => node === document.activeElement))
+  assert.equal(await page.locator('.store-choice[data-selected="true"]').count(), 0)
+  await register.evaluate(node => node.blur())
+
+  await pressAndCheck('d', 1)
+  await blurScene()
+  await pressAndCheck('Home', 0)
+  await blurScene()
+  for (const [key, index] of [['ArrowRight', 1], ['ArrowDown', 2], ['ArrowLeft', 1], ['ArrowUp', 0]]) {
+    await pressAndCheck(key, index)
+    await blurScene()
+  }
+  await pressAndCheck('End', stores.length - 1)
+  await blurScene()
+  await pressAndCheck('Home', 0)
+  for (const [key, index] of [['d', 1], ['S', 2], ['a', 1], ['W', 0]]) {
+    await pressAndCheck(key, index)
+  }
+
+  const overview = page.getByRole('button', { name: '전체 보기', exact: true })
+  const positions = getScenePositions(stores.length)
+  const settleOn = index => page.waitForFunction(x => Math.abs(window.__storeCamera.position[0] - x - 1.25) < 0.001,
+    positions[index].x)
+  await overview.waitFor()
+  await settleOn(0)
+  const front = await page.evaluate(() => {
+    window.__storeCameraTrace = []
+    return window.__storeCamera
+  })
+  await pressAndCheck('ArrowRight', 1)
+  await settleOn(1)
+  const travel = await page.evaluate(() => {
+    const frames = window.__storeCameraTrace
+    delete window.__storeCameraTrace
+    return frames
+  })
+  assert.ok(travel.length > 1)
+  assert.ok(travel.every(frame => frame.direction.every((component, i) => Math.abs(component - front.direction[i]) < 0.003)
+    && Math.abs(frame.height - front.height) < 0.005))
+  await page.keyboard.press('Escape')
+  await overview.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => {
+    const { orthographic, direction } = window.__storeCamera
+    return orthographic && Math.abs(direction[0] - direction[1]) < 0.005 && Math.abs(direction[1] - direction[2]) < 0.005
+  })
+  await pressAndCheck('Home', 0)
 }
 
 /** 점포·설정·점원·계정 흐름을 검증하고 의도적으로 거절한 API 응답만 반환한다. */
@@ -110,6 +256,7 @@ export async function checkManagement(context) {
   const current = member('박서준')
   const rowButton = name => current.getByRole('button', { name, exact: true })
   const dialog = page.locator('.detail-dialog[open]')
+  let ownerMaterials
   try {
     await visit('/stores')
     await page.getByText(/3D 표시를 사용할 수 없습니다/).waitFor()
@@ -122,6 +269,12 @@ export async function checkManagement(context) {
     assert.equal(page.url(), origin + '/stores/21/onboarding')
     assert.equal(await page.evaluate(() => localStorage.getItem('stockflow.selected-store.12')), '21')
     state.account.ownerContext = ownerContext
+    await visit('/stores')
+    await page.getByText(/3D 표시를 사용할 수 없습니다/).waitFor()
+    await page.keyboard.press('End')
+    assert.equal(await page.locator('.store-choice[data-selected="true"]').count(), 0)
+    await button('모닝베이크 성수점 열기').click()
+    await page.waitForURL('**/stores/21/onboarding')
     await visit('/stores')
     await page.getByText(/3D 표시를 사용할 수 없습니다/).waitFor()
     await button('라이트 모드').click()
@@ -138,13 +291,39 @@ export async function checkManagement(context) {
     assert.equal(state.stores.at(-1).name, '모닝베이크 잠실점')
     if (process.env.UI_TEST_THREE_BUILD) {
       state.scene = true
-      await page.reload()
+      await checkLoadingStoreKeyboard(page, origin, state, 'Enter')
+      await checkLoadingStoreKeyboard(page, origin, state, 'Space')
+      await visit('/stores')
       const scene = page.locator('.scene-canvas')
       await scene.waitFor()
-      await scene.press('Home')
-      await page.locator('.store-choice[data-selected="true"]').first().waitFor()
+      const ownerScene = await readStoreMaterials(page)
+      for (const { id } of state.stores) {
+        assert.deepEqual(ownerScene[id], { wall: getStoreAccent(id).slice(1), platform: '9b9b9b', platformShape: 'BoxGeometry' })
+      }
+      assert.notEqual(ownerScene[21].wall, ownerScene[22].wall)
+      ownerMaterials = ownerScene[21]
+      await page.reload()
+      assert.deepEqual(await readStoreMaterials(page), ownerScene)
+      const sceneBounds = await scene.boundingBox()
+      const trayBounds = await page.getByRole('region', { name: '내 점포' }).boundingBox()
+      assert.ok(sceneBounds && trayBounds && sceneBounds.y + sceneBounds.height <= trayBounds.y)
+      assert.ok(Math.abs(sceneBounds.width - trayBounds.width) <= 2)
+      const background = () => scene.evaluate(node => getComputedStyle(node.closest('.scene-frame')).backgroundImage)
+      const day = await background()
+      await button('다크 모드').click()
+      assert.notEqual(await background(), day)
+      await button('라이트 모드').click()
+      assert.equal(await background(), day)
+      await button('라이트 모드').evaluate(node => node.blur())
+      await checkStoreKeyboard(page, scene, state.stores)
+      await page.keyboard.press('Space')
+      await page.waitForURL('**/stores/21/onboarding')
+      await visit('/stores')
+      await scene.waitFor()
+      await page.keyboard.press('Home')
+      await page.getByRole('button', { name: '모닝베이크 성수점 선택', pressed: true }).waitFor()
       await capture('stores-light')
-      await scene.press('Enter')
+      await page.keyboard.press('Enter')
     } else {
       await button('모닝베이크 성수점 열기').click()
     }
@@ -290,13 +469,35 @@ export async function checkManagement(context) {
     await visit('/stores/21/work')
     const work = page.getByRole('navigation', { name: '점원 업무 메뉴' })
     await work.waitFor()
-    if (state.scene) await page.locator('.scene-canvas').waitFor()
-    else await page.getByText(/3D 표시를 사용할 수 없습니다/).waitFor()
+    const backdrop = page.locator('.staff-work-scene')
+    const task = work.getByRole('link', { name: '품목·재고' })
+    await page.getByRole('main').getByText(staff.staffContext.storeName, { exact: true }).waitFor()
+    if (state.scene) {
+      const canvas = backdrop.locator('canvas')
+      await canvas.waitFor()
+      assert.deepEqual(await readStoreMaterials(page), { 21: ownerMaterials })
+      await page.reload()
+      assert.deepEqual(await readStoreMaterials(page), { 21: ownerMaterials })
+      assert.equal(await backdrop.getAttribute('aria-hidden'), 'true')
+      assert.equal(await canvas.getAttribute('tabindex'), '-1')
+      assert.equal(await canvas.evaluate(node => getComputedStyle(node).pointerEvents), 'none')
+      await page.keyboard.press('Home')
+      assert.equal(await canvas.evaluate(node => node === document.activeElement), false)
+      const sceneBounds = await backdrop.boundingBox()
+      const taskBounds = await work.getByRole('link').first().boundingBox()
+      assert.ok(sceneBounds && taskBounds && taskBounds.y < sceneBounds.y + sceneBounds.height)
+    } else await page.getByText(/3D 표시를 사용할 수 없습니다/).waitFor()
     assert.equal(await work.getByRole('link').count(), 6)
-    assert.equal(await work.getByRole('link', { name: '품목·재고' }).getAttribute('href'), '/stores/21/items')
+    assert.equal(await task.getAttribute('href'), '/stores/21/items')
     await capture('work-light')
     await button('다크 모드').click()
     await capture('work-dark')
+    state.scene = false
+    await page.reload()
+    await page.getByText(/3D 표시를 사용할 수 없습니다/).waitFor()
+    assert.equal(await backdrop.count(), 0)
+    await task.click()
+    await page.waitForURL('**/stores/21/items')
     await visit('/account')
     await page.locator('.account-identity').waitFor()
     await capture('staff-account')

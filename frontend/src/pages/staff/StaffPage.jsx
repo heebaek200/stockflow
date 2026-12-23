@@ -14,12 +14,12 @@ import { changeAssignment } from './staffManagement.js'
 import { fetchAllPages } from '../../utils/pagination.js'
 
 /** 점원의 고정 소속 점포와 배정·권한을 관리하고 기존 계정 폼을 조립한다. */
-export function StaffPage({ account }) {
+export function StaffPage({ account, managementStoreNotice }) {
   if (account?.role !== 'OWNER') return <StatusMessage error>점주만 점원을 관리할 수 있습니다.</StatusMessage>
-  return <StaffManagement key={account.accountId} account={account} />
+  return <StaffManagement key={account.accountId} account={account} managementStoreNotice={managementStoreNotice} />
 }
 
-function StaffManagement({ account }) {
+function StaffManagement({ account, managementStoreNotice }) {
   const [stores, setStores] = useState()
   const [storesError, setStoresError] = useState()
   const [storeReload, setStoreReload] = useState(0)
@@ -87,12 +87,14 @@ function StaffManagement({ account }) {
 
   const canEdit = account.entitlementActive ?? (account.ownerContext?.entitlementState === 'ACTIVE')
   const showCreate = !storesError && (canEdit || stores?.length === 0)
+  const showAccountDialog = canEdit && Boolean(selected)
   const blocked = pending || refreshing || Boolean(error) || saving || accountPending
   return <section className="management-page">
     <header className="management-title">
       <h1 className="page-title">점원 관리</h1>
       {showCreate && stores?.length > 0 && <a className="management-link staff-jump" href="#staff-create"><Icon name="plus" size={16} />점원 계정 만들기</a>}
     </header>
+    {!showAccountDialog && managementStoreNotice}
     {!canEdit && <StatusMessage>유효한 이용권이 없습니다. 목록은 조회할 수 있으며 변경하려면 이용권이 필요합니다.</StatusMessage>}
     {storesError && <><FormError error={storesError} />
       <Button secondary onClick={() => setStoreReload(value => value + 1)}>점포 목록 다시 불러오기</Button></>}
@@ -136,8 +138,9 @@ function StaffManagement({ account }) {
           onPendingChange={setAccountPending} />
       </div>}
     </div>
-    {canEdit && selected && <DetailDialog icon={<Icon name="user" />} title="계정 관리"
+    {showAccountDialog && <DetailDialog icon={<Icon name="user" />} title="계정 관리"
       busy={accountPending} fallbackSelector="#staff-filter" onClose={() => setSelectedId(undefined)}>
+      {managementStoreNotice}
       <div inert={error ? true : undefined}>
         <StaffAccountActions embedded account={account} staff={selected} onChanged={accountChanged} onPendingChange={setAccountPending} />
       </div>

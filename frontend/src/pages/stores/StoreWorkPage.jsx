@@ -1,4 +1,3 @@
-import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
 import { useCallback, useMemo, useState } from 'react'
 import { ThreeStorePicker } from '../../components/three/ThreeStorePicker.jsx'
@@ -25,8 +24,17 @@ export function StoreWorkPage({ account, storeId }) {
   ]), [assignedStoreId, storeName])
   const updateWebglStatus = useCallback(available => setWebglAvailable(available), [])
 
-  return <section className="management-page" aria-labelledby="staff-work-title">
-    <h1 id="staff-work-title" className="page-title">점원 업무</h1>
+  const showScene = webglAvailable !== false
+  return <section className={showScene ? 'management-page staff-work with-scene' : 'management-page staff-work'}
+    aria-labelledby="staff-work-title">
+    {showScene && <div className="staff-work-scene" aria-hidden="true">
+      <ThreeStorePicker stores={sceneStores} selectable={false} onStatus={updateWebglStatus} />
+    </div>}
+    <header className="staff-work-heading">
+      <h1 id="staff-work-title" className="page-title">점원 업무</h1>
+      <p>{storeName ? <>배정 점포 <strong>{storeName}</strong></> : '배정 점포 확인 필요'}</p>
+    </header>
+    {!showScene && <StatusMessage warning>3D 표시를 사용할 수 없습니다. 배정 점포 정보와 업무 메뉴는 계속 사용할 수 있습니다.</StatusMessage>}
     <nav className="task-tiles" aria-label="점원 업무 메뉴">
       {WORK_ACTIONS.map(([path, icon, label, description]) => <a key={path} aria-label={label}
         href={`/stores/${assignedStoreId}/${path}`}>
@@ -35,10 +43,5 @@ export function StoreWorkPage({ account, storeId }) {
         <Icon name="right" size={16} />
       </a>)}
     </nav>
-    <EntryCard heading="배정 점포" icon="store" tools={<span className="management-count">{storeName ?? '배정 점포 확인 필요'}</span>}>
-      {webglAvailable === false
-        ? <StatusMessage warning>3D 표시를 사용할 수 없습니다. 배정 점포 정보와 업무 메뉴는 계속 사용할 수 있습니다.</StatusMessage>
-        : <ThreeStorePicker stores={sceneStores} selectable={false} onStatus={updateWebglStatus} />}
-    </EntryCard>
   </section>
 }

@@ -27,6 +27,13 @@ export function storeAccessPath(pathname, selectedStoreId) {
   return String(selectedStoreId ?? '') === storeRoute.storeId ? pathname : '/stores'
 }
 
+/** 계정 단위 관리 주소에서 점포 메뉴를 복원할 때 사용하는 식별자다. */
+export function managementStoreId(pathname, search) {
+  if (pathname !== routes.suppliers && pathname !== routes.staff) return null
+  const [id, duplicate] = new URLSearchParams(search).getAll('storeId')
+  return duplicate === undefined && /^[1-9]\d*$/.test(id ?? '') ? id : null
+}
+
 /** 점주 로그인 후 서버 계정 문맥과 활성 점포 수에 따라 첫 화면을 반환한다. */
 export function accountHomePath(account) {
   if (account?.role === 'STAFF') return staffHomePath(account)
@@ -76,6 +83,7 @@ export const routes = {
   stores: '/stores',
   staff: '/staff',
   suppliers: '/suppliers',
+  storeManagement: (path, storeId) => storeId ? `${path}?storeId=${encodeURIComponent(storeId)}` : path,
   newStore: '/stores/new',
   resolveStoreRoute,
   storeSelectionPath,

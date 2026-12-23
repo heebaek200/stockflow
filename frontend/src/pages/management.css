@@ -36,6 +36,10 @@
   .store-selection, .store-choices, .task-tiles, .onboarding-grid, .store-basics, .staff-columns {
     @apply grid min-w-0 grid-cols-1 items-start gap-4;
   }
+  .store-selection-scene {
+    --scene-height: clamp(17rem, 45svh, 23rem);
+    @apply grid gap-2;
+  }
   :root[data-theme="dark"] .management-page .scene-canvas { filter: brightness(.78); }
   .store-choices { @apply gap-2; }
   .store-choice { @apply flex min-w-0 items-center gap-2 rounded-panel border border-line pr-3; }
@@ -44,6 +48,21 @@
   .store-choice .action { @apply shrink-0 gap-1 px-2.5; }
   .store-choice .item-glyph, .task-tiles .item-glyph { @apply size-10; }
   .store-choice[data-selected=true] .item-glyph { @apply bg-surface; }
+  .staff-work { @apply relative isolate; }
+  .staff-work-heading p { @apply mt-2 text-sm text-muted; }
+  .staff-work-heading strong { @apply ml-1 text-ink; }
+  .staff-work.with-scene {
+    --work-scene-height: clamp(18rem, 44svh, 26rem);
+    @apply overflow-hidden rounded-panel border border-line bg-canvas p-4 sm:p-6;
+  }
+  .staff-work-scene {
+    --scene-height: 100%;
+    --scene-border: 0;
+    @apply pointer-events-none absolute inset-x-0 top-0 -z-10;
+    height: var(--work-scene-height);
+    mask-image: linear-gradient(black 72%, transparent);
+  }
+  .staff-work.with-scene .task-tiles { margin-top: calc(var(--work-scene-height) - 11rem); }
   .task-tiles { @apply items-stretch gap-3; }
   .task-tiles a {
     @apply flex min-w-0 items-center gap-3 rounded-panel border border-line bg-surface p-4 shadow-xs hover:border-accent hover:bg-highlight hover:no-underline;
@@ -52,10 +71,10 @@
   .task-tiles small { @apply mt-1 block text-[13px] text-muted; }
   @container (min-width: 490px) {
     .task-tiles { @apply grid-cols-2; }
-    .store-selection:not(.with-scene) .store-choices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+    .store-choices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
   }
   @container (min-width: 790px) {
-    .store-selection.with-scene { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+    .store-selection-scene { --scene-height: clamp(23rem, 54svh, 34rem); }
     .task-tiles { @apply grid-cols-3; }
     .task-tiles a { @apply min-h-28; }
     .onboarding-grid { grid-template-columns: minmax(0, 1.9fr) minmax(265px, 1fr); }

@@ -26,7 +26,8 @@ import { StoreWorkPage } from '../pages/stores/StoreWorkPage.jsx'
 import { StoreSettingsPage } from '../pages/stores/StoreSettingsPage.jsx'
 import { StoreRouteFrame } from '../pages/stores/StoreRouteFrame.jsx'
 import { getSelectedStoreId, markStoreSelected, subscribeStoreSelection } from '../pages/stores/storeSelectionState.js'
-import { routes } from './routes.js'
+import { managementStoreId, routes } from './routes.js'
+import { useManagementStore } from './useManagementStore.js'
 import { HandoverRouteFrame } from '../pages/board/HandoverRouteFrame.jsx'
 import { OwnerBoardPage } from '../pages/board/OwnerBoardPage.jsx'
 import { StaffPage } from '../pages/staff/StaffPage.jsx'
@@ -126,6 +127,11 @@ export function App() {
       ? requestedStoreRoute.storeId : getSelectedStoreId(auth.account.accountId))
     : authorizedPath
   const storeRoute = routes.resolveStoreRoute(path)
+  const requestedManagementStoreId = managementStoreId(path, location.search)
+  const managementStore = useManagementStore(
+    auth.status === 'authenticated' && auth.account?.role === 'OWNER' ? auth.account.accountId : null,
+    auth.generation, requestedManagementStoreId,
+  )
   const boardRoute = routes.resolveBoardRoute(path)
   const isStoreBusinessPath = staffBusinessPath.test(path)
   const protectedPath = isProtectedPath(path)
@@ -240,11 +246,19 @@ export function App() {
   const layoutAccount = currentStaffAccount ?? auth.account
   const hideStoreName = isStoreBusinessPath && auth.account?.role === 'STAFF'
     && (checking || accessError || staffBusinessAccessError || staffAccountLoadError)
+  const managementStoreNotice = managementStore.pending
+    ? <StatusMessage kind="loading">점포 정보를 확인하는 중입니다.</StatusMessage>
+    : managementStore.retry && <div className="space-y-2">
+      <StatusMessage error>점포 정보를 불러오지 못했습니다.</StatusMessage>
+      <Button secondary onClick={() => { void managementStore.retry() }}>다시 확인</Button>
+    </div>
   return (
     <AppLayout key={`${auth.generation ?? 'signed-out'}:${auth.status === 'anonymous' ? 'ended' : 'active'}`}
       account={hideStoreName ? { ...layoutAccount, staffContext: currentStaffAccount?.staffContext
         ? { ...currentStaffAccount.staffContext, storeName: null } : null } : layoutAccount}
       notificationsAvailable={auth.status === 'authenticated'}
+      hideWorkMenu={managementStore.pending || (checking && Boolean(storeRoute || requestedManagementStoreId))}
+      store={managementStore.store}
       path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || Page === BillingPage || path === routes.stores || path === routes.staff || path === routes.suppliers}>
       {auth.notice && <StatusMessage error={['failed', 'expired'].includes(auth.notice.kind)}>
         {auth.notice.message}
@@ -263,6 +277,7 @@ export function App() {
           {!checking && !accessError && !staffBusinessAccessError && !staffAccountLoadError && <Page key={storeRoute?.screen === 'items' ? storeRoute.storeId : undefined}
             account={currentStaffAccount ?? auth.account} storeId={storeRoute?.storeId} screen={storeRoute?.screen}
             loginDraft={loginDraft} loginError={auth.error}
+            managementStoreNotice={managementStoreNotice}
             boardRoute={boardRoute}
             invalidReturnPath={isInvalidBillingReturn}
             returnParams={returnMatch ? { provider: returnMatch[1], paymentId: returnMatch[2], outcome: 'result' } : null}
