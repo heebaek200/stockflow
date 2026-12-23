@@ -2,9 +2,14 @@ package com.stockflow.stockflow._core.mail;
 
 import static org.springframework.web.util.HtmlUtils.htmlEscape;
 
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 
@@ -35,18 +40,23 @@ public final class BrandedMail {
         }
     }
 
-    /** HTML 미지원 환경에도 같은 정보를 전달하고 로고는 외부 요청 없이 표시한다. */
-    public static void send(JavaMailSender sender, String from, String to, String subject, String title,
-                            String text, String content) {
-        sender.send(message -> {
+    /** SMTP 호출 전에 HTML·일반 텍스트·인라인 로고를 담은 메시지를 준비한다. */
+    public static MimeMessage prepare(JavaMailSender sender, String from, String to, String subject,
+                                      String title, String text, String content) {
+        MimeMessage message = sender.createMimeMessage();
+        try {
             MimeMessageHelper helper = new MimeMessageHelper(
                     message, MimeMessageHelper.MULTIPART_MODE_RELATED, StandardCharsets.UTF_8.name());
             helper.setFrom(from);
             helper.setTo(to);
             helper.setSubject(subject);
             helper.setText(text, layout(title, content));
-            helper.addInline("stockflow-logo", LOGO, "image/png");
-        });
+            helper.addInline("stockflow-logo", new ByteArrayResource(LOGO.getContentAsByteArray()), "image/png");
+            message.saveChanges();
+            return message;
+        } catch (IOException | MessagingException failure) {
+            throw new MailPreparationException(failure);
+        }
     }
 
     /** 메일 클라이언트용 인라인 스타일을 적용한 일반 안내 문단을 구성한다. */

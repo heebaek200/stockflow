@@ -62,6 +62,12 @@ class NotificationApiIntegrationTest {
     @Autowired EntityManager entityManager;
     @MockitoBean JavaMailSender mailSender;
 
+    @org.junit.jupiter.api.BeforeEach
+    void prepareMimeMailSender() {
+        org.mockito.Mockito.when(mailSender.createMimeMessage()).thenAnswer(invocation ->
+                new jakarta.mail.internet.MimeMessage(jakarta.mail.Session.getInstance(new java.util.Properties())));
+    }
+
     private final List<Long> owners = new ArrayList<>();
     private final List<LoginSessions.Login> logins = new ArrayList<>();
 
@@ -223,7 +229,7 @@ class NotificationApiIntegrationTest {
                 .containsEntry("status", "SENT")
                 .containsEntry("attempt_count", 1);
         org.mockito.Mockito.verify(mailSender, org.mockito.Mockito.times(1))
-                .send(org.mockito.ArgumentMatchers.any(org.springframework.mail.javamail.MimeMessagePreparator.class));
+                .send(org.mockito.ArgumentMatchers.any(jakarta.mail.internet.MimeMessage.class));
 
         // 테스트의 원자 선점 경쟁은 아직 시도되지 않은 PENDING/0 행에서 시작한다.
         jdbc.update("""

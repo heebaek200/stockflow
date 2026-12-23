@@ -27,9 +27,9 @@ public class SmtpVerificationMail implements VerificationMail {
         String instruction = "가입 화면에 아래 인증번호를 입력해 주세요.";
         String validity = "유효 시간 " + EmailVerification.CODE_VALIDITY_MINUTES + "분 (발급 시점부터)";
         String unsolicited = "이메일 인증을 요청하지 않으셨다면 이 메일을 무시해 주세요.";
-        BrandedMail.send(sender, from, email, "StockFlow 이메일 확인", title,
+        sender.send(BrandedMail.prepare(sender, from, email, "StockFlow 이메일 확인", title,
                 String.join("\n", "StockFlow", title, instruction, "인증번호: " + code, validity, unsolicited),
                 BrandedMail.paragraph(instruction) + BrandedMail.verificationCode(code, validity)
-                        + BrandedMail.paragraph(unsolicited));
+                        + BrandedMail.paragraph(unsolicited)));
     }
 }

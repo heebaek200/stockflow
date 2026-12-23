@@ -36,7 +36,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 import org.springframework.mail.MailSendException;
-import org.springframework.mail.javamail.MimeMessagePreparator;
 import org.springframework.mail.javamail.JavaMailSender;
 
 class EmailDeliveryServiceTest {
@@ -63,8 +62,10 @@ class EmailDeliveryServiceTest {
         assertThat(message.getSubject()).contains("재고 부족");
         assertThat(body(message, 0))
                 .contains("점주 표시 이름: 테스트 점주", "가입 방식: 직접 가입", "계정 ID: 1", "점포명: 테스트 매장",
-                        "품목명: 종이컵 <대>", "현재고: 2개", "부족 기준: 5개");
-        assertThat(body(message, 1)).contains("종이컵 &lt;대&gt;", "cid:stockflow-logo", "#fff1df");
+                        "품목명: 종이컵 <대>", "현재고: 2개", "부족 기준: 5개",
+                        "알림 생성 시각 (한국 시간): 2026-12-14 10:00:00");
+        assertThat(body(message, 1)).contains("종이컵 &lt;대&gt;", "cid:stockflow-logo", "#fff1df",
+                "알림 생성 시각 (한국 시간): 2026-12-14 10:00:00");
         verify(deliveries).markSent(10L, NOW_UTC);
         verify(deliveries, never()).markFailed(10L);
     }
@@ -89,22 +90,51 @@ class EmailDeliveryServiceTest {
         verify(deliveries).markSent(10L, NOW_UTC);
     }
 
-    /** SMTP 실패는 같은 발송 행에 FAILED로 기록하고 예외를 재시도하지 않는다. */
     @Test
-    void recordsFailureWhenSmtpRejectsMessage() {
+    void preservesClaimWhenSmtpAcceptanceIsUncertain() {
         EmailDeliveryStateService deliveries = mock(EmailDeliveryStateService.class);
         JavaMailSender mailSender = mock(JavaMailSender.class);
         EmailDelivery delivery = stockDelivery();
         when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenReturn(true);
         when(deliveries.findForSending(10L)).thenReturn(Optional.of(delivery));
         org.mockito.Mockito.doThrow(new MailSendException("SMTP unavailable"))
-                .when(mailSender).send(any(MimeMessagePreparator.class));
+                .when(mailSender).send(any(MimeMessage.class));
         EmailDeliveryService service = service(deliveries, mailSender);
 
         service.sendIfPending(10L);
 
-        verify(deliveries).markFailed(10L);
+        verify(mailSender).send(any(MimeMessage.class));
+        verify(deliveries, never()).markFailed(10L);
         verify(deliveries, never()).markSent(10L, NOW_UTC);
+    }
+
+    @Test
+    void recordsFailureWhenDeliveryCannotBeReadAfterClaim() {
+        EmailDeliveryStateService deliveries = mock(EmailDeliveryStateService.class);
+        JavaMailSender mailSender = mock(JavaMailSender.class);
+        when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenReturn(true);
+        when(deliveries.findForSending(10L)).thenThrow(new IllegalStateException("invalid snapshot"));
+
+        service(deliveries, mailSender).sendIfPending(10L);
+
+        verify(deliveries).markFailed(10L);
+        verify(mailSender, never()).send(any(MimeMessage.class));
+    }
+
+    @Test
+    void recordsFailureWhenMimePreparationFailsBeforeSmtp() {
+        EmailDeliveryStateService deliveries = mock(EmailDeliveryStateService.class);
+        JavaMailSender mailSender = mock(JavaMailSender.class);
+        EmailDelivery delivery = stockDelivery();
+        when(deliveries.claimInitialAttempt(10L, NOW_UTC)).thenReturn(true);
+        when(deliveries.findForSending(10L)).thenReturn(Optional.of(delivery));
+        EmailDeliveryService service = service(deliveries, mailSender);
+        when(mailSender.createMimeMessage()).thenThrow(new IllegalStateException("cannot prepare MIME"));
+
+        service.sendIfPending(10L);
+
+        verify(deliveries).markFailed(10L);
+        verify(mailSender, never()).send(any(MimeMessage.class));
     }
 
     /** 이미 시도했거나 발송된 행은 중복 이메일을 보내지 않는다. */
@@ -117,7 +147,7 @@ class EmailDeliveryServiceTest {
 
         service.sendIfPending(10L);
 
-        verify(mailSender, never()).send(any(MimeMessagePreparator.class));
+        verify(mailSender, never()).send(any(MimeMessage.class));
         verify(deliveries, never()).findForSending(10L);
     }
 
@@ -145,7 +175,7 @@ class EmailDeliveryServiceTest {
             second.get(10, TimeUnit.SECONDS);
         }
 
-        verify(mailSender, org.mockito.Mockito.times(1)).send(any(MimeMessagePreparator.class));
+        verify(mailSender, org.mockito.Mockito.times(1)).send(any(MimeMessage.class));
         verify(deliveries).markSent(10L, NOW_UTC);
     }
 
@@ -165,13 +195,10 @@ class EmailDeliveryServiceTest {
         assertThat(body(message, 1)).contains("StockFlow").doesNotContain("부족 기준");
     }
 
-    private static MimeMessage capture(JavaMailSender mailSender) throws Exception {
-        ArgumentCaptor<MimeMessagePreparator> preparator = ArgumentCaptor.forClass(MimeMessagePreparator.class);
-        verify(mailSender).send(preparator.capture());
-        MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
-        preparator.getValue().prepare(message);
-        message.saveChanges();
-        return message;
+    private static MimeMessage capture(JavaMailSender mailSender) {
+        ArgumentCaptor<MimeMessage> message = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender).send(message.capture());
+        return message.getValue();
     }
 
     private static String body(MimeMessage message, int index) throws Exception {
@@ -197,6 +224,7 @@ class EmailDeliveryServiceTest {
     }
 
     private static EmailDeliveryService service(EmailDeliveryStateService deliveries, JavaMailSender sender) {
+        when(sender.createMimeMessage()).thenAnswer(invocation -> new MimeMessage(Session.getInstance(new Properties())));
         AuthSettings settings = new AuthSettings(URI.create("https://localhost"), null, null, null,
                 "stockflow@example.test", null);
         return new EmailDeliveryService(deliveries, sender, Clock.fixed(NOW, ZoneOffset.UTC), settings);
@@ -215,6 +243,7 @@ class EmailDeliveryServiceTest {
         when(notification.getTypeCode()).thenReturn(NotificationType.STOCK_SHORTAGE);
         when(notification.getOwner()).thenReturn(owner);
         when(notification.getStore()).thenReturn(store);
+        when(notification.getNotifiedAt()).thenReturn(NOW_UTC);
         when(delivery.getNotification()).thenReturn(notification);
         return delivery;
     }
