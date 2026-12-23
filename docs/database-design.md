@@ -101,9 +101,11 @@ erDiagram
     owner_post ||--o{ owner_post_comment : receives
     store ||--o{ handover_post : has
     owner o|--o{ handover_post : writes
+    owner o|--o{ handover_post : deletes
     staff o|--o{ handover_post : writes
     handover_post ||--o{ handover_post_comment : receives
     owner o|--o{ handover_post_comment : writes
+    owner o|--o{ handover_post_comment : deletes
     staff o|--o{ handover_post_comment : writes
     staff ||--|| staff_assignment : belongs_via
     store ||--o{ staff_assignment : has
@@ -649,6 +651,7 @@ erDiagram
 | `created_at` | 작성 시각 | `DATETIME(6)` | 불가 | — | — |
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
 | `deleted_at` | 삭제 시각 | `DATETIME(6)` | 허용 | — | — |
+| `deleted_by_owner_id` | 삭제한 점주 | `BIGINT` | 허용 | — | FK `owner.id` |
 
 ### `handover_post_comment` · 점포 인수인계 댓글
 
@@ -662,12 +665,17 @@ erDiagram
 | `created_at` | 작성 시각 | `DATETIME(6)` | 불가 | — | — |
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
 | `deleted_at` | 삭제 시각 | `DATETIME(6)` | 허용 | — | — |
+| `deleted_by_owner_id` | 삭제한 점주 | `BIGINT` | 허용 | — | FK `owner.id` |
 
-인수인계 두 테이블에 `CHECK ((author_owner_id IS NULL) <> (author_staff_id IS NULL))`를 적용한다. 등록 시 글의 소속 점포와 작성자의 소유·배정을 대조한다. 댓글의 점포는 부모 글로 판별하며 점원 계정 삭제 후에도 작성자 FK를 유지한다.
+인수인계 두 테이블에 `CHECK ((author_owner_id IS NULL) <> (author_staff_id IS NULL))`를 적용한다. 두 테이블에 `CHECK (deleted_by_owner_id IS NULL OR deleted_at IS NOT NULL)`를 적용해 삭제 실행자가 기록된 행에 삭제 시각을 요구한다. 등록 시 글의 소속 점포와 작성자의 소유·배정을 대조한다. 댓글의 점포는 부모 글로 판별하며 점원 계정 삭제 후에도 작성자 FK를 유지한다.
+
+<a id="board-logical-deletion"></a>
 
 ### 두 게시판의 논리 삭제
 
 글·댓글은 원문을 보존하고 `deleted_at`으로 논리 삭제한다. 글 수정·삭제와 댓글 등록·수정·삭제 시 먼저 글을 잠그고 `deleted_at IS NULL`을 확인한다. 글 삭제 시 같은 트랜잭션에서 미삭제 댓글에도 같은 삭제 시각을 기록한다.
+
+인수인계에서 점주가 삭제하면 삭제 대상과 함께 삭제되는 미삭제 댓글에 `deleted_by_owner_id`를 기록한다. 기존 삭제 행, 미삭제 행, 점원이 삭제한 행의 이 값은 NULL이다. 이미 삭제된 댓글의 삭제 시각과 실행자는 덮어쓰지 않는다.
 
 <a id="상태-코드"></a>
 
