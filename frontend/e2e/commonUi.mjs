@@ -261,9 +261,8 @@ async function check(browser, origin, width, suite) {
       console.log(width + 'px 발주·거래처·추천 검증 통과')
       return
     }
-    if (!process.env.UI_TEST_DASHBOARD_ONLY && [1440, 390].includes(width)) {
-      await checkStoreMenuContext(page, origin)
-    }
+    const expectedMenuErrors = !process.env.UI_TEST_DASHBOARD_ONLY && [1440, 390].includes(width)
+      ? await checkStoreMenuContext(page, origin) : []
     await page.goto(origin + '/stores/21/dashboard')
     await page.locator('canvas').first().waitFor()
     await page.evaluate(() => document.fonts.ready)
@@ -351,10 +350,10 @@ async function check(browser, origin, width, suite) {
     await page.getByRole('heading', { name: '점주 가입', exact: true }).waitFor()
     await noOverflow()
     await shot('signup')
-    assert.deepEqual(errors, [])
+    assert.deepEqual(errors, expectedMenuErrors)
     account = owner
     const expectedErrors = await checkLoginRouting(page, origin, noOverflow)
-    assert.deepEqual(errors, expectedErrors)
+    assert.deepEqual(errors, [...expectedMenuErrors, ...expectedErrors])
     console.log(width + 'px 대시보드, 판매·출고·실사·실입고, 발주·거래처·추천, 품목 검색·상세, 메뉴·알림·접근 안내, 로그인·인증 만료·404, 모드, 차트, 입력, 파비콘, 환불 및 포커스 검증 통과')
   } catch (error) {
     console.error(page.url(), errors)

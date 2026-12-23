@@ -246,6 +246,12 @@ export function App() {
   const layoutAccount = currentStaffAccount ?? auth.account
   const hideStoreName = isStoreBusinessPath && auth.account?.role === 'STAFF'
     && (checking || accessError || staffBusinessAccessError || staffAccountLoadError)
+  const managementStoreNotice = managementStore.pending
+    ? <StatusMessage kind="loading">점포 정보를 확인하는 중입니다.</StatusMessage>
+    : managementStore.retry && <div className="space-y-2">
+      <StatusMessage error>점포 정보를 불러오지 못했습니다.</StatusMessage>
+      <Button secondary onClick={() => { void managementStore.retry() }}>다시 확인</Button>
+    </div>
   return (
     <AppLayout key={`${auth.generation ?? 'signed-out'}:${auth.status === 'anonymous' ? 'ended' : 'active'}`}
       account={hideStoreName ? { ...layoutAccount, staffContext: currentStaffAccount?.staffContext
@@ -271,6 +277,7 @@ export function App() {
           {!checking && !accessError && !staffBusinessAccessError && !staffAccountLoadError && <Page key={storeRoute?.screen === 'items' ? storeRoute.storeId : undefined}
             account={currentStaffAccount ?? auth.account} storeId={storeRoute?.storeId} screen={storeRoute?.screen}
             loginDraft={loginDraft} loginError={auth.error}
+            managementStoreNotice={managementStoreNotice}
             boardRoute={boardRoute}
             invalidReturnPath={isInvalidBillingReturn}
             returnParams={returnMatch ? { provider: returnMatch[1], paymentId: returnMatch[2], outcome: 'result' } : null}

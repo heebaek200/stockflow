@@ -18,12 +18,17 @@ export function useManagementStore(accountId, generation, requestedStoreId) {
     signal => getStore(storeId, { signal }),
     { initialStatus: storeId ? 'loading' : 'idle' },
   ), [accountId, generation, storeId])
-  const { data, pending } = useSyncExternalStore(request.subscribe, request.getSnapshot, request.getSnapshot)
+  const { data, pending, error } = useSyncExternalStore(request.subscribe, request.getSnapshot, request.getSnapshot)
   useEffect(() => {
     if (!storeId) return
     void request.load()
     return request.cancel
   }, [request, storeId])
 
-  return { store: data && String(data.id) === storeId ? data : undefined, pending }
+  const canRetry = (error?.status === 0 && !error.code) || error?.status >= 500
+  return {
+    store: data && String(data.id) === storeId ? data : undefined,
+    pending,
+    retry: canRetry ? request.load : undefined,
+  }
 }
