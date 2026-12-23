@@ -543,10 +543,16 @@ for (const failure of ['server', 'network']) {
     assert.ok(results.every(result => result.status === 'rejected'))
     assert.equal(env.refreshes, 1)
     assert.notEqual(env.metadata().status, 'ended')
+    const failedTab = [a, b][results.findIndex(result => result.reason.code !== 'AUTH_RECOVERY_REQUIRED')]
+    const snapshot = failedTab.getSessionSnapshot()
+    assert.equal(snapshot.error.code, 'AUTH_RECOVERY_REQUIRED')
+    assert.equal(snapshot.error.traceId, failure === 'server' ? 'test' : undefined)
+    assert.equal(env.metadata().traceId, undefined)
     await a.restoreSession()
     assert.equal(env.refreshes, 2)
     assert.equal(a.getSessionSnapshot().generation, generation)
     assert.equal(a.getSessionSnapshot().account.accountId, 'A')
+    assert.equal(a.getSessionSnapshot().error, undefined)
     assert.equal(await a.requestWithSession(async token => tokenAccount(token)), 'A')
   })
 }

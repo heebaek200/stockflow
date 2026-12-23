@@ -94,7 +94,7 @@ test('실사 충돌에서는 기존 입력을 보존하고 변동을 확인한 �
     if (method === 'POST' && parsed.pathname === '/api/stores/21/stocktakes') {
       submitted.push(JSON.parse(options.body))
       saveCount += 1
-      if (saveCount < 3) return Response.json({ status: 409, code: 'STOCKTAKE_STALE', message: '실사 중 재고가 변경되었습니다.', errors: [], traceId: 'test' }, { status: 409 })
+      if (saveCount < 3) return Response.json({ status: 409, code: 'STOCKTAKE_STALE', message: '실사 중 재고가 변경되었습니다.', errors: [], traceId: `stocktake-conflict-${saveCount}` }, { status: 409 })
       return Response.json({ status: 201, code: 'SUCCESS', message: 'ok', data: {
         id: 81, stock: { itemId: 7, quantity: 7, unit: 'G', version: 5 },
       }, errors: [], traceId: 'test' }, { status: 201 })
@@ -120,6 +120,14 @@ test('실사 충돌에서는 기존 입력을 보존하고 변동을 확인한 �
   assert.match(mountPoint.textContent, /-2 g/)
   assert.deepEqual(movementsQueries, ['2'])
   assert.match(mountPoint.querySelector('.entry-balance').textContent, /조정 수량-1 g/)
+  const panel = mountPoint.querySelector('[aria-labelledby="stocktake-conflict-title"]')
+  const details = panel.querySelector('details')
+  assert.equal(details.open, false)
+  await click(details.querySelector('summary'))
+  assert.equal(details.querySelector('code').textContent, 'stocktake-conflict-1')
+  await fill(input, '6')
+  assert.equal(panel.querySelector('details[open] code')?.textContent, 'stocktake-conflict-1')
+  await fill(input, '7')
   // 충돌 확인 전 폼 직접 제출도 저장 요청을 추가하지 않는다.
   await act(async () => input.form.requestSubmit())
   assert.equal(mountPoint.querySelector('dialog[open]'), null)
@@ -132,6 +140,8 @@ test('실사 충돌에서는 기존 입력을 보존하고 변동을 확인한 �
   assert.deepEqual(movementsQueries, ['2', '2'])
   assert.match(mountPoint.textContent, /최신 현재고: 9 g/)
   assert.equal(input.value, '7')
+  assert.equal(panel.querySelector('details').open, false)
+  assert.equal(panel.querySelector('details code').textContent, 'stocktake-conflict-2')
 
   await click([...mountPoint.querySelectorAll('button')].find(button => button.textContent.includes('최신 재고 확인 후 다시 저장')))
   await act(async () => new Promise(resolve => setTimeout(resolve, 0)))
@@ -140,6 +150,7 @@ test('실사 충돌에서는 기존 입력을 보존하고 변동을 확인한 �
   assert.match(mountPoint.textContent, /실사를 저장했습니다/)
   assert.match(mountPoint.textContent, /현재고 7 g/)
   assert.match(mountPoint.textContent, /-2 조정/)
+  assert.equal(mountPoint.contains(panel), false)
   assert.equal(historyQueries, 2)
 })
 

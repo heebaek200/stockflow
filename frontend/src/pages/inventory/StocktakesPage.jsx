@@ -167,9 +167,12 @@ export function StocktakesPage({ account, storeId, onApiError }) {
             if (isOwner) history.refresh(0)
         } catch (error) {
             if (itemIdRef.current !== itemId) return
+            if (error?.code === 'STOCKTAKE_STALE') {
+                await loadConflict(itemId, startingVersion, error.traceId)
+                return
+            }
             setSaveError(error)
-            if (error?.code === 'STOCKTAKE_STALE') await loadConflict(itemId, startingVersion)
-            else if (account?.role === 'STAFF' && error?.code === 'RESOURCE_NOT_FOUND') {
+            if (account?.role === 'STAFF' && error?.code === 'RESOURCE_NOT_FOUND') {
                 await handleUnavailableItem(itemId, error)
             } else void onApiError?.(error)
         } finally {
@@ -212,12 +215,13 @@ export function StocktakesPage({ account, storeId, onApiError }) {
         }
     }
 
-    async function loadConflict(targetItemId, afterVersion) {
+    async function loadConflict(targetItemId, afterVersion, traceId) {
         const requestId = ++stockRequest.current
         conflictController.current?.abort()
         const controller = new AbortController()
         conflictController.current = controller
-        setConflict({ loading: true, afterVersion })
+        const request = { afterVersion, traceId }
+        setConflict({ ...request, loading: true })
         try {
             const result = await listItemMovements(
                 storeId,
@@ -227,11 +231,11 @@ export function StocktakesPage({ account, storeId, onApiError }) {
             )
             if (itemIdRef.current !== targetItemId || requestId !== stockRequest.current) return
             setStock(result.stock)
-            setConflict({ afterVersion, latestStock: result.stock, movements: result.items })
+            setConflict({ ...request, latestStock: result.stock, movements: result.items })
         } catch (error) {
             if (controller.signal.aborted) return
             if (itemIdRef.current !== targetItemId || requestId !== stockRequest.current) return
-            setConflict({ afterVersion, error })
+            setConflict({ ...request, error })
             void onApiError?.(error)
         } finally {
             if (conflictController.current === controller) conflictController.current = undefined
@@ -299,12 +303,12 @@ export function StocktakesPage({ account, storeId, onApiError }) {
                     <p className="entry-hint">실물 수량과 현재고의 차이만큼 재고를 조정합니다.
                         {stock && <> · 재고 버전 {formatInteger(stock.version)}</>}</p>
                 </div>
-                {saveError?.code !== 'STOCKTAKE_STALE' && <FormError error={saveError} />}
+                <FormError error={saveError} />
                 {saved && <StatusMessage kind="success">실사를 저장했습니다. 실물 {formatInteger(saved.countedQuantity)} {unitLabels[saved.stock.unit]},
                     현재고 {formatInteger(saved.stock.quantity)} {unitLabels[saved.stock.unit]}
                     {' '}({signedInteger(BigInt(saved.stock.quantity) - BigInt(saved.previousStock.quantity))} 조정)</StatusMessage>}
-                {conflict && <ConflictPanel conflict={conflict} staleError={saveError} saving={saving} onRetry={retryWithLatestVersion}
-                    onReload={() => loadConflict(itemId, conflict.afterVersion)} />}
+                {conflict && <ConflictPanel conflict={conflict} saving={saving} onRetry={retryWithLatestVersion}
+                    onReload={() => loadConflict(itemId, conflict.afterVersion, conflict.traceId)} />}
                 <EntryActions title="실사" onReset={reset} pending={saving}
                     disabled={!stock || countedQuantity.trim() === '' || unavailableItemId === itemId || Boolean(conflict)} />
             </form>}
@@ -314,11 +318,10 @@ export function StocktakesPage({ account, storeId, onApiError }) {
 }
 
 /** 재고 충돌의 최신 수량과 변동을 보여주고 사용자가 직접 다시 저장하도록 한다. */
-function ConflictPanel({ conflict, staleError, saving, onRetry, onReload }) {
+function ConflictPanel({ conflict, saving, onRetry, onReload }) {
     return <section className="space-y-3 rounded-lg border border-warning-line bg-warning-soft p-4" aria-labelledby="stocktake-conflict-title">
         <h3 id="stocktake-conflict-title" className="font-semibold">실사 중 재고가 변경되었습니다</h3>
-        {staleError?.code === 'STOCKTAKE_STALE' && staleError.traceId &&
-            <StatusMessage error traceId={staleError.traceId}>최신 재고와 변동 내역을 확인한 뒤 실사를 다시 저장해 주세요.</StatusMessage>}
+        <StatusMessage error traceId={conflict.traceId}>최신 재고와 변동 내역을 확인한 뒤 실사를 다시 저장해 주세요.</StatusMessage>
         {conflict.loading && <StatusMessage kind="loading">최신 재고와 변동 내역을 확인하고 있습니다.</StatusMessage>}
         {conflict.error && <><FormError error={conflict.error}/><Button secondary onClick={onReload}>최신 재고 다시 조회</Button></>}
         {conflict.latestStock && <>

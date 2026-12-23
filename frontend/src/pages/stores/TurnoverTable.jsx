@@ -25,9 +25,10 @@ function TurnoverValues({ item, onDetail, ...query }) {
   const { state, metrics, retry, recoveryError } = useTurnoverMetric({ item, ...query })
   if (state.pending) return <PendingValues />
   if (!metrics) return <><td className="item-limit" colSpan={2} /><td className="turnover-wait text-danger">
-    <StatusMessage error traceId={(recoveryError ?? state.error ?? state.data?.missing)?.traceId}>
-      {recoveryError ? '활성 품목 목록을 다시 확인하지 못했습니다.' : state.error?.message ?? '회전율 조회 실패'}
+    <StatusMessage error traceId={(state.error ?? state.data?.missing)?.traceId}>
+      {state.error?.message ?? '회전율을 조회할 수 없습니다.'}
     </StatusMessage>
+    {recoveryError && <StatusMessage error traceId={recoveryError.traceId}>활성 품목 목록을 다시 확인하지 못했습니다.</StatusMessage>}
     <button type="button" className="turnover-link" onClick={retry}>회전율 다시 시도</button>
   </td></>
   const amount = item.itemKind === 'INGREDIENT' ? metrics.consumptionIssues : metrics.netSales

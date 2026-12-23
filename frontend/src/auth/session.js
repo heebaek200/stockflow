@@ -44,7 +44,7 @@ function synchronize(preserveSocialNotice = false, traceId) {
     return current
   }
   const uncertain = current?.uncertain || current?.status === 'recoverable'
-  const error = current?.status === 'recoverable' ? recoveryRequired() : undefined
+  const error = current?.status === 'recoverable' ? recoveryRequired(traceId) : undefined
   if (!same || (current?.status === 'ended' && snapshot.status !== 'anonymous')
     || (uncertain && current.status !== 'ended'
       && (snapshot.status !== 'checking' || !!snapshot.error !== !!error || snapshot.recovery !== current.attempt))) {
@@ -72,8 +72,8 @@ function unauthenticated(error) {
   return error.status === 401 && error.code === 'UNAUTHENTICATED'
 }
 
-function recoveryRequired() {
-  return new ApiError(0, { code: 'AUTH_RECOVERY_REQUIRED', message: '인증 상태를 다시 확인해 주세요.' })
+function recoveryRequired(traceId) {
+  return new ApiError(0, { code: 'AUTH_RECOVERY_REQUIRED', message: '인증 상태를 다시 확인해 주세요.', traceId })
 }
 
 function requireNoSocial(current = synchronize()) {
@@ -244,7 +244,7 @@ function refresh(generation, rejectedToken, observedVersion = metadata()?.versio
         endLogin(current.generation, generation ? 'expired' : null, error.traceId)
       }
       else if (metadata()?.generation === current.generation) {
-        store({ ...current, status: 'recoverable', uncertain: true })
+        store({ ...current, status: 'recoverable', uncertain: true }, false, error.traceId)
       }
       throw error
     }

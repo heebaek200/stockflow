@@ -29,7 +29,7 @@ const owner = { accountId: 1, role: 'OWNER', ownerContext: { entitlementState: '
 const catalog = [{ id: 1, name: '품목 A', baseUnit: 'EA' }, { id: 2, name: '품목 B', baseUnit: 'G' }]
 const original = { templateCode: 'CUSTOM', customFormula: 'NET_SALES / 3' }
 const ok = data => Response.json({ data })
-const fail = (code, status = 403) => Response.json({ code, message: code, errors: [] }, { status })
+const fail = (code, status = 403, traceId) => Response.json({ code, message: code, errors: [], traceId }, { status })
 const field = label => [...target.querySelectorAll('label')].find(node => node.textContent.trim().startsWith(label))?.control
 const button = text => [...target.querySelectorAll('button')].find(node => node.textContent === text)
 async function fill(label, value) {
@@ -252,14 +252,26 @@ for (const staff of [false, true]) {
         : code === 'RESOURCE_NOT_FOUND' ? /화면을 찾을 수 없음/ : staff ? /이용권 만료/ : /이용권 확인 필요/)
     })
   }
-  test(`품목404 ${role}: 재조회 서버 오류는 지표와 선택을 유지하고 재시도로 복구한다`, async t => {
+  test(`품목404 ${role}: 재조회 오류에도 추적 ID와 지표를 유지하고 재시도로 복구한다`, async t => {
     let lists = 0, broken = true
+    const recoveryTrace = staff ? 'turnover-recovery-500' : undefined
     await mount(t, { staff, dashboard: true,
-      list: () => ++lists > 1 && broken ? fail('INTERNAL_ERROR', 500) : ok({ items: lists === 1 ? catalog : [catalog[0]], totalElements: lists === 1 ? 2 : 1 }),
-      turnover: url => url.includes('/items/2/') ? fail('RESOURCE_NOT_FOUND', 404) : normalMetrics(),
+      list: () => {
+        if (++lists === 1) return ok({ items: catalog, totalElements: 2 })
+        if (!broken) return ok({ items: [catalog[0]], totalElements: 1 })
+        if (!recoveryTrace) throw new TypeError('connection lost')
+        return fail('INTERNAL_ERROR', 500, recoveryTrace)
+      },
+      turnover: url => url.includes('/items/2/') ? fail('RESOURCE_NOT_FOUND', 404, 'turnover-lookup-404') : normalMetrics(),
     })
     assert.match(target.textContent, /123,456/)
     assert.match(target.textContent, /활성 품목 목록을 다시 확인하지 못했습니다/)
+    const cell = target.querySelector('.turnover-wait')
+    const details = [...cell.querySelectorAll('details')]
+    assert.equal(details.some(detail => detail.open), false)
+    assert.deepEqual(details.map(detail => detail.querySelector('code').textContent),
+      ['turnover-lookup-404', ...(recoveryTrace ? [recoveryTrace] : [])])
+    for (const alert of cell.querySelectorAll('[role="alert"]')) assert.doesNotMatch(alert.textContent, /turnover-/)
     assert.ok(button('회전율 다시 시도'))
     broken = false
     await act(async () => button('회전율 다시 시도').click())
