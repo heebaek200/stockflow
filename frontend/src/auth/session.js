@@ -417,8 +417,21 @@ export async function recoverSocial(id) {
   if (active) await verifyAccount(active)
 }
 
+async function verifySocialLogin(active, completed) {
+  if (!active) return
+
+  await verifyAccount(active)
+
+  if (completed && snapshot.generation === active.generation
+    && snapshot.status === 'authenticated'
+    && snapshot.account?.role === 'OWNER') {
+    localStorage.setItem('stockflow.auth.lastRole', 'owner')
+  }
+}
+
 /** 가입 완료 응답이 불확실하면 POST를 반복하지 않고 쿠키 복구를 먼저 시도한다. */
 export async function completeSocial(id, proof) {
+  let completed = false
   const active = await navigator.locks.request(lockName, async () => {
     const current = requireSocial(id, { live: true, owned: true })
     if (current.social.phase !== 'email') throw changed()
@@ -427,7 +440,9 @@ export async function completeSocial(id, proof) {
     try {
       const data = await completeSocialSignup(proof)
       requireSocial(id)
-      return publish(data, pending)
+      const session = publish(data, pending)
+      completed = true
+      return session
     } catch (error) {
       requireSocial(id)
       if (!error.status || error.status >= 500 || error.status < 400) {
@@ -439,7 +454,7 @@ export async function completeSocial(id, proof) {
       throw error
     }
   })
-  if (active) await verifyAccount(active)
+  await verifySocialLogin(active, completed)
 }
 
 /** React 화면을 띄우기 전에 반환 쿼리를 한 번 소비하고 새로고침의 공유 진행 상태를 복원한다. */
@@ -478,6 +493,6 @@ export function initializeSocialAuth() {
       ? '소셜 인증을 취소했습니다. 기존 로그인 상태를 다시 확인했습니다.'
       : '소셜 인증에 실패했습니다. Google 또는 네이버로 다시 시도해 주세요.' }
     return recoverSocialCookie(latest, kind === 'success')
-  }).then(async active => { if (active) await verifyAccount(active) })
+  }).then(active => verifySocialLogin(active, result === 'success'))
   return initialization
 }

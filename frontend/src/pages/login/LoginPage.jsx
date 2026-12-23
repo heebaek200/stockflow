@@ -1,6 +1,6 @@
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { useState } from 'react'
-import { clearLoginError, lastLoginRole, signIn } from '../../auth/session.js'
+import { clearLoginError, getSessionSnapshot, lastLoginRole, signIn } from '../../auth/session.js'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { AccountTypeTabs } from './AccountTypeTabs.jsx'
 import { LoginForm } from './LoginForm.jsx'
@@ -9,7 +9,15 @@ import { routes } from '../../app/routes.js'
 
 /** 로그인 역할을 관리하고 계정별 인증 입력과 소셜 인증 진입을 구분한다. */
 export function LoginPage({ loginDraft, loginError }) {
-  const [role, setRole] = useState(() => loginDraft?.current?.role || lastLoginRole())
+  const [role, setRole] = useState(() => {
+    const notice = getSessionSnapshot().notice
+
+    if (['cancelled', 'failed'].includes(notice?.kind)) {
+      return 'owner'
+    }
+
+    return loginDraft?.current?.role || lastLoginRole()
+  })
   const { pending, error, run, clearError } = useRequestState()
 
   function changeRole(nextRole) {
