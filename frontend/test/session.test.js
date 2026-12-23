@@ -14,6 +14,39 @@ const errorResponse = (status, code, message = '요청을 처리할 수 없습�
   status, code, message, data: null, errors: [], traceId: 'test',
 }, { status })
 
+test('마지막 로그인 유형은 로그아웃과 로그인 실패 후 유지되고 다음 성공 시 갱신된다', async context => {
+  const env = await browser(context), tab = await env.tab()
+  assert.equal(tab.lastLoginRole(), 'owner')
+  await tab.signIn('staff', { loginId: 'staff01', password: 'password' })
+  await tab.signOut()
+  const next = await env.tab()
+  assert.equal(next.lastLoginRole(), 'staff')
+  const failure = context.mock.method(globalThis, 'fetch', async () => errorResponse(401, 'INVALID_CREDENTIALS'))
+  await assert.rejects(env.login(next, 'wrong'))
+  failure.mock.restore()
+  next.clearLoginError()
+  assert.equal(next.lastLoginRole(), 'staff')
+  await env.login(next, 'owner@example.test')
+  assert.equal(localStorage.getItem('stockflow.auth.lastRole'), 'owner')
+})
+
+test('페이지를 10회 연속 다시 열어도 유효한 갱신 응답이면 같은 로그인 세대를 유지한다', async context => {
+  const env = await browser(context)
+  let tab = await env.tab()
+  await env.login(tab, 'owner@example.test')
+  const generation = tab.getSessionSnapshot().generation
+  for (let i = 0; i < 10; i++) {
+    env.close(tab)
+    tab = await env.tab(tab)
+    await tab.restoreSession()
+    const current = tab.getSessionSnapshot()
+    assert.equal(current.status, 'authenticated')
+    assert.equal(current.generation, generation)
+    assert.equal(current.account.displayName, 'owner@example.test')
+  }
+  assert.equal(env.refreshes, 10)
+})
+
 test('로그인 탭 전환은 익명 로그인 오류만 지우고 세대와 인증 상태는 유지한다', async context => {
   const env = await browser(context), tab = await env.tab()
   context.mock.method(globalThis, 'fetch', async () => errorResponse(401, 'INVALID_CREDENTIALS', '로그인 실패'))
@@ -188,9 +221,9 @@ test('새 로그인 세대의 갱신 도중 이전 세대 종료 요청은 새 �
 async function browser(context) {
   const channels = []
   const storage = new Map()
-  const events = new EventTarget()
   const lockQueues = new Map()
   let account = 'A', serverSid = crypto.randomUUID(), tokenNumber = 0, refreshes = 0, delayTokens = false, firstToken
+  let role = 'OWNER'
   let brokenLogin = false, refreshFailure
   const tabs = new Map()
   const held = []
@@ -202,16 +235,19 @@ async function browser(context) {
     if (path === '/api/auth/social/complete') {
       if (completeFailure) return errorResponse(completeFailure.status, completeFailure.code)
       account = '소셜 점주'
+      role = 'OWNER'
       serverSid = crypto.randomUUID()
       cookieValid = true
       if (brokenComplete) { brokenComplete = false; throw new TypeError('응답 유실') }
       const accessToken = `e30.${Buffer.from(JSON.stringify({ sid: serverSid, sub: account })).toString('base64url')}.test`
-      accounts.set(accessToken, account)
+      accounts.set(accessToken, { accountId: account, displayName: account, role })
       return Response.json({ data: { accessToken, expiresIn: 900 } }, { status: 201 })
     }
     if (path.endsWith('/login') || path.endsWith('/refresh')) {
       if (path.endsWith('/login')) {
-        account = JSON.parse(options.body).email
+        const credentials = JSON.parse(options.body)
+        account = credentials.email ?? credentials.loginId
+        role = path.endsWith('/staff/login') ? 'STAFF' : 'OWNER'
         serverSid = crypto.randomUUID()
       } else {
         refreshes++
@@ -224,7 +260,7 @@ async function browser(context) {
         }
       }
       const accessToken = `e30.${Buffer.from(JSON.stringify({ sid: serverSid, sub: account, nonce: ++tokenNumber })).toString('base64url')}.test`
-      accounts.set(accessToken, account)
+      accounts.set(accessToken, { accountId: account, displayName: account, role })
       if (path.endsWith('/login') && brokenLogin) {
         brokenLogin = false
         return new Response('truncated response', { status: 200 })
@@ -232,8 +268,7 @@ async function browser(context) {
       return Response.json({ data: { accessToken, expiresIn: 900 } })
     }
     if (path.endsWith('/logout')) return new Response(null, { status: 204 })
-    const name = accounts.get(options.headers.Authorization?.slice(7))
-    return Response.json({ data: { accountId: name, displayName: name } })
+    return Response.json({ data: accounts.get(options.headers.Authorization?.slice(7)) })
   })
   const originals = new Map()
   function install(name, value) {
@@ -241,7 +276,6 @@ async function browser(context) {
     Object.defineProperty(globalThis, name, { value, configurable: true })
   }
   install('localStorage', { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) })
-  install('window', events)
   install('location', { pathname: '/login', search: '', hash: '', assign(path) { this.destination = path } })
   install('history', { replaceState(_state, _unused, path) { location.search = new URL(path, 'https://localhost').search } })
   install('navigator', { locks: { request: (name, action) => {
@@ -268,7 +302,9 @@ async function browser(context) {
       else delete globalThis[name]
     }
   })
-  const tab = async (reloaded) => {
+  const tab = async (reloaded, vite) => {
+    if (!originals.has('window')) install('window', undefined)
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() })
     const tabStorage = reloaded ? tabs.get(reloaded).storage : new Map()
     if (!originals.has('sessionStorage')) install('sessionStorage', undefined)
     Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
@@ -276,7 +312,8 @@ async function browser(context) {
       setItem: (key, value) => tabStorage.set(key, value),
       removeItem: key => tabStorage.delete(key),
     } })
-    const module = await import(`../src/auth/session.js?tab=${crypto.randomUUID()}`)
+    const module = vite ? await vite.ssrLoadModule('/src/auth/session.js')
+      : await import(`../src/auth/session.js?tab=${crypto.randomUUID()}`)
     channels.at(-1).storage = tabStorage
     tabs.set(module, channels.at(-1))
     return module
@@ -284,7 +321,7 @@ async function browser(context) {
   return {
     tab,
     requests,
-    socialLogin(name = '소셜 점주') { account = name; serverSid = crypto.randomUUID(); cookieValid = true },
+    socialLogin(name = '소셜 점주') { account = name; role = 'OWNER'; serverSid = crypto.randomUUID(); cookieValid = true },
     expireCookie() { cookieValid = false },
     loseCompleteResponse() { brokenComplete = true },
     rejectComplete(status, code) { completeFailure = { status, code } },
@@ -720,6 +757,75 @@ test('소셜 시작은 두 탭의 인증 변경과 업무 요청을 차단하고
   late.resolve('이전 계정 정보')
   await rejected
 })
+
+async function afterStaffLogout(env) {
+  const tab = await env.tab()
+  await tab.signIn('staff', { loginId: 'staff01', password: 'password' })
+  await tab.signOut()
+  env.expireCookie()
+  assert.equal(tab.lastLoginRole(), 'staff')
+  return tab
+}
+
+for (const provider of ['google', 'naver']) {
+  test(`점원 로그아웃 후 ${provider} 로그인과 계정 확인이 완료되면 점주 유형을 기억한다`, async context => {
+    const env = await browser(context), tab = await afterStaffLogout(env)
+    await tab.startSocial(provider)
+    env.socialLogin()
+    await env.returnTo(tab, 'success')
+    assert.equal(tab.getSessionSnapshot().account.role, 'OWNER')
+    await tab.signOut()
+    assert.equal((await env.tab()).lastLoginRole(), 'owner')
+  })
+}
+
+test('점원 로그아웃 후 소셜 추가 가입이 완료된 시점에만 점주 유형을 기억한다', async context => {
+  const env = await browser(context), tab = await afterStaffLogout(env)
+  await tab.startSocial('naver')
+  await env.returnTo(tab, 'email_required')
+  assert.equal(tab.lastLoginRole(), 'staff')
+  await tab.completeSocial(tab.getSessionSnapshot().social.id, { email: 'owner@example.test', verificationToken: 'proof' })
+  assert.equal(tab.getSessionSnapshot().account.role, 'OWNER')
+  await tab.signOut()
+  assert.equal((await env.tab()).lastLoginRole(), 'owner')
+})
+
+test('소셜 로그인 계정 확인 실패와 기존 세션 복구는 마지막 유형을 변경하지 않는다', async context => {
+  const env = await browser(context), tab = await afterStaffLogout(env)
+  await tab.startSocial('google')
+  env.socialLogin()
+  const fetch = globalThis.fetch
+  const failure = context.mock.method(globalThis, 'fetch', (path, options) =>
+    path === '/api/auth/me' ? errorResponse(500, 'INTERNAL_ERROR') : fetch(path, options))
+  await assert.rejects(env.returnTo(tab, 'success'), error => error.code === 'INTERNAL_ERROR')
+  failure.mock.restore()
+  assert.equal(tab.lastLoginRole(), 'staff')
+  await tab.restoreSession()
+  assert.equal(tab.getSessionSnapshot().status, 'authenticated')
+  assert.equal(tab.lastLoginRole(), 'staff')
+})
+
+for (const result of ['cancelled', 'failed']) {
+  test(`소셜 ${result} 직후 점주 탭과 소셜 버튼을 표시하고 점원 저장값은 유지한다`, async context => {
+    const { createServer } = await import('vite')
+    const { createElement } = await import('react')
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
+    context.after(() => vite.close())
+    const env = await browser(context), tab = await afterStaffLogout(env)
+    await tab.startSocial('google')
+    const returned = await env.tab(tab, vite)
+    await env.returnTo(returned, result)
+    assert.equal(returned.getSessionSnapshot().notice.kind, result)
+    const { LoginPage } = await vite.ssrLoadModule('/src/pages/login/LoginPage.jsx')
+    const html = renderToStaticMarkup(createElement(LoginPage))
+    assert.match(html, /aria-pressed="true"[^>]*>점주</)
+    assert.match(html, /Google 로그인/)
+    assert.match(html, /네이버 로그인/)
+    assert.equal(localStorage.getItem('stockflow.auth.lastRole'), 'staff')
+    assert.equal((await env.tab()).lastLoginRole(), 'staff')
+  })
+}
 
 test('소셜 성공은 남아 있는 A 토큰 대신 새 쿠키의 B 계정을 확인하며 중복 복구하지 않는다', async context => {
   const env = await browser(context), a = await env.tab()

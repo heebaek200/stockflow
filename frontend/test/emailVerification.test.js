@@ -119,3 +119,37 @@ test('잘못 입력한 코드는 같은 확인 번호로 수정해서 다시 확
   await email.verifyCode('123456')
   assert.equal(email.getSnapshot().step, 'details')
 })
+
+test('코드 확인 오류 5회 후 이메일을 유지하고 재발송 제한이 끝나면 새 코드로 가입을 이어간다', async context => {
+  const email = createEmailVerification()
+  let sends = 0
+  context.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path.endsWith('/first/confirm')) return errorResponse(400, 'EMAIL_VERIFICATION_INVALID', '확인 실패')
+    if (path.endsWith('/second/confirm')) {
+      return JSON.parse(options.body).code === '123456'
+        ? Response.json({ data: { verificationToken: 'verified' } })
+        : errorResponse(400, 'EMAIL_VERIFICATION_INVALID', '확인 실패')
+    }
+    if (++sends === 2) return Response.json({ code: 'EMAIL_VERIFICATION_COOLDOWN' },
+      { status: 429, headers: { 'Retry-After': '15' } })
+    return Response.json({ data: { verificationId: sends === 1 ? 'first' : 'second' } })
+  })
+  email.changeEmail('owner@example.com')
+  await email.sendCode()
+  for (let i = 0; i < 4; i++) {
+    await email.verifyCode('000000')
+    assert.equal(email.getSnapshot().step, 'code')
+  }
+  await email.verifyCode('000000')
+  assert.equal(email.getSnapshot().step, 'email')
+  assert.equal(email.getSnapshot().email, 'owner@example.com')
+  assert.match(email.getSnapshot().error.message, /새.*코드/)
+  await email.sendCode()
+  assert.equal(email.getSnapshot().error.retryAfter, 15)
+  await email.sendCode()
+  assert.equal(email.getSnapshot().verificationId, 'second')
+  await email.verifyCode('000000')
+  assert.equal(email.getSnapshot().step, 'code')
+  await email.verifyCode('123456')
+  assert.equal(email.getSnapshot().step, 'details')
+})
