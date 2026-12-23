@@ -35,18 +35,19 @@ async function click(target) {
 
 async function fill(input, value) {
   assert.ok(input)
-  const prototype = input instanceof window.HTMLTextAreaElement ? window.HTMLTextAreaElement : window.HTMLInputElement
+  const select = input instanceof window.HTMLSelectElement
+  const prototype = Object.getPrototypeOf(input)
   await act(async () => {
-    Object.getOwnPropertyDescriptor(prototype.prototype, 'value').set.call(input, value)
-    input.dispatchEvent(new window.Event('input', {bubbles: true}))
+    Object.getOwnPropertyDescriptor(prototype, 'value').set.call(input, value)
+    input.dispatchEvent(new window.Event(select ? 'change' : 'input', {bubbles: true}))
   })
 }
 
-async function mountReceipt(context, role, handlers) {
+async function mountReceipt(context, role, handlers, canCorrectReceipt = true) {
   sessionStorage.clear()
   const staff = role === 'STAFF'
   const account = staff
-    ? {accountId: 2, role, entitlementActive: true, staffContext: {storeId: 21, canCorrectReceipt: true}}
+    ? {accountId: 2, role, entitlementActive: true, staffContext: {storeId: 21, canCorrectReceipt}}
     : {accountId: 1, role, ownerContext: {entitlementState: 'ACTIVE'}}
   const token = Buffer.from(JSON.stringify({sid: crypto.randomUUID()})).toString('base64url')
   const unexpected = []
@@ -67,8 +68,17 @@ async function mountReceipt(context, role, handlers) {
     }
     if (method === 'GET' && path === '/api/stores/21/receipts/41') return ok({...handlers.receipt,
       items: [{lineId: 51, itemId: 7, quantity: 10, effectiveQuantity: handlers.receipt.effectiveQuantity}]})
+    if (method === 'GET' && path === '/api/stores/21/receipts/42' && handlers.createBody) return ok({
+      id: 42, receivedAt: handlers.createBody.receivedAt, cancelled: false,
+      items: [{lineId: 52, itemId: 7, quantity: handlers.createBody.items[0].quantity,
+        effectiveQuantity: handlers.createBody.items[0].quantity}],
+    })
     if (method === 'GET' && path === '/api/stores/21/items/7/stock') {
       return ok({itemId: 7, quantity: handlers.stock.quantity, unit: 'G', version: handlers.stock.version})
+    }
+    if (method === 'POST' && path === '/api/stores/21/receipts' && handlers.create) {
+      handlers.createBody = JSON.parse(options.body)
+      return handlers.create()
     }
     if (method === 'POST' && path === '/api/stores/21/receipts/41/lines/51/corrections') {
       handlers.correctionBody = JSON.parse(options.body)
@@ -122,6 +132,35 @@ test('정정 권한 점원은 실입고 수량 정정만 하고 최초 수량과
   assert.match(mountPoint.textContent, /유효 수량\s*8/)
   assert.match(mountPoint.textContent, /현재고[\s\S]*원두 · 18 g/)
   assert.doesNotMatch(mountPoint.textContent, /입고 전체 취소/)
+})
+
+test('정정 권한이 없는 점원은 신규 실입고를 저장하고 기존 실입고 상세는 조회만 한다', async context => {
+  const handlers = {
+    receipt: {id: 41, receivedAt: '2026-12-15T01:00:00Z', cancelled: false, effectiveQuantity: 10},
+    stock: {quantity: 20, version: 1},
+    create: () => {
+      handlers.stock = {quantity: 25, version: 2}
+      return Response.json({data: {id: 42, stocks: [{itemId: 7, quantity: 25, unit: 'G', version: 2}]}}, {status: 201})
+    },
+  }
+  await mountReceipt(context, 'STAFF', handlers, false)
+  await fill(mountPoint.querySelector('input[name="receivedAt"]'), '2026-12-15T10:05')
+  await fill(mountPoint.querySelector('select[name="items[0].itemId"]'), '7')
+  await fill(mountPoint.querySelector('input[name="items[0].quantity"]'), '5')
+  await click([...mountPoint.querySelectorAll('button')].find(button => button.textContent === '실입고 저장'))
+  await dialogs.accept('저장')
+
+  assert.deepEqual(handlers.createBody, {receivedAt: '2026-12-15T10:05:00+09:00', items: [{itemId: 7, quantity: 5}]})
+  assert.match(mountPoint.textContent, /실입고를 저장했습니다/)
+  assert.match(mountPoint.textContent, /처리 후 현재고[\s\S]*25/)
+  assert.match(mountPoint.textContent, /유효 수량\s*5/)
+  assert.doesNotMatch(mountPoint.textContent, /수량 정정|입고 전체 취소/)
+
+  await click(mountPoint.querySelector('tbody button'))
+  await new Promise(resolve => setTimeout(resolve, 0))
+
+  assert.match(mountPoint.textContent, /유효 수량\s*10/)
+  assert.doesNotMatch(mountPoint.textContent, /수량 정정|입고 전체 취소/)
 })
 
 test('점주는 실입고 전체 취소 사유와 취소 상태·0 유효 수량을 확인한다', async context => {

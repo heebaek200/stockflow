@@ -41,7 +41,7 @@
   @media (height < 56rem) {
     .rail-links { @apply space-y-3 py-3; }
   }
-  .rail-links a, .account-panel a {
+  .rail-links a, .account-panel a, .account-panel [aria-disabled="true"] {
     @apply flex min-h-11 items-center gap-3 rounded-control px-3 font-semibold hover:no-underline;
   }
   .rail-links a { @apply mt-0.5 hover:bg-white/10 hover:text-white lg:min-h-[2.375rem]; }
@@ -90,6 +90,7 @@
   }
   .account-panel { @apply w-60 max-w-[calc(100vw-1rem)] p-1.5; }
   .account-panel a { @apply hover:bg-canvas; }
+  .account-panel [aria-disabled="true"] { @apply cursor-default text-muted opacity-75; }
   .account-panel a[aria-current] { @apply bg-highlight text-accent; }
   /* 알림은 헤더와 페이지 이동을 고정하고 목록 안에서 스크롤한다. */
   .notification-panel { @apply w-[26rem] p-2.5; overflow-wrap: anywhere; }

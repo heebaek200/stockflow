@@ -67,13 +67,16 @@ public class HandoverBoardService {
         long offset = page.offset();
         List<HandoverResponse.Summary> items = offset >= count ? List.<HandoverResponse.Summary>of()
                 : posts.findPage(storeId, search.titlePattern(), search.authorName(), page.size(), offset)
-                .stream().map(row -> new HandoverResponse.Summary(row.getId(),
-                        row.getAuthorName(), row.getAuthorOwnerId() != null ? AccountRole.OWNER : AccountRole.STAFF,
-                        row.getAuthorOwnerId() != null
+                .stream().map(row -> {
+                    boolean mine = row.getAuthorOwnerId() != null
                             ? p.role() == AccountRole.OWNER && p.accountId() == row.getAuthorOwnerId()
-                            : p.role() == AccountRole.STAFF && p.accountId() == row.getAuthorStaffId(),
-                        LocalDateTime.parse(row.getCreatedAtText().replace(' ', 'T')).atOffset(ZoneOffset.UTC),
-                        row.getCategory(), row.getTitle())).toList();
+                            : p.role() == AccountRole.STAFF && p.accountId() == row.getAuthorStaffId();
+                    return new HandoverResponse.Summary(row.getId(), row.getAuthorName(),
+                            row.getAuthorOwnerId() != null ? AccountRole.OWNER : AccountRole.STAFF,
+                            mine, canDelete(p, mine),
+                            LocalDateTime.parse(row.getCreatedAtText().replace(' ', 'T')).atOffset(ZoneOffset.UTC),
+                            row.getCategory(), row.getTitle());
+                }).toList();
         return new BoardResponse.Page<>(items, page.page(), page.size(), count);
     }
 
@@ -107,10 +110,10 @@ public class HandoverBoardService {
     public void delete(AccountPrincipal p, long storeId, long id) {
         authorize(p, storeId, true);
         HandoverPost post = active(storeId, id, true);
-        own(p, post.getAuthorOwner(), post.getAuthorStaff());
+        Owner deletedByOwner = deleteActor(p, post.getAuthorOwner(), post.getAuthorStaff());
         LocalDateTime time = now();
-        post.delete(time);
-        comments.deleteChildren(id, time);
+        post.delete(time, deletedByOwner);
+        comments.deleteChildren(id, time, deletedByOwner);
     }
 
     /** 인가 후 페이지를 검사하고 점포 내 부모 글을 확인한다. 같은 트랜잭션에서 건수와 작성자를 포함한 댓글 페이지를 조회한다. */
@@ -148,14 +151,14 @@ public class HandoverBoardService {
         return commentResponse(comment, p);
     }
 
-    /** 부모 글을 잠가 삭제와 직렬화한 뒤 작성자 권한을 검사한다. 같은 트랜잭션에서 부모 글은 유지하고 해당 댓글만 논리 삭제한다. */
+    /** 부모 글을 잠그고 삭제 권한을 확인한 뒤 대상 댓글만 논리 삭제한다. */
     @Transactional
     public void deleteComment(AccountPrincipal p, long storeId, long id, long commentId) {
         authorize(p, storeId, true);
         active(storeId, id, true);
         HandoverPostComment comment = comment(id, commentId);
-        own(p, comment.getAuthorOwner(), comment.getAuthorStaff());
-        comment.delete(now());
+        Owner deletedByOwner = deleteActor(p, comment.getAuthorOwner(), comment.getAuthorStaff());
+        comment.delete(now(), deletedByOwner);
     }
 
     private HandoverPost active(long storeId, long id, boolean lock) {
@@ -189,6 +192,17 @@ public class HandoverBoardService {
         if (!mine(p, owner, staff)) throw new BusinessException(ErrorCode.ACCESS_DENIED);
     }
 
+    /** 점포 범위를 검증한 후 소유 점주 또는 작성자에게 삭제를 허용한다. */
+    private static boolean canDelete(AccountPrincipal p, boolean mine) {
+        return p.role() == AccountRole.OWNER || mine;
+    }
+
+    /** 삭제 권한을 확인하고 점주가 실행한 경우에만 해당 점주 참조를 반환한다. */
+    private Owner deleteActor(AccountPrincipal p, Owner owner, Staff staff) {
+        if (!canDelete(p, mine(p, owner, staff))) throw new BusinessException(ErrorCode.ACCESS_DENIED);
+        return owner(p);
+    }
+
     private static AccountRole role(Owner owner) {
         return owner != null ? AccountRole.OWNER : AccountRole.STAFF;
     }
@@ -202,14 +216,16 @@ public class HandoverBoardService {
     }
 
     private static HandoverResponse.Post postResponse(HandoverPost post, AccountPrincipal p) {
+        boolean mine = mine(p, post.getAuthorOwner(), post.getAuthorStaff());
         return new HandoverResponse.Post(post.getId(), name(post.getAuthorOwner(), post.getAuthorStaff()),
-                role(post.getAuthorOwner()), mine(p, post.getAuthorOwner(), post.getAuthorStaff()),
+                role(post.getAuthorOwner()), mine, canDelete(p, mine),
                 post.getCreatedAt().atOffset(ZoneOffset.UTC), post.getCategory(), post.getTitle(), post.getContent());
     }
 
     private static HandoverResponse.Comment commentResponse(HandoverPostComment comment, AccountPrincipal p) {
+        boolean mine = mine(p, comment.getAuthorOwner(), comment.getAuthorStaff());
         return new HandoverResponse.Comment(comment.getId(), name(comment.getAuthorOwner(), comment.getAuthorStaff()),
-                role(comment.getAuthorOwner()), mine(p, comment.getAuthorOwner(), comment.getAuthorStaff()),
+                role(comment.getAuthorOwner()), mine, canDelete(p, mine),
                 comment.getCreatedAt().atOffset(ZoneOffset.UTC), comment.getContent());
     }
 }

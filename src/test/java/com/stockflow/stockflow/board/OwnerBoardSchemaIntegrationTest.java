@@ -69,7 +69,10 @@ class OwnerBoardSchemaIntegrationTest {
                         assertThat(jdbc.queryForObject("SELECT content FROM owner_post WHERE id=1", String.class))
                                 .isEqualTo("기존 원문");
                     }
-                    if (legacy) ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V010__handover_board.sql"));
+                    if (legacy) {
+                        ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V010__handover_board.sql"));
+                        ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V012__handover_delete_actor.sql"));
+                    }
                     MockEnvironment env = new MockEnvironment();
                     env.setActiveProfiles("ci");
                     new CommonSchema(jdbc, env).afterPropertiesSet();

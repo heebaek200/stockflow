@@ -110,7 +110,7 @@ function Category({ post, categories }) {
   return <StatusBadge kind={kind[post.category] ?? 'info'}>{categories[post.category]}</StatusBadge>
 }
 
-/** 글 상세와 본인 변경 메뉴 및 댓글을 제공한다. */
+/** 글 상세에서 편집과 삭제 권한을 각각 적용하고 댓글을 표시한다. */
 function Post({ postId, screen, list, account, board }) {
   const load = useCallback(signal => board.api.detail(postId, { signal }), [postId, board.api])
   const { data: post, status } = useRead(load)
@@ -119,9 +119,14 @@ function Post({ postId, screen, list, account, board }) {
   if (!post) return status
   if (screen === 'edit') return post.mine === true
     ? <PostForm post={post} list={list} name={account.displayName} board={board} /> : <Denied account={account} />
+  const deletePermission = board.deletePermission ?? 'mine'
+  const canDelete = post[deletePermission] === true
 
   async function remove() {
-    if (await confirmDelete('게시글 삭제', '글을 삭제하면 댓글도 함께 사라집니다. 삭제할까요?')) {
+    const message = board.deletePermission
+      ? '글을 삭제하면 다른 작성자의 댓글도 함께 사라집니다. 삭제할까요?'
+      : '글을 삭제하면 댓글도 함께 사라집니다. 삭제할까요?'
+    if (await confirmDelete('게시글 삭제', message)) {
       change.run(() => board.api.remove(postId), () => location.replace(list.href()))
     }
   }
@@ -133,13 +138,14 @@ function Post({ postId, screen, list, account, board }) {
         <Author item={post} />
       </header>
       <p className="board-copy border-t border-line pt-5">{post.content}</p>
-      {post.mine === true && <div className={actions}>
-        {!change.pending && <a className="action action-secondary" href={list.href('/' + postId + '/edit')}><Icon name="edit" size={16} />수정</a>}
-        <Button danger disabled={change.pending} onClick={remove}><Icon name="trash" size={16} />삭제</Button>
+      {(post.mine === true || canDelete) && <div className={actions}>
+        {post.mine === true && !change.pending && <a className="action action-secondary" href={list.href('/' + postId + '/edit')}><Icon name="edit" size={16} />수정</a>}
+        {canDelete && <Button danger disabled={change.pending} onClick={remove}><Icon name="trash" size={16} />삭제</Button>}
       </div>}
       <FormError error={change.error} />
     </article>
-    <Comments key={postId} postId={postId} name={account.displayName} api={board.api} disclosure={board.disclosure} />
+    <Comments key={postId} postId={postId} name={account.displayName} api={board.api} disclosure={board.disclosure}
+      deletePermission={deletePermission} />
   </>
 }
 

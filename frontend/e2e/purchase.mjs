@@ -231,6 +231,7 @@ export async function checkPurchase({ page, origin, width, shot, noOverflow }) {
 
     await page.getByRole('link', { name: '거래처 관리', exact: true }).click()
     await page.locator('.supplier-list').waitFor()
+    await checkCurrentMenu(page, '/suppliers?storeId=21')
     await button('라이트 모드').click()
     await capture('suppliers-light')
     await button('서울 제과유통 · 02-1234-5678 수정').click()

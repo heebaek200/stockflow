@@ -53,7 +53,7 @@ function ChoiceStatus({ label, choices }) {
 }
 
 /** 거래처와 발주의 목록·상세·편집 생명주기를 같은 규칙으로 유지한다. */
-function PurchaseWorkspace({ account, storeId, orders = false }) {
+function PurchaseWorkspace({ account, storeId, orders = false, managementStoreNotice }) {
   const label = orders ? '발주' : '거래처'
   const load = useCallback(({ filters, ...paging }) => {
     const query = { ...filters, ...paging }
@@ -210,7 +210,7 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
       <EntryCard title="발주" icon="cart" tools={<div className="ml-auto flex flex-wrap items-center gap-x-2">
         <a className="purchase-link" href={routes.storeRecommendations(storeId)}>
           <Icon name="spark" size={16} />발주 추천</a>
-        <a className="purchase-link" href={routes.suppliers}><Icon name="truck" size={16} />거래처 관리</a>
+        <a className="purchase-link" href={routes.storeManagement(routes.suppliers, storeId)}><Icon name="truck" size={16} />거래처 관리</a>
       </div>}>
         {!dialog && feedback}
         {orderFields()}
@@ -221,6 +221,7 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
         {canEdit && <Button aria-haspopup="dialog" className="supplier-create" disabled={locked}
           onClick={() => { close(); setEditor('create') }}><Icon name="plus" size={16} />거래처 등록</Button>}
       </header>
+      {!dialog && managementStoreNotice}
       {!dialog && feedback}
       <SupplierList list={list} onSelect={select} canEdit={canEdit} locked={locked} />
     </section>}
@@ -230,6 +231,7 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
       focusSelector={editor && !orders && !detail.pending ? 'input[name="name"]' : 'h2'}
       fallbackSelector={orders ? '.entry-filters summary' : '.supplier-create, .supplier-info'}>
       <div className="grid min-w-0 gap-3">
+        {managementStoreNotice}
         {feedback}
         {detail.pending && <StatusMessage kind="loading">상세를 불러오는 중입니다.</StatusMessage>}
         {detail.error && <><FormError error={detail.error} />

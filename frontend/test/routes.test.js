@@ -1,11 +1,23 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { routes } from '../src/app/routes.js'
+import { managementStoreId, routes } from '../src/app/routes.js'
 
 test('거래처는 점주 관리 경로이고 발주는 점포 경로로 해석한다', () => {
   assert.equal(routes.ownerAccessPath('/suppliers', { role: 'STAFF' }), '/account')
   assert.equal(routes.ownerAccessPath('/suppliers', { role: 'OWNER' }), '/suppliers')
   assert.deepEqual(routes.resolveStoreRoute('/stores/21/orders'), { storeId: '21', screen: 'orders' })
+})
+
+test('계정 단위 관리 경로에서만 점포 메뉴 식별자를 읽는다', () => {
+  const id = '9223372036854775807'
+  for (const path of [routes.suppliers, routes.staff]) {
+    assert.equal(routes.storeManagement(path, id), `${path}?storeId=${id}`)
+    assert.equal(managementStoreId(path, `?storeId=${id}`), id)
+    assert.equal(managementStoreId(path, ''), null)
+    assert.equal(managementStoreId(path, '?storeId=21&storeId=22'), null)
+    assert.equal(managementStoreId(path, '?storeId=-21'), null)
+  }
+  assert.equal(managementStoreId('/account', '?storeId=21'), null)
 })
 
 test('resolves known store URLs so unsupported screens still pass through store access checks', () => {

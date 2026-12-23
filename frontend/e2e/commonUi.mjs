@@ -5,6 +5,7 @@ import { checkStoreSelection } from './storeSelection.mjs'
 import { checkInventory } from './inventory.mjs'
 import { checkDashboard } from './dashboard.mjs'
 import { checkItems } from './items.mjs'
+import { checkStoreMenuContext } from './navigation.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -203,6 +204,8 @@ async function check(browser, origin, width, suite) {
         })), page: 0, size: 20, totalElements: 5, unreadCount: 5 })
       case '/api/stores/21': return reply({ id: 21, name: storeName })
       case '/api/stores': return reply({ items: [], page: 0, size: 100, totalElements: 0 })
+      case '/api/suppliers':
+      case '/api/staff': return reply({ items: [], page: 0, size: 100, totalElements: 0 })
       case '/api/stores/21/items': return reply({ items: [], totalElements: 0 })
       case '/api/stores/21/handover-posts': return reply({ items: [], page: 0, size: 20, totalElements: 0 })
       case '/api/stores/21/dashboard': return reply({ months: [{ month: '2026-12', revenue: 123456, itemSales: [] }] })
@@ -258,6 +261,8 @@ async function check(browser, origin, width, suite) {
       console.log(width + 'px 발주·거래처·추천 검증 통과')
       return
     }
+    const expectedMenuErrors = !process.env.UI_TEST_DASHBOARD_ONLY && [1440, 390].includes(width)
+      ? await checkStoreMenuContext(page, origin) : []
     await page.goto(origin + '/stores/21/dashboard')
     await page.locator('canvas').first().waitFor()
     await page.evaluate(() => document.fonts.ready)
@@ -345,10 +350,10 @@ async function check(browser, origin, width, suite) {
     await page.getByRole('heading', { name: '점주 가입', exact: true }).waitFor()
     await noOverflow()
     await shot('signup')
-    assert.deepEqual(errors, [])
+    assert.deepEqual(errors, expectedMenuErrors)
     account = owner
     const expectedErrors = await checkLoginRouting(page, origin, noOverflow)
-    assert.deepEqual(errors, expectedErrors)
+    assert.deepEqual(errors, [...expectedMenuErrors, ...expectedErrors])
     console.log(width + 'px 대시보드, 판매·출고·실사·실입고, 발주·거래처·추천, 품목 검색·상세, 메뉴·알림·접근 안내, 로그인·인증 만료·404, 모드, 차트, 입력, 파비콘, 환불 및 포커스 검증 통과')
   } catch (error) {
     console.error(page.url(), errors)

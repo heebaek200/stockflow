@@ -122,14 +122,16 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
 
   const board = useMemo(() => ready ? {
     api, categories, base: routes.storeHandover(storeId), title: '인수인계 게시판', storeName: visible.store.name,
+    deletePermission: 'canDelete',
     disclosure: { role: visible.account.role, scope: `${visible.store.name} 점포 구성원` },
   } : null, [api, ready, visible.account, visible.store, storeId])
   const accessError = ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(visible.error?.code)
+  const checking = !visible.status || visible.status === 'checking'
   return <AppLayout account={ready ? visible.account : visible.returnAccount ?? { ...account, staffContext: null }} path={path}
     storeId={visible.returnAccount?.staffContext.storeId}
-    store={ready ? visible.store : undefined} wide>
+    store={ready ? visible.store : undefined} wide hideWorkMenu={checking}>
     {notice && <StatusMessage error={notice.kind === 'failed'}>{notice.message}</StatusMessage>}
-    {!visible.status || visible.status === 'checking' ? <StatusMessage kind="loading">점포 접근 상태를 확인하는 중입니다.</StatusMessage> : null}
+    {checking && <StatusMessage kind="loading">점포 접근 상태를 확인하는 중입니다.</StatusMessage>}
     {visible.status === 'failed' && (accessError
       ? <AccessErrorPage error={visible.error} account={account} />
       : <div className="space-y-3"><FormError error={visible.error} /><Button onClick={() => setRetry(value => value + 1)}>다시 확인</Button></div>)}

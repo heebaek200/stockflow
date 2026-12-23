@@ -56,10 +56,27 @@ class HandoverBoardSchemaIntegrationTest {
                     jdbc.update("INSERT INTO owner(email,signup_method,password_hash,display_name,created_at,updated_at) VALUES('schema177@example.test','EMAIL','hash','스키마 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
                     jdbc.update("INSERT INTO store(owner_id,name,created_at,updated_at) VALUES(1,'점포',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
                     jdbc.update("INSERT INTO staff(owner_id,login_id,password_hash,display_name,created_at,updated_at) VALUES(1,'schema177','hash','스키마 점원',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
-                    if (legacy) ScriptUtils.executeSqlScript(connection,new ClassPathResource("db/migration/V010__handover_board.sql"));
+                    if (legacy) {
+                        ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V010__handover_board.sql"));
+                        jdbc.update("""
+                                INSERT INTO handover_post (id, store_id, author_staff_id, category, title, content, created_at, updated_at, deleted_at)
+                                VALUES (-1, 1, 1, 'GENERAL', '기존 글', '기존 원문', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                                """);
+                        jdbc.update("""
+                                INSERT INTO handover_post_comment (id, handover_post_id, author_staff_id, content, created_at, updated_at, deleted_at)
+                                VALUES (-1, -1, 1, '기존 댓글', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                                """);
+                        ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V012__handover_delete_actor.sql"));
+                    }
                     if (legacy) env.setActiveProfiles("dev");
                     new CommonSchema(jdbc,env).afterPropertiesSet();
                     new CommonSchema(jdbc,env).afterPropertiesSet();
+                    if (legacy) {
+                        assertThat(jdbc.queryForObject("SELECT content FROM handover_post WHERE id=-1 AND deleted_at IS NOT NULL AND deleted_by_owner_id IS NULL", String.class))
+                                .isEqualTo("기존 원문");
+                        assertThat(jdbc.queryForObject("SELECT content FROM handover_post_comment WHERE id=-1 AND deleted_at IS NOT NULL AND deleted_by_owner_id IS NULL", String.class))
+                                .isEqualTo("기존 댓글");
+                    }
                     for (Map.Entry<Integer,String> entry : existingHistory.entrySet())
                         assertThat(jdbc.queryForObject("SELECT checksum FROM common_schema_history WHERE version=?",String.class,entry.getKey())).isEqualTo(entry.getValue());
                     String post = "INSERT INTO handover_post(store_id,author_owner_id,author_staff_id,category,title,content,created_at,updated_at) VALUES(1,?,?,?,'제목','원문',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))";
@@ -82,7 +99,17 @@ class HandoverBoardSchemaIntegrationTest {
                     assertThatThrownBy(() -> jdbc.update(comment,999,1,null)).isInstanceOf(DataIntegrityViolationException.class);
                     assertThatThrownBy(() -> jdbc.update(comment,1,null,999)).isInstanceOf(DataIntegrityViolationException.class);
                     assertThat(jdbc.queryForObject("SELECT display_name FROM owner WHERE id=1",String.class)).isEqualTo("스키마 점주");
-                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM handover_post",Long.class)).isEqualTo(4);
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM handover_post WHERE deleted_at IS NULL",Long.class)).isEqualTo(4);
+                    for (String table : new String[]{"handover_post", "handover_post_comment"}) {
+                        assertThatThrownBy(() -> jdbc.update("UPDATE " + table + " SET deleted_by_owner_id=1 WHERE id=1"))
+                                .hasRootCauseMessage("Check constraint '" +
+                                        (table.equals("handover_post") ? "ck_handover_post_delete_actor" : "ck_handover_comment_delete_actor") +
+                                        "' is violated.");
+                        assertThatThrownBy(() -> jdbc.update("UPDATE " + table + " SET deleted_by_owner_id=999, deleted_at=UTC_TIMESTAMP(6) WHERE id=1"))
+                                .isInstanceOf(DataIntegrityViolationException.class);
+                        assertThat(jdbc.update("UPDATE " + table + " SET deleted_by_owner_id=1, deleted_at=UTC_TIMESTAMP(6) WHERE id=1"))
+                                .isEqualTo(1);
+                    }
                 } finally {
                     connection.setCatalog(original);
                     jdbc.execute("DROP DATABASE "+database);

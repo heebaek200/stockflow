@@ -24,8 +24,9 @@
 
 ### 인수인계 게시판
 
-기존 DB에 `handover_post`와 `handover_post_comment`가 모두 없으면 [migration/V010__handover_board.sql](https://github.com/heebaek200/stockflow/blob/main/src/main/resources/db/migration/V010__handover_board.sql) → [constraints/V004__handover_board_checks.sql](https://github.com/heebaek200/stockflow/blob/main/src/main/resources/db/constraints/V004__handover_board_checks.sql) 순서로 적용합니다. 신규 DB는 `schema.sql`에 두 테이블이 있으므로 V010을 건너뛰고 공통 제약을 적용합니다.
-기동 전 두 테이블의 정의와 활성 CHECK 3개를 원본 SQL과 대조합니다. 일부만 적용됐거나 정의가 다르면 전체 파일을 재실행하지 말고 차이를 확인합니다.
+기존 DB에 인수인계 테이블이 모두 없으면 [테이블 추가 V010](https://github.com/heebaek200/stockflow/blob/main/src/main/resources/db/migration/V010__handover_board.sql) → [기본 제약 V004](https://github.com/heebaek200/stockflow/blob/main/src/main/resources/db/constraints/V004__handover_board_checks.sql) 순서로 적용합니다.
+삭제 실행자 정보가 없는 기존 DB는 [삭제 실행자 컬럼·FK V012](https://github.com/heebaek200/stockflow/blob/main/src/main/resources/db/migration/V012__handover_delete_actor.sql) → [삭제 실행자 CHECK V006](https://github.com/heebaek200/stockflow/blob/main/src/main/resources/db/constraints/V006__handover_delete_actor_checks.sql) 순서로 적용합니다. 신규 DB는 초기 스키마와 공통 제약을 적용합니다.
+기동 전 두 테이블의 삭제 실행자 컬럼·FK와 활성 CHECK 5개를 원본 SQL과 대조합니다. 일부만 적용됐거나 정의가 다르면 누락과 불일치를 확인한 뒤 적용합니다.
 
 <a id="stock-mail-schema"></a>
 
