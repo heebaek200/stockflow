@@ -122,6 +122,7 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
 
   const board = useMemo(() => ready ? {
     api, categories, base: routes.storeHandover(storeId), title: '인수인계 게시판', storeName: visible.store.name,
+    deletePermission: 'canDelete',
     disclosure: { role: visible.account.role, scope: `${visible.store.name} 점포 구성원` },
   } : null, [api, ready, visible.account, visible.store, storeId])
   const accessError = ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(visible.error?.code)

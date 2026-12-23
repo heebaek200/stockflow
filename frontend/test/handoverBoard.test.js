@@ -26,7 +26,7 @@ const target = document.getElementById('root')
 const account = { accountId: 7, role: 'STAFF', displayName: '같은 이름', entitlementActive: true,
   staffContext: { storeId: 21, storeName: '테스트 가게', canViewDashboard: false } }
 const post = { id: 1, title: '이전 글', category: 'GENERAL', content: '<b>본문</b>\n다음 줄',
-  authorName: '같은 이름', authorRole: 'STAFF', mine: true, createdAt: '2026-12-16T00:00:00Z' }
+  authorName: '같은 이름', authorRole: 'STAFF', mine: true, canDelete: true, createdAt: '2026-12-16T00:00:00Z' }
 const ok = data => Response.json({ data })
 const fail = (code, status = 403) => Response.json({ code, message: code }, { status })
 const button = name => [...target.querySelectorAll('button')].find(el => el.textContent === name)
@@ -175,6 +175,44 @@ test('배정 회수 시 재조회 403을 권한 오류로 표시하고 기존 �
   await dialogs.accept()
   assert.match(target.textContent, /권한 없음/)
   assert.doesNotMatch(target.textContent, /테스트 가게|이전 글/)
+})
+
+test('점주는 타인 글과 댓글을 삭제할 수 있고 취소 시에는 삭제하지 않는다', async t => {
+  let removed = false
+  const env = await mount(t, { role: 'OWNER', path: '/stores/21/handover-posts/1',
+    request(url, options) {
+      if (url.endsWith('/handover-posts/1')) return ok({ ...post, mine: false, canDelete: true })
+      if (url.endsWith('/comments/2') && options.method === 'DELETE') {
+        removed = true
+        return new Response(null, { status: 204 })
+      }
+      if (url.includes('/comments?')) return ok({
+        items: removed ? [] : [{ ...post, id: 2, mine: false, canDelete: true, content: '관리 대상 댓글' }],
+        page: 0, size: 20, totalElements: removed ? 0 : 1,
+      })
+    },
+  })
+  assert.equal(target.querySelector('a[href*="/edit"]'), null)
+  assert.equal(button('수정'), undefined)
+  await act(async () => button('삭제').click())
+  assert.match(document.querySelector('dialog[open]').textContent, /다른 작성자의 댓글도 함께/)
+  await dialogs.accept('취소')
+  assert.equal(env.calls.filter(call => call.method === 'DELETE').length, 0)
+  await act(async () => button('댓글 삭제').click())
+  await dialogs.accept()
+  assert.equal(env.calls.filter(call => call.url.endsWith('/comments/2') && call.method === 'DELETE').length, 1)
+  assert.doesNotMatch(target.textContent, /관리 대상 댓글/)
+  assert.match(target.textContent, /이전 글/)
+})
+
+test('동명 점원은 이전 계정의 글과 댓글을 수정하거나 삭제할 수 없다', async t => {
+  await mount(t, { path: '/stores/21/handover-posts/1', request(url) {
+    const item = { ...post, mine: false, canDelete: false, authorName: '삭제된 점원' }
+    if (url.endsWith('/handover-posts/1')) return ok(item)
+    if (url.includes('/comments?')) return ok({ items: [item], page: 0, size: 20, totalElements: 1 })
+  } })
+  assert.equal(target.querySelector('a[href*="/edit"]'), null)
+  for (const label of ['삭제', '수정', '댓글 삭제']) assert.equal(button(label), undefined)
 })
 
 test('점포 전환 뒤 늦게 도착한 이전 목록은 표시하지 않는다', async t => {

@@ -188,7 +188,7 @@ class HandoverBoardApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].authorRole").value("STAFF")).andExpect(jsonPath("$.data.items[0].mine").value(false));
     }
     @Test
-    void allowsPriorPostsNextWorkerAndExpiredOwnerButOnlyOwnChanges() throws Exception {
+    void allowsPriorPostsAndKeepsStaffChangesAndAllEditsAuthorOnly() throws Exception {
         long o = owner("동명이인"), store = store(o);
         String a = login(o, AccountRole.OWNER);
         long p = create(a, store, "배정 이전");
@@ -203,21 +203,75 @@ class HandoverBoardApiIntegrationTest {
         mvc.perform(put(path(store)+"/"+own).header("Authorization", b).contentType(MediaType.APPLICATION_JSON).content(body("수정")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.authorRole").value("STAFF"));
         for (String auth : List.of(a, b)) {
-            mvc.perform(delete(path(store)+"/"+own+"/comments/"+comment).header("Authorization", auth)).andExpect(status().isForbidden());
             mvc.perform(put(path(store)+"/"+own+"/comments/"+comment).header("Authorization", auth)
                     .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"침범\"}")).andExpect(status().isForbidden());
         }
-        mvc.perform(delete(path(store)+"/"+own).header("Authorization", a)).andExpect(status().isForbidden());
+        mvc.perform(delete(path(store)+"/"+own+"/comments/"+comment).header("Authorization", b)).andExpect(status().isForbidden());
+        mvc.perform(put(path(store)+"/"+own).header("Authorization", a).contentType(MediaType.APPLICATION_JSON).content(body("침범"))).andExpect(status().isForbidden());
         mvc.perform(put(path(store)+"/"+p).header("Authorization", b).contentType(MediaType.APPLICATION_JSON).content(body("침범"))).andExpect(status().isForbidden());
         mvc.perform(put(path(store)+"/"+own+"/comments/"+comment).header("Authorization", c)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"수정 댓글\"}")).andExpect(status().isOk());
         mvc.perform(delete(path(store)+"/"+own+"/comments/"+comment).header("Authorization", c)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT deleted_by_owner_id FROM handover_post_comment WHERE id=?", Long.class, comment)).isNull();
         mvc.perform(get(path(store)+"/"+own).header("Authorization", a)).andExpect(status().isOk());
         jdbc.update("UPDATE entitlement SET expires_at=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 DAY) WHERE owner_id=?", o);
         create(a, store, "만료 점주 작성");
         mvc.perform(delete(path(store)+"/"+own).header("Authorization", b)).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
-        mvc.perform(delete(path(store)+"/"+p).header("Authorization", a)).andExpect(status().isNoContent());
+        mvc.perform(delete(path(store)+"/"+own).header("Authorization", a)).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void ownerModeratesActiveAndDeletedStaffContentThroughAllEntitlementStates() throws Exception {
+        long owner = owner("점주"), store = store(owner), member = staff(owner, store, "점원");
+        String auth = login(owner, AccountRole.OWNER);
+        for (String state : List.of("first", "active", "expired")) {
+            if (state.equals("active")) entitlement(owner, true);
+            if (state.equals("expired")) {
+                jdbc.update("UPDATE entitlement SET expires_at=DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 DAY) WHERE owner_id=?", owner);
+                jdbc.update("UPDATE staff SET deleted_at=UTC_TIMESTAMP(6), auth_version=auth_version+1 WHERE id=?", member);
+            }
+            // 이전에 작성된 기록이 남은 상태를 각 이용권 상태에서 검증한다.
+            jdbc.update("""
+                    INSERT INTO handover_post (store_id, author_staff_id, category, title, content, created_at, updated_at)
+                    VALUES (?, ?, 'GENERAL', '점원 글', '글 원문', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                    """, store, member);
+            long post = jdbc.queryForObject("SELECT MAX(id) FROM handover_post WHERE store_id=?", Long.class, store);
+            for (String content : List.of("댓글 원문", "하위 댓글 원문")) {
+                jdbc.update("""
+                        INSERT INTO handover_post_comment (handover_post_id, author_staff_id, content, created_at, updated_at)
+                        VALUES (?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                        """, post, member, content);
+            }
+            List<Long> ids = jdbc.queryForList("SELECT id FROM handover_post_comment WHERE handover_post_id=? ORDER BY id", Long.class, post);
+            long first = ids.getFirst(), remaining = ids.getLast();
+            String url = path(store) + "/" + post;
+            mvc.perform(get(path(store)).header("Authorization", auth))
+                    .andExpect(jsonPath("$.data.items[0].mine").value(false))
+                    .andExpect(jsonPath("$.data.items[0].canDelete").value(true));
+            mvc.perform(get(url).header("Authorization", auth))
+                    .andExpect(jsonPath("$.data.mine").value(false)).andExpect(jsonPath("$.data.canDelete").value(true));
+            mvc.perform(get(url + "/comments").header("Authorization", auth))
+                    .andExpect(jsonPath("$.data.items[0].mine").value(false))
+                    .andExpect(jsonPath("$.data.items[0].canDelete").value(true));
+            mvc.perform(delete(url + "/comments/" + first).header("Authorization", auth)).andExpect(status().isNoContent());
+            mvc.perform(get(url + "/comments").header("Authorization", auth))
+                    .andExpect(jsonPath("$.data.items[0].id").value(remaining)).andExpect(jsonPath("$.data.totalElements").value(1));
+            var originalDeletion = jdbc.queryForMap("SELECT deleted_at, deleted_by_owner_id, content, author_staff_id FROM handover_post_comment WHERE id=?", first);
+            assertThat(originalDeletion).containsEntry("deleted_by_owner_id", owner)
+                    .containsEntry("content", "댓글 원문").containsEntry("author_staff_id", member);
+            mvc.perform(delete(url).header("Authorization", auth)).andExpect(status().isNoContent());
+            mvc.perform(get(url).header("Authorization", auth)).andExpect(status().isNotFound());
+            mvc.perform(get(path(store)).header("Authorization", auth)).andExpect(jsonPath("$.data.totalElements").value(0));
+            assertThat(jdbc.queryForMap("SELECT deleted_at, deleted_by_owner_id, content, author_staff_id FROM handover_post_comment WHERE id=?", first))
+                    .isEqualTo(originalDeletion);
+            var deletedPost = jdbc.queryForMap("SELECT deleted_at, deleted_by_owner_id, content, author_staff_id FROM handover_post WHERE id=?", post);
+            assertThat(deletedPost).containsEntry("deleted_by_owner_id", owner)
+                    .containsEntry("content", "글 원문").containsEntry("author_staff_id", member);
+            assertThat(jdbc.queryForMap("SELECT deleted_at, deleted_by_owner_id, content, author_staff_id FROM handover_post_comment WHERE id=?", remaining))
+                    .containsEntry("deleted_at", deletedPost.get("deleted_at")).containsEntry("deleted_by_owner_id", owner)
+                    .containsEntry("content", "하위 댓글 원문").containsEntry("author_staff_id", member);
+        }
     }
     @Test
     void isolatesCountsSearchDetailsChangesAndCommentParents() throws Exception {
@@ -245,6 +299,8 @@ class HandoverBoardApiIntegrationTest {
         mvc.perform(delete(path(aStore)+"/"+p+"/comments/"+sameStoreComment).header("Authorization", a)).andExpect(status().isNotFound());
         mvc.perform(put(path(aStore)+"/"+p+"/comments/"+sameStoreComment).header("Authorization", a)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"침범\"}")).andExpect(status().isNotFound());
+        mvc.perform(delete(path(bStore)+"/"+b).header("Authorization", outsider)).andExpect(status().isNotFound());
+        mvc.perform(delete(path(bStore)+"/"+b+"/comments/"+comment).header("Authorization", outsider)).andExpect(status().isNotFound());
         mvc.perform(get(path(foreign)).header("Authorization", a)).andExpect(status().isNotFound());
         assertThat(jdbc.queryForObject("SELECT content FROM handover_post_comment WHERE id=?", String.class, comment)).isEqualTo("범위 밖 댓글");
         assertThat(jdbc.queryForObject("SELECT title FROM handover_post WHERE id=?", String.class, b)).isEqualTo("공통 제목");
@@ -305,6 +361,14 @@ class HandoverBoardApiIntegrationTest {
                 .andExpect(jsonPath("$.data.authorStaffId").doesNotExist());
         mvc.perform(get(path(st)+"/"+p+"/comments").header("Authorization", a)).andExpect(jsonPath("$.data.items[0].authorName").value("삭제된 점원"));
         String fresh = login(staff(o, st, "Same"), AccountRole.STAFF);
+        mvc.perform(get(path(st)+"/"+q).header("Authorization", fresh))
+                .andExpect(jsonPath("$.data.mine").value(false)).andExpect(jsonPath("$.data.canDelete").value(false));
+        mvc.perform(get(path(st)+"/"+p+"/comments").header("Authorization", fresh))
+                .andExpect(jsonPath("$.data.items[0].mine").value(false)).andExpect(jsonPath("$.data.items[0].canDelete").value(false));
+        mvc.perform(put(path(st)+"/"+q).header("Authorization", fresh).contentType(MediaType.APPLICATION_JSON).content(body("침범")))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(path(st)+"/"+p+"/comments/"+comment).header("Authorization", fresh)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"침범\"}")).andExpect(status().isForbidden());
         mvc.perform(delete(path(st)+"/"+q).header("Authorization", fresh)).andExpect(status().isForbidden());
         mvc.perform(delete(path(st)+"/"+p+"/comments/"+comment).header("Authorization", fresh)).andExpect(status().isForbidden());
     }

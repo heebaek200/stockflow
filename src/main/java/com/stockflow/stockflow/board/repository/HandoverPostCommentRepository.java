@@ -27,7 +27,15 @@ public interface HandoverPostCommentRepository extends JpaRepository<HandoverPos
             """)
     List<HandoverPostComment> findPage(@Param("postId") long postId, Pageable pageable);
 
+    /** 부모 글과 같은 삭제 시각·실행자를 미삭제 댓글에만 기록한다. */
     @Modifying
-    @Query("update HandoverPostComment c set c.deletedAt = :now where c.post.id = :postId and c.deletedAt is null")
-    void deleteChildren(@Param("postId") long postId, @Param("now") LocalDateTime now);
+    @Query("""
+            UPDATE HandoverPostComment c
+               SET c.deletedAt = :now
+                 , c.deletedByOwnerId = :deletedByOwnerId
+             WHERE c.post.id = :postId
+               AND c.deletedAt IS NULL
+            """)
+    void deleteChildren(@Param("postId") long postId, @Param("now") LocalDateTime now,
+                        @Param("deletedByOwnerId") Long deletedByOwnerId);
 }

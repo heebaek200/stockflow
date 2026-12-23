@@ -78,6 +78,9 @@ async function mockScreens({ page, origin, owner, staff }) {
     if (base) {
       const [postId, section, commentId] = path.slice(base.length + 1).split('/')
       const rows = base === ownerPath ? posts : handovers
+      const withDeletePermission = row => base === handoverPath && row
+        ? { ...row, canDelete: state.account.role === 'OWNER' || row.mine === true }
+        : row
       if (section === 'comments') {
         if (method === 'GET') return reply(list(base === ownerPath ? comments : []))
         const current = comments.find(item => item.id === Number(commentId))
@@ -89,14 +92,14 @@ async function mockScreens({ page, origin, owner, staff }) {
       }
       if (!postId && method === 'GET') return reply(list(rows.filter(row =>
         (!searchParams.has('authorName') || row.authorName === searchParams.get('authorName')) &&
-        row.title.includes(searchParams.get('title') ?? ''))))
+        row.title.includes(searchParams.get('title') ?? '')).map(withDeletePermission)))
       const current = rows.find(row => row.id === Number(postId))
-      if (method === 'GET') return reply(current)
+      if (method === 'GET') return reply(withDeletePermission(current))
       if (method === 'DELETE') { rows.splice(rows.indexOf(current), 1); return done() }
       const entry = current ?? { id: 92, mine: true, authorName: state.account.displayName, createdAt }
       Object.assign(entry, request.postDataJSON())
       if (!current) rows.unshift(entry)
-      return reply(entry)
+      return reply(withDeletePermission(entry))
     }
     if (path === '/entitlements/current') return reply(payments[1].refundable
       ? { state: 'ACTIVE', finalExpiresAt: period.expiresAt } : { state: 'INACTIVE', finalExpiresAt: null })
@@ -205,6 +208,17 @@ async function checkBoards({ page, origin, staff, button, capture }, state) {
   await page.goto(origin + ownerPath + '/31/edit')
   await page.getByRole('heading', { name: '권한 없음' }).waitFor()
   assert.equal(await content.count(), 0)
+
+  const handoverFilter = origin + handoverPath + '?page=0&size=20&title=' + encodeURIComponent('오후 예약')
+  await page.goto(handoverFilter)
+  await list.getByRole('link').click()
+  await page.getByRole('heading', { name: '오후 예약 주문 포장 완료' }).waitFor()
+  assert.equal(await page.locator('article').getByRole('link', { name: '수정' }).count(), 0)
+  await button('삭제').click()
+  await page.getByRole('dialog').getByText(/다른 작성자의 댓글도 함께/).waitFor()
+  await button('확인').click()
+  await page.waitForURL(url => url.pathname === handoverPath && url.searchParams.get('title') === '오후 예약')
+  await page.getByText('검색 결과가 없습니다.').waitFor()
 
   state.account = staff
   await page.goto(origin + handoverPath)
