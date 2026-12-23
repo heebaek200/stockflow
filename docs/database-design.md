@@ -101,9 +101,11 @@ erDiagram
     owner_post ||--o{ owner_post_comment : receives
     store ||--o{ handover_post : has
     owner o|--o{ handover_post : writes
+    owner o|--o{ handover_post : deletes
     staff o|--o{ handover_post : writes
     handover_post ||--o{ handover_post_comment : receives
     owner o|--o{ handover_post_comment : writes
+    owner o|--o{ handover_post_comment : deletes
     staff o|--o{ handover_post_comment : writes
     staff ||--|| staff_assignment : belongs_via
     store ||--o{ staff_assignment : has
@@ -665,7 +667,7 @@ erDiagram
 | `deleted_at` | 삭제 시각 | `DATETIME(6)` | 허용 | — | — |
 | `deleted_by_owner_id` | 삭제한 점주 | `BIGINT` | 허용 | — | FK `owner.id` |
 
-인수인계 두 테이블에 `CHECK ((author_owner_id IS NULL) <> (author_staff_id IS NULL))`를 적용한다. 등록 시 글의 소속 점포와 작성자의 소유·배정을 대조한다. 댓글의 점포는 부모 글로 판별하며 점원 계정 삭제 후에도 작성자 FK를 유지한다.
+인수인계 두 테이블에 `CHECK ((author_owner_id IS NULL) <> (author_staff_id IS NULL))`를 적용한다. 두 테이블에 `CHECK (deleted_by_owner_id IS NULL OR deleted_at IS NOT NULL)`를 적용해 삭제 실행자가 기록된 행에 삭제 시각을 요구한다. 등록 시 글의 소속 점포와 작성자의 소유·배정을 대조한다. 댓글의 점포는 부모 글로 판별하며 점원 계정 삭제 후에도 작성자 FK를 유지한다.
 
 <a id="board-logical-deletion"></a>
 
