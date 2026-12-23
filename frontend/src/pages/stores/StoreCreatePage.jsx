@@ -45,7 +45,7 @@ export function StoreCreatePage({ account }) {
     <EntryCard heading="기본 정보" icon="store">
       {!canCreate && <StatusMessage>점포 등록에는 점주 권한과 설정 가능한 이용권 상태가 필요합니다.</StatusMessage>}
       {created && <StatusMessage kind="success">점포를 등록했습니다. 다음 화면으로 이동합니다.</StatusMessage>}
-      <form className="entry-form" onSubmit={submit}>
+      <form className="entry-form" onSubmit={submit} noValidate>
         <p className="management-hint">점포 이름은 필수입니다. 나머지 정보는 점포 설정에서 나중에 입력할 수 있습니다.</p>
         <StoreFields onChange={request.clearError} errors={error?.fields} disabled={!canCreate || request.pending || created} />
         <FormError error={error} />

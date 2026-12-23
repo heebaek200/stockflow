@@ -71,7 +71,7 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
     </nav>
     <div className="store-basics">
       <EntryCard heading="기본 정보" icon="store" id="store-info">
-        <form className="entry-form" onSubmit={submit}>
+        <form className="entry-form" onSubmit={submit} noValidate>
           <StoreFields values={fields} onChange={change} errors={error?.fields} disabled={!canEdit || save.pending} />
           <FormError error={error} />
           {!canEdit && <StatusMessage>현재 이용권 상태에서는 점포 정보를 조회만 할 수 있습니다.</StatusMessage>}

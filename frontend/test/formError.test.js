@@ -120,11 +120,13 @@ for (const [page, method, endpoint] of [
       await act(async () => form.requestSubmit())
     }
 
-    await submitName('   ')
-    assert.equal(writes.length, 0)
-    assert.equal(document.getElementById(input.getAttribute('aria-describedby')).textContent,
-      '공백을 제외한 점포 이름을 입력해 주세요.')
-    assert.equal(form.querySelector('details'), null)
+    for (const invalidName of ['', '   ']) {
+      await submitName(invalidName)
+      assert.equal(writes.length, 0)
+      assert.equal(document.getElementById(input.getAttribute('aria-describedby'))?.textContent,
+        '공백을 제외한 점포 이름을 입력해 주세요.')
+      assert.equal(form.querySelector('details'), null)
+    }
 
     const tooLong = '가'.repeat(101)
     await submitName(`  ${tooLong}  `)
