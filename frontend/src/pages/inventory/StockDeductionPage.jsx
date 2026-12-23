@@ -9,6 +9,7 @@ import { useRequestState } from '../../hooks/useRequestState.js'
 import { formatAmount, unitLabels } from '../items/itemDisplay.js'
 import { BalancePreview, EntryActions, EntryCard, EntryLayout, useConfirmEntry } from './EntryLayout.jsx'
 import { canRecordInventory, deductionInput } from './inventoryEntry.js'
+import { AccessErrorNotice, EntitlementNotice } from '../AccessErrorPage.jsx'
 import { SaleHistory } from './SaleHistory.jsx'
 import { IssueHistory } from './IssueHistory.jsx'
 import { fetchAllPages } from '../../utils/pagination.js'
@@ -252,7 +253,11 @@ export function StockDeductionPage({ account, storeId, mode }) {
             {!itemsState.pending && !itemsState.error && eligibleItems.length === 0 && (
                 <StatusMessage kind="empty">{isSale ? '판매할 수 있는 활성 판매 품목이 없습니다.' : '출고할 수 있는 활성 품목이 없습니다.'}</StatusMessage>
             )}
-            {!canRecord && <StatusMessage>기록하려면 유효한 이용권이 필요합니다.</StatusMessage>}
+            {!canRecord && (account?.ownerContext?.entitlementState === 'INACTIVE' || account?.entitlementActive === false)
+                ? <EntitlementNotice account={account} />
+                : !canRecord && account?.role === 'OWNER'
+                    ? <StatusMessage>기록하려면 유효한 이용권이 필요합니다.</StatusMessage>
+                    : !canRecord && <AccessErrorNotice error={{ code: 'ACCESS_DENIED' }} account={account} />}
             {eligibleItems.length > 0 && <form className="entry-form" onSubmit={submit}>
                 <label className="grid gap-1.5 font-semibold">품목
                     <select name="itemId" required value={itemId} onChange={changeItem} disabled={save.pending} className="field">

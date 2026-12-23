@@ -6,6 +6,7 @@ import {loadChoices} from '../../api/purchaseApi.js'
 import {getTurnoverSettings, saveTurnoverSettings} from '../../api/turnoverApi.js'
 import {Button} from '../../components/ui/Button.jsx'
 import {StatusMessage} from '../../components/ui/StatusMessage.jsx'
+import {EntitlementNotice} from '../AccessErrorPage.jsx'
 import {FormError} from '../../components/forms/FormError.jsx'
 import {TextField} from '../../components/forms/TextField.jsx'
 import {formatTurnoverMetric as metric} from '../../api/turnoverJson.js'
@@ -42,9 +43,10 @@ function TurnoverItems({storeId, account, settings = false, onApiError, itemCata
     const [writeDenied, setWriteDenied] = useState(false)
     const saving = useRef(false)
     const canEdit = account?.ownerContext?.entitlementState === 'ACTIVE' && !writeDenied
+    const expired = account?.ownerContext?.entitlementState === 'INACTIVE' || writeDenied
     useAccessError(state.error, onApiError)
     const saveControl = {
-        pending, canEdit,
+        pending, canEdit, expired,
         begin() {
             if (saving.current || !canEdit) return false
             saving.current = true;
@@ -212,7 +214,9 @@ function TurnoverForm({storeId, itemId, initial, saveControl}) {
             <h3 className="font-bold">저장된 설정</h3><p>{templates[saved.templateCode]}</p>
             {saved.templateCode === 'CUSTOM' && <p className="break-all">{saved.customFormula}</p>}
         </div>
-        {!canEdit && <StatusMessage>회전율 설정 변경에는 유효한 이용권이 필요합니다. 저장된 설정은 조회할 수 있습니다.</StatusMessage>}
+        {!canEdit && (saveControl.expired
+            ? <EntitlementNotice account={{ role: 'OWNER' }} expired />
+            : <StatusMessage>회전율 설정 변경에는 유효한 이용권이 필요합니다. 저장된 설정은 조회할 수 있습니다.</StatusMessage>)}
         <form onSubmit={submit} className="entry-form" aria-label="회전율 수식 편집">
             <label className="grid gap-1 text-sm font-semibold">편집 중인 수식 템플릿
                 <select className={selectClass} disabled={!canEdit || pending} value={draft.templateCode}

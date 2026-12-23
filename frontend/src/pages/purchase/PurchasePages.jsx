@@ -11,6 +11,7 @@ import { routes } from '../../app/routes.js'
 import { EntryCard, EntryLayout } from '../inventory/EntryLayout.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { AccessErrorPage } from '../AccessErrorPage.jsx'
+import { EntitlementNotice } from '../AccessErrorPage.jsx'
 import { OrderForm, SupplierForm } from './PurchaseForms.jsx'
 import { canChangePurchase } from './purchaseForm.js'
 import { OrderHistory, PurchaseDetail, SupplierList } from './PurchaseHistory.jsx'
@@ -181,7 +182,9 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
   </Button>
   const feedback = <>
     {notice && <StatusMessage kind="success">{notice}</StatusMessage>}
-    {!canEdit && <StatusMessage>현재 조회만 가능합니다. 기록 변경에는 유효한 이용권과 점주 권한이 필요합니다.</StatusMessage>}
+    {!canEdit && account?.ownerContext?.entitlementState === 'INACTIVE'
+      ? <EntitlementNotice account={account} />
+      : !canEdit && <StatusMessage>현재 조회만 가능합니다. 기록 변경에는 유효한 이용권과 점주 권한이 필요합니다.</StatusMessage>}
   </>
   const controls = {
     disabled: locked || !canEdit, onSave: save, isMutationPending, deleteAction,

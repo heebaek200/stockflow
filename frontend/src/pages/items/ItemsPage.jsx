@@ -12,17 +12,19 @@ import { ItemList } from './ItemList.jsx'
 import { useItemCatalog } from './useItemCatalog.js'
 import { canRecordInventory } from '../inventory/inventoryEntry.js'
 import { writeAccessMessage } from '../../api/writeAccess.js'
+import { EntitlementNotice } from '../AccessErrorPage.jsx'
 
 /** 재고 부족 지표에서 진입하면 첫 목록에 부족 품목만 표시한다. */
 export function ItemsPage(props) {
     const low = new URLSearchParams(globalThis.location?.search).get('stock') === 'low'
     return <ItemWorkspace {...props}>
-        {({ catalog, owner, canEdit, busy, createdId, onCreate, onSelect }) => <>
+        {({ catalog, owner, canEdit, busy, createdId, expired, hasDialog, account, onCreate, onSelect }) => <>
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="page-title">품목·재고</h1>
                 {canEdit && <Button className="item-create" aria-label="품목 등록" aria-haspopup="dialog"
                     disabled={busy || !catalog.items} onClick={onCreate}>품목 등록</Button>}
             </div>
+            {expired && !hasDialog && <EntitlementNotice account={account} />}
             <ItemList key={createdId} catalog={catalog} owner={owner} onSelect={onSelect} initialState={low && !createdId ? 'low' : ''} />
         </>}
     </ItemWorkspace>
@@ -154,7 +156,7 @@ function StoreItems({ account, storeId, onApiError, children }) {
             setEditor(undefined)
         } catch (error) {
             const message = writeAccessMessage(error)
-            if (message) setWriteDenied(message)
+            if (message) setWriteDenied(error?.code === 'ENTITLEMENT_REQUIRED' ? 'entitlement' : message)
             throw error
         } finally {
             savingMutation.current = false
@@ -175,7 +177,7 @@ function StoreItems({ account, storeId, onApiError, children }) {
                 return true
             } catch (error) {
                 const message = writeAccessMessage(error)
-                if (message) setWriteDenied(message)
+                if (message) setWriteDenied(error?.code === 'ENTITLEMENT_REQUIRED' ? 'entitlement' : message)
                 throw error
             } finally {
                 savingMutation.current = false
@@ -194,8 +196,11 @@ function StoreItems({ account, storeId, onApiError, children }) {
     const editing = owner && Boolean(editor)
 
     return <section className="space-y-4">
-        {writeDenied && !editing && !selection && <StatusMessage error>{writeDenied}</StatusMessage>}
-        {children({ catalog, owner, canEdit, busy, createdId, onCreate: () => setEditor('create'), onSelect: selectItem })}
+        {writeDenied && !editing && !selection && (writeDenied === 'entitlement'
+            ? <EntitlementNotice account={account} expired />
+            : <StatusMessage error>{writeDenied}</StatusMessage>)}
+        {children({ catalog, owner, canEdit, busy, createdId, expired: entitlement === 'INACTIVE', hasDialog: Boolean(selection || editing), account,
+            onCreate: () => setEditor('create'), onSelect: selectItem })}
 
         {(selection || editing) && <ItemDialog name={item?.name} editor={editor}
             busy={busy} onClose={closeDialog}>
@@ -205,7 +210,9 @@ function StoreItems({ account, storeId, onApiError, children }) {
                 <Button secondary onClick={() => setDetailRetry(value => value + 1)}>다시 조회</Button>
             </div>}
             {item && <div hidden={editing}>
-                {writeDenied && !editing && !remove.error && <StatusMessage error>{writeDenied}</StatusMessage>}
+                {writeDenied && !editing && !remove.error && (writeDenied === 'entitlement'
+                    ? <EntitlementNotice account={account} expired />
+                    : <StatusMessage error>{writeDenied}</StatusMessage>)}
                 <ItemStockPanel key={`${selection}:${item.baseUnit}`} item={item} storeId={storeId}
                     owner={owner} canInitialize={canEdit} canRecord={!writeDenied && canRecordInventory(account, storeId)}
                     onStockChanged={catalog.updateStock} onReadError={reportItemReadError}
@@ -215,7 +222,8 @@ function StoreItems({ account, storeId, onApiError, children }) {
             </div>}
             {editing && <ItemEditorForm inDialog item={editor === 'edit' ? item : undefined}
                 disabled={!canEdit} onSave={saveItem}
-                disabledMessage={entitlement === 'INACTIVE' ? '이용권이 만료되어 저장할 수 없습니다.' : undefined}
+                disabledMessage={entitlement === 'INACTIVE' || writeDenied === 'entitlement'
+                    ? <EntitlementNotice account={account} expired /> : undefined}
                 onCancel={editor === 'edit' ? () => setEditor(undefined) : closeDialog} />}
         </ItemDialog>}
     </section>

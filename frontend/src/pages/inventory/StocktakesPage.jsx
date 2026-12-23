@@ -10,6 +10,7 @@ import { formatAmount, unitLabels } from '../items/itemDisplay.js'
 import { BalancePreview, EntryActions, EntryCard, EntryLayout, useConfirmEntry } from './EntryLayout.jsx'
 import { EntryHistory, EntryRow, EntryTime } from './EntryHistory.jsx'
 import { canRecordInventory } from './inventoryEntry.js'
+import { AccessErrorNotice, EntitlementNotice } from '../AccessErrorPage.jsx'
 import { validateStocktakeQuantity } from './stocktakeForm.js'
 import { fetchAllPages } from '../../utils/pagination.js'
 import { usePagedList } from '../../hooks/usePagedList.js'
@@ -305,7 +306,11 @@ export function StocktakesPage({ account, storeId, onApiError }) {
                 <EntryActions title="실사" onReset={reset} pending={saving}
                     disabled={!stock || countedQuantity.trim() === '' || unavailableItemId === itemId || Boolean(conflict)} />
             </form>}
-            {!canRecord && <StatusMessage>유효한 이용권이 있는 점주 또는 해당 점포의 점원만 실사를 기록할 수 있습니다.</StatusMessage>}
+            {!canRecord && (account?.ownerContext?.entitlementState === 'INACTIVE' || account?.entitlementActive === false)
+                ? <EntitlementNotice account={account} />
+                : !canRecord && account?.role === 'OWNER'
+                    ? <StatusMessage>실사를 기록하려면 유효한 이용권이 필요합니다.</StatusMessage>
+                    : !canRecord && <AccessErrorNotice error={{ code: 'ACCESS_DENIED' }} account={account} />}
         </EntryCard>
     </EntryLayout>
 }

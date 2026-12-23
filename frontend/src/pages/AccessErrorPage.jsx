@@ -15,10 +15,13 @@ function accessView(error, account) {
       }
     }
 
+    const expired = account?.ownerContext?.entitlementState === 'INACTIVE'
     return {
-      title: '이용권 확인 필요',
+      title: expired ? '이용권 만료' : '이용권 확인 필요',
       icon: 'wallet',
-      message: '이 기능에는 유효한 이용권이 필요합니다. 기존 기록 조회와 결제·환불은 이용권 화면에서 이용할 수 있습니다.',
+      message: expired
+        ? '이용권이 만료되어 이 업무의 등록·수정이 제한됩니다. 기존 이력은 조회할 수 있습니다. 점주는 이용권 화면에서 재결제할 수 있습니다.'
+        : '이 기능에는 유효한 이용권이 필요합니다. 기존 기록 조회와 결제·환불은 이용권 화면에서 이용할 수 있습니다.',
       href: routes.billing,
       link: '결제·환불로 이동',
     }
@@ -55,7 +58,16 @@ function accessView(error, account) {
 
 /** 현재 화면 안에서도 공통 접근 오류 문구를 표시한다. */
 export function AccessErrorNotice({ error, account }) {
-  return <StatusMessage error>{accessView(error, account).message}</StatusMessage>
+  const view = accessView(error, account)
+  return <StatusMessage error>{view.message}{error?.code === 'ENTITLEMENT_REQUIRED' && <> <a className="font-semibold underline" href={view.href}>{view.link}</a></>}</StatusMessage>
+}
+
+/** 만료된 이용권의 다음 행동을 업무 화면 안에서 바로 안내한다. */
+export function EntitlementNotice({ account, expired = false }) {
+  const resolvedAccount = expired && account?.role === 'OWNER'
+    ? { ...account, ownerContext: { ...account.ownerContext, entitlementState: 'INACTIVE' } }
+    : account
+  return <AccessErrorNotice error={{ code: 'ENTITLEMENT_REQUIRED' }} account={resolvedAccount} />
 }
 
 /** 이용권 만료, 일반 권한 거절, 없는 화면을 서로 다른 안내로 표시한다. */

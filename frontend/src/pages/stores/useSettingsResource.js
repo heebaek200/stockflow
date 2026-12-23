@@ -69,9 +69,9 @@ export function useSettingsResource(load, scopeKey) {
 }
 
 /** 편집기보다 상위에서 잠금과 확인된 만료 상태를 유지한다. */
-export function useSettingsWriteControl(allowed) {
+export function useSettingsWriteControl(allowed, expiredInitially = false) {
   const [pending, setPending] = useState(false)
-  const [expired, setExpired] = useState(false)
+  const [expired, setExpired] = useState(expiredInitially)
   const busy = useRef(false)
   const denied = useRef(false)
   return {

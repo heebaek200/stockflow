@@ -5,7 +5,7 @@ import {cancelReceipt, correctReceiptLine, createReceipt, getReceipt, listReceip
 import {FormError} from '../../components/forms/FormError.jsx'
 import {Button} from '../../components/ui/Button.jsx'
 import {StatusMessage} from '../../components/ui/StatusMessage.jsx'
-import {AccessErrorPage} from '../AccessErrorPage.jsx'
+import {AccessErrorNotice, AccessErrorPage, EntitlementNotice} from '../AccessErrorPage.jsx'
 import {EntryCard, EntryLayout} from '../inventory/EntryLayout.jsx'
 import {canRecordInventory} from '../inventory/inventoryEntry.js'
 import {formatAmount, unitLabels} from '../items/itemDisplay.js'
@@ -302,9 +302,11 @@ export function ReceiptsPage({account, storeId, onApiError}) {
                 onSave={saveReceipt} onReadError={reportReadError} stockRefreshToken={stockRefreshToken}
                 retryError={retryError} onClearRetryError={() => setRetryError(undefined)}
                 outcomeUnknown={Boolean(unknownSave)} initialBody={unknownSave?.body} />}
-            {!canCreate && account?.role === 'OWNER' && (
-                <StatusMessage>입고를 등록하려면 유효한 이용권이 필요합니다. 기존 이력은 조회할 수 있습니다.</StatusMessage>
-            )}
+            {!canCreate && (account?.ownerContext?.entitlementState === 'INACTIVE' || account?.entitlementActive === false)
+                ? <EntitlementNotice account={account} />
+                : !canCreate && account?.role === 'OWNER'
+                    ? <StatusMessage>입고를 등록하려면 유효한 이용권이 필요합니다. 기존 이력은 조회할 수 있습니다.</StatusMessage>
+                    : !canCreate && <AccessErrorNotice error={{code: 'ACCESS_DENIED'}} account={account} />}
         </EntryCard>
         {createdStocks && <section className="panel gap-2" aria-label="현재고">
             {stockMessage && <StatusMessage kind="success">{stockMessage}</StatusMessage>}

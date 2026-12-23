@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { AccessErrorPage } from '../AccessErrorPage.jsx'
+import { EntitlementNotice } from '../AccessErrorPage.jsx'
 
 /** 점포별 알림 채널과 한국 시각을 시간대 변환 없이 편집한다. */
 export function StockAlertPanel({ storeId, entitlement }) {
@@ -91,7 +92,8 @@ export function StockAlertPanel({ storeId, entitlement }) {
           </fieldset>
           {writeDenied && <StatusMessage error>{writeDenied}</StatusMessage>}
           {!writeDenied && <FormError error={save.error} />}
-          {!canEdit && !writeDenied && <StatusMessage>현재 이용권 상태에서는 재고 알림 설정을 조회만 할 수 있습니다.</StatusMessage>}
+          {!canEdit && !writeDenied && (entitlement === 'INACTIVE' ? <EntitlementNotice account={{ role: 'OWNER' }} expired />
+            : <StatusMessage>현재 이용권 상태에서는 재고 알림 설정을 조회만 할 수 있습니다.</StatusMessage>)}
           {saved && <StatusMessage kind="success">재고 알림 설정을 저장했습니다.</StatusMessage>}
           {canEdit && <div className="management-actions"><Button type="submit" disabled={save.pending}>
             {save.pending ? '저장 중…' : '알림 설정 저장'}

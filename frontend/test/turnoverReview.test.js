@@ -109,7 +109,7 @@ test('저장 시 이용권 만료는 값을 보존하고 다른 품목에서도 
   assert.match(target.querySelector('[aria-label="저장된 회전율 설정"]').textContent, /NET_SALES \/ 3/)
   for (const label of ['편집 중인 수식 템플릿', '편집 중인 사용자 수식']) assert.equal(field(label).disabled, true)
   assert.equal(button('회전율 설정 저장').disabled, true)
-  assert.match(target.textContent, /유효한 이용권이 필요/)
+  assert.match(target.textContent, /이용권이 만료/)
   await submit()
   await fill('회전율 품목', '2')
   assert.equal(field('편집 중인 사용자 수식').disabled, true)

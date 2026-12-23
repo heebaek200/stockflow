@@ -9,6 +9,7 @@ import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useSettingsResource, useSettingsWriteControl } from './useSettingsResource.js'
 import { useStoreSettingsItems } from './useStoreSettingsItems.js'
 import { applyCafeTemplate, cafeTemplates, canEditOperations, canEditReorder, defaultSeasons, reorderBody } from './recommendationSettingsState.js'
+import { EntitlementNotice } from '../AccessErrorPage.jsx'
 
 /** 조회 실패와 저장 실패를 분리해 편집 중인 입력을 보존한다. */
 export function ResourceStatus({ resource: r }) {
@@ -38,14 +39,14 @@ function RecommendationSettings({ storeId, account, itemCatalog: items }) {
   const [selected, setSelected] = useState('')
   const item = items.data?.find(row => String(row.id) === selected)
   const entitlement = account.ownerContext?.entitlementState
-  const control = useSettingsWriteControl(canEditReorder(entitlement))
+  const control = useSettingsWriteControl(canEditReorder(entitlement), entitlement === 'INACTIVE')
   return <>
     <EntryCard heading="품목 추천 설정" icon="spark" id="reorder-settings" aria-label="품목 추천 설정"
       tools={<a className="management-link ml-auto" href={`/stores/${storeId}/onboarding`}>첫 설정으로 돌아가기</a>}>
       <p className="management-hint">설정하지 않은 품목은 28일간의 일평균을 기준으로 7일분을 추천합니다. 안전재고 비율은 40%, 최소 주문 수량과 발주 단위는 각각 1입니다.</p>
       <ResourceStatus resource={items} />
       {items.missingNotices?.reorder && <StatusMessage error>{items.missingNotices.reorder.itemName} 품목의 추천 설정 {items.missingNotices.reorder.action}에 실패했습니다. {items.missingNotices.reorder.message}</StatusMessage>}
-      {control.expired && <StatusMessage error>이용권이 만료되어 추천·시즌 설정을 조회만 할 수 있습니다.</StatusMessage>}
+      {control.expired && <EntitlementNotice account={{ role: 'OWNER' }} expired />}
       {items.data?.length === 0 && <p>등록된 품목이 없습니다. <a className="underline" href={`/stores/${storeId}/items`}>품목 등록하기</a></p>}
       {items.data?.length > 0 && <label className="grid min-w-0 gap-1 text-sm font-semibold">추천 설정 품목
         <select className="field" value={item ? selected : ''} disabled={control.pending}
@@ -73,7 +74,8 @@ function ReorderEditor({ storeId, item, control, onMissingItem }) {
     ['leadTimeDays', '납품 소요 기간 (일)', 0, r.data?.safetyStockBasis === 'LEAD_TIME_CONSUMPTION_PERCENT'], ['shelfLifeDays', '유통기한 (일)', 1, false]]
   return <form aria-label="품목 추천 기준 편집" className="entry-form" onSubmit={event => { event.preventDefault(); if (editable) void r.save(() => saveReorderSettings(storeId, item.id, reorderBody(r.data)), control) }}>
     <ResourceStatus resource={r} />
-    {!editable && <StatusMessage>이용권이 만료되어 품목 추천 설정을 조회만 할 수 있습니다.</StatusMessage>}
+    {!editable && (control.expired ? <EntitlementNotice account={{ role: 'OWNER' }} expired />
+      : <StatusMessage>추천 설정을 변경하려면 유효한 이용권이 필요합니다.</StatusMessage>)}
     {r.data && <>
       <p className="management-hint">{item.name} · 기준 단위 <strong>{unit}</strong>로 수량을 입력하세요.</p>
       <fieldset disabled={!editable || control.pending} className="min-w-0 space-y-4">
@@ -105,9 +107,10 @@ function SeasonEditor({ storeId, entitlement, control }) {
   return <EntryCard heading="시즌 설정" aria-label="시즌 설정" id="season-settings" icon="calendar">
     <p className="management-hint">저장하면 시즌 목록 전체가 바뀝니다. 시작일과 종료일을 포함해 기간이 겹치지 않게 입력하세요. 연말을 넘는 기간과 2월 29일도 사용할 수 있습니다.</p>
     <ResourceStatus resource={r} />
-    {!editable && <StatusMessage>시즌 변경에는 유효한 이용권이 필요합니다. 첫 결제 전과 이용권 만료 시에는 조회만 할 수 있습니다.</StatusMessage>}
+    {!editable && (control.expired ? <EntitlementNotice account={{ role: 'OWNER' }} expired />
+      : <StatusMessage>시즌 변경에는 유효한 이용권이 필요합니다. 첫 결제 전에는 조회만 할 수 있습니다.</StatusMessage>)}
     {r.data && <form className="entry-form" aria-label="시즌 편집" onSubmit={event => { event.preventDefault(); if (editable) void r.save(() => saveSeasons(storeId, r.data.seasons), control) }}>
-      {!r.data.seasons.length && <StatusMessage>저장된 시즌이 없어 봄 3~5월 · 여름 6~8월 · 가을 9~11월 · 겨울 12~2월 기본 시즌을 사용합니다.</StatusMessage>}
+      {editable && !r.data.seasons.length && <StatusMessage>저장된 시즌이 없어 봄 3~5월 · 여름 6~8월 · 가을 9~11월 · 겨울 12~2월 기본 시즌을 사용합니다.</StatusMessage>}
       <fieldset disabled={!editable || control.pending} className="min-w-0 space-y-4">
         {r.data.seasons.map((row, index) => <div key={index} className="season-row">
           <h3 className="font-semibold">시즌 {index + 1}</h3>

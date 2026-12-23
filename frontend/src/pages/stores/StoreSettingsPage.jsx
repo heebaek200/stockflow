@@ -12,6 +12,7 @@ import { TurnoverPanel } from './TurnoverPanel.jsx'
 import { RecommendationSettingsPanel } from './RecommendationSettingsPanel.jsx'
 import { StockAlertPanel } from './StockAlertPanel.jsx'
 import { useStoreSettingsItems } from './useStoreSettingsItems.js'
+import { EntitlementNotice } from '../AccessErrorPage.jsx'
 
 const sections = [
   ['store-info', '기본 정보', 'store'], ['stock-alerts', '재고 알림', 'alert'],
@@ -71,7 +72,8 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
         <form className="entry-form" onSubmit={submit}>
           <StoreFields values={fields} onChange={change} errors={save.error?.fields} disabled={!canEdit || save.pending} />
           <FormError error={save.error} />
-          {!canEdit && <StatusMessage>현재 이용권 상태에서는 점포 정보를 조회만 할 수 있습니다.</StatusMessage>}
+          {!canEdit && (entitlement === 'INACTIVE' ? <EntitlementNotice account={account} expired />
+            : <StatusMessage>현재 이용권 상태에서는 점포 정보를 조회만 할 수 있습니다.</StatusMessage>)}
           {saved && <StatusMessage kind="success">점포 정보를 저장했습니다.</StatusMessage>}
           {canEdit && <div className="management-actions"><Button type="submit" disabled={save.pending}>
             {save.pending ? '저장 중…' : '점포 정보 저장'}
