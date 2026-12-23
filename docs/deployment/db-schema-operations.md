@@ -27,6 +27,30 @@
 기존 DB에 `handover_post`와 `handover_post_comment`가 모두 없으면 [migration/V010__handover_board.sql](https://github.com/heebaek200/stockflow/blob/main/src/main/resources/db/migration/V010__handover_board.sql) → [constraints/V004__handover_board_checks.sql](https://github.com/heebaek200/stockflow/blob/main/src/main/resources/db/constraints/V004__handover_board_checks.sql) 순서로 적용합니다. 신규 DB는 `schema.sql`에 두 테이블이 있으므로 V010을 건너뛰고 공통 제약을 적용합니다.
 기동 전 두 테이블의 정의와 활성 CHECK 3개를 원본 SQL과 대조합니다. 일부만 적용됐거나 정의가 다르면 전체 파일을 재실행하지 말고 차이를 확인합니다.
 
+<a id="stock-mail-schema"></a>
+
+### 재고 메일 스키마
+
+기존 시연·운영 DB에는 [컬럼 추가 V011](../../src/main/resources/db/migration/V011__stock_mail_snapshot.sql) → [공통 제약 V005](../../src/main/resources/db/constraints/V005__stock_mail_snapshot_checks.sql) 순서로 적용합니다. 신규 DB에는 초기 스키마와 공통 제약만 적용합니다. 기동 전 네 컬럼과 활성 CHECK를 [발송 데이터 설계](../database-design.md#email-delivery) 및 SQL과 대조합니다. 일부만 적용됐거나 기존 정의가 다르면 누락과 불일치를 확인한 뒤 적용합니다.
+
+<a id="email-delivery-review"></a>
+
+### 이메일 접수 상태 확인
+
+SMTP 처리 시간 이후에도 남아 있는 선점 건을 확인합니다.
+
+```sql
+SELECT notification_id
+     , last_attempt_at
+  FROM email_delivery
+ WHERE status = 'PENDING'
+   AND attempt_count > 0
+ ORDER BY last_attempt_at
+        , notification_id
+```
+
+`notification_id`와 `last_attempt_at`(UTC)을 기준으로 애플리케이션 로그와 SMTP 발송 이력을 대조해 접수 여부를 확인합니다. 접수 여부를 확인할 수 없는 건은 상태와 시도 이력을 보존합니다.
+
 ## PortOne DB 전환
 
 MySQL 8.4에서 대상 DB를 백업하고 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`에 해당 환경의 접속 정보를 설정합니다.

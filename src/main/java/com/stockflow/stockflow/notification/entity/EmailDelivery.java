@@ -1,5 +1,6 @@
 package com.stockflow.stockflow.notification.entity;
 
+import com.stockflow.stockflow.inventory.enums.InventoryUnit;
 import com.stockflow.stockflow.notification.enums.EmailDeliveryStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -52,12 +53,38 @@ public class EmailDelivery {
     @Column(name = "sent_at", columnDefinition = "DATETIME(6)")
     private LocalDateTime sentAt;
 
+    @Column(name = "stock_item_name", length = 150)
+    private String stockItemName;
+
+    @Column(name = "stock_quantity")
+    private Long stockQuantity;
+
+    @Column(name = "stock_threshold")
+    private Long stockThreshold;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "stock_base_unit", length = 32)
+    private InventoryUnit stockBaseUnit;
+
     /** 알림의 최초 발송을 대기하는 행을 만든다. */
-    public static EmailDelivery pending(Notification notification) {
+    public static EmailDelivery pending(Notification notification, StockMailSnapshot stock) {
         EmailDelivery delivery = new EmailDelivery();
         delivery.notification = Objects.requireNonNull(notification, "notification");
         delivery.status = EmailDeliveryStatus.PENDING;
         delivery.attemptCount = 0;
+        if (stock != null) {
+            delivery.stockItemName = stock.itemName();
+            delivery.stockQuantity = stock.quantity();
+            delivery.stockThreshold = stock.threshold();
+            delivery.stockBaseUnit = stock.baseUnit();
+        }
         return delivery;
+    }
+
+    /** 저장값이 있는 재고 메일만 원래 판정 시점의 값을 돌려준다. */
+    public StockMailSnapshot stockSnapshot() {
+        return stockItemName == null ? null
+                : new StockMailSnapshot(stockItemName, stockQuantity, stockThreshold, stockBaseUnit);
     }
 }

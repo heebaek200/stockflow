@@ -1,6 +1,7 @@
 package com.stockflow.stockflow.inventory.service;
 
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -13,11 +14,13 @@ import com.stockflow.stockflow.inventory.entity.Item;
 import com.stockflow.stockflow.inventory.entity.StockBalance;
 import com.stockflow.stockflow.inventory.entity.StockMovement;
 import com.stockflow.stockflow.inventory.enums.MovementType;
+import com.stockflow.stockflow.inventory.enums.InventoryUnit;
 import com.stockflow.stockflow.inventory.repository.ItemRepository;
 import com.stockflow.stockflow.inventory.repository.StockBalanceRepository;
 import com.stockflow.stockflow.inventory.repository.StockMovementRepository;
 import com.stockflow.stockflow.inventory.repository.StocktakeRepository;
 import com.stockflow.stockflow.notification.enums.NotificationType;
+import com.stockflow.stockflow.notification.entity.StockMailSnapshot;
 import com.stockflow.stockflow.notification.service.NotificationCreationService;
 import com.stockflow.stockflow.store.entity.Store;
 import jakarta.persistence.EntityManager;
@@ -43,7 +46,7 @@ class StockChangeServiceNotificationTest {
                 -2L, NOW, StockMovement.Source.none());
 
         verify(fixture.alerts).createStockAlert(1L, 2L, 3L, NotificationType.STOCK_SHORTAGE,
-                LocalDate.of(2026, 12, 14), LocalDateTime.ofInstant(NOW, ZoneOffset.UTC), true, true);
+                LocalDate.of(2026, 12, 14), LocalDateTime.ofInstant(NOW, ZoneOffset.UTC), true, new StockMailSnapshot("종이컵", 9L, 10L, InventoryUnit.EA));
     }
 
     /** 재고가 과잉 기준을 넘으면 과잉 알림을 생성한다. */
@@ -55,7 +58,7 @@ class StockChangeServiceNotificationTest {
                 2L, NOW, StockMovement.Source.none());
 
         verify(fixture.alerts).createStockAlert(1L, 2L, 3L, NotificationType.STOCK_EXCESS,
-                LocalDate.of(2026, 12, 14), LocalDateTime.ofInstant(NOW, ZoneOffset.UTC), true, true);
+                LocalDate.of(2026, 12, 14), LocalDateTime.ofInstant(NOW, ZoneOffset.UTC), true, new StockMailSnapshot("종이컵", 31L, 30L, InventoryUnit.EA));
     }
 
     /** 이미 부족한 상태로 유지되는 재고 변경은 즉시 재알림하지 않는다. */
@@ -68,7 +71,7 @@ class StockChangeServiceNotificationTest {
 
         verify(fixture.alerts, never()).createStockAlert(
                 eq(1L), eq(2L), eq(3L), eq(NotificationType.STOCK_SHORTAGE),
-                eq(LocalDate.of(2026, 12, 14)), eq(LocalDateTime.ofInstant(NOW, ZoneOffset.UTC)), eq(true), eq(true));
+                eq(LocalDate.of(2026, 12, 14)), eq(LocalDateTime.ofInstant(NOW, ZoneOffset.UTC)), eq(true), any());
     }
 
     /** 헤더를 끄고 이메일만 켠 경우 헤더 비표시 알림 행은 유지한다. */
@@ -80,7 +83,7 @@ class StockChangeServiceNotificationTest {
                 -2L, NOW, StockMovement.Source.none());
 
         verify(fixture.alerts).createStockAlert(1L, 2L, 3L, NotificationType.STOCK_SHORTAGE,
-                LocalDate.of(2026, 12, 14), LocalDateTime.ofInstant(NOW, ZoneOffset.UTC), false, true);
+                LocalDate.of(2026, 12, 14), LocalDateTime.ofInstant(NOW, ZoneOffset.UTC), false, new StockMailSnapshot("종이컵", 9L, 10L, InventoryUnit.EA));
     }
 
     /** 헤더와 이메일을 모두 끈 경우에는 전달할 채널이 없어 알림 행을 만들지 않는다. */
@@ -93,7 +96,7 @@ class StockChangeServiceNotificationTest {
 
         verify(fixture.alerts, never()).createStockAlert(
                 eq(1L), eq(2L), eq(3L), eq(NotificationType.STOCK_SHORTAGE),
-                eq(LocalDate.of(2026, 12, 14)), eq(LocalDateTime.ofInstant(NOW, ZoneOffset.UTC)), eq(false), eq(false));
+                eq(LocalDate.of(2026, 12, 14)), eq(LocalDateTime.ofInstant(NOW, ZoneOffset.UTC)), eq(false), any());
     }
 
     private static final class ChangeFixture {
@@ -123,6 +126,8 @@ class StockChangeServiceNotificationTest {
                     .thenReturn(1);
             when(entityManager.getReference(Owner.class, 1L)).thenReturn(owner);
             when(item.getId()).thenReturn(3L);
+            org.mockito.Mockito.lenient().when(item.getName()).thenReturn("종이컵");
+            org.mockito.Mockito.lenient().when(item.getBaseUnit()).thenReturn(InventoryUnit.EA);
             when(item.getShortageThreshold()).thenReturn(10L);
             when(item.getOverstockThreshold()).thenReturn(30L);
             when(store.getId()).thenReturn(2L);
