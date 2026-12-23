@@ -2632,6 +2632,52 @@ class InventoryApiIntegrationTest {
         assertThat(movementCount(item)).isEqualTo(3);
     }
 
+    /** 같은 점포에서 신규 입고·실사는 공통으로 저장하고 기존 실입고 정정만 개별 권한으로 제한한다. */
+    @ParameterizedTest(name = "실입고 정정 권한: {0}")
+    @ValueSource(booleans = {false, true})
+    void receiptCorrectionPermissionOnlyControlsCorrections(boolean canCorrect) throws Exception {
+        StoreFixture store = createStore();
+        long owner = store.login().principal().accountId();
+        grantEntitlement(owner);
+        long item = createItem(store);
+        long staff = createStaff(owner, store.storeId());
+        String staffAuth = authorization(startLogin(staff, AccountRole.STAFF));
+        changeStaffPermissions(store, staff, false, canCorrect).andExpect(status().isOk());
+        mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, staffAuth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.staffContext.canCorrectReceipt").value(canCorrect));
+
+        long receipt = createdId(postReceipt(store, staffAuth, clock.instant().toString(), receiptInput(item, 5))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.stocks[0].quantity").value(5)));
+        postStocktake(store, staffAuth, item, 7, 1)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.stock.quantity").value(7));
+        assertThat(stocktakeCount(item)).isEqualTo(1);
+
+        long line = receiptLineId(receipt, item);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM stock_receipt r JOIN stock_receipt_line l ON l.stock_receipt_id = r.id
+                JOIN stock_movement m ON m.receipt_line_id = l.id
+                WHERE l.id = ? AND r.actor_staff_id = ? AND m.actor_staff_id = ?
+                  AND m.movement_type = 'RECEIPT' AND m.quantity_delta = 5
+                """, Long.class, line, staff, staff)).isEqualTo(1);
+        ResultActions correction = postRevision(receiptCorrectionPath(store, receipt, line), staffAuth,
+                "{\"quantity\":4,\"reason\":\"수량 재확인\"}");
+        if (canCorrect) {
+            correction.andExpect(status().isCreated()).andExpect(jsonPath("$.data.stocks[0].quantity").value(6));
+        } else {
+            correction.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        }
+
+        mvc.perform(get(receipts(store) + "/{id}", receipt).header(HttpHeaders.AUTHORIZATION, staffAuth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].quantity").value(5))
+                .andExpect(jsonPath("$.data.items[0].effectiveQuantity").value(canCorrect ? 4 : 5));
+        assertThat(receiptCount(store)).isEqualTo(1);
+        assertThat(balanceValue(item, "quantity")).isEqualTo(canCorrect ? 6 : 7);
+        assertThat(balanceValue(item, "version")).isEqualTo(canCorrect ? 3 : 2);
+        assertThat(movementCount(item)).isEqualTo(canCorrect ? 3 : 2);
+    }
+
     /** 정정 권한 점원의 입고 상세 정정만 허용하고, 작업자와 점포 범위를 남긴다. */
     @Test
     void allowsReceiptCorrectionPermissionButKeepsCancellationsAndSaleCorrectionOwnerOnly() throws Exception {
