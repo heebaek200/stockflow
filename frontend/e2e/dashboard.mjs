@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { recentMonths } from '../src/pages/stores/dashboardState.js'
+import { initialTurnoverRange } from '../src/pages/stores/turnoverState.js'
 import { mockItems } from './items.mjs'
 
 const revenue = [9420000, 7850000, 10800000, 9590000, 12800000, 9249600]
@@ -18,7 +19,10 @@ function monthly(url, items) {
     const sold = quantities.length - [2, 1, 3, 2, 0, 1][index]
     const itemSales = items.slice(0, sold).map(({ id, name, baseUnit }, i) =>
       ({ itemId: id, itemName: name, unit: baseUnit, quantity: quantities[i] - (previous ? 21 : 0) }))
-    months.push({ month, revenue: revenue[index] - (previous ? 3100000 : 0), itemSales })
+    const negative = month === '2026-09' || month === '2025-09'
+    if (negative) itemSales[0].quantity = month === '2026-09' ? -1 : -10
+    const amount = negative ? (month === '2026-09' ? -113100 : -45000) : revenue[index] - (previous ? 3100000 : 0)
+    months.push({ month, revenue: amount, itemSales })
     const [year, number] = month.split('-').map(Number)
     month = new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 7)
   }
@@ -155,8 +159,22 @@ export async function checkDashboard({ page, origin, width, shot, noOverflow, st
     await end.fill('2026-12')
     await dialog.getByRole('button', { name: '조회', exact: true }).click()
     await page.getByText('2026. 09 – 12').waitFor()
+    await page.getByText(/월별 매출·순판매량.*2026-09.*2026-12/).waitFor()
+    const turnoverRange = initialTurnoverRange()
+    await page.getByText(`회전율 집계 기간 ${turnoverRange.fromDate} ~ ${turnoverRange.toDate}`).waitFor()
+    for (const title of ['등록 품목', '재고 부족']) {
+      await page.getByRole('link', { name: new RegExp(title + '.*현재 기준') }).waitFor()
+    }
+    const negativeHint = page.getByText(/0선 아래.*정정·취소.*순감소/)
+    await negativeHint.waitFor()
+    const september = dialog.getByRole('table', { name: '전년 동월 비교' }).getByRole('row').filter({ hasText: '2026-09' })
+    await button('상세 표').click()
+    await september.getByText('-45,000', { exact: true }).waitFor()
+    assert.deepEqual(await september.locator('td').allTextContents(), ['-113,100', '-45,000'])
+    await close()
     const series = combo('매출 또는 품목별 순판매량')
     await series.selectOption({ label: '소금빵 순판매량 (개)' })
+    await negativeHint.waitFor()
     await combo('판매 순위 기준 단위').selectOption('G')
     await page.getByText(/선택한 단위/).waitFor()
     await button('다크 모드').click()
@@ -164,6 +182,7 @@ export async function checkDashboard({ page, origin, width, shot, noOverflow, st
     assert.equal(await combo('판매 순위 기준 단위').inputValue(), 'G')
     await button('상세 표').click()
     await dialog.getByText('소금빵 순판매량', { exact: true }).waitFor()
+    assert.deepEqual(await september.locator('td').allTextContents(), ['-1', '-10'])
     assert.equal(await dialog.locator('tbody tr').count(), 4)
     await dialog.locator('summary').click()
     await dialog.getByRole('region', { name: '월별 통계 표' }).waitFor()
