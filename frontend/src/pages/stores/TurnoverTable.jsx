@@ -25,7 +25,9 @@ function TurnoverValues({ item, onDetail, ...query }) {
   const { state, metrics, retry, recoveryError } = useTurnoverMetric({ item, ...query })
   if (state.pending) return <PendingValues />
   if (!metrics) return <><td className="item-limit" colSpan={2} /><td className="turnover-wait text-danger">
-    <span role="alert">{recoveryError ? '활성 품목 목록을 다시 확인하지 못했습니다.' : state.error?.message ?? '회전율 조회 실패'}</span>
+    <StatusMessage error traceId={(recoveryError ?? state.error ?? state.data?.missing)?.traceId}>
+      {recoveryError ? '활성 품목 목록을 다시 확인하지 못했습니다.' : state.error?.message ?? '회전율 조회 실패'}
+    </StatusMessage>
     <button type="button" className="turnover-link" onClick={retry}>회전율 다시 시도</button>
   </td></>
   const amount = item.itemKind === 'INGREDIENT' ? metrics.consumptionIssues : metrics.netSales
@@ -42,21 +44,21 @@ function TurnoverValues({ item, onDetail, ...query }) {
 
 /** 이번 달의 보이는 여섯 품목만 조회하고 상세에서 다른 기간을 조회할 수 있도록 한다. */
 export function TurnoverTable({ storeId, catalog, summary, onSelect, onApiError }) {
-  const { items, error, reload, replaceItems, changedVersions } = catalog
+  const { items, error, reload, replaceItems, changedVersions, stockTraceIds } = catalog
   const { rows, counts } = summary
   const [kind, setKind] = useState('')
   const [page, setPage] = useState(0)
   const [detail, setDetail] = useState()
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState()
   const filtered = kind ? rows.filter(row => row.item.itemKind === kind) : rows
   const data = { totalElements: filtered.length, size: pageSize }
   const current = Math.min(page, lastPage(data))
   const range = initialTurnoverRange()
-  const updateItems = useCallback((next, name, id) => {
+  const updateItems = useCallback((next, name, id, error) => {
     // 재조회에도 남은 품목은 행에서 수동 재시도한다. 자동 재조회를 반복하지 않는다.
     if (next.some(item => String(item.id) === id)) return
     setDetail(undefined)
-    setNotice(`${name} 품목의 회전율을 조회할 수 없습니다. 활성 품목 목록을 갱신했습니다.`)
+    setNotice({ message: `${name} 품목의 회전율을 조회할 수 없습니다. 활성 품목 목록을 갱신했습니다.`, traceId: error?.traceId })
     replaceItems(next)
   }, [replaceItems])
   return <section className="dashboard-panel" aria-labelledby="turnover-title">
@@ -69,7 +71,7 @@ export function TurnoverTable({ storeId, catalog, summary, onSelect, onApiError 
         {Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
     </div>
-    {notice && <StatusMessage>{notice}</StatusMessage>}
+    <FormError error={notice} />
     {error && <div className="space-y-3 p-4"><FormError error={error} />
       <Button secondary onClick={reload}>품목 다시 시도</Button></div>}
     {!items && !error && <StatusMessage kind="loading">품목 목록을 불러오는 중입니다.</StatusMessage>}
@@ -97,7 +99,8 @@ export function TurnoverTable({ storeId, catalog, summary, onSelect, onApiError 
           </button>
         </th>
         <td className="item-limit">{kindLabels[item.itemKind]}</td>
-        <td>{stock ? formatAmount(stock.quantity, stock.unit) : stock === null ? '조회 실패' : '조회 중'}</td>
+        <td>{stock ? formatAmount(stock.quantity, stock.unit) : stock === null
+          ? <StatusMessage error traceId={stockTraceIds?.get(String(item.id))}>조회 실패</StatusMessage> : '조회 중'}</td>
         <TurnoverValues item={item} storeId={storeId} range={range} version={changedVersions?.get(String(item.id))}
           onDetail={setDetail} onItemsRefreshed={updateItems} onApiError={onApiError} />
         <td><StockBadge state={state} /></td>

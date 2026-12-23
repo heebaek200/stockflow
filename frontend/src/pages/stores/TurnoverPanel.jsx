@@ -33,10 +33,10 @@ function IndependentTurnoverItems(props) {
 function TurnoverItems({storeId, account, settings = false, onApiError, itemCatalog: state, initialItemId, onItemsRefreshed}) {
     const [selection, setSelection] = useState(initialItemId ?? '')
     const [refreshedItems, setRefreshedItems] = useState(null)
-    const [itemNotice, setItemNotice] = useState('')
-    const updateItems = useCallback((items, name) => {
+    const [itemNotice, setItemNotice] = useState()
+    const updateItems = useCallback((items, name, _id, error) => {
         setRefreshedItems(items)
-        setItemNotice(`${name} 품목의 회전율을 조회할 수 없습니다. 활성 품목 목록을 갱신했습니다.`)
+        setItemNotice({ message: `${name} 품목의 회전율을 조회할 수 없습니다. 활성 품목 목록을 갱신했습니다.`, traceId: error?.traceId })
     }, [])
     const [pending, setPending] = useState(false)
     const [writeDenied, setWriteDenied] = useState(false)
@@ -58,7 +58,7 @@ function TurnoverItems({storeId, account, settings = false, onApiError, itemCata
         deny() {
             setWriteDenied(true)
         },
-        missing(error) { state.refreshMissing?.(itemId, { section: 'turnover', itemName: selected.name, action: '저장', message: error.message }) },
+        missing(error) { state.refreshMissing?.(itemId, { section: 'turnover', itemName: selected.name, action: '저장', message: error.message, traceId: error.traceId }) },
     }
     const items = refreshedItems ?? state.data ?? []
     const selected = items.find(item => String(item.id) === selection) ?? items[0]
@@ -68,8 +68,8 @@ function TurnoverItems({storeId, account, settings = false, onApiError, itemCata
         if (state.refreshMissing && itemId && selection !== itemId && !saving.current) setSelection(itemId)
     }, [state.refreshMissing, itemId, selection, pending])
     const content = <>
-        {itemNotice && <StatusMessage>{itemNotice}</StatusMessage>}
-        {state.missingNotices?.turnover && <StatusMessage error>{state.missingNotices.turnover.itemName} 품목의 회전율 설정 {state.missingNotices.turnover.action}에 실패했습니다. {state.missingNotices.turnover.message}</StatusMessage>}
+        <FormError error={itemNotice} />
+        {state.missingNotices?.turnover && <StatusMessage error traceId={state.missingNotices.turnover.traceId}>{state.missingNotices.turnover.itemName} 품목의 회전율 설정 {state.missingNotices.turnover.action}에 실패했습니다. {state.missingNotices.turnover.message}</StatusMessage>}
         {state.pending && <StatusMessage kind="loading">품목을 불러오는 중입니다.</StatusMessage>}
         {state.refreshing && <StatusMessage kind="loading">품목 목록을 갱신하는 중입니다. 현재 편집 내용은 유지됩니다.</StatusMessage>}
         {state.error && <><FormError error={state.error}/>{!isAccessError(state.error) &&
@@ -125,7 +125,7 @@ function TurnoverMetrics(props) {
         {state.error && <><FormError error={state.error}/>{!isAccessError(state.error) &&
             <Button secondary onClick={retry}>회전율 다시 시도</Button>}</>}
         {state.data?.missing && <div className="space-y-3">
-            <StatusMessage error>{item.name} 품목의 회전율을 조회할 수
+            <StatusMessage error traceId={state.data.missing.traceId}>{item.name} 품목의 회전율을 조회할 수
                 없습니다.{recoveryError && ' 활성 품목 목록을 다시 확인하지 못했습니다.'}</StatusMessage>
             <FormError error={recoveryError}/>
             {!isAccessError(recoveryError) &&
@@ -152,7 +152,7 @@ function TurnoverEditor({storeId, itemId, itemName, saveControl, onMissingItem})
     const state = useTurnoverRequest(signal => getTurnoverSettings(storeId, itemId, { signal }), [], [storeId, itemId, retry])
     useEffect(() => {
         if (state.error?.code === 'RESOURCE_NOT_FOUND') onMissingItem?.(itemId, {
-            section: 'turnover', itemName, action: '조회', message: state.error.message,
+            section: 'turnover', itemName, action: '조회', message: state.error.message, traceId: state.error.traceId,
         })
     }, [state.error, itemId, itemName, onMissingItem])
     if (state.pending) return <StatusMessage kind="loading">저장된 회전율 설정을 불러오는 중입니다.</StatusMessage>

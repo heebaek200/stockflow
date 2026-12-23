@@ -194,7 +194,10 @@ export function StocktakesPage({ account, storeId, onApiError }) {
             const removedItem = catalog.items.find(item => String(item.id) === targetItemId)
             catalogRequest.setData(removedItem ? [...items, removedItem] : items)
             setUnavailableItemId(targetItemId)
-            setItemIssue('선택한 품목이 삭제되어 실사를 저장할 수 없습니다. 입력한 수량은 유지했으니 다른 활성 품목을 선택해 주세요.')
+            setItemIssue({
+                message: '선택한 품목이 삭제되어 실사를 저장할 수 없습니다. 입력한 수량은 유지했으니 다른 활성 품목을 선택해 주세요.',
+                traceId: error.traceId,
+            })
             setSaveError(undefined)
         } catch (probeError) {
             if (controller.signal.aborted) return
@@ -284,7 +287,7 @@ export function StocktakesPage({ account, storeId, onApiError }) {
                 {!itemId && requestedItem != null && <StatusMessage warning>
                     선택한 품목을 찾을 수 없습니다. 실사할 품목을 다시 선택해 주세요.
                 </StatusMessage>}
-                {itemIssue && unavailableItemId === itemId && <StatusMessage error>{itemIssue}</StatusMessage>}
+                {unavailableItemId === itemId && <FormError error={itemIssue} />}
                 {itemId && <BalancePreview label="실사" quantity={countedQuantity} stock={stock} error={stockError}
                     onRefresh={() => setStockRetry(value => value + 1)} disabled={saving} />}
                 <FormError error={stockError} />
@@ -300,7 +303,7 @@ export function StocktakesPage({ account, storeId, onApiError }) {
                 {saved && <StatusMessage kind="success">실사를 저장했습니다. 실물 {formatInteger(saved.countedQuantity)} {unitLabels[saved.stock.unit]},
                     현재고 {formatInteger(saved.stock.quantity)} {unitLabels[saved.stock.unit]}
                     {' '}({signedInteger(BigInt(saved.stock.quantity) - BigInt(saved.previousStock.quantity))} 조정)</StatusMessage>}
-                {conflict && <ConflictPanel conflict={conflict} saving={saving} onRetry={retryWithLatestVersion}
+                {conflict && <ConflictPanel conflict={conflict} staleError={saveError} saving={saving} onRetry={retryWithLatestVersion}
                     onReload={() => loadConflict(itemId, conflict.afterVersion)} />}
                 <EntryActions title="실사" onReset={reset} pending={saving}
                     disabled={!stock || countedQuantity.trim() === '' || unavailableItemId === itemId || Boolean(conflict)} />
@@ -311,9 +314,11 @@ export function StocktakesPage({ account, storeId, onApiError }) {
 }
 
 /** 재고 충돌의 최신 수량과 변동을 보여주고 사용자가 직접 다시 저장하도록 한다. */
-function ConflictPanel({ conflict, saving, onRetry, onReload }) {
+function ConflictPanel({ conflict, staleError, saving, onRetry, onReload }) {
     return <section className="space-y-3 rounded-lg border border-warning-line bg-warning-soft p-4" aria-labelledby="stocktake-conflict-title">
         <h3 id="stocktake-conflict-title" className="font-semibold">실사 중 재고가 변경되었습니다</h3>
+        {staleError?.code === 'STOCKTAKE_STALE' && staleError.traceId &&
+            <StatusMessage error traceId={staleError.traceId}>최신 재고와 변동 내역을 확인한 뒤 실사를 다시 저장해 주세요.</StatusMessage>}
         {conflict.loading && <StatusMessage kind="loading">최신 재고와 변동 내역을 확인하고 있습니다.</StatusMessage>}
         {conflict.error && <><FormError error={conflict.error}/><Button secondary onClick={onReload}>최신 재고 다시 조회</Button></>}
         {conflict.latestStock && <>

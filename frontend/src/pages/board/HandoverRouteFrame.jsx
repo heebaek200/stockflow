@@ -59,7 +59,7 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
         const latest = await getCurrentAccount({ signal })
         returnAccount = returnMenuAccount(latest, storeId)
         if (String(latest.staffContext?.storeId ?? '') === String(storeId) && !latest.entitlementActive) {
-          failure = denied('ENTITLEMENT_REQUIRED')
+          failure = { code: 'ENTITLEMENT_REQUIRED', traceId: error.traceId }
         }
       } catch (reason) {
         failure = reason
@@ -130,7 +130,7 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
   return <AppLayout account={ready ? visible.account : visible.returnAccount ?? { ...account, staffContext: null }} path={path}
     storeId={visible.returnAccount?.staffContext.storeId}
     store={ready ? visible.store : undefined} wide hideWorkMenu={checking}>
-    {notice && <StatusMessage error={notice.kind === 'failed'}>{notice.message}</StatusMessage>}
+    {notice && <StatusMessage error={['failed', 'expired'].includes(notice.kind)} traceId={notice.traceId}>{notice.message}</StatusMessage>}
     {checking && <StatusMessage kind="loading">점포 접근 상태를 확인하는 중입니다.</StatusMessage>}
     {visible.status === 'failed' && (accessError
       ? <AccessErrorPage error={visible.error} account={account} />

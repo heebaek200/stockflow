@@ -89,7 +89,7 @@ export function StockAlertPanel({ storeId, entitlement }) {
             <TextField label="일일 발송 시각 (한국 시간)" type="time" name="dailySendAt" required
                        value={fields.dailySendAt} onChange={change} error={save.error?.fields?.dailySendAt} />
           </fieldset>
-          {writeDenied && <StatusMessage error>{writeDenied}</StatusMessage>}
+          {writeDenied && <StatusMessage error traceId={save.error?.traceId}>{writeDenied}</StatusMessage>}
           {!writeDenied && <FormError error={save.error} />}
           {!canEdit && !writeDenied && <StatusMessage>현재 이용권 상태에서는 재고 알림 설정을 조회만 할 수 있습니다.</StatusMessage>}
           {saved && <StatusMessage kind="success">재고 알림 설정을 저장했습니다.</StatusMessage>}

@@ -37,9 +37,9 @@ export function useTurnoverMetric({storeId, item, range, onApiError, onItemsRefr
         } catch (error) {
             if (error.status !== 404 && error.code !== 'RESOURCE_NOT_FOUND') throw error
             try {
-                return {missing: true, items: await loadChoices(query => listItems(storeId, query), { signal })}
+                return {missing: error, items: await loadChoices(query => listItems(storeId, query), { signal })}
             } catch (recoveryError) {
-                return {missing: true, recoveryError}
+                return {missing: error, recoveryError}
             }
         }
     }, [], [storeId, itemId, range.fromDate, range.toDate, retry, version])
@@ -47,7 +47,7 @@ export function useTurnoverMetric({storeId, item, range, onApiError, onItemsRefr
     useAccessError(state.error, onApiError)
     useAccessError(state.data?.recoveryError, onApiError)
     useEffect(() => {
-        if (state.data?.items) onItemsRefreshed(state.data.items, item.name, itemId)
+        if (state.data?.items) onItemsRefreshed(state.data.items, item.name, itemId, state.data.missing)
     }, [state.data, onItemsRefreshed, item.name, itemId])
     const recoveryError = state.data?.recoveryError
     return { valid, metrics, state, recoveryError, retry: () => setRetry(value => value + 1) }

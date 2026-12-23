@@ -190,7 +190,7 @@ export function App() {
     if (!['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(error?.code)) return
     if (error.code === 'ACCESS_DENIED' && isStoreBusinessPath && auth.account?.role === 'STAFF') {
       void refreshStaffAccount().then(current => {
-        if (current) setAccessError(current.entitlementActive ? error : { code: 'ENTITLEMENT_REQUIRED' })
+        if (current) setAccessError(current.entitlementActive ? error : { code: 'ENTITLEMENT_REQUIRED', traceId: error.traceId })
       }).catch(() => setAccessError(error))
       return
     }
@@ -249,7 +249,7 @@ export function App() {
   const managementStoreNotice = managementStore.pending
     ? <StatusMessage kind="loading">점포 정보를 확인하는 중입니다.</StatusMessage>
     : managementStore.retry && <div className="space-y-2">
-      <StatusMessage error>점포 정보를 불러오지 못했습니다.</StatusMessage>
+      <StatusMessage error traceId={managementStore.error?.traceId}>점포 정보를 불러오지 못했습니다.</StatusMessage>
       <Button secondary onClick={() => { void managementStore.retry() }}>다시 확인</Button>
     </div>
   return (
@@ -260,7 +260,7 @@ export function App() {
       hideWorkMenu={managementStore.pending || (checking && Boolean(storeRoute || requestedManagementStoreId))}
       store={managementStore.store}
       path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || Page === BillingPage || path === routes.stores || path === routes.staff || path === routes.suppliers}>
-      {auth.notice && <StatusMessage error={['failed', 'expired'].includes(auth.notice.kind)}>
+      {auth.notice && <StatusMessage error={['failed', 'expired'].includes(auth.notice.kind)} traceId={auth.notice.traceId}>
         {auth.notice.message}
       </StatusMessage>}
       {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>

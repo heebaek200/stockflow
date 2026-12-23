@@ -32,7 +32,7 @@ export function StoreRouteFrame({ account, path, storeId, page: Page, notice }) 
 
   return (
     <AppLayout account={account} path={path} store={store} wide hideWorkMenu={pending}>
-      {notice && <StatusMessage error={notice.kind === 'failed'}>{notice.message}</StatusMessage>}
+      {notice && <StatusMessage error={['failed', 'expired'].includes(notice.kind)} traceId={notice.traceId}>{notice.message}</StatusMessage>}
       {pending && <StatusMessage kind="loading">점포 정보를 확인하는 중입니다.</StatusMessage>}
       {!pending && accessError && <AccessErrorPage error={error} account={account} />}
       {!pending && error && !accessError && <>

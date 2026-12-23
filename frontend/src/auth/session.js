@@ -26,12 +26,12 @@ function update(next) {
   listeners.forEach(listener => listener())
 }
 
-function synchronize(preserveSocialNotice = false) {
+function synchronize(preserveSocialNotice = false, traceId) {
   const current = metadata()
   const same = current?.generation === snapshot.generation
   if (current?.status === 'ended') {
     sessionNotice = current.endReason === 'expired' && snapshot.status !== 'anonymous'
-        ? { kind: 'expired', message: '인증이 만료되었습니다. 다시 로그인해 주세요.' }
+        ? { kind: 'expired', message: '인증이 만료되었습니다. 다시 로그인해 주세요.', traceId }
         : undefined
   }
   if (!same && !preserveSocialNotice) socialNotice = undefined
@@ -57,10 +57,10 @@ function synchronize(preserveSocialNotice = false) {
   return current
 }
 
-function store(current, preserveSocialNotice = false) {
+function store(current, preserveSocialNotice = false, traceId) {
   if (current) localStorage.setItem(metadataKey, JSON.stringify(current))
   else localStorage.removeItem(metadataKey)
-  synchronize(preserveSocialNotice)
+  synchronize(preserveSocialNotice, traceId)
   channel.postMessage({ kind: 'state' })
 }
 
@@ -106,10 +106,10 @@ function validSession() {
     && session.version === current.version && session.expiresAt > Date.now() ? session : undefined
 }
 
-function endLogin(generation, reason = null) {
+function endLogin(generation, reason = null, traceId) {
   const current = metadata()
   if (current?.generation !== generation) return
-  store({ ...current, status: 'ended', endReason: reason })
+  store({ ...current, status: 'ended', endReason: reason }, false, traceId)
 }
 
 /** 서버에서 비밀번호 변경을 확정한 로그인만 종료하며 다른 계정의 로그인은 보존한다. */
@@ -241,7 +241,7 @@ function refresh(generation, rejectedToken, observedVersion = metadata()?.versio
       return publish(data, current)
     } catch (error) {
       if (unauthenticated(error)) {
-        endLogin(current.generation, generation ? 'expired' : null)
+        endLogin(current.generation, generation ? 'expired' : null, error.traceId)
       }
       else if (metadata()?.generation === current.generation) {
         store({ ...current, status: 'recoverable', uncertain: true })
@@ -401,7 +401,9 @@ async function recoverSocialCookie(current, expectLogin = false) {
   } catch (error) {
     requireSocial(id)
     if (unauthenticated(error)) {
-      if (expectLogin) socialNotice = { kind: 'failed', message: '소셜 로그인 상태를 확인할 수 없습니다. Google 또는 네이버로 다시 시도해 주세요.' }
+      if (expectLogin) socialNotice = {
+        kind: 'failed', message: '소셜 로그인 상태를 확인할 수 없습니다. Google 또는 네이버로 다시 시도해 주세요.', traceId: error.traceId,
+      }
       store({ generation: current.generation, version: -1, status: 'ended' })
       return undefined
     }

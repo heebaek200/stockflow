@@ -161,6 +161,28 @@ test('결제 상세는 저장소가 차단돼도 표시하고 미확정 요청�
   assert.deepEqual(requests, [])
 })
 
+test('결제 상세의 환불 오류는 문의용 상세를 열었을 때 전체 추적 ID를 표시한다', async t => {
+  const traceId = '00-fedcba9876543210fedcba9876543210-fedcba9876543210-01'
+  const message = '환불 결과를 확인하지 못했습니다. 같은 요청으로 다시 확인해 주세요.'
+  await mountBilling(t, {
+    refund: () => Response.json({ code: 'PAYMENT_RESULT_UNCONFIRMED', message, traceId }, { status: 409 }),
+  })
+  await click('전액 환불 요청')
+  await dialogs.accept()
+  const detail = target.querySelector('dialog.detail-dialog[open]')
+  assert.ok([...detail.querySelectorAll('[role="alert"]')].some(alert => alert.textContent === message))
+  assert.ok(![...detail.querySelectorAll('[role="alert"]')].some(alert => alert.textContent.includes(traceId)))
+  const disclosure = detail.querySelector('details')
+  assert.equal(disclosure.open, false)
+  const summary = disclosure.querySelector('summary')
+  assert.equal(summary.textContent, '문의용 상세')
+  summary.focus()
+  assert.equal(document.activeElement, summary)
+  await act(async () => summary.click())
+  assert.equal(disclosure.open, true)
+  assert.equal(disclosure.querySelector('code').textContent, traceId)
+})
+
 test('환불이 확정된 뒤 상세 재조회가 실패해도 완료 배지를 유지하고 신규 환불을 막는다', async t => {
   const { requests } = await mountBilling(t, { failDetailRefresh: true })
   await click('전액 환불 요청')

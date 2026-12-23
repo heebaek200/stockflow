@@ -213,11 +213,11 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
       setUnreadCount(result.unreadCount)
       setBusy(false)
       void loadPage(view.data.page)
-    } catch {
+    } catch (error) {
       if (pending.current !== operation) return
       pending.current = null
       setBusy(false)
-      setWriteError('알림을 읽음 처리하지 못했습니다. 다시 시도해 주세요.')
+      setWriteError(error)
     }
   }
 
@@ -287,11 +287,11 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
             <button type="button" className="header-icon" aria-label="알림 닫기"
               onClick={() => { closePanel(); trigger.current?.focus() }}><Icon name="close" size={16} /></button>
           </div>
-          <StatusMessage error>{writeError}</StatusMessage>
+          {writeError && <StatusMessage error traceId={writeError.traceId}>알림을 읽음 처리하지 못했습니다. 다시 시도해 주세요.</StatusMessage>}
           {navigationError && <AccessErrorNotice error={navigationError} account={account} />}
           {status === 'loading' && <StatusMessage kind="loading">알림을 불러오는 중입니다.</StatusMessage>}
           {status === 'error' && <>
-            <StatusMessage error>알림을 불러오지 못했습니다.</StatusMessage>
+            <StatusMessage error traceId={view.error?.traceId}>알림을 불러오지 못했습니다.</StatusMessage>
             <button type="button" className={actionStyle} onClick={() => changePage(requestedPage)}>다시 시도</button>
           </>}
           {data && (data.items.length === 0

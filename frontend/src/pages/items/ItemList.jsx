@@ -64,7 +64,7 @@ function Filters({ filters, onFilter }) {
 }
 
 /** 작은 화면은 품목명·현재고·상태를 우선하고 나머지 값은 상세에서 확인한다. */
-function ItemTable({ rows, owner, onSelect }) {
+function ItemTable({ rows, owner, onSelect, stockTraceIds }) {
     return <table className="item-table" aria-label="품목 목록">
         <thead><tr>
             <th scope="col">품목명</th>
@@ -86,7 +86,8 @@ function ItemTable({ rows, owner, onSelect }) {
             <td className="item-extra">{kindLabels[item.itemKind]}</td>
             <td className="item-extra">{formatAmount(item.defaultSaleUnitPrice, '원')}</td>
             <td className="font-bold" data-field="quantity">
-                {stock ? formatAmount(stock.quantity, stock.unit) : stock === null ? '조회 실패' : '조회 중'}
+                {stock ? formatAmount(stock.quantity, stock.unit) : stock === null
+                    ? <StatusMessage error traceId={stockTraceIds?.get(String(item.id))}>조회 실패</StatusMessage> : '조회 중'}
             </td>
             {owner && <>
                 <td className="item-limit">{formatAmount(item.shortageThreshold, item.baseUnit)}</td>
@@ -99,7 +100,7 @@ function ItemTable({ rows, owner, onSelect }) {
 
 /** 현재고 갱신이나 삭제로 마지막 페이지가 사라져도 선택 가능한 목록을 유지한다. */
 export function ItemList({ catalog, owner, onSelect, initialState = '' }) {
-    const { items, stocks, error, reload } = catalog
+    const { items, stocks, stockTraceIds, error, reload } = catalog
     const { filters, setFilters, page, setPage } = useListQuery({ ...emptyFilters, state: initialState })
     const { rows, counts } = useMemo(() => inventorySummary(items, stocks), [items, stocks])
     const term = filters.term.trim().toLowerCase()
@@ -127,7 +128,7 @@ export function ItemList({ catalog, owner, onSelect, initialState = '' }) {
                 {counts.pending > 0 && filters.state ? <StatusMessage kind="loading">재고 상태를 확인하는 중입니다.</StatusMessage>
                     : <StatusMessage kind="empty">{items.length ? '검색 조건에 맞는 품목이 없습니다.' : '표시할 활성 품목이 없습니다.'}</StatusMessage>}
             </div>}
-            {matches.length > 0 && <ItemTable rows={matches.slice(start, start + pageSize)} owner={owner} onSelect={onSelect} />}
+            {matches.length > 0 && <ItemTable rows={matches.slice(start, start + pageSize)} owner={owner} onSelect={onSelect} stockTraceIds={stockTraceIds} />}
             {items && <div className="item-pages">
                 <span role="status">총 {formatAmount(matches.length, '개')}</span>
                 {matches.length > pageSize && <Pager data={{ ...data, page: current }} move={setPage} />}
