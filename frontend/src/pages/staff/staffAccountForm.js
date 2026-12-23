@@ -46,7 +46,14 @@ export function createStaffAccountForm({ mode, storeIds = [], submit, onChanged,
         const body = mode === 'delete' ? undefined : { ...state.values, ...(mode === 'create' ? { storeId: Number(state.values.storeId) } : {}) }
         const result = await submit(body)
         const values = { ...state.values }
-        for (const key of ['password', 'newPassword', 'currentPassword']) if (key in values) values[key] = ''
+        if (mode === 'create') {
+          values.storeId = ''
+          values.loginId = ''
+          values.displayName = ''
+        }
+        for (const key of ['password', 'newPassword', 'currentPassword']) {
+          if (key in values) values[key] = ''
+        }
         update({ success: true, values })
         try { await onChanged?.(result) }
         catch { update({ refreshError: new Error(postprocessErrorMessage) }) }

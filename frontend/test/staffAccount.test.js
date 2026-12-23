@@ -10,14 +10,20 @@ function form(options = {}) {
   return result
 }
 
-test('생성은 소유 점포와 독립 권한을 전송하고 성공한 경우에만 목록 갱신을 요청한다', async () => {
+function assertCreateInputsCleared(editor) {
+  const { storeId, loginId, displayName, password } = editor.getSnapshot().values
+  assert.deepEqual({ storeId, loginId, displayName, password },
+    { storeId: '', loginId: '', displayName: '', password: '' })
+}
+
+test('생성은 소유 점포와 독립 권한을 전송하고 성공 후 입력을 비우고 목록을 갱신한다', async () => {
   let received, changed
   const editor = form({ submit: async body => { received = body; return { id: 9 } }, onChanged: result => { changed = result } })
   await editor.submit()
   assert.deepEqual(received, { ...details, storeId: 7 })
   assert.deepEqual(changed, { id: 9 })
   assert.equal(editor.getSnapshot().success, true)
-  assert.equal(editor.getSnapshot().values.password, '')
+  assertCreateInputsCleared(editor)
 })
 
 test('중복 ID·필드·권한·연결 오류는 성공 표시나 목록 갱신 없이 입력을 보존한다', async () => {
@@ -57,8 +63,11 @@ test('요청 중 중복 제출은 한 번만 실행하고 목록 갱신 실패�
   const first = editor.submit()
   await editor.submit()
   assert.equal(calls, 1)
+  assert.deepEqual(editor.getSnapshot().values, details)
   complete({ id: 9 })
   await first
+  // 계정은 생성됐으므로 목록 갱신 실패 시에도 이전 입력을 복원하지 않는다.
+  assertCreateInputsCleared(editor)
   assert.equal(editor.getSnapshot().success, true)
   assert.ok(editor.getSnapshot().refreshError)
   assert.equal(editor.getSnapshot().error, undefined)
