@@ -107,6 +107,12 @@ function Dashboard({ account, storeId, store, onApiError }) {
           <UsageClosurePanel account={account} storeId={storeId} store={store} />
         </div>
       </div>
+      {months && (
+        <p className="text-sm text-muted">
+          월별 매출·순판매량 조회 기간 {fromMonth} ~ {toMonth}
+          · 매출 카드와 판매 순위는 조회 종료 월 기준입니다.
+        </p>
+      )}
       {current.pending && <StatusMessage kind="loading">월별 통계를 불러오는 중입니다.</StatusMessage>}
       {current.error && <div className="panel"><FormError error={current.error} />
         <Button secondary onClick={current.retry}>다시 시도</Button></div>}

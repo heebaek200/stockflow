@@ -80,6 +80,9 @@ export function DashboardMetrics({ months, previous, currentMonth = recentMonths
           <button type="button" aria-haspopup="dialog" className="ml-auto flex min-h-9 items-center gap-1 text-sm font-semibold text-accent"
             onClick={() => setDetails(true)}><Icon name="table" size={15} />상세 표</button>
         </div>
+        <p className="text-xs text-muted">
+          0선 아래의 음수 막대는 판매 정정·취소에 따른 순감소를 의미합니다.
+        </p>
         <div className="dashboard-plot" role="region" aria-label="월별 추이" tabIndex={0}>
           <div className="relative h-full" style={{ minWidth: labels.length <= 6 ? 0 : Math.min(labels.length * 48, 8192) }}>
             <MonthlyCanvas labels={labels} values={values} previous={comparison} title={title} unit={unit}

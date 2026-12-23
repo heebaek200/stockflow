@@ -62,7 +62,7 @@ export function TurnoverTable({ storeId, catalog, summary, onSelect, onApiError 
   return <section className="dashboard-panel" aria-labelledby="turnover-title">
     <div className="dashboard-heading">
       <h2 id="turnover-title">품목별 재고 회전율</h2>
-      <span>{Number(range.toDate.slice(5, 7))}월 1일 – {Number(range.toDate.slice(-2))}일</span>
+      <span>회전율 집계 기간 {range.fromDate} ~ {range.toDate}</span>
       <select className="field ml-auto" aria-label="회전율 품목 유형" value={kind}
         onChange={event => { setKind(event.target.value); setPage(0) }}>
         <option value="">전체 품목</option>

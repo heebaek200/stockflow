@@ -102,17 +102,36 @@ test('연도 경계에서 비교 월과 품목·단위를 맞추고 미조회와
   assert.deepEqual(compareSeries(months, undefined), [null, null, null])
 })
 
-test('대시보드 막대는 음수와 전년 색상을 구분하고 툴팁은 정수 원문과 실제 연월을 표시한다', () => {
+test('대시보드 막대는 연도별 범례 색상을 유지하고 툴팁은 정수 원문과 실제 연월을 표시한다', () => {
   const data = { labels: ['2026-12', '2027-01'], currentMonth: '2027-01', unit: '원',
     values: [-1, '9223372036854775807'], previous: [null, '9007199254740993'],
     palette: { bar: 'green', negative: 'red', previous: 'blue' } }
   const chart = dashboardBarOptions(data)
   assert.deepEqual(chart.data.labels, ['26.12', '27.01'])
-  assert.deepEqual(chart.data.datasets[0].backgroundColor, ['red', 'green'])
-  assert.equal(chart.data.datasets[1].backgroundColor[1], 'blue')
+  assert.equal(chart.data.datasets[0].backgroundColor, 'green')
+  assert.equal(chart.data.datasets[1].backgroundColor, 'blue')
   assert.equal(chart.data.datasets[1].data[0], null)
   const label = chart.options.plugins.tooltip.callbacks.label
   assert.equal(label({ datasetIndex: 0, dataIndex: 1 }), '2027-01 · 집계 중  9,223,372,036,854,775,807 원')
   assert.equal(label({ datasetIndex: 1, dataIndex: 1 }), '2026-01  9,007,199,254,740,993 원')
   assert.equal(dashboardBarOptions({ ...data, previous: [null, null] }).data.datasets.length, 1)
 })
+
+for (const [title, unit, current, previous] of [
+  ['월별 매출', '원', -113100, -45000],
+  ['레몬 파운드 순판매량', '개', -1, -10],
+]) {
+  test(`${title} 양쪽 연도 모두 음수이면 범례 색상과 연월별 음수 원문을 유지한다`, () => {
+    const chart = dashboardBarOptions({
+      labels: ['2026-12'], values: [current], previous: [previous], title, unit,
+      palette: { bar: 'green', previous: 'blue', negative: 'red' },
+    })
+    const [now, before] = chart.data.datasets
+    assert.equal(now.backgroundColor, 'green')
+    assert.equal(before.backgroundColor, 'blue')
+    assert.deepEqual([now.data[0], before.data[0]], [current, previous])
+    const label = chart.options.plugins.tooltip.callbacks.label
+    assert.equal(label({ datasetIndex: 0, dataIndex: 0 }), `2026-12  ${current.toLocaleString('ko-KR')} ${unit}`)
+    assert.equal(label({ datasetIndex: 1, dataIndex: 0 }), `2025-12  ${previous.toLocaleString('ko-KR')} ${unit}`)
+  })
+}
