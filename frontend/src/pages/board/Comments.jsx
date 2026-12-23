@@ -11,7 +11,7 @@ import { actions, Author, boardReadState, ContentField, Disclosure, Pager, useCh
 import { usePagedList } from '../../hooks/usePagedList.js'
 
 /** 댓글 작업 종류와 삭제 대상별로 오류를 표시하고 변경 후 페이지를 갱신한다. */
-export function Comments({ postId, name, api = ownerBoard, disclosure }) {
+export function Comments({ postId, name, api = ownerBoard, disclosure, deletePermission = 'mine' }) {
   const [editing, setEditing] = useState(null)
   const [draft, setDraft] = useState('')
   const change = useChange()
@@ -78,9 +78,9 @@ export function Comments({ postId, name, api = ownerBoard, disclosure }) {
           <Author item={item} />
           {editing?.id === item.id ? form(item) : <>
             <p className="board-copy">{item.content}</p>
-            {item.mine === true && !editing && <div className={actions}>
-              <Button secondary disabled={change.pending} onClick={() => edit(item)}><Icon name="edit" size={15} />수정</Button>
-              <Button danger disabled={change.pending} onClick={() => remove(item.id)}><Icon name="trash" size={15} />댓글 삭제</Button>
+            {!editing && (item.mine === true || item[deletePermission] === true) && <div className={actions}>
+              {item.mine === true && <Button secondary disabled={change.pending} onClick={() => edit(item)}><Icon name="edit" size={15} />수정</Button>}
+              {item[deletePermission] === true && <Button danger disabled={change.pending} onClick={() => remove(item.id)}><Icon name="trash" size={15} />댓글 삭제</Button>}
             </div>}
             {operation?.kind === 'delete' && operation.id === item.id && <FormError error={change.error} />}
           </>}

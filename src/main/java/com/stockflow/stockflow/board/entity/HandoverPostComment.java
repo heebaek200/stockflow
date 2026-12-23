@@ -36,6 +36,9 @@ public class HandoverPostComment {
     private LocalDateTime updatedAt;
     @Column(columnDefinition = "DATETIME(6)")
     private LocalDateTime deletedAt;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "deleted_by_owner_id", foreignKey = @ForeignKey(name = "fk_handover_comment_deleted_by_owner"))
+    private Owner deletedByOwner;
 
     /**
      * 한 역할의 작성자를 지정해 새 원문을 생성한다.
@@ -59,9 +62,10 @@ public class HandoverPostComment {
     }
 
     /**
-     * 원문을 보존하고 삭제 시각만 기록한다.
+     * 원문을 보존하며 삭제 시각과 점주 실행자(점원이 삭제하면 null)를 기록한다.
      */
-    public void delete(LocalDateTime now) {
+    public void delete(LocalDateTime now, Owner deletedByOwner) {
         this.deletedAt = now;
+        this.deletedByOwner = deletedByOwner;
     }
 }
