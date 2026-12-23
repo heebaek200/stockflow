@@ -18,6 +18,7 @@ import com.stockflow.stockflow.inventory.repository.StockBalanceRepository;
 import com.stockflow.stockflow.inventory.repository.StockMovementRepository;
 import com.stockflow.stockflow.inventory.repository.StocktakeRepository;
 import com.stockflow.stockflow.notification.enums.NotificationType;
+import com.stockflow.stockflow.notification.entity.StockMailSnapshot;
 import com.stockflow.stockflow.notification.service.NotificationCreationService;
 import com.stockflow.stockflow.store.entity.Store;
 import jakarta.persistence.EntityManager;
@@ -197,7 +198,8 @@ public class StockChangeService {
         LocalDate businessDate = now.atZone(BUSINESS_ZONE).toLocalDate();
         notificationCreation.createStockAlert(
                 store.getOwner().getId(), store.getId(), item.getId(), type, businessDate,
-                LocalDateTime.ofInstant(now, ZoneOffset.UTC), headerVisible, emailEnabled);
+                LocalDateTime.ofInstant(now, ZoneOffset.UTC), headerVisible,
+                emailEnabled ? StockMailSnapshot.capture(item, after, type) : null);
     }
 
     /** 로그인 계정의 역할에 맞는 작업자 정보를 가져온다. */

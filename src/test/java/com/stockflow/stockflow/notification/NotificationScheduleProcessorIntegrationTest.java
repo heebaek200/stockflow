@@ -2,10 +2,15 @@ package com.stockflow.stockflow.notification;
 
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.AccountRole;
@@ -29,6 +34,9 @@ import com.stockflow.stockflow.notification.service.StockAlertProcessor;
 import com.stockflow.stockflow.notification.service.StockAlertScheduleService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
+import jakarta.mail.internet.MimeMultipart;
 import java.time.LocalTime;
 import java.time.LocalDate;
 import java.time.Clock;
@@ -38,6 +46,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -49,10 +58,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -93,6 +104,8 @@ class NotificationScheduleProcessorIntegrationTest {
     @BeforeEach
     void fixClock() {
         doReturn(NOW).when(clock).instant();
+        when(mailSender.createMimeMessage())
+                .thenAnswer(invocation -> new MimeMessage(Session.getInstance(new Properties())));
         transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -142,6 +155,8 @@ class NotificationScheduleProcessorIntegrationTest {
         assertThat(notificationCount(fixture.ownerId(), "STOCK_SHORTAGE")).isZero();
 
         doReturn(NOW).when(clock).instant();
+        org.mockito.Mockito.when(mailSender.createMimeMessage())
+                .thenAnswer(invocation -> new MimeMessage(Session.getInstance(new Properties())));
         assertThat(clock.instant()).isEqualTo(NOW);
         assertThat(findStockCandidate(fixture).storeId()).isEqualTo(fixture.storeId());
         stockSchedule.createDueStockAlerts();
@@ -361,7 +376,7 @@ class NotificationScheduleProcessorIntegrationTest {
         pendingEmailScheduler.sendUnattemptedEmails();
 
         org.mockito.Mockito.verify(mailSender, org.mockito.Mockito.times(1))
-                .send(org.mockito.ArgumentMatchers.any(SimpleMailMessage.class));
+                .send(org.mockito.ArgumentMatchers.any(MimeMessage.class));
         assertDeliveryState(pendingZeroId, "SENT", 1);
         assertDeliveryState(sentId, "SENT", 1);
         assertDeliveryState(failedId, "FAILED", 1);
@@ -370,7 +385,7 @@ class NotificationScheduleProcessorIntegrationTest {
         // 복구 스케줄러를 다시 실행해도 완료·실패·이미 선점한 행은 호출 대상이 아니다.
         pendingEmailScheduler.sendUnattemptedEmails();
         org.mockito.Mockito.verify(mailSender, org.mockito.Mockito.times(1))
-                .send(org.mockito.ArgumentMatchers.any(SimpleMailMessage.class));
+                .send(org.mockito.ArgumentMatchers.any(MimeMessage.class));
     }
 
     /** 알림 커밋 이벤트가 같은 발송 서비스로 이어져 SMTP 접수와 SENT/1을 기록한다. */
@@ -388,7 +403,65 @@ class NotificationScheduleProcessorIntegrationTest {
                 Long.class, fixture.ownerId(), eventKey);
         assertDeliveryState(notificationId, "SENT", 1);
         org.mockito.Mockito.verify(mailSender, org.mockito.Mockito.times(1))
-                .send(org.mockito.ArgumentMatchers.any(SimpleMailMessage.class));
+                .send(org.mockito.ArgumentMatchers.any(MimeMessage.class));
+    }
+
+    /** 발송 전에 재고가 정상으로 돌아와도 메일은 알림 판정의 근거를 표시한다. */
+    @Test
+    void usesThePersistedSnapshotWhenStockChangesBeforeDelivery() throws Exception {
+        StockFixture fixture = createStockFixture(2, 5L, null, true, true);
+
+        transaction.executeWithoutResult(status -> {
+            stockProcessor.processStockAlert(fixture.ownerId(), fixture.storeId(), fixture.itemId());
+            jdbc.update("UPDATE stock_balance SET quantity = 12 WHERE id = ?", fixture.balanceId());
+            jdbc.update("UPDATE item SET name = '변경 품목', shortage_threshold = 3 WHERE id = ?", fixture.itemId());
+        });
+
+        ArgumentCaptor<MimeMessage> outgoing = ArgumentCaptor.forClass(MimeMessage.class);
+        org.mockito.Mockito.verify(mailSender).send(outgoing.capture());
+        MimeMessage message = outgoing.getValue();
+        MimeMultipart related = (MimeMultipart) message.getContent();
+        MimeMultipart alternative = (MimeMultipart) related.getBodyPart(0).getContent();
+        assertThat((String) alternative.getBodyPart(1).getContent())
+                .contains("경합 테스트 품목", "2개", "5개", "알림 생성 당시",
+                        "알림 생성 시각 (한국 시간): 2026-12-15 09:00:00")
+                .doesNotContain("변경 품목", "12개", "3개");
+    }
+
+    @Test
+    void snapshotConstraintRejectsUnsupportedAndLowercaseUnits() {
+        StockFixture fixture = createStockFixture(2, 5L, null, true, true);
+        long notificationId = createEmailNotification(fixture, "stock-unit-check", "PENDING", 0);
+
+        String update = """
+                UPDATE email_delivery
+                   SET stock_item_name = '테스트 품목'
+                     , stock_quantity = 2
+                     , stock_threshold = 5
+                     , stock_base_unit = ?
+                 WHERE notification_id = ?
+                """;
+        for (String unit : List.of("EA", "G", "ML")) {
+            assertThat(jdbc.update(update, unit, notificationId)).isEqualTo(1);
+        }
+        for (String unit : List.of("ea", "BOX")) {
+            assertThatThrownBy(() -> jdbc.update(update, unit, notificationId))
+                    .isInstanceOf(DataAccessException.class)
+                    .hasMessageContaining("ck_email_delivery_stock_snapshot");
+        }
+    }
+
+    @Test
+    void keepsUncertainSmtpAttemptForOperatorsWithoutResending() {
+        StockFixture fixture = createStockFixture(2, 5L, null, true, true);
+        long notificationId = createEmailNotification(fixture, "smtp-uncertain", "PENDING", 0);
+        doThrow(new MailSendException("SMTP reply unavailable")).when(mailSender).send(any(MimeMessage.class));
+
+        pendingEmailScheduler.sendUnattemptedEmails();
+        pendingEmailScheduler.sendUnattemptedEmails();
+
+        assertDeliveryState(notificationId, "PENDING", 1);
+        verify(mailSender, times(1)).send(any(MimeMessage.class));
     }
 
     /** 이벤트 리스너와 복구 스케줄러가 같은 행을 동시에 집어도 SMTP는 한 번만 호출한다. */
@@ -412,7 +485,7 @@ class NotificationScheduleProcessorIntegrationTest {
         }
 
         org.mockito.Mockito.verify(mailSender, org.mockito.Mockito.times(1))
-                .send(org.mockito.ArgumentMatchers.any(SimpleMailMessage.class));
+                .send(org.mockito.ArgumentMatchers.any(MimeMessage.class));
         assertDeliveryState(notificationId, "SENT", 1);
     }
 

@@ -4317,7 +4317,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 [BRD-002](business-rules.md#handover-board) · `/api/stores/{storeId}/handover-posts` · [말머리 코드](database-design.md#handover-post-category).
 
 - 매 요청마다 [공통 인가 검사](#공통-인가-검사)를 수행한다. 소유 점주는 모든 요청에 `STORE_READ`로 소유 범위를 확인한다. 점원은 조회에 `STORE_READ`, 등록·수정·삭제에 `STORE_WRITE`를 적용한다.
-- 목록·건수·상세·변경 모두 `storeId`로 한정하고 댓글은 `postId`까지 대조한다. 같은 점주의 다른 점포도 제외한다. 대상이 범위 안에 있을 때만 수정·삭제의 작성자 권한을 검사한다.
+- 목록·건수·상세·변경 모두 `storeId`로 한정하고 댓글은 `postId`까지 대조한다. 같은 점주의 다른 점포도 제외한다. 대상이 범위 안에 있을 때만 [수정·삭제 권한](business-rules.md#board-actions)을 검사한다.
 - `authorName`은 [점포에 공개되는 이름](business-rules.md#handover-board)이다. 삭제된 점원은 대체 이름으로만 검색·집계하며, 원래 이름과 계정 식별자를 반환하지 않는다.
 
 <a id="board-contract"></a>
@@ -4356,7 +4356,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 |---|---|
 | 페이지 | `items`(해당 항목 배열), `page`·`size`(적용한 페이지 번호·크기, 정수), `totalElements`(조건에 맞는 전체 건수, 0 이상 64비트 정수) |
 | 글·댓글 공통 | `id`(해당 글 또는 댓글의 64비트 양의 정수), `authorName`(공개 이름, 문자열), `mine`([본인 작성 여부](business-rules.md#board-actions), 불리언), `createdAt`(오프셋 포함 ISO 8601 문자열) |
-| 인수인계 글·댓글 추가 필드 | `authorRole`(문자열, `OWNER` 또는 `STAFF`) |
+| 인수인계 글·댓글 추가 필드 | `authorRole`(문자열, `OWNER` 또는 `STAFF`), `canDelete`(불리언, 해당 점포의 소유 점주이거나 `mine`이면 참) |
 | 글 요약 | 공통 필드와 `category`, `title` |
 | 글 상세 | 글 요약과 `content` |
 | 댓글 | 공통 필드와 `content` |
@@ -4368,7 +4368,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 400 | `INVALID_REQUEST` | JSON·타입·경로·쿼리 형식 오류 또는 허용하지 않은 본문 필드 |
 | 400 | `VALIDATION_FAILED` | 필수값 누락·null·공백은 `REQUIRED`, 길이·숫자 범위 위반은 `OUT_OF_RANGE`, 말머리 오류·제목 줄바꿈·검색 조건 중복은 `INVALID_VALUE`(중복 시 두 필드) |
 | 401 | `UNAUTHENTICATED` | 인증 누락·만료·무효(삭제된 점원 계정 포함) |
-| 403 | `ACCESS_DENIED` | 점주 전체 게시판의 점원 접근, 타인 글·댓글 수정·삭제, 인수인계 배정 회수 또는 이용권이 비활성인 점원의 조회 |
+| 403 | `ACCESS_DENIED` | 점주 전체 게시판의 점원 접근, 타인 글·댓글 수정, [삭제 권한](business-rules.md#board-actions) 위반, 인수인계 배정 회수 또는 이용권이 비활성인 점원의 조회 |
 | 403 | `ENTITLEMENT_REQUIRED` | 이용권이 비활성인 점원의 인수인계 등록·수정·삭제 |
 | 404 | `RESOURCE_NOT_FOUND` | 소유·배정 범위 밖의 점포, 점포·글·댓글 경로 불일치, 없거나 삭제된 대상. 삭제된 글의 댓글 목록·등록도 포함한다. |
 | 500 | `INTERNAL_ERROR` | 내부 처리 실패 |
