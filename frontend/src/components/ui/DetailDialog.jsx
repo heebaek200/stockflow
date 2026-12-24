@@ -1,6 +1,5 @@
 import { useId, useLayoutEffect, useRef } from 'react'
 import { Icon } from './Icon.jsx'
-import { ThemeToggle } from './ThemeToggle.jsx'
 
 /** 업무 상세를 모달로 열고, 닫을 때 목록의 원래 버튼이나 지정한 대체 요소로 돌아간다. */
 export function DetailDialog({ title, icon, busy = false, onClose, focusSelector = 'h2', fallbackSelector, children }) {
@@ -29,7 +28,6 @@ export function DetailDialog({ title, icon, busy = false, onClose, focusSelector
             <h2 tabIndex={-1} id={titleId} className="flex min-w-0 items-center gap-2 text-lg font-bold sm:text-xl">
                 {icon}<span>{title}</span>
             </h2>
-            <ThemeToggle />
             <button className="header-icon" type="button" aria-label="닫기" disabled={busy} onClick={onClose}>
                 <Icon name="close" size={20} />
             </button>

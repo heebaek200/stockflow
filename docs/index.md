@@ -4,8 +4,13 @@ title: StockFlow — 소상공인 재고 관리 SaaS
 
 # StockFlow — 소상공인 재고 관리 SaaS
 
+StockFlow는 매장별 재고와 소비 기록을 바탕으로 입고일에 필요한 추가 발주량을 제안합니다. [48초 시연 영상](assets/scenarios/stockflow-demo.mp4) · [시연 사이트](https://stockflow-demo.duckdns.org/) · [GitHub 저장소](https://github.com/heebaek200/stockflow)
+
+**개인 기여**　[heebaek200](contributions/heebaek200.md) · [JinwooLeeDev](contributions/JinwooLeeDev.md) · [a67286268-oss](contributions/a67286268-oss.md) · [life-random](contributions/life-random.md) · [yunah111111](contributions/yunah111111.md)
+
 | 문서 | 확인할 내용 |
 |---|---|
+| [프로젝트 관리 온보딩](https://github.com/heebaek200/stockflow/wiki/프로젝트-관리-온보딩) · [작업 순서](https://github.com/heebaek200/stockflow/wiki/작업-순서) | 설계 합의, 담당 이슈 확인, 개발·검증과 PR 리뷰 절차 |
 | [요구사항](requirements.md) | MVP 범위와 시연 기준 |
 | [업무 규칙](business-rules.md) | 기능 번호·권한·업무 상태 |
 | [데이터베이스 설계서 및 ERD](database-design.md) | 테이블별 컬럼과 제약 |
@@ -13,6 +18,8 @@ title: StockFlow — 소상공인 재고 관리 SaaS
 | [REST API 계약서](api-design.md) | 요청·응답·오류 계약 |
 | [코드 컨벤션](convention.md) | 개발 규칙과 공통 기반 범위 |
 | [클래스 다이어그램](class-diagram.md) | 주요 의존 관계 |
+| [기술과 아키텍처 해설](tech-stack.md) | React부터 Redis·MySQL까지의 요청 흐름, 재고·결제·추천 처리, Docker와 두 서버의 로드 밸런싱·무중단 배포 |
+| [트러블슈팅과 기술적 의사 결정](troubleshooting/README.md) | 팀원별 카드 목차, 트러블슈팅 37건과 기술적 의사 결정 23건, 게시판 성능 측정 원자료 |
 | [설계 결정 기록](decision-log.md) | 설계 판단과 검증 기준 |
 | [백엔드 통합 테스트](qa/backend-integration-tests.md) | 가입·인증과 MySQL 스키마 검증 명령 |
 | [검증 자료 (`docs/qa/`)](qa/README.md) | 확정된 설계를 기준으로 실행하는 수동 테스트 절차, 도메인별 체크리스트, 결과와 증빙 |

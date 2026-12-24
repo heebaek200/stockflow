@@ -134,14 +134,11 @@
     overflow-wrap: anywhere;
   }
   .app-dialog::backdrop { background: rgb(8 23 41 / 50%); }
-  /* 모드 전환과 닫기를 창 안에 두고 낮은 뷰포트에서도 마지막 작업까지 스크롤한다. */
+  /* 닫기 버튼은 창 헤더 오른쪽에 두고 낮은 뷰포트에서도 마지막 작업까지 스크롤할 수 있게 한다. */
   .app-dialog.detail-dialog { @apply w-[min(32rem,94vw)] max-h-[92dvh] p-4 sm:p-6; }
   .detail-dialog::backdrop { @apply backdrop-blur-[3px]; }
   .detail-dialog-head { @apply mb-4 flex items-center gap-1; }
-  .detail-dialog-head .theme-toggle { @apply ml-auto shrink-0; }
-  .detail-dialog-head .theme-toggle button { @apply h-8 min-w-8 px-1; }
-  .detail-dialog-head .theme-toggle span { @apply hidden; }
-  .detail-dialog-head .header-icon { @apply -mr-2; }
+  .detail-dialog-head .header-icon { @apply ml-auto -mr-2; }
   body:has(.app-dialog[open]) { overflow: hidden; }
   @media (max-width: 480px) {
     .app-dialog .action { flex: 1; }
