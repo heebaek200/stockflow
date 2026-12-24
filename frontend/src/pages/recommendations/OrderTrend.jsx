@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { recentMonths } from '../stores/dashboardState.js'
 import { useRecommendationRead } from './useRecommendationRead.js'
+import { formatAmount, unitLabels } from '../items/itemDisplay.js'
 
 /** 월 입력을 텍스트로 처리하는 브라우저에서도 API의 한국 업무 월 범위를 적용한다. */
 function rangeError({ fromMonth, toMonth }, currentMonth) {
@@ -62,18 +63,19 @@ export function OrderTrend({ storeId, item, result }) {
 /** 차트 좌표와 별개로 월별 원본 정수를 표에 표시한다. */
 function ActualOrders({ data, currentMonth }) {
   const { actualOrders, unit } = data
+  const displayUnit = unitLabels[unit] ?? unit
   const labels = useMemo(() => actualOrders.map(row => row.month), [actualOrders])
   const values = useMemo(() => actualOrders.map(row => row.quantity), [actualOrders])
   return <>
     {values.every(value => value === '0') && <StatusMessage kind="empty">조회 기간에 실제 발주 기록이 없습니다.</StatusMessage>}
     <div className="trend-values">
-      <MonthlyBarChart labels={labels} values={values} title="실제 발주량" unit={unit} currentMonth={currentMonth} />
+      <MonthlyBarChart labels={labels} values={values} title="실제 발주량" unit={displayUnit} currentMonth={currentMonth} />
       <table className="w-full table-fixed text-right text-sm tabular-nums">
         <caption className="sr-only">월별 실제 발주량 상세</caption>
-        <thead><tr><th scope="col" className="text-left">발주 월</th><th scope="col">실제 발주량 ({unit})</th></tr></thead>
+        <thead><tr><th scope="col" className="text-left">발주 월</th><th scope="col">실제 발주량 ({displayUnit})</th></tr></thead>
         <tbody>{actualOrders.map(({ month, quantity }) => <tr key={month} className="border-t border-line">
           <th scope="row" className="py-2 text-left font-medium">{month}{month === currentMonth && ' · 집계 중'}</th>
-          <td className="break-all">{format(quantity)} {unit}</td>
+          <td className="break-all">{formatAmount(quantity, unit)}</td>
         </tr>)}</tbody>
       </table>
     </div>

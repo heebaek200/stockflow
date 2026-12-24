@@ -38,7 +38,7 @@ export function monthlyBarOptions({ labels, values, title, unit, currentMonth, p
       },
       scales: {
         x: { beginAtZero: true, title: { display: true, text: unit, color: palette.label },
-          ticks: { color: palette.label, maxTicksLimit: 4, callback: value => Number.isSafeInteger(value) ? formatMetric(value) : Number(value).toExponential(1) },
+          ticks: { color: palette.label, maxTicksLimit: 4, callback: value => Number(value).toLocaleString('ko-KR') },
           grid: { color: context => context.tick.value === 0 ? palette.label : palette.grid, lineWidth: context => context.tick.value === 0 ? 1.5 : 1 } },
         y: { grid: { display: false }, ticks: { color: palette.label, autoSkip: false } },
       },

@@ -383,8 +383,8 @@ test('만료 점주도 월별 발주 원본 정수와 현재 월 집계 상태�
     ? ok({ unit: 'EA', actualOrders: [{ month: recentMonths().fromMonth, quantity: JSON.rawJSON('9223372036854775807') }, { month, quantity: 0 }] }) : undefined })
   await fill('추천 품목', '1')
   const table = target.querySelector('table').textContent
-  assert.match(table, /9,223,372,036,854,775,807 EA/)
-  assert.ok(table.includes(month + ' · 집계 중0 EA'))
+  assert.match(table, /9,223,372,036,854,775,807개/)
+  assert.ok(table.includes(month + ' · 집계 중0개'))
   assert.ok(button('발주 추천 받기').disabled)
   await fill('시작 월', '2020-01')
   await fill('종료 월', '2022-01')
@@ -393,6 +393,41 @@ test('만료 점주도 월별 발주 원본 정수와 현재 월 집계 상태�
   await click('발주 추세 조회')
   assert.match(state.calls.at(-1).url, /order-trend\?fromMonth=2020-01&toMonth=2021-12$/)
   assert.ok(state.calls.every(call => call.method === 'GET'))
+})
+
+test('발주 추세 품목 선택·차트·상세 표에서 EA를 개로 표시하고 API 수량을 보존한다', async t => {
+  const month = '2026-11'
+  await mount(t, { items: [{ id: 1, name: 'test2', baseUnit: 'EA' }], route: url => {
+    if (url.includes('/order-trend?')) return ok({ unit: 'EA', actualOrders: [{ month, quantity: 11 }] })
+    if (url.includes('/recommendations/items?purpose=TREND')) return ok({
+      items: [{ itemId: 1, itemName: 'test2', itemDeletedAt: null, baseUnit: 'EA' }],
+      totalElements: 1, size: 20, page: 0,
+    })
+    if (url.endsWith('/recommendations')) return ok(result({ unit: 'EA' }), 201)
+  } })
+  await fill('추천 품목', '1')
+  await submit()
+  await click('발주 추세 품목 검색 (삭제 품목 포함)')
+
+  const trendItem = [...field('추세 품목').options].find(option => option.value === '1')
+  assert.equal(trendItem.textContent, 'test2 · 개')
+  assert.equal(target.querySelector('.trend-values figcaption').textContent, '실제 발주량 (개)')
+  assert.equal(target.querySelector('.trend-values canvas').getAttribute('aria-label'), '실제 발주량 (개)')
+  assert.equal(target.querySelector('.trend-values thead').textContent, '발주 월실제 발주량 (개)')
+  assert.match(target.querySelector('.trend-values tbody').textContent, /11개/)
+  assert.doesNotMatch(target.querySelector('.trend-values').textContent, /11 EA/)
+})
+
+test('발주 추세는 중량 단위를 g로 표시하고 API 수량을 보존한다', async t => {
+  await mount(t, { route: url => {
+    if (url.includes('/order-trend?')) return ok({ unit: 'G', actualOrders: [{ month: '2026-11', quantity: 12 }] })
+  } })
+  await fill('추천 품목', '1')
+  await submit()
+
+  assert.equal(target.querySelector('.trend-values figcaption').textContent, '실제 발주량 (g)')
+  assert.match(target.querySelector('.trend-values thead').textContent, /실제 발주량 \(g\)/)
+  assert.match(target.querySelector('.trend-values tbody').textContent, /12g/)
 })
 
 test('단위 혼합 시 기간 변경 안내를 표시하고 이전 품목의 늦은 응답을 폐기한다', async t => {
@@ -513,10 +548,10 @@ for (const unavailable of [false, true]) test(`월별 실제 발주와 입고일
   assert.match(summary.textContent, /수요 계획 대상 월 · 2027-01/)
   if (!unavailable) assert.match(summary.textContent, /2026-12-20부터 7일간/)
   assert.match(summary.textContent, unavailable ? /—산출 자료 부족/ : /0 G/)
-  assert.match(target.querySelector('table').textContent, /45 EA/)
+  assert.match(target.querySelector('table').textContent, /45개/)
   await fill('예정 입고일', '2027-02-01')
   assert.equal(target.contains(summary), false)
-  assert.match(target.querySelector('table').textContent, /45 EA/)
+  assert.match(target.querySelector('table').textContent, /45개/)
 })
 
 test('삭제 품목 추세는 신규 추천 선택과 분리하고 다른 품목의 권장량을 숨긴다', async t => {
@@ -529,7 +564,8 @@ test('삭제 품목 추세는 신규 추천 선택과 분리하고 다른 품목
   await submit()
   await click('발주 추세 품목 검색 (삭제 품목 포함)')
   await fill('추세 품목', deleted.itemId)
-  assert.match(target.querySelector('table').textContent, /70 ML/)
+  assert.match(target.querySelector('table').textContent, /70mL/)
+  assert.match(target.querySelector('.trend-values figcaption').textContent, /mL/)
   assert.equal(field('추천 품목').value, '1')
   assert.doesNotMatch(field('추천 품목').textContent, /과거 우유/)
   assert.equal(target.querySelector('[aria-label="발주 추세의 권장 추가 발주량"]'), null)
