@@ -18,7 +18,9 @@ import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SourceType;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -35,6 +37,11 @@ public class Owner {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id", nullable = false)
     private Long id;
+
+    @Generated
+    @ColumnDefault("(UUID())")
+    @Column(name = "account_uuid", nullable = false, unique = true, updatable = false, length = 36)
+    private String accountUuid;
 
     @Column(name = "email", nullable = false, length = 254)
     private String email;

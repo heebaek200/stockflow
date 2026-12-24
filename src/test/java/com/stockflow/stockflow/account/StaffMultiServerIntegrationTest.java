@@ -43,7 +43,7 @@ class StaffMultiServerIntegrationTest {
     @Autowired AuthSettings authSettings;
     @Autowired jakarta.persistence.EntityManager entities;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
-    @Autowired StaffAuthentication authentication;
+    @Autowired AccountAuthentication authentication;
     @LocalServerPort int firstPort;
     ConfigurableApplicationContext second;
     int secondPort;
@@ -67,7 +67,7 @@ class StaffMultiServerIntegrationTest {
             second.getBean(com.stockflow.stockflow.account.service.StaffService.class)
                     .changePassword(changer.principal(), "valid-password-123", "changed-password");
             assertThat(cached.getAuthVersion()).isZero();
-            assertThat(authentication.currentVersion(member)).isEqualTo(1L);
+            assertThat(authentication.current(member, AccountRole.STAFF).version()).isEqualTo(1L);
             assertThat(sessions.isActive(login.principal(), false)).isFalse();
         });
     }
@@ -91,11 +91,11 @@ class StaffMultiServerIntegrationTest {
 
     @Test void delayedOldCredentialLoginNeverAcquiresTheNewVersion() throws Exception {
         long member = fixture();
-        long verifiedVersion = jdbc.queryForObject("SELECT auth_version FROM staff WHERE id=?", Long.class, member);
+        var verified = authentication.current(member, AccountRole.STAFF);
         LoginSessions.Login other = second.getBean(LoginSessions.class).start(member, AccountRole.STAFF);
         second.getBean(com.stockflow.stockflow.account.service.StaffService.class)
                 .changePassword(other.principal(), "valid-password-123", "changed-password");
-        LoginSessions.Login delayed = sessions.startStaff(member, verifiedVersion);
+        LoginSessions.Login delayed = sessions.start(member, AccountRole.STAFF, verified.uuid(), verified.version());
         String token = tokens.issue(delayed.principal()).accessToken();
         assertThat(me(firstPort, token)).isEqualTo(401);
         assertThat(me(secondPort, token)).isEqualTo(401);

@@ -95,7 +95,7 @@ public class AccountService {
     public LoginSessions.Login loginOwner(String rawEmail, String password) {
         Owner owner = findOwner(EmailVerification.normalize(rawEmail));
         verifyPassword(password, owner == null ? null : owner.getPasswordHash());
-        return sessions.start(owner.getId(), AccountRole.OWNER);
+        return sessions.start(owner.getId(), AccountRole.OWNER, owner.getAccountUuid(), 0);
     }
 
     /** 삭제되지 않은 점원 계정의 로그인 정보를 확인한다. */
@@ -105,7 +105,7 @@ public class AccountService {
                 SELECT s FROM Staff s WHERE s.loginId = :loginId AND s.deletedAt IS NULL
                 """, Staff.class).setParameter("loginId", loginId).getSingleResultOrNull();
         verifyPassword(password, member == null ? null : member.getPasswordHash());
-        return sessions.startStaff(member.getId(), member.getAuthVersion());
+        return sessions.start(member.getId(), AccountRole.STAFF, member.getAccountUuid(), member.getAuthVersion());
     }
 
     /** 인증된 계정의 최신 점포 배정, 권한과 이용권 상태를 반환한다. */
