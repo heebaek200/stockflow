@@ -34,22 +34,45 @@
     </nav>
     <main>
       <h1>점포 선택·등록</h1>
-      <p class="meta"><code>/stores</code> · STR-001 · 점주</p>
+      <p class="meta"><code>/stores</code> · <code>/stores/new</code> · STR-001 · 점주</p>
       <div class="grid">
-        <section class="card">
-          <h2>3D 점포 선택 영역</h2>
+        <section class="card" id="store-list">
+          <h2>점포 선택</h2>
           <div class="placeholder">점포를 선택하는 Three.js 영역</div>
           <div class="actions"><button type="button">해운대점</button><button class="secondary" type="button">광안리점</button></div>
         </section>
         <section class="card">
-          <h2>점포 추가</h2>
-          <div class="fields">
-            <label>점포 이름<input type="text"></label>
-            <label>상권 지역 코드<input type="text"></label>
-            <label>매출 구간<input type="text"></label>
-            <label>매장 규모<input type="text"></label>
+          <h2>점포 등록</h2>
+          <p class="meta">점포 이름만 필수입니다. 상권 정보는 나중에 설정할 수 있습니다.</p>
+          <p class="notice" role="status">등록 결과를 확인하지 못해 입력을 복원했습니다. 다시 등록하기 전에 <a href="#store-list">점포 목록</a>에서 전포점을 확인해 주세요.</p>
+          <label>점포 이름<input name="name" maxlength="100" required value="전포점"></label>
+          <label>행정동 검색<input type="search" value="전포1동" placeholder="행정동 이름"></label>
+          <label>상권 지역
+            <select name="areaCode">
+              <option value="">선택 안 함</option>
+              <option value="SIM_BUSAN_JEONPO1">부산광역시 부산진구 전포1동</option>
+            </select>
+          </label>
+          <label>일매출 구간
+            <select name="salesBand">
+              <option value="">선택 안 함</option>
+              <option value="TIER_LOW">50만 원 미만</option>
+              <option value="TIER_MID">50만 원 이상 120만 원 미만</option>
+              <option value="TIER_HIGH">120만 원 이상</option>
+            </select>
+          </label>
+          <label>매장 규모
+            <select name="sizeBand">
+              <option value="">선택 안 함</option>
+              <option value="SMALL_TAKEOUT">10평 미만</option>
+              <option value="MEDIUM_STANDARD">10평 이상 25평 미만</option>
+              <option value="LARGE_BAKERY">25평 이상</option>
+            </select>
+          </label>
+          <div class="actions">
+            <a class="button secondary" href="stores.html#store-list">취소</a>
+            <button type="button">등록</button>
           </div>
-          <div class="actions"><button type="button">등록</button></div>
         </section>
       </div>
       <details><summary>3D 미지원</summary><p>카드와 버튼으로 점포 선택·추가를 제공합니다.</p></details>

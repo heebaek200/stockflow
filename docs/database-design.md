@@ -193,6 +193,8 @@ erDiagram
 | `created_at` | 생성 시각 | `DATETIME(6)` | 불가 | — | — |
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
 
+<a id="store-columns"></a>
+
 ### `store` · 점포
 
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
@@ -210,6 +212,8 @@ erDiagram
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
 
 상권 매칭에는 지역·매출 수준·매장 규모가 모두 필요하다.
+
+[STR-001 삭제](business-rules.md#store-deletion)는 한 트랜잭션에서 소유 점포 행을 잠근 뒤 재고 알림 세 컬럼의 현재 값과 해당 `store_id`의 모든 기록을 검사한다. `store_onboarding_step`의 `STORE_REGISTRATION` 행만 허용하며, 다른 단계는 `completed_at`이 `NULL`이어도 삭제를 막는다. 등록 단계 행과 점포 행만 순서대로 삭제하고 동시 저장으로 조건이 깨지면 전체를 롤백한다.
 
 ### `staff_assignment` · 점원 배정
 

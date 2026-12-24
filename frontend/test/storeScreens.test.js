@@ -118,7 +118,9 @@ test('점포 설정은 기본 정보와 회전율 설정의 품목 로딩 상태
     store: { id: 21, name: '테스트점', areaCode: 'SEOUL' }, onStoreUpdated() {},
   }))
   assert.match(html, /점포 이름/)
-  for (const field of ['지역 코드', '매출 구간', '매장 규모']) assert.match(html, new RegExp(field))
+  for (const field of ['행정동 검색', '상권 지역', '일매출 구간', '매장 규모']) assert.match(html, new RegExp(field))
+  assert.match(html, /<select[^>]*name="areaCode"/)
+  assert.match(html, /<option value="SEOUL" selected="">SEOUL<\/option>/)
   assert.match(html, /aria-label="회전율 설정"/)
   assert.match(html, /<h2[^>]*>회전율 설정<\/h2>/)
   assert.match(html, /품목을 불러오는 중입니다/)

@@ -1,3 +1,4 @@
+import { saveStoreDraft } from '../pages/stores/storeDraft.js'
 import { completeSocialSignup, login, logout, refreshLogin } from '../api/authApi.js'
 import { request } from '../api/http.js'
 import { ApiError } from '../api/ApiError.js'
@@ -30,6 +31,7 @@ function synchronize(preserveSocialNotice = false, traceId) {
   const current = metadata()
   const same = current?.generation === snapshot.generation
   if (current?.status === 'ended') {
+    saveStoreDraft(null)
     sessionNotice = current.endReason === 'expired' && snapshot.status !== 'anonymous'
         ? { kind: 'expired', message: '인증이 만료되었습니다. 다시 로그인해 주세요.', traceId }
         : undefined

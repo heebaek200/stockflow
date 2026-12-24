@@ -22,8 +22,9 @@ const { FormError } = await vite.ssrLoadModule('/src/components/forms/FormError.
 const { StoreCreatePage } = await vite.ssrLoadModule('/src/pages/stores/StoreCreatePage.jsx')
 const { StoreSettingsPage } = await vite.ssrLoadModule('/src/pages/stores/StoreSettingsPage.jsx')
 const { App } = await vite.ssrLoadModule('/src/app/App.jsx')
-const { markStoreSelected } = await vite.ssrLoadModule('/src/pages/stores/storeSelectionState.js')
-const { signIn } = await vite.ssrLoadModule('/src/auth/session.js')
+const { getSelectedStoreId, markStoreSelected } = await vite.ssrLoadModule('/src/pages/stores/storeSelectionState.js')
+const { DialogProvider } = await vite.ssrLoadModule('/src/components/ui/Dialogs.jsx')
+const { signIn, signOut } = await vite.ssrLoadModule('/src/auth/session.js')
 
 const traceId = '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01'
 const account = { accountId: 19, role: 'OWNER', ownerContext: { entitlementState: 'ACTIVE' } }
@@ -83,7 +84,8 @@ function fakeStoreApi(t, handleRequest) {
 async function mount(t, page, props) {
   const root = createRoot(target)
   t.after(async () => { await act(async () => root.unmount()) })
-  await act(async () => root.render(React.createElement(page, props)))
+  await act(async () => root.render(React.createElement(DialogProvider, null, React.createElement(page, props))))
+  return root
 }
 
 for (const [page, method, endpoint] of [
@@ -144,6 +146,92 @@ for (const [page, method, endpoint] of [
     assert.equal(form.querySelector('details'), null)
   })
 }
+
+async function changeField(name, value) {
+  const input = target.querySelector(name)
+  const select = input.tagName === 'SELECT'
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set.call(input, value)
+    input.dispatchEvent(new window.Event(select ? 'change' : 'input', { bubbles: true }))
+  })
+}
+
+test('지역 검색은 코드만 저장하고 응답 누락 후 재진입은 재전송 없이 입력과 안내를 복원한다', async t => {
+  const writes = []
+  fakeStoreApi(t, (url, options) => {
+    if (url.endsWith('/logout')) return new Response(null, { status: 204 })
+    writes.push(JSON.parse(options.body))
+    throw new TypeError('offline')
+  })
+  await signIn('owner', {})
+  const root = await mount(t, StoreCreatePage, { account })
+  await changeField('[name=name]', '  전포점  ')
+  await changeField('[type=search]', '전포제1동')
+  await changeField('[name=areaCode]', 'SIM_BUSAN_JEONPO1')
+  await changeField('[type=search]', '서울특별시 종로구 사직동')
+  assert.match(target.textContent, /서울특별시 종로구 사직동/)
+  await changeField('[name=salesBand]', 'TIER_HIGH')
+  await changeField('[name=sizeBand]', 'SMALL_TAKEOUT')
+  await act(async () => target.querySelector('form').requestSubmit())
+  await act(async () => root.render(null))
+  await act(async () => root.render(React.createElement(StoreCreatePage, { account })))
+  assert.equal(target.querySelector('[name=name]').value, '  전포점  ')
+  assert.equal(target.querySelector('[name=areaCode]').value, 'SIM_BUSAN_JEONPO1')
+  assert.match(target.textContent, /점포 목록/)
+  assert.deepEqual(writes, [{ name: '전포점', areaCode: 'SIM_BUSAN_JEONPO1', salesBand: 'TIER_HIGH', sizeBand: 'SMALL_TAKEOUT' }])
+  await act(async () => root.render(React.createElement(StoreCreatePage, { account: { ...account, accountId: 20 } })))
+  assert.equal(target.querySelector('[name=name]').value, '')
+  await signOut()
+  assert.equal(sessionStorage.getItem('stockflow.store-registration'), null)
+})
+
+test('기존 코드 보존과 개별 선택 해제', async t => {
+  const writes = []
+  const store = { id: 21, name: '점포', areaCode: 'legacy', salesBand: 'LOW', sizeBand: 'SMALL' }
+  fakeStoreApi(t, (url, options) => {
+    writes.push(JSON.parse(options.body))
+    return Response.json({ data: store })
+  })
+  await signIn('owner', {})
+  await mount(t, StoreSettingsPage, { account, storeId: '21', store, onStoreUpdated() {} })
+  await changeField('[name=name]', '수정')
+  await act(async () => target.querySelector('[name=name]').form.requestSubmit())
+  await changeField('[name=sizeBand]', '')
+  await act(async () => target.querySelector('[name=name]').form.requestSubmit())
+  assert.deepEqual(writes[0], { name: '수정', areaCode: 'legacy', salesBand: 'LOW', sizeBand: 'SMALL' })
+  assert.deepEqual(writes[1], { ...writes[0], sizeBand: null })
+})
+
+test('만료 점주도 삭제할 수 있고 취소 시 미전송, 거절 시 이유 표시, 성공 시 선택 해제', async t => {
+  let deletes = 0
+  fakeStoreApi(t, (url, options) => {
+    assert.equal(options.method, 'DELETE')
+    assert.equal(url, '/api/stores/21')
+    deletes++
+    if (deletes === 2) return new Response(null, { status: 204 })
+    return Response.json({ code: 'CONFLICT', message: '품목 기록이 있습니다.' }, { status: 409 })
+  })
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  window.HTMLDialogElement.prototype.close = function () { this.open = false }
+  await signIn('owner', {})
+  markStoreSelected(account.accountId, '21')
+  await mount(t, StoreSettingsPage, { account: { ...account, ownerContext: { entitlementState: 'INACTIVE' } },
+    storeId: '21', store: { id: 21, name: '전포점' } })
+  const click = text => act(async () => [...target.querySelectorAll('button')].find(b => b.textContent === text).click())
+  await click('점포 삭제')
+  assert.match(target.querySelector('dialog').textContent, /전포점.*복구/)
+  await click('취소')
+  assert.equal(deletes, 0)
+  await click('점포 삭제')
+  await click('확인')
+  assert.equal(deletes, 1)
+  assert.match(target.textContent, /품목 기록이 있습니다/)
+  assert.equal(getSelectedStoreId(account.accountId), '21')
+  await click('점포 삭제')
+  await click('확인')
+  assert.equal(deletes, 2)
+  assert.equal(getSelectedStoreId(account.accountId), null)
+})
 
 test('the selected store dashboard shows page-level guidance and the server trace ID when access fails', async t => {
   const dashboard = '/stores/21/dashboard'

@@ -58,3 +58,10 @@ export function confirmStoreOnboardingStep(storeId, stepCode) {
         {method: 'PUT', accessToken},
     ))
 }
+
+/** 확인한 소유 점포를 삭제한다. 성공 응답은 본문이 없다. */
+export function deleteStore(storeId) {
+    return requestWithSession(accessToken => request(`/api/stores/${encodeURIComponent(storeId)}`, {
+        method: 'DELETE', accessToken,
+    }))
+}

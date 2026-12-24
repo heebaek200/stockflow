@@ -33,11 +33,36 @@
     </nav>
     <main>
       <h1>점포 설정</h1>
-      <p class="meta"><code>/stores/:storeId/settings</code> · STR-003 · REC-001 · ANA-001 · NTF-001 · 점주</p>
+      <p class="meta"><code>/stores/:storeId/settings</code> · STR-001 · STR-003 · REC-001 · ANA-001 · NTF-001 · 점주</p>
       <section class="card">
         <h2>점포·상권</h2>
-        <div class="fields"><label>점포 이름<input type="text"></label><label>지역 코드<input type="text"></label><label>매출 수준<input type="text"></label><label>규모<input type="text"></label></div>
-        <div class="actions"><button type="button">저장</button></div>
+        <label>점포 이름<input name="name" maxlength="100" required value="전포점"></label>
+        <div class="grid">
+          <label>행정동 검색<input type="search" placeholder="행정동 이름"></label>
+          <label>상권 지역
+            <select name="areaCode">
+              <option value="">선택 안 함</option>
+              <option value="SIM_BUSAN_JEONPO1" selected>부산광역시 부산진구 전포1동</option>
+            </select>
+          </label>
+          <label>일매출 구간
+            <select name="salesBand">
+              <option value="">선택 안 함</option>
+              <option value="TIER_LOW">50만 원 미만</option>
+              <option value="TIER_MID" selected>50만 원 이상 120만 원 미만</option>
+              <option value="TIER_HIGH">120만 원 이상</option>
+            </select>
+          </label>
+          <label>매장 규모
+            <select name="sizeBand">
+              <option value="">선택 안 함</option>
+              <option value="SMALL_TAKEOUT" selected>10평 미만</option>
+              <option value="MEDIUM_STANDARD">10평 이상 25평 미만</option>
+              <option value="LARGE_BAKERY">25평 이상</option>
+            </select>
+          </label>
+        </div>
+        <div class="actions"><button type="button">점포 정보 저장</button></div>
       </section>
       <section class="card">
         <h2>시즌</h2>
@@ -70,11 +95,31 @@
         <h2>재고 알림</h2>
         <label><input type="checkbox" checked> 헤더</label>
         <label><input type="checkbox" checked> 이메일</label>
-        <div class="fields"><label>발송 시각<input type="time"></label></div>
+        <div class="fields"><label>발송 시각<input type="time" value="09:00"></label></div>
         <div class="actions"><button type="button">알림 설정 저장</button></div>
       </section>
       <details><summary>시즌 중복</summary><p>겹친 날짜가 있는 입력을 수정할 수 있게 해당 필드를 표시합니다.</p></details>
+      <section class="card">
+        <h2>점포 삭제</h2>
+        <p>재고 알림이 기본값이고 점포 정보와 등록 기록만 남아 있을 때 삭제할 수 있습니다.</p>
+        <button class="secondary" type="button" id="delete-store" aria-haspopup="dialog">점포 삭제</button>
+        <dialog id="confirm-delete" aria-labelledby="delete-title" aria-describedby="delete-warning">
+          <h2 id="delete-title">전포점을 삭제할까요?</h2>
+          <p id="delete-warning">삭제한 점포는 복구할 수 없습니다. 이용권과 결제 이력은 유지됩니다.</p>
+          <form class="actions" method="dialog">
+            <button class="secondary" autofocus>취소</button>
+            <a class="button" href="stores.html#store-list">영구 삭제</a>
+          </form>
+        </dialog>
+      </section>
+      <details><summary>삭제가 거절된 경우</summary><p class="notice">첫 설정에서 알림 기준을 확인한 기록이 있어 점포를 삭제할 수 없습니다.</p></details>
     </main>
   </div>
+  <script>
+    /** 삭제 요청 없이 확인창과 점포 목록으로 이어지는 동선을 보여 준다. */
+    document.querySelector('#delete-store').addEventListener('click', () => {
+      document.querySelector('#confirm-delete').showModal()
+    })
+  </script>
 </body>
 </html>

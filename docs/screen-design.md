@@ -53,7 +53,7 @@ flowchart TD
 | 발주 | `/stores/:storeId/orders` | PUR-001 | 점주 | 거래처와 품목별 발주 기록 등록·수정·삭제 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/orders.html) |
 | 발주 추천 | `/stores/:storeId/recommendations` | REC-001 | 점주 | 요청 조건, 월별 지표, 권장 수량·출처·경고·설명 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/recommendations.html) |
 | 추천 이력 | `/stores/:storeId/recommendations/history` | REC-001 | 점주 | 품목·기간 검색, 상세 계산 근거. 검색·목록·상세에서 삭제 품목은 이름 옆에 삭제 시각(한국)을 표시한다. | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/recommendation-history.html) |
-| 점포 설정 | `/stores/:storeId/settings` | STR-003 · REC-001 · ANA-001 · NTF-001 | 점주 | 점포 정보·시즌·추천·회전율·재고 알림 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/settings.html) |
+| 점포 설정 | `/stores/:storeId/settings` | STR-001 · STR-003 · REC-001 · ANA-001 · NTF-001 | 점주 | 점포 정보·삭제·시즌·추천·회전율·재고 알림 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/settings.html) |
 | 이용권 결제·환불 | `/billing` | BIL-001 · BIL-002 | 점주 | 카카오페이·토스페이를 선택해 PortOne SDK 결제창을 호출한다. 결제·환불 상태와 이용권 정보를 표시한다. | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/billing.html) |
 | 헤더 알림 | `헤더 패널` | NTF-001 · NTF-002 | 점주 | 미열람 수, 개별·전체 읽음 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/notifications.html) |
 | 접근 안내 | `공통 오류 화면` | ACC-001 · STR-002 · BIL-001 | 상태별 | 인증 만료·권한 오류·이용권 만료·404 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/errors.html) |
@@ -78,7 +78,12 @@ flowchart TD
 | 점주 소셜 인증 | 인증 진행 중 다른 탭에는 진행 상태를 표시한다. 화면 기한은 API 설계서의 쿠키 유효 기간을 기준으로 하며 새로고침으로 연장하지 않는다. 취소·실패 후 유효한 로그인이 없으면 점주 탭으로 돌아간다. 중단·만료 시 복구 또는 재시작을 제공한다. |
 | 점주 소셜 추가 가입 | 인증 시작 탭에서 기존 이메일 확인 UI를 재사용하며 이름·비밀번호는 요구하지 않는다. 이메일 수정 또는 새로고침 시 다시 확인한다. |
 | 점원 관리 | 점포별로 목록을 조회하고 각 점원의 배정과 권한을 변경한다. 계정 관리 창에는 이름과 로그인 ID를 표시하고 비밀번호 재설정과 삭제를 제공한다. |
+| 점포 등록·설정 | 공백만 있는 이름은 제출을 막고 이름 칸에 ‘공백을 제외한 점포 이름을 입력해 주세요.’를 표시한다. 전국 행정동을 이름으로 검색하고 상위 지역을 포함한 전체 명칭으로 구분한다. 검색어는 선택값을 바꾸지 않는다. 일매출·면적은 [구간별 범위](api-design.md#store-area-codes)를 표시한 목록에서 각각 선택한다. |
+| 상권 수정 | 세 항목을 개별 해제할 수 있다. 목록에 없는 기존 값은 원래 코드를 표시한다. 변경하지 않은 값은 그대로 보내고 미입력·해제한 값은 `null`로 보낸다. |
+| 등록 입력 복원 | 같은 탭의 `sessionStorage`에 점주 계정별로 점포명·상권 입력과 등록 상태를 보관한다. 뒤로 가기 후 재진입·새로고침 시 복원한다. 등록 성공·명시적 취소·로그아웃 시 모두 지우며 다른 계정에는 표시하지 않는다. |
+| 등록 결과 미확정 | [등록 요청](api-design.md#post-api-stores) 직전에 미확정 상태를 기록한다. 실패가 확정되면 입력만 남긴다. 응답 누락이나 화면 이탈로 결과를 모르면 입력과 상태를 유지하고 자동 재전송하지 않는다. 현재 화면과 재진입 화면에서 재등록 전 점포 목록을 확인하도록 `/stores` 링크를 제공한다. |
 | 점포 설정 | 기본 정보·재고 알림·품목 추천·시즌·회전율을 각각 저장한다. 첫 설정의 발주 설정은 `#reorder-settings`, 알림 기준 설정은 `#stock-alerts`로 연결한다. 설정 간 바로가기와 화면 모드 전환 시 입력값을 유지한다. |
+| 점포 삭제 | 설정에서 기본 정보 수정이 제한돼도 [삭제](api-design.md#delete-api-stores-storeid)를 제공한다. 점포명과 복구 불가 안내를 표시하고 확인한 경우에만 요청한다. 거절 시 사유를 표시한다. 성공하면 해당 점포 선택을 해제하고 `/stores`로 이동한다. |
 | 월별 운영 | 매출과 품목별 순판매량을 전년 동월과 비교한다. 미조회 값은 `—`로 표시한다. 종료 월의 순판매량이 양수인 품목 수와 기준 단위별 상위 5개를 표시한다. |
 | 대시보드 재고 | 현재 활성 품목 기준으로 집계한다. 재고 부족을 누르면 `?stock=low`로 부족 목록을 연다. 현재고와 회전율은 응답이 도착한 행부터 각각 표시한다. 회전율은 이번 달 1일부터 오늘까지 유형별로 6개씩 표시하고 회전율을 누르면 조회 기간을 변경할 수 있다. |
 | 품목 목록 | 점포의 전체 활성 품목을 품목명·유형·재고 상태로 필터링해 10개씩 표시한다. 현재고 조회 실패 건은 정상·부족·과잉 집계에서 제외하고 재조회를 제공한다. |

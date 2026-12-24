@@ -89,6 +89,23 @@ public class StoreService {
         return store;
     }
 
+    /** 이용권과 무관하게 소유권과 현재 저장 상태를 잠금 안에서 확인하고 삭제한다. */
+    @Transactional
+    public void delete(AccountPrincipal principal, long storeId) {
+        Store store = ownedStores.lockStore(principal, storeId);
+        if (!store.hasDefaultStockAlerts()) {
+            throw BusinessException.conflict("재고 알림이 기본값(09:00, 헤더·이메일 켜짐)과 달라 점포를 삭제할 수 없습니다.");
+        }
+        storeRepository.findDeletionBlocker(storeId).ifPresent(kind -> {
+            throw BusinessException.conflict(kind + " 기록이 있어 점포를 삭제할 수 없습니다.");
+        });
+        onboardingSteps.findByStore_IdAndStepCode(storeId, OnboardingStepCode.STORE_REGISTRATION)
+                .ifPresent(onboardingSteps::delete);
+        onboardingSteps.flush();
+        storeRepository.delete(store);
+        storeRepository.flush();
+    }
+
     /** 첫 결제 전이거나 유효 이용권이 있는 소유 점주의 재고 알림 설정을 저장한다. */
     @Transactional
     public Store updateStockAlerts(AccountPrincipal principal, long storeId,

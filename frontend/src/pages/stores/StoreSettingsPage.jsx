@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
-import { StoreFields, storeFormError, validateStoreName } from './StoreFields.jsx'
+import { StoreFields, storePayload, storeFormError, validateStoreName } from './StoreFields.jsx'
 import { routes } from '../../app/routes.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
-import { updateStore } from '../../api/storeApi.js'
+import { useDeleteConfirmation } from '../../components/ui/Dialogs.jsx'
+import { getSelectedStoreId, markStoreSelected } from './storeSelectionState.js'
+import { deleteStore, updateStore } from '../../api/storeApi.js'
 import { TurnoverPanel } from './TurnoverPanel.jsx'
 import { RecommendationSettingsPanel } from './RecommendationSettingsPanel.jsx'
 import { StockAlertPanel } from './StockAlertPanel.jsx'
@@ -30,6 +32,8 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
   const [fields, setFields] = useState(() => fieldsFrom(store))
   const [saved, setSaved] = useState(false)
   const save = useRequestState()
+  const removal = useRequestState()
+  const confirmDeletion = useDeleteConfirmation(storeId)
   const error = storeFormError(save.error)
   const entitlement = account.ownerContext?.entitlementState
   const canEdit = ['ACTIVE', 'NOT_PURCHASED'].includes(entitlement)
@@ -44,23 +48,35 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
     setSaved(false)
   }, [store.id])
 
-  function change(event) {
+  function change({ target: { name, value } }) {
     save.clearError()
-    setFields(current => ({ ...current, [event.target.name]: event.target.value }))
+    setFields(current => ({ ...current, [name]: value }))
     setSaved(false)
   }
 
   async function submit(event) {
     event.preventDefault()
-    if (!canEdit || save.pending) return
+    if (!canEdit || save.pending || removal.pending) return
     setSaved(false)
     const name = save.validate(() => validateStoreName(fields.name))
     if (!name) return
-    const result = await save.run(() => updateStore(storeId, {
-      name, areaCode: fields.areaCode.trim() || null,
-      salesBand: fields.salesBand.trim() || null, sizeBand: fields.sizeBand.trim() || null,
-    }))
+    const result = await save.run(() => updateStore(storeId, storePayload(name, fields)))
     if (result) { onStoreUpdated(result); setSaved(true) }
+  }
+
+  /** 등록·수정과 달리 만료 점주도 삭제할 수 있다. */
+  async function removeStore() {
+    if (save.pending || removal.pending) return
+    if (!await confirmDeletion(`${store.name} 점포를 삭제할까요?`,
+      '삭제한 점포는 복구할 수 없습니다. 이용권과 결제 이력은 유지됩니다.')) return
+    const removed = await removal.run(async () => {
+      await deleteStore(storeId)
+      return true
+    })
+    if (!removed) return
+    const selected = getSelectedStoreId(account.accountId)
+    if (selected === String(storeId)) markStoreSelected(account.accountId, null)
+    window.location.replace(routes.stores)
   }
 
   return <section className="management-page store-settings">
@@ -79,7 +95,7 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
               values={fields}
               onChange={change}
               errors={error?.fields}
-              disabled={!canEdit || save.pending}
+              disabled={!canEdit || save.pending || removal.pending}
           />
 
           {!['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(save.error?.code) && (
@@ -101,7 +117,7 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
           {saved && <StatusMessage kind="success">점포 정보를 저장했습니다.</StatusMessage>}
           {canEdit && (
               <div className="management-actions">
-                <Button type="submit" disabled={save.pending}>
+                <Button type="submit" disabled={save.pending || removal.pending}>
                   {save.pending ? '저장 중…' : '점포 정보 저장'}
                 </Button>
               </div>
@@ -112,6 +128,15 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
     </div>
     <RecommendationSettingsPanel storeId={storeId} account={account} itemCatalog={itemCatalog} />
     <TurnoverPanel settings storeId={storeId} account={account} itemCatalog={itemCatalog} />
+    <EntryCard heading="점포 삭제" icon="store">
+      <p className="management-hint">재고 알림이 기본값이고 점포 정보와 등록 기록만 남아 있을 때 삭제할 수 있습니다.</p>
+      <FormError error={removal.error} />
+      <div className="management-actions">
+        <Button danger disabled={save.pending || removal.pending} onClick={removeStore}>
+          {removal.pending ? '삭제 중…' : '점포 삭제'}
+        </Button>
+      </div>
+    </EntryCard>
   </section>
 }
 
