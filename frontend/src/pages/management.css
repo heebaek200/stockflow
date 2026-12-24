@@ -42,7 +42,9 @@
   }
   :root[data-theme="dark"] .management-page .scene-canvas { filter: brightness(.78); }
   .store-choices { @apply gap-2; }
-  .store-choice { @apply flex min-w-0 flex-wrap items-center gap-1 rounded-panel border border-line pr-1; }
+  .store-choice { @apply flex min-w-0 flex-wrap items-center gap-1 rounded-panel border border-line pr-3; }
+  /* 더보기 버튼은 아이콘 주변에 자체 여백이 있다. */
+  .store-choice:has(> .store-choice-more) { @apply pr-1; }
   .store-choice[data-selected=true] { @apply border-accent bg-highlight; }
   .store-choice-name { @apply flex min-w-0 flex-1 items-center gap-2 rounded-control p-3 pr-1 text-left text-sm hover:text-accent hover:no-underline; }
   @container (max-width: 310px) {

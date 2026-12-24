@@ -29,7 +29,7 @@ function StoreActions({ name, locked, onDelete }) {
     setOpen(false)
     trigger.current.focus()
   }
-  return <div className="relative shrink-0"
+  return <div className="store-choice-more relative shrink-0"
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}
     onKeyDown={event => { if (event.key === 'Escape' && open) close() }}>
     <button type="button" ref={trigger} disabled={locked} aria-label={`${name} 더보기`} aria-expanded={open}
