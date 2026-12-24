@@ -282,7 +282,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         setSelected(id == null ? undefined : {id})
     }
 
-    const history = <ReceiptHistory items={items} page={list.page} listing={listing} detail={detail}
+    const history = <ReceiptHistory account={account} items={items} page={list.page} listing={listing} detail={detail}
         selectedId={selected?.id} onSearch={search} onPageChange={changePage} onSelect={selectReceipt}
         onRetry={list.retry} canCorrect={canCorrect} canCancel={canCancel}
         stocks={mutationStocks} onCorrectLine={correctLine} onCancelReceipt={cancelWholeReceipt}

@@ -267,6 +267,41 @@ test('열린 빈 이력이 초기 재고 0 저장 직후 사라지고 재조회�
   assert.deepEqual(requests, ['0', '0'])
 })
 
+test('화면을 연 뒤 초기 재고 저장이 이용권 만료로 거절되면 안내·결제 링크·추적 ID를 보이고 재저장을 막는다', async context => {
+  let currentAccount = owner
+  let writes = 0
+  const render = await mount(context, { currentAccount: () => currentAccount, inventory(path, query, options) {
+    if (path === itemsPath) return list()
+    if (path === itemsPath + '/7') return ok(item)
+    if (path.endsWith('/stock')) return ok(stock(0, 0))
+    if (path.endsWith('/movements')) return ok({ stock: stock(0, 0), items: [] })
+    if (path.endsWith('/initial-stock')) {
+      writes++
+      currentAccount = { ...owner, ownerContext: { entitlementState: 'INACTIVE' } }
+      return rejected(403, 'ENTITLEMENT_REQUIRED', '이용권을 확인해 주세요.', 'qa-initial-stock-expired')
+    }
+  } })
+
+  await click('원두')
+  await click('초기 재고 입력')
+  const input = initialQuantity()
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, '8')
+    input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+  await click('초기 재고 저장')
+  await new Promise(resolve => setTimeout(resolve, 0))
+
+  assert.match(mountPoint.textContent, /이용권이 만료되어/)
+  assert.equal(mountPoint.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+  assert.match(mountPoint.textContent, /qa-initial-stock-expired/)
+  assert.equal(input.value, '8')
+  assert.equal(input.disabled, true)
+  assert.equal(button('초기 재고 저장').disabled, true)
+  await act(async () => mountPoint.querySelector('form').requestSubmit())
+  assert.equal(writes, 1)
+})
+
 test('점원 품목 현재고 변경 이력에 실사 조정과 다른 재고 변동을 표시한다', async context => {
   await mount(context, { account: staff, inventory(path) {
     if (path === itemsPath) return list()

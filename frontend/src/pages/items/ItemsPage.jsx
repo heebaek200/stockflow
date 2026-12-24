@@ -247,7 +247,7 @@ function StoreItems({ account, storeId, onApiError, children }) {
                 {writeDenied && !editing && !remove.error && !entitlementDenied && (
                     <FormError error={writeDenied} />
                 )}
-                <ItemStockPanel key={`${selection}:${item.baseUnit}`} item={item} storeId={storeId}
+                <ItemStockPanel key={`${selection}:${item.baseUnit}`} item={item} storeId={storeId} account ={account}
                                 owner={owner} canInitialize={canEdit} canRecord={!writeDenied && canRecordInventory(account, storeId)}
                                 onStockChanged={catalog.updateStock} onReadError={reportItemReadError}
                                 onSaving={setSaving} busy={busy} onEdit={canEdit ? () => setEditor('edit') : undefined}

@@ -297,7 +297,7 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
         ? <SaleHistory items={itemsState.data ?? []} listing={history} page={history.page} onPage={history.setPage}
             onSearch={applyFilters} onRetry={history.retry}
             selectedId={selectedSaleId} onSelect={selectSale}
-            detail={{ state: saleDetail, stocks: saleMutationStocks, canMutate: canRecord,
+            detail={{ account, state: saleDetail, stocks: saleMutationStocks, canMutate: canRecord,
                 cancellation: recentSaleCancellationReason, onClose: () => selectSale(),
                 onRetry: () => setSaleDetailReload(value => value + 1), onRefresh: refreshSelectedSale,
                 onCorrect: correctSelectedSale, onCancel: cancelSelectedSale }} />
