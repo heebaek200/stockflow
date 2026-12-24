@@ -37,6 +37,44 @@ async function clickButton(button) {
   if (save) await dialogs.accept('저장')
 }
 
+for (const mode of ['sale', 'issue']) test(`${mode === 'sale' ? '판매' : '출고'} 저장 중 이용권 만료를 받으면 결제 안내를 표시하고 추가 저장을 막는다`, async context => {
+  sessionStorage.clear()
+  const token = Buffer.from(JSON.stringify({sid: crypto.randomUUID()})).toString('base64url')
+  let writes = 0
+  context.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+    const method = options.method ?? 'GET'
+    if (url === '/api/auth/owners/login') return ok({accessToken: `test.${token}.test`, expiresIn: 900})
+    if (url === '/api/auth/me') return ok(account)
+    const path = new URL(url, window.location.origin).pathname
+    if (method === 'GET' && path === '/api/stores/21/items') return ok({items: [
+      {id: 7, name: '테스트 품목', itemKind: mode === 'sale' ? 'RETAIL' : 'INGREDIENT', baseUnit: 'EA', defaultSaleUnitPrice: 1000},
+    ], totalElements: 1})
+    if (method === 'GET' && path === '/api/stores/21/items/7/stock') return ok({itemId: 7, quantity: 10, unit: 'EA', version: 1})
+    if (method === 'GET' && path === '/api/stores/21/items/7/stock/movements') return ok({ stock: { itemId: 7, quantity: 10, unit: 'EA', version: 1 }, items: [] })
+    if (method === 'GET' && path === '/api/stores/21/sales') return ok({page: 0, size: 20, totalElements: 0, items: []})
+    if (method === 'POST' && path === `/api/stores/21/${mode === 'sale' ? 'sales' : 'issues'}`) {
+      writes++
+      return Response.json({code: 'ENTITLEMENT_REQUIRED', message: '이용권을 확인해 주세요.', traceId: 'qa-write-denied'}, {status: 403})
+    }
+    return Response.json({code: 'INTERNAL_ERROR', message: `unexpected ${method} ${path}`}, {status: 500})
+  })
+  await signIn('owner', {})
+  const root = createRoot(mountPoint)
+  context.after(async () => act(async () => root.unmount()))
+  await act(async () => root.render(dialogs.wrap(React.createElement(StockDeductionPage, {account, storeId: '21', mode}))))
+  await new Promise(resolve => setTimeout(resolve, 0))
+  await clickButton([...mountPoint.querySelectorAll('button')].find(button => button.textContent === `${mode === 'sale' ? '판매' : '출고'} 저장`))
+  if (mode === 'issue') await dialogs.accept('저장')
+  assert.match(mountPoint.textContent, /이용권 상태를 확인할 수 없어/)
+  assert.equal(mountPoint.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+  assert.match(mountPoint.textContent, /qa-write-denied/)
+  assert.equal(mountPoint.querySelectorAll('[role="alert"]').length, 0,
+    [...mountPoint.querySelectorAll('[role="alert"]')].map(node => node.textContent).join(' | '))
+  assert.equal([...mountPoint.querySelectorAll('button')].some(button => button.textContent === `${mode === 'sale' ? '판매' : '출고'} 저장`), false)
+  await act(async () => mountPoint.querySelector('form').requestSubmit())
+  assert.equal(writes, 1)
+})
+
 async function fill(input, value) {
   assert.ok(input)
   const prototype = input instanceof window.HTMLTextAreaElement ? window.HTMLTextAreaElement : window.HTMLInputElement

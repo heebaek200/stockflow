@@ -12,7 +12,7 @@ import { TurnoverPanel } from './TurnoverPanel.jsx'
 import { RecommendationSettingsPanel } from './RecommendationSettingsPanel.jsx'
 import { StockAlertPanel } from './StockAlertPanel.jsx'
 import { useStoreSettingsItems } from './useStoreSettingsItems.js'
-import { EntitlementNotice } from '../AccessErrorPage.jsx'
+import { AccessErrorNotice, EntitlementNotice } from '../AccessErrorPage.jsx'
 
 const sections = [
   ['store-info', '기본 정보', 'store'], ['stock-alerts', '재고 알림', 'alert'],
@@ -32,6 +32,7 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
   const save = useRequestState()
   const entitlement = account.ownerContext?.entitlementState
   const canEdit = ['ACTIVE', 'NOT_PURCHASED'].includes(entitlement)
+    && !['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(save.error?.code)
   useSettingsAnchor(itemCatalog.pending)
 
   useEffect(() => {
@@ -71,9 +72,10 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
       <EntryCard heading="기본 정보" icon="store" id="store-info">
         <form className="entry-form" onSubmit={submit}>
           <StoreFields values={fields} onChange={change} errors={save.error?.fields} disabled={!canEdit || save.pending} />
-          <FormError error={save.error} />
-          {!canEdit && (entitlement === 'INACTIVE' ? <EntitlementNotice account={account} expired />
-            : <StatusMessage>현재 이용권 상태에서는 점포 정보를 조회만 할 수 있습니다.</StatusMessage>)}
+          {!['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(save.error?.code) && <FormError error={save.error} />}
+          {save.error?.code === 'ENTITLEMENT_REQUIRED' && <EntitlementNotice account={account} expired error={save.error} />}
+          {save.error?.code === 'ACCESS_DENIED' && <AccessErrorNotice error={save.error} account={account} />}
+          {!canEdit && !save.error && <EntitlementNotice account={account} expired={entitlement === 'INACTIVE'} />}
           {saved && <StatusMessage kind="success">점포 정보를 저장했습니다.</StatusMessage>}
           {canEdit && <div className="management-actions"><Button type="submit" disabled={save.pending}>
             {save.pending ? '저장 중…' : '점포 정보 저장'}

@@ -17,8 +17,9 @@ const denied = code => Object.assign(new Error('현재 점포 접근 상태를 �
 
 /** 최신 계정에서 다른 배정 점포의 이용 가능 상태가 확인된 경우 이름 없이 복귀 메뉴만 제공한다. */
 function returnMenuAccount(latest, storeId) {
-  if (latest.role !== 'STAFF' || latest.entitlementActive !== true || !latest.staffContext?.storeId
-      || String(latest.staffContext.storeId) === String(storeId)) return null
+  if (latest.role !== 'STAFF' || !latest.staffContext?.storeId) return null
+  if (latest.entitlementActive !== true) return { ...latest, staffContext: { ...latest.staffContext, storeName: null } }
+  if (String(latest.staffContext.storeId) === String(storeId)) return null
   return { ...latest, staffContext: { ...latest.staffContext, storeName: null } }
 }
 
@@ -86,7 +87,9 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
         if (String(latest.staffContext?.storeId ?? '') !== String(storeId)) {
           return { error: denied('ACCESS_DENIED'), returnAccount: returnMenuAccount(latest, storeId) }
         }
-        if (!latest.entitlementActive) throw denied('ENTITLEMENT_REQUIRED')
+        if (!latest.entitlementActive) {
+          return { error: denied('ENTITLEMENT_REQUIRED'), returnAccount: returnMenuAccount(latest, storeId) }
+        }
         if (!latest.staffContext.storeName) throw new Error('배정 점포명을 확인하지 못했습니다.')
         return { account: latest, store: { id: storeId, name: latest.staffContext.storeName } }
       }
@@ -133,7 +136,7 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
     {notice && <StatusMessage error={notice.kind === 'failed'}>{notice.message}</StatusMessage>}
     {checking && <StatusMessage kind="loading">점포 접근 상태를 확인하는 중입니다.</StatusMessage>}
     {visible.status === 'failed' && (accessError
-      ? <AccessErrorPage error={visible.error} account={account} />
+      ? <AccessErrorPage error={visible.error} account={visible.returnAccount ?? account} />
       : <div className="space-y-3"><FormError error={visible.error} /><Button onClick={() => setRetry(value => value + 1)}>다시 확인</Button></div>)}
     {ready && <OwnerBoardPage key={key} account={visible.account} boardRoute={boardRoute} board={board} />}
   </AppLayout>

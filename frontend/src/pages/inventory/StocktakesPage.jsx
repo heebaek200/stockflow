@@ -27,7 +27,9 @@ const dateTime = new Intl.DateTimeFormat('ko-KR', {
 /** 점주와 소속 점원의 실사 입력, 점주의 실사 이력을 제공한다. */
 export function StocktakesPage({ account, storeId, onApiError }) {
     const isOwner = account?.role === 'OWNER'
+    const [writeDenied, setWriteDenied] = useState()
     const canRecord = canRecordInventory(account, storeId)
+    const canWrite = canRecord && !writeDenied
     const [requestedItem] = useState(() => new URLSearchParams(globalThis.location?.search).get('itemId'))
     const catalogRequest = useMemo(() => createLatestRequest(
         signal => loadAllItems(storeId, signal),
@@ -44,7 +46,7 @@ export function StocktakesPage({ account, storeId, onApiError }) {
         {initialStatus: 'loading'},
     ), [storeId, itemId, stockRetry])
     const stockReadState = useSyncExternalStore(stockReadRequest.subscribe, stockReadRequest.getSnapshot, stockReadRequest.getSnapshot)
-    const confirm = useConfirmEntry(`${storeId}:${itemId}:${canRecord}`)
+    const confirm = useConfirmEntry(`${storeId}:${itemId}:${canWrite}`)
     const [unavailableItemId, setUnavailableItemId] = useState()
     const [itemIssue, setItemIssue] = useState()
     const [countedQuantity, setCountedQuantity] = useState('')
@@ -133,7 +135,7 @@ export function StocktakesPage({ account, storeId, onApiError }) {
     async function submit(event) {
         event.preventDefault()
         // 충돌 후에는 일반 제출이나 Enter로 확인 단계를 건너뛸 수 없다.
-        if (conflict || !canRecord || saving || !selectedItem || !stock || unavailableItemId === itemId) return
+        if (conflict || !canWrite || saving || !selectedItem || !stock || unavailableItemId === itemId) return
         await saveStocktake(stock.version, stock.version)
     }
 
@@ -169,6 +171,7 @@ export function StocktakesPage({ account, storeId, onApiError }) {
         } catch (error) {
             if (itemIdRef.current !== itemId) return
             setSaveError(error)
+            if (['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED'].includes(error?.code)) setWriteDenied(error)
             if (error?.code === 'STOCKTAKE_STALE') await loadConflict(itemId, startingVersion)
             else if (account?.role === 'STAFF' && error?.code === 'RESOURCE_NOT_FOUND') {
                 await handleUnavailableItem(itemId, error)
@@ -237,7 +240,7 @@ export function StocktakesPage({ account, storeId, onApiError }) {
     }
 
     async function retryWithLatestVersion() {
-        if (!canRecord || !conflict?.latestStock || saving || unavailableItemId === itemId) return
+        if (!canWrite || !conflict?.latestStock || saving || unavailableItemId === itemId) return
         await saveStocktake(conflict.latestStock.version, conflict.afterVersion)
     }
 
@@ -292,25 +295,27 @@ export function StocktakesPage({ account, storeId, onApiError }) {
                 <div>
                     <TextField label="실물 수량" name="countedQuantity" suffix={unitLabels[selectedItem?.baseUnit]}
                         placeholder="수량 입력" type="text" inputMode="numeric" pattern="[0-9]+" required value={countedQuantity}
-                        disabled={!stock || saving || unavailableItemId === itemId} error={saveError?.fields?.countedQuantity}
+                        disabled={!canWrite || !stock || saving || unavailableItemId === itemId} error={saveError?.fields?.countedQuantity}
                         onChange={event => { setCountedQuantity(event.target.value); setSaveError(undefined); setSaved(undefined) }} />
                     <p className="entry-hint">실물 수량과 현재고의 차이만큼 재고를 조정합니다.
                         {stock && <> · 재고 버전 {formatInteger(stock.version)}</>}</p>
                 </div>
-                {saveError?.code !== 'STOCKTAKE_STALE' && <FormError error={saveError} />}
+                {!writeDenied && saveError?.code !== 'STOCKTAKE_STALE' && <FormError error={saveError} />}
                 {saved && <StatusMessage kind="success">실사를 저장했습니다. 실물 {formatInteger(saved.countedQuantity)} {unitLabels[saved.stock.unit]},
                     현재고 {formatInteger(saved.stock.quantity)} {unitLabels[saved.stock.unit]}
                     {' '}({signedInteger(BigInt(saved.stock.quantity) - BigInt(saved.previousStock.quantity))} 조정)</StatusMessage>}
                 {conflict && <ConflictPanel conflict={conflict} saving={saving} onRetry={retryWithLatestVersion}
                     onReload={() => loadConflict(itemId, conflict.afterVersion)} />}
                 <EntryActions title="실사" onReset={reset} pending={saving}
-                    disabled={!stock || countedQuantity.trim() === '' || unavailableItemId === itemId || Boolean(conflict)} />
+                    disabled={!canWrite || !stock || countedQuantity.trim() === '' || unavailableItemId === itemId || Boolean(conflict)} />
             </form>}
-            {!canRecord && (account?.ownerContext?.entitlementState === 'INACTIVE' || account?.entitlementActive === false)
-                ? <EntitlementNotice account={account} />
-                : !canRecord && account?.role === 'OWNER'
-                    ? <StatusMessage>실사를 기록하려면 유효한 이용권이 필요합니다.</StatusMessage>
-                    : !canRecord && <AccessErrorNotice error={{ code: 'ACCESS_DENIED' }} account={account} />}
+            {writeDenied?.code === 'ENTITLEMENT_REQUIRED' && <EntitlementNotice account={account} expired error={writeDenied} />}
+            {writeDenied?.code === 'ACCESS_DENIED' && <AccessErrorNotice error={writeDenied} account={account} />}
+            {!writeDenied && !canRecord && account?.role === 'OWNER'
+                ? <EntitlementNotice account={account} expired={account.ownerContext?.entitlementState === 'INACTIVE'} />
+                : !writeDenied && !canRecord && account?.entitlementActive === false
+                    ? <EntitlementNotice account={account} />
+                    : !writeDenied && !canRecord && <AccessErrorNotice error={{ code: 'ACCESS_DENIED' }} account={account} />}
         </EntryCard>
     </EntryLayout>
 }

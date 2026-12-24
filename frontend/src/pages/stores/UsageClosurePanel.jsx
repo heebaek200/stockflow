@@ -34,7 +34,7 @@ function UsageClosure({ account, storeId, store }) {
           disabled={control.pending} error={!valid && '점포 개설일부터 오늘까지의 업무일을 선택해 주세요.'}
           onChange={event => { if (!control.isBusy()) setDate(event.target.value) }} />
         <p className="text-sm text-muted">소비 기록이 없는 마감일은 소비량 0으로 확인됩니다. 마감 후에도 판매·소비 기록을 정정할 수 있습니다.</p>
-        {expired && <EntitlementNotice account={account} expired />}
+        {control.expired && <EntitlementNotice account={account} expired error={control.denialError} />}
         {valid && <ClosureEditor key={date} storeId={storeId} date={date} control={control} />}
       </div>
     </DetailDialog>}
@@ -53,7 +53,6 @@ function ClosureEditor({ storeId, date, control }) {
       {r.data.closedAt && <p>마감 시각 (한국) {new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(r.data.closedAt))}</p>}
       {editable && <Button className="w-full" disabled={control.pending} onClick={() => { if (editable) void r.save(() => saveUsageClosure(storeId, date, !r.data.closed), control) }}>{r.data.closed ? '소비 마감 해제' : '소비 입력 마감'}</Button>}
     </>}
-    {!editable && (control.expired ? <EntitlementNotice account={{ role: 'OWNER' }} expired />
-      : <StatusMessage>소비 마감·해제에는 유효한 이용권이 필요합니다. 첫 결제 전에는 조회만 할 수 있습니다.</StatusMessage>)}
+    {!editable && !control.expired && !r.denied && <EntitlementNotice account={{ role: 'OWNER' }} />}
   </div>
 }

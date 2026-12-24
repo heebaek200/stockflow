@@ -96,9 +96,7 @@ function StaffManagement({ account, managementStoreNotice }) {
       {showCreate && stores?.length > 0 && <a className="management-link staff-jump" href="#staff-create"><Icon name="plus" size={16} />점원 계정 만들기</a>}
     </header>
     {!showAccountDialog && managementStoreNotice}
-    {!canEdit && account?.ownerContext?.entitlementState === 'INACTIVE'
-      ? <EntitlementNotice account={account} />
-      : !canEdit && <StatusMessage>유효한 이용권이 없습니다. 목록은 조회할 수 있으며 변경하려면 이용권이 필요합니다.</StatusMessage>}
+    {!canEdit && <EntitlementNotice account={account} expired={account?.ownerContext?.entitlementState === 'INACTIVE'} />}
     {storesError && <><FormError error={storesError} />
       <Button secondary onClick={() => setStoreReload(value => value + 1)}>점포 목록 다시 불러오기</Button></>}
     <div className={showCreate ? 'staff-columns' : undefined}>

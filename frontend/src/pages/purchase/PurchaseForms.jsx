@@ -55,7 +55,7 @@ export function SupplierForm({ supplier, onSave, onCancel, isMutationPending, di
     <fieldset disabled={save.pending || disabled} className="entry-form">
       <TextField label="이름" name="name" required maxLength={150} value={values.name} onChange={change} error={save.error?.fields?.name} />
       <TextField label="연락처" name="contact" placeholder="전화번호, 이메일 또는 담당자" ref={contactInput} maxLength={255} value={values.contact} onChange={change} error={save.error?.fields?.contact} />
-    </fieldset><FormError error={save.error} />
+    </fieldset>{!['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(save.error?.code) && <FormError error={save.error} />}
     <div className="purchase-actions">
       {deleteAction}
       <Button secondary disabled={save.pending || isMutationPending?.()} onClick={onCancel}>취소</Button>
@@ -153,7 +153,7 @@ export function OrderForm({ order, storeId, suppliers, items, onSave, onCancel, 
       </div>
       {save.error?.fields?.items && <StatusMessage error>{save.error.fields.items}</StatusMessage>}
     </fieldset>
-    <FormError error={save.error} />
+    {!['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(save.error?.code) && <FormError error={save.error} />}
     {order ? <div className="purchase-actions">
       {deleteAction}
       <Button secondary disabled={save.pending || isMutationPending?.()} onClick={onCancel}>취소</Button>

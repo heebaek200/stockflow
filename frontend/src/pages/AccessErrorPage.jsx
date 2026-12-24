@@ -1,29 +1,54 @@
+import { useEffect, useState } from 'react'
+import { getCurrentAccount } from '../api/accountApi.js'
 import { routes } from '../app/routes.js'
 import { Icon } from '../components/ui/Icon.jsx'
 import { StatusMessage } from '../components/ui/StatusMessage.jsx'
+
+function useFreshAccountForEntitlement(error, account) {
+  const [refreshed, setRefreshed] = useState()
+  useEffect(() => {
+    if (error?.code !== 'ENTITLEMENT_REQUIRED' || !error.traceId) {
+      setRefreshed(undefined)
+      return
+    }
+    const controller = new AbortController()
+    getCurrentAccount({ signal: controller.signal }).then(latest => {
+      if (!controller.signal.aborted) setRefreshed({ traceId: error.traceId, account: latest })
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [error?.code, error?.traceId, account?.accountId])
+  return refreshed && refreshed.traceId === error?.traceId ? refreshed.account : account
+}
 
 /** 이용권 상태와 역할에 맞는 안내 문구와 복귀 경로를 한 곳에서 선택한다. */
 function accessView(error, account) {
   if (error?.code === 'ENTITLEMENT_REQUIRED') {
     if (account?.role === 'STAFF') {
+      const noActiveEntitlement = account.entitlementActive === false
       return {
-        title: '이용권 만료',
+        title: '이용권 확인 필요',
         icon: 'wallet',
-        message: '소속 점주의 이용권이 만료되어 점포 업무에 접근할 수 없습니다. 점주에게 이용권 상태를 확인해 달라고 요청해 주세요.',
+        message: noActiveEntitlement
+          ? '소속 점포에 유효한 이용권이 없어 점포 업무에 접근할 수 없습니다. 이용권 만료 또는 결제 상태를 점주에게 확인해 달라고 요청해 주세요.'
+          : '소속 점포의 이용권 상태를 확인할 수 없어 점포 업무에 접근할 수 없습니다. 점주에게 이용권 상태를 확인해 달라고 요청해 주세요.',
         href: routes.account,
         link: '내 계정으로 이동',
       }
     }
 
     const expired = account?.ownerContext?.entitlementState === 'INACTIVE'
+    const notPurchased = account?.ownerContext?.entitlementState === 'NOT_PURCHASED'
     return {
       title: expired ? '이용권 만료' : '이용권 확인 필요',
       icon: 'wallet',
       message: expired
         ? '이용권이 만료되어 이 업무의 등록·수정이 제한됩니다. 기존 이력은 조회할 수 있습니다. 점주는 이용권 화면에서 재결제할 수 있습니다.'
-        : '이 기능에는 유효한 이용권이 필요합니다. 기존 기록 조회와 결제·환불은 이용권 화면에서 이용할 수 있습니다.',
+        : notPurchased
+          ? '이용권 결제 전에는 이 업무의 등록·수정이 제한됩니다. 기존 이력은 조회할 수 있으며, 이용권 화면에서 결제할 수 있습니다.'
+          : '이용권 상태를 확인할 수 없어 이 업무의 등록·수정이 제한됩니다. 기존 이력은 조회할 수 있으며, 이용권 화면에서 상태를 확인해 주세요.',
       href: routes.billing,
       link: '결제·환불로 이동',
+      expired,
     }
   }
 
@@ -58,21 +83,24 @@ function accessView(error, account) {
 
 /** 현재 화면 안에서도 공통 접근 오류 문구를 표시한다. */
 export function AccessErrorNotice({ error, account }) {
-  const view = accessView(error, account)
-  return <StatusMessage error>{view.message}{error?.code === 'ENTITLEMENT_REQUIRED' && <> <a className="font-semibold underline" href={view.href}>{view.link}</a></>}</StatusMessage>
+  const currentAccount = useFreshAccountForEntitlement(error, account)
+  const view = accessView(error, currentAccount)
+  const isError = view.expired ?? error?.code !== 'ENTITLEMENT_REQUIRED'
+  return <StatusMessage error={isError}>{view.message}{error?.code === 'ENTITLEMENT_REQUIRED' && <> <a className="font-semibold underline" href={view.href}>{view.link}</a></>}{error?.traceId && <span className="block">문의 시 요청 추적 ID: {error.traceId}</span>}</StatusMessage>
 }
 
 /** 만료된 이용권의 다음 행동을 업무 화면 안에서 바로 안내한다. */
-export function EntitlementNotice({ account, expired = false }) {
-  const resolvedAccount = expired && account?.role === 'OWNER'
+export function EntitlementNotice({ account, expired = false, error }) {
+  const resolvedAccount = !error && expired && account?.role === 'OWNER'
     ? { ...account, ownerContext: { ...account.ownerContext, entitlementState: 'INACTIVE' } }
     : account
-  return <AccessErrorNotice error={{ code: 'ENTITLEMENT_REQUIRED' }} account={resolvedAccount} />
+  return <AccessErrorNotice error={error ?? { code: 'ENTITLEMENT_REQUIRED' }} account={resolvedAccount} />
 }
 
 /** 이용권 만료, 일반 권한 거절, 없는 화면을 서로 다른 안내로 표시한다. */
 export function AccessErrorPage({ error, account }) {
-  const view = accessView(error, account)
+  const currentAccount = useFreshAccountForEntitlement(error, account)
+  const view = accessView(error, currentAccount)
 
   return (
     <section className="panel mx-auto my-[clamp(1rem,9vh,6rem)] max-w-lg justify-items-center px-5 py-8 text-center sm:p-10"

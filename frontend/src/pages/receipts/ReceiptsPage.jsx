@@ -44,6 +44,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     const [stockRefreshToken, setStockRefreshToken] = useState(0)
     const [unknownSave, setUnknownSave] = useState(() => readPendingAttempt(attemptStorageKey))
     const [retryError, setRetryError] = useState()
+    const [writeDenied, setWriteDenied] = useState()
     const [createFormKey, setCreateFormKey] = useState(0)
     const accessCheck = useRef(null)
     const saving = useRef(false)
@@ -52,8 +53,9 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     const receiptRefreshControllerRef = useRef()
 
     const canCreate = canRecordInventory(account, storeId)
-    const canCancel = canCreate && account.role === 'OWNER'
-    const canCorrect = canCancel || (canCreate && account.staffContext?.canCorrectReceipt === true)
+    const canWrite = canCreate && !writeDenied
+    const canCancel = canWrite && account.role === 'OWNER'
+    const canCorrect = canCancel || (canWrite && account.staffContext?.canCorrectReceipt === true)
     // 품목 목록이 도착해 입력 폼을 표시할 수 있을 때만 재확인을 허용한다.
     const showCreateForm = canCreate && Boolean(catalog.items)
 
@@ -213,7 +215,8 @@ export function ReceiptsPage({account, storeId, onApiError}) {
                 setUnknownSave(attempt)
             }
             if (error?.code === 'ACCESS_DENIED' || error?.code === 'ENTITLEMENT_REQUIRED') {
-                void reportReadError(error)
+                setWriteDenied(error)
+                if (account?.role === 'STAFF') void reportReadError(error)
             }
             throw error
         } finally {
@@ -242,7 +245,8 @@ export function ReceiptsPage({account, storeId, onApiError}) {
             }
             setUnknownSave({...attempt, checking: false, error})
             if (error?.code === 'ACCESS_DENIED' || error?.code === 'ENTITLEMENT_REQUIRED') {
-                void reportReadError(error)
+                setWriteDenied(error)
+                if (account?.role === 'STAFF') void reportReadError(error)
             }
         } finally {
             saving.current = false
@@ -301,12 +305,15 @@ export function ReceiptsPage({account, storeId, onApiError}) {
             {showCreateForm && <ReceiptCreateForm key={createFormKey} storeId={storeId} items={items}
                 onSave={saveReceipt} onReadError={reportReadError} stockRefreshToken={stockRefreshToken}
                 retryError={retryError} onClearRetryError={() => setRetryError(undefined)}
+                disabled={Boolean(writeDenied)}
                 outcomeUnknown={Boolean(unknownSave)} initialBody={unknownSave?.body} />}
-            {!canCreate && (account?.ownerContext?.entitlementState === 'INACTIVE' || account?.entitlementActive === false)
-                ? <EntitlementNotice account={account} />
-                : !canCreate && account?.role === 'OWNER'
-                    ? <StatusMessage>입고를 등록하려면 유효한 이용권이 필요합니다. 기존 이력은 조회할 수 있습니다.</StatusMessage>
-                    : !canCreate && <AccessErrorNotice error={{code: 'ACCESS_DENIED'}} account={account} />}
+            {writeDenied?.code === 'ENTITLEMENT_REQUIRED' && <EntitlementNotice account={account} expired error={writeDenied} />}
+            {writeDenied?.code === 'ACCESS_DENIED' && <AccessErrorNotice error={writeDenied} account={account} />}
+            {!writeDenied && !canCreate && account?.role === 'OWNER'
+                ? <EntitlementNotice account={account} expired={account.ownerContext?.entitlementState === 'INACTIVE'} />
+                : !writeDenied && !canCreate && account?.entitlementActive === false
+                    ? <EntitlementNotice account={account} />
+                    : !writeDenied && !canCreate && <AccessErrorNotice error={{code: 'ACCESS_DENIED'}} account={account} />}
         </EntryCard>
         {createdStocks && <section className="panel gap-2" aria-label="현재고">
             {stockMessage && <StatusMessage kind="success">{stockMessage}</StatusMessage>}

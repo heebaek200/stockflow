@@ -20,7 +20,8 @@ export function StockDeductionPage({ account, storeId, mode }) {
     const isSale = mode === 'sale'
     const isOwner = account?.role === 'OWNER'
     const title = isSale ? '판매' : '출고'
-    const canRecord = canRecordInventory(account, storeId)
+    const [writeDenied, setWriteDenied] = useState()
+    const canRecord = canRecordInventory(account, storeId) && !writeDenied
     const itemsRequest = useMemo(() => createLatestRequest(
         signal => fetchAllPages(paging => listItems(storeId, paging), {}, signal),
         { initialStatus: 'loading', isEmpty: items => items.length === 0 },
@@ -148,8 +149,15 @@ export function StockDeductionPage({ account, storeId, mode }) {
             ['저장 후 예상 재고', formatAmount(BigInt(stock.quantity) - BigInt(input.quantity), stock.unit)],
         ])
         if (!accepted) return
-        const result = await save.run(() => isSale ? createSale(storeId, { itemId, ...input })
-            : createIssue(storeId, { itemId, quantity: input.quantity, loss }))
+        const result = await save.run(async () => {
+            try {
+                return await (isSale ? createSale(storeId, { itemId, ...input })
+                    : createIssue(storeId, { itemId, quantity: input.quantity, loss }))
+            } catch (error) {
+                if (['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED'].includes(error?.code)) setWriteDenied(error)
+                throw error
+            }
+        })
         if (!result) return
 
         if (result.stock && String(result.stock.itemId) === itemIdRef.current) {
@@ -253,11 +261,13 @@ export function StockDeductionPage({ account, storeId, mode }) {
             {!itemsState.pending && !itemsState.error && eligibleItems.length === 0 && (
                 <StatusMessage kind="empty">{isSale ? '판매할 수 있는 활성 판매 품목이 없습니다.' : '출고할 수 있는 활성 품목이 없습니다.'}</StatusMessage>
             )}
-            {!canRecord && (account?.ownerContext?.entitlementState === 'INACTIVE' || account?.entitlementActive === false)
-                ? <EntitlementNotice account={account} />
-                : !canRecord && account?.role === 'OWNER'
-                    ? <StatusMessage>기록하려면 유효한 이용권이 필요합니다.</StatusMessage>
-                    : !canRecord && <AccessErrorNotice error={{ code: 'ACCESS_DENIED' }} account={account} />}
+            {writeDenied?.code === 'ENTITLEMENT_REQUIRED' && <EntitlementNotice account={account} expired error={writeDenied} />}
+            {writeDenied?.code === 'ACCESS_DENIED' && <AccessErrorNotice error={writeDenied} account={account} />}
+            {!writeDenied && !canRecord && account?.role === 'OWNER'
+                ? <EntitlementNotice account={account} expired={account.ownerContext?.entitlementState === 'INACTIVE'} />
+                : !writeDenied && !canRecord && account?.entitlementActive === false
+                    ? <EntitlementNotice account={account} />
+                    : !writeDenied && !canRecord && <AccessErrorNotice error={{ code: 'ACCESS_DENIED' }} account={account} />}
             {eligibleItems.length > 0 && <form className="entry-form" onSubmit={submit}>
                 <label className="grid gap-1.5 font-semibold">품목
                     <select name="itemId" required value={itemId} onChange={changeItem} disabled={save.pending} className="field">
@@ -294,7 +304,7 @@ export function StockDeductionPage({ account, storeId, mode }) {
                     </label>
                     <p className="entry-hint">체크하지 않으면 소비 출고로 기록합니다.</p>
                 </div>}
-                <FormError error={save.error} />
+                {!writeDenied && <FormError error={save.error} />}
                 {save.error?.code === 'INSUFFICIENT_STOCK' && !shortage &&
                     <Button secondary disabled={stockState.pending} onClick={() => setStockRefreshToken(value => value + 1)}>현재고 다시 조회</Button>}
                 {savedMessage && <StatusMessage kind="success">{savedMessage}</StatusMessage>}

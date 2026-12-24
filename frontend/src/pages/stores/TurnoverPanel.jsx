@@ -6,7 +6,7 @@ import {loadChoices} from '../../api/purchaseApi.js'
 import {getTurnoverSettings, saveTurnoverSettings} from '../../api/turnoverApi.js'
 import {Button} from '../../components/ui/Button.jsx'
 import {StatusMessage} from '../../components/ui/StatusMessage.jsx'
-import {EntitlementNotice} from '../AccessErrorPage.jsx'
+import {AccessErrorNotice, EntitlementNotice} from '../AccessErrorPage.jsx'
 import {FormError} from '../../components/forms/FormError.jsx'
 import {TextField} from '../../components/forms/TextField.jsx'
 import {formatTurnoverMetric as metric} from '../../api/turnoverJson.js'
@@ -40,13 +40,13 @@ function TurnoverItems({storeId, account, settings = false, onApiError, itemCata
         setItemNotice(`${name} 품목의 회전율을 조회할 수 없습니다. 활성 품목 목록을 갱신했습니다.`)
     }, [])
     const [pending, setPending] = useState(false)
-    const [writeDenied, setWriteDenied] = useState(false)
+    const [writeDenied, setWriteDenied] = useState()
     const saving = useRef(false)
     const canEdit = account?.ownerContext?.entitlementState === 'ACTIVE' && !writeDenied
-    const expired = account?.ownerContext?.entitlementState === 'INACTIVE' || writeDenied
+    const expired = account?.ownerContext?.entitlementState === 'INACTIVE'
     useAccessError(state.error, onApiError)
     const saveControl = {
-        pending, canEdit, expired,
+        pending, canEdit, expired, writeDenied,
         begin() {
             if (saving.current || !canEdit) return false
             saving.current = true;
@@ -57,8 +57,8 @@ function TurnoverItems({storeId, account, settings = false, onApiError, itemCata
             saving.current = false;
             setPending(false)
         },
-        deny() {
-            setWriteDenied(true)
+        deny(error) {
+            setWriteDenied(error)
         },
         missing(error) { state.refreshMissing?.(itemId, { section: 'turnover', itemName: selected.name, action: '저장', message: error.message }) },
     }
@@ -196,7 +196,7 @@ function TurnoverForm({storeId, itemId, initial, saveControl}) {
         } catch (failure) {
             if (active.current) {
                 setError(failure)
-                if (failure.code === 'ENTITLEMENT_REQUIRED') saveControl.deny()
+                if (['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED'].includes(failure.code)) saveControl.deny(failure)
                 if (failure.code === 'RESOURCE_NOT_FOUND') saveControl.missing(failure)
             }
         } finally {
@@ -214,9 +214,10 @@ function TurnoverForm({storeId, itemId, initial, saveControl}) {
             <h3 className="font-bold">저장된 설정</h3><p>{templates[saved.templateCode]}</p>
             {saved.templateCode === 'CUSTOM' && <p className="break-all">{saved.customFormula}</p>}
         </div>
-        {!canEdit && (saveControl.expired
-            ? <EntitlementNotice account={{ role: 'OWNER' }} expired />
-            : <StatusMessage>회전율 설정 변경에는 유효한 이용권이 필요합니다. 저장된 설정은 조회할 수 있습니다.</StatusMessage>)}
+        {!canEdit && (saveControl.writeDenied?.code === 'ACCESS_DENIED'
+            ? <AccessErrorNotice error={saveControl.writeDenied} account={{ role: 'OWNER' }} />
+            : <EntitlementNotice account={{ role: 'OWNER' }} expired={saveControl.expired}
+                                 error={saveControl.writeDenied} />)}
         <form onSubmit={submit} className="entry-form" aria-label="회전율 수식 편집">
             <label className="grid gap-1 text-sm font-semibold">편집 중인 수식 템플릿
                 <select className={selectClass} disabled={!canEdit || pending} value={draft.templateCode}
@@ -233,7 +234,7 @@ function TurnoverForm({storeId, itemId, initial, saveControl}) {
             <p className="break-words text-sm text-muted">허용 변수: NET_SALES (순판매량), CONSUMPTION_ISSUES (소비 출고량),
                 AVERAGE_CLOSING_STOCK (일마감 평균 재고). 십진수, +, -, *, /, 괄호와 공백을 사용할 수 있습니다. 수식 검증과 계산은 서버에서 수행합니다.</p>
             {error?.fields?.templateCode && <StatusMessage error>{error.fields.templateCode}</StatusMessage>}
-            <FormError error={error}/>
+            {!['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED'].includes(error?.code) && <FormError error={error}/>}
             {success && <StatusMessage kind="success">회전율 설정을 저장했습니다.</StatusMessage>}
             <div className="management-actions"><Button type="submit" disabled={!canEdit || pending}>{pending ? '저장 중입니다.' : '회전율 설정 저장'}</Button></div>
         </form>
