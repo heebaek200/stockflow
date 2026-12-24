@@ -60,11 +60,15 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
     setSaved(false)
     const name = save.validate(() => validateStoreName(fields.name))
     if (!name) return
+    const version = checkVersion.current
     const result = await save.run(() => updateStore(storeId, storePayload(name, fields)))
     if (result) {
-      checkVersion.current++
-      removal.clearError()
-      setDeletable(result.deletable === true)
+      // 저장 중 알림·시즌 설정을 다시 조회했다면 그 판정을 유지한다.
+      if (version === checkVersion.current) {
+        checkVersion.current++
+        removal.clearError()
+        setDeletable(result.deletable === true)
+      }
       onStoreUpdated(result)
       setSaved(true)
     }
@@ -84,7 +88,11 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
   /** 등록·수정과 달리 만료 점주도 삭제할 수 있다. */
   async function removeStore() {
     if (!deletable || save.pending || removal.pending) return
-    if (await removal.remove(storeId, store.name, () => setDeletable(false))) window.location.replace(routes.stores)
+    const removed = await removal.remove(storeId, store.name, () => {
+      checkVersion.current++
+      setDeletable(false)
+    })
+    if (removed) window.location.replace(routes.stores)
   }
 
   return <section className="management-page store-settings">

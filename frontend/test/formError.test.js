@@ -277,6 +277,56 @@ test('점포 카드 더보기에서 선택을 바꾸지 않고 삭제하며 마�
   assert.equal(target.querySelector('.store-selection-scene'), null)
 })
 
+test('목록의 큰 점포 ID를 첫 설정 조회와 이동 경로까지 그대로 유지한다', async t => {
+  const { listStores, getStoreOnboarding } = await vite.ssrLoadModule('/src/api/storeApi.js')
+  const { resolveStoreSelectionPath } = await vite.ssrLoadModule('/src/pages/stores/storeSelectionNavigation.js')
+  fakeStoreApi(t, url => {
+    const headers = { 'Content-Type': 'application/json' }
+    if (url.startsWith('/api/stores?')) {
+      return new Response('{"data":{"items":[{"id":9007199254740993}]}}', { headers })
+    }
+    assert.equal(url, '/api/stores/9007199254740993/onboarding')
+    return new Response('{"data":{"storeId":9007199254740993,"steps":[]}}', { headers })
+  })
+  await signIn('owner', {})
+  const { items } = await listStores()
+  assert.equal(await resolveStoreSelectionPath(items[0].id, getStoreOnboarding), '/stores/9007199254740993/onboarding')
+})
+
+test('다른 탭에서 이미 삭제한 점포는 404 응답 후 목록을 다시 조회하고 선택을 해제한다', async t => {
+  const originalController = globalThis.AbortController
+  globalThis.AbortController = window.AbortController
+  t.after(() => { globalThis.AbortController = originalController })
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  window.HTMLDialogElement.prototype.close = function () { this.open = false }
+  let loads = 0
+  fakeStoreApi(t, (url, options) => {
+    if (url.startsWith('/api/stores?')) {
+      const items = [{ id: 22, name: '광안리점' }]
+      if (++loads === 1) items.push({ id: 21, name: '전포점', deletable: true })
+      return Response.json({ data: { items, totalElements: items.length } })
+    }
+    assert.equal(options.method, 'DELETE')
+    assert.equal(url, '/api/stores/21')
+    return Response.json({ code: 'NOT_FOUND', message: '점포를 찾을 수 없습니다.' }, { status: 404 })
+  })
+  await signIn('owner', {})
+  markStoreSelected(account.accountId, '21')
+  await mount(t, StoresPage, { account })
+  await act(async () => target.querySelector('[aria-label="전포점 선택"]').click())
+  await act(async () => target.querySelector('[aria-label="전포점 더보기"]').click())
+  for (const label of ['점포 삭제', '확인']) {
+    await act(async () => [...target.querySelectorAll('button')].find(b => b.textContent === label).click())
+  }
+  assert.equal(loads, 2)
+  assert.equal(getSelectedStoreId(account.accountId), null)
+  assert.equal(target.querySelector('[aria-label="전포점 열기"]'), null)
+  assert.ok(target.querySelector('[aria-label="광안리점 열기"]'))
+  assert.match(target.textContent, /총 1곳/)
+  assert.match(target.textContent, /열 점포를 선택해 주세요/)
+  assert.match(target.textContent, /점포를 찾을 수 없습니다/)
+})
+
 test('삭제할 수 없는 점포는 더보기를 숨기고 조회 후 삭제가 거절된 카드도 사유만 표시한다', async t => {
   const originalController = globalThis.AbortController
   globalThis.AbortController = window.AbortController
@@ -317,6 +367,27 @@ test('알림 저장으로 삭제 조건이 바뀌면 설정의 삭제 영역을 
     assert.equal(target.textContent.includes('점포 삭제'), deletable)
     assert.equal(target.querySelector('[name=name]').value, '편집 중')
   }
+})
+
+test('늦게 도착한 기본 정보 저장 응답이 알림 저장 후의 삭제 판정을 덮어쓰지 않는다', async t => {
+  const delayed = Promise.withResolvers()
+  const store = { id: 21, name: '전포점', deletable: true }
+  fakeStoreApi(t, (url, options) => {
+    if (url !== '/api/stores/21') return Response.json({ data: { seasons: [] } })
+    if (options.method === 'PUT') return delayed.promise
+    return Response.json({ data: { ...store, deletable: false } })
+  })
+  await signIn('owner', {})
+  const updated = t.mock.fn()
+  await mount(t, StoreSettingsPage, { account, storeId: '21', store, onStoreUpdated: updated })
+  await changeField('[name=name]', '새 이름')
+  await act(async () => target.querySelector('[name=name]').form.requestSubmit())
+  assert.match(target.textContent, /점포 삭제/)
+  await act(async () => target.querySelector('[name=dailySendAt]').form.requestSubmit())
+  assert.doesNotMatch(target.textContent, /점포 삭제/)
+  await act(async () => delayed.resolve(Response.json({ data: { ...store, name: '새 이름' } })))
+  assert.equal(updated.mock.calls[0].arguments[0].name, '새 이름')
+  assert.doesNotMatch(target.textContent, /점포 삭제/)
 })
 
 test('설정에서 삭제에 성공하면 해당 점포의 선택을 해제한다', async t => {

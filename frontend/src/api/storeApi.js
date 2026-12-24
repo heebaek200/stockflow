@@ -12,7 +12,9 @@ export function listStores({page = 0, size = 100, signal} = {}) {
 
 /** 로그인 세션으로 점포를 등록한다. */
 export function createStore(body) {
-    return requestWithSession(accessToken => request('/api/stores', {method: 'POST', body, accessToken}))
+    return requestWithSession(accessToken => request('/api/stores', {
+        method: 'POST', body, accessToken, parseJson: parseInventoryJson,
+    }))
 }
 
 /** 로그인 세션으로 소유 점포의 기본 정보를 조회한다. */
@@ -25,7 +27,7 @@ export function getStore(storeId, { signal } = {}) {
 /** 로그인 세션으로 점포명과 선택 상권 정보를 수정한다. */
 export function updateStore(storeId, body) {
     return requestWithSession(accessToken => request(`/api/stores/${encodeURIComponent(storeId)}`, {
-        method: 'PUT', body, accessToken,
+        method: 'PUT', body, accessToken, parseJson: parseInventoryJson,
     }))
 }
 
@@ -49,7 +51,7 @@ export function updateStockAlertSettings(storeId, {headerEnabled, emailEnabled, 
 export function getStoreOnboarding(storeId, {signal} = {}) {
     return requestWithSession((accessToken, requestSignal) => request(
         `/api/stores/${encodeURIComponent(storeId)}/onboarding`,
-        {accessToken, signal: requestSignal}
+        {accessToken, parseJson: parseInventoryJson, signal: requestSignal}
     ), {signal})
 }
 
@@ -57,7 +59,7 @@ export function getStoreOnboarding(storeId, {signal} = {}) {
 export function confirmStoreOnboardingStep(storeId, stepCode) {
     return requestWithSession(accessToken => request(
         `/api/stores/${encodeURIComponent(storeId)}/onboarding/${encodeURIComponent(stepCode)}/confirmation`,
-        {method: 'PUT', accessToken},
+        {method: 'PUT', accessToken, parseJson: parseInventoryJson},
     ))
 }
 
