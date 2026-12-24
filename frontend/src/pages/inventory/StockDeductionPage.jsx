@@ -131,7 +131,7 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
 
     const stock = !stockState.error && !stockState.pending && String(stockState.stock?.itemId) === itemId
         ? stockState.stock : undefined
-    const shortage = Boolean(stock && /^\d+$/.test(quantity) && BigInt(quantity) > BigInt(stock.quantity))
+    const shortage = !unknownSave && Boolean(stock && /^\d+$/.test(quantity) && BigInt(quantity) > BigInt(stock.quantity))
 
     function reset() {
         setQuantity('1')
@@ -337,6 +337,7 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
                     </select>
                 </label>
                 <BalancePreview stock={stock} quantity={quantity} label={title} disabled={inputLocked}
+                    unconfirmed={Boolean(unknownSave)}
                     error={stockState.error} onRefresh={() => setStockRefreshToken(value => value + 1)} />
                 <FormError error={stockState.error} />
                 <TextField label={title + ' 수량'} suffix={unitLabels[selectedItem?.baseUnit]} placeholder="수량 입력"

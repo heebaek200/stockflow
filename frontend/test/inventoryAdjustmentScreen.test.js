@@ -46,13 +46,15 @@ async function fill(input, value) {
   })
 }
 
-for (const mode of ['sale', 'issue']) {
-  test(`${mode} 응답 유실 후 화면을 다시 열어도 최초 키와 본문으로만 재확인한다`, async context => {
+for (const [mode, initial, quantity] of [
+  ['sale', 100, 10], ['sale', 10, 7], ['issue', 100, 10], ['issue', 10, 7],
+]) {
+  test(`${mode} ${initial}개 중 ${quantity}개 차감 후 응답 유실 시 예상 재고를 숨기고 최초 요청으로 재확인한다`, async context => {
     sessionStorage.clear()
     const token = Buffer.from(JSON.stringify({sid: crypto.randomUUID()})).toString('base64url')
     const requests = []
     const endpoint = mode === 'sale' ? '/sales' : '/issues'
-    const stock = {itemId: 7, quantity: 10, unit: 'EA', version: 1}
+    const stock = {itemId: 7, quantity: initial, unit: 'EA', version: 1}
     context.mock.method(globalThis, 'fetch', async (url, options = {}) => {
       if (url === '/api/auth/owners/login') return ok({accessToken: `test.${token}.test`, expiresIn: 900})
       if (url === '/api/auth/me') return ok(account)
@@ -63,7 +65,7 @@ for (const mode of ['sale', 'issue']) {
       if (path.endsWith('/stock')) return ok(stock)
       if (options.method === 'POST' && path.endsWith(endpoint)) {
         requests.push({key: options.headers['Idempotency-Key'], body: options.body})
-        if (requests.length === 1) Object.assign(stock, {quantity: 3, version: 2})
+        if (requests.length === 1) Object.assign(stock, {quantity: initial - quantity, version: 2})
         if (requests.length < 3) throw new TypeError('연결 끊김')
         return ok({id: 35, stock})
       }
@@ -76,8 +78,10 @@ for (const mode of ['sale', 'issue']) {
       React.createElement(StockDeductionPage, {key, account, storeId: '21', mode}))))
     const button = label => [...mountPoint.querySelectorAll('button')].find(node => node.textContent === label)
     const field = name => mountPoint.querySelector(`[name="${name}"]`)
+    const balance = () => [...mountPoint.querySelectorAll('.entry-balance strong')].map(node => node.textContent)
     await render('first')
-    await fill(field('quantity'), '7')
+    await fill(field('quantity'), String(quantity))
+    assert.deepEqual(balance(), [`${initial} 개`, `${initial - quantity} 개`])
     if (mode === 'sale') await fill(field('amount'), '14000')
     else await act(async () => field('loss').click())
     await clickButton(button(mode === 'sale' ? '판매 저장' : '출고 저장'))
@@ -85,15 +89,19 @@ for (const mode of ['sale', 'issue']) {
     assert.equal(requests.length, 1)
     assert.match(requests[0].key, /^[0-9a-f-]{36}$/)
     await render('restored')
-    assert.equal(field('quantity').value, '7')
+    assert.equal(field('quantity').value, String(quantity))
+    assert.deepEqual(balance(), [`${initial - quantity} 개`, '확인 필요'])
+    assert.doesNotMatch(mountPoint.textContent, /재고 부족|현재고보다 많은 수량/)
     assert.equal(field('itemId').disabled, true)
     assert.equal(field(mode === 'sale' ? 'amount' : 'loss').disabled, true)
     await clickButton(button('같은 요청 다시 확인'))
     assert.equal(field('quantity').disabled, true)
+    assert.deepEqual(balance(), [`${initial - quantity} 개`, '확인 필요'])
     await clickButton(button('같은 요청 다시 확인'))
     assert.deepEqual(requests, Array(3).fill(requests[0]))
     assert.equal(button('같은 요청 다시 확인'), undefined)
     assert.equal(field('quantity').disabled, false)
+    assert.deepEqual(balance(), [`${initial - quantity} 개`, `${initial - quantity - 1} 개`])
     await render('complete')
     assert.equal(field('quantity').value, '1')
     assert.equal(button('같은 요청 다시 확인'), undefined)
