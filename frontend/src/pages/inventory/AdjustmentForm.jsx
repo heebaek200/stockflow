@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
 import { unitLabels, formatAmount } from '../items/itemDisplay.js'
 import { deductionInput } from './inventoryEntry.js'
+import { AccessErrorNotice, EntitlementNotice } from "../AccessErrorPage.jsx";
 
 /** 상세 재조회에서 사라지는 취소 사유와 변경 응답의 재고를 해당 기록에만 표시한다. */
 export function RevisionResult({ reason, title, stocks, itemById }) {
@@ -25,13 +26,14 @@ export function RevisionResult({ reason, title, stocks, itemById }) {
 
 /** 권한이 있는 정정·취소만 펼쳐 입력하고, 조회나 저장이 실패하면 사유와 입력값을 유지한다. */
 export function AdjustmentForm({ title, summary = title, submitLabel = title, initialQuantity, initialAmount,
-    includeAmount = false, onSubmit, onRefresh, onBusyChange, unit, warning }) {
+    includeAmount = false, onSubmit, onRefresh, onBusyChange, unit, warning, account, }) {
     const [quantity, setQuantity] = useState(String(initialQuantity ?? ''))
     const [amount, setAmount] = useState(String(initialAmount ?? ''))
     const [reason, setReason] = useState('')
     const [pending, setPending] = useState(false)
     const [error, setError] = useState()
     const cancellation = initialQuantity === undefined
+    const writeDenied = ['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED'].includes(error?.code)
 
     async function run(refresh) {
         if (pending) return
@@ -59,20 +61,27 @@ export function AdjustmentForm({ title, summary = title, submitLabel = title, in
             <h4 className="sr-only">{title}</h4>
             {warning && <p className="text-danger">{warning}</p>}
             {!cancellation && <TextField label="정정 후 수량" suffix={unit} name="quantity" type="text" inputMode="numeric"
-                pattern="[0-9]*[1-9][0-9]*" required value={quantity}
+                pattern="[0-9]*[1-9][0-9]*" required disabled={pending || writeDenied} value={quantity}
                 onChange={event => setQuantity(event.target.value)} error={error?.fields?.quantity} />}
             {includeAmount && <TextField label="정정 후 실제 판매 금액" suffix="원" name="amount" type="text"
-                inputMode="numeric" pattern="[0-9]+" required value={amount}
+                inputMode="numeric" pattern="[0-9]+" required disabled={pending || writeDenied} value={amount}
                 onChange={event => setAmount(event.target.value)} error={error?.fields?.amount} />}
             <label className="grid gap-1 font-semibold">사유
                 <textarea name="reason" required minLength="1" maxLength="255" value={reason}
                     onChange={event => setReason(event.target.value)} aria-invalid={Boolean(error?.fields?.reason)}
+                    disabled={pending || writeDenied}
                     className="field font-normal" />
                 {error?.fields?.reason && <span className="font-normal text-danger">{error.fields.reason}</span>}
             </label>
-            <FormError error={error} />
+            {!writeDenied && <FormError error={error} />}
+            {error?.code === 'ENTITLEMENT_REQUIRED' && (
+                <EntitlementNotice account={account} error={error} />
+            )}
+            {error?.code === 'ACCESS_DENIED' && (
+                <AccessErrorNotice account={account} error={error} />
+            )}
             {error && onRefresh && <Button secondary onClick={() => run(true)}>최신 상태 다시 조회</Button>}
-            <Button type="submit" danger={cancellation} disabled={pending || !reason.trim()}>{pending ? '처리 중…' : submitLabel}</Button>
+            <Button type="submit" danger={cancellation} disabled={pending || writeDenied || !reason.trim()}>{pending ? '처리 중…' : submitLabel}</Button>
         </form>
     </details>
 }
