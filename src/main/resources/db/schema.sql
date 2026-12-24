@@ -209,6 +209,20 @@ CREATE TABLE stock_movement (
   , CONSTRAINT uq_stock_movement_stock_balance_id_balance_version UNIQUE (stock_balance_id, balance_version)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
+CREATE TABLE stock_deduction_request (
+    store_id         BIGINT      NOT NULL
+  , actor_type       VARCHAR(32) NOT NULL
+  , actor_account_id BIGINT      NOT NULL
+  , api_type         VARCHAR(16) NOT NULL
+  , request_key      VARCHAR(36) NOT NULL
+  , request_hash     BINARY(32)  NOT NULL
+  , movement_id      BIGINT      NULL
+  , response_body    JSON        NULL
+  , PRIMARY KEY (store_id, actor_type, actor_account_id, api_type, request_key)
+  , CONSTRAINT uq_stock_deduction_request_movement UNIQUE (movement_id)
+  , CONSTRAINT fk_stock_deduction_request_movement FOREIGN KEY (movement_id) REFERENCES stock_movement (id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
 CREATE TABLE item_reorder_setting (
     id                     BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY
   , item_id                BIGINT       NOT NULL

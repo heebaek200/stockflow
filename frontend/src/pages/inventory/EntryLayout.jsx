@@ -31,10 +31,10 @@ export function EntryCard({ title, icon, heading = title + ' 입력', tools, chi
 }
 
 /** 선택된 품목의 재고만 계산하고 실사는 실물 수량과의 차이를 부호와 함께 보여 준다. */
-export function BalancePreview({ stock, quantity, label, error, onRefresh, disabled }) {
+export function BalancePreview({ stock, quantity, label, error, onRefresh, disabled, unconfirmed = false }) {
     const count = label === '실사'
     const entered = /^\d+$/.test(quantity) ? BigInt(quantity) : null
-    const valid = stock && entered !== null && (count || entered > 0n) && entered <= 9223372036854775807n
+    const valid = !unconfirmed && stock && entered !== null && (count || entered > 0n) && entered <= 9223372036854775807n
     const unit = stock ? ' ' + (unitLabels[stock.unit] ?? stock.unit) : ''
     const result = valid ? (count ? entered - BigInt(stock.quantity) : BigInt(stock.quantity) - entered) : null
     const shortage = !count && result !== null && result < 0n
@@ -44,7 +44,7 @@ export function BalancePreview({ stock, quantity, label, error, onRefresh, disab
             <Icon name="arrow" />
             <div><span>{count ? '조정 수량' : label + ' 후'}</span>
                 <strong className={shortage ? 'text-danger' : ''}>
-                    {shortage ? '재고 부족' : (count && result !== null && result > 0n ? '+' : '') + formatAmount(result, unit)}
+                    {unconfirmed ? '확인 필요' : shortage ? '재고 부족' : (count && result !== null && result > 0n ? '+' : '') + formatAmount(result, unit)}
                 </strong>
             </div>
         </div>

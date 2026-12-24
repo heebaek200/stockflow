@@ -13,9 +13,11 @@ import com.stockflow.stockflow.inventory.dto.InventoryResponse;
 import com.stockflow.stockflow.inventory.dto.StockDeductionRequest;
 import com.stockflow.stockflow.inventory.dto.StockDeductionResponse;
 import com.stockflow.stockflow.inventory.entity.Item;
+import com.stockflow.stockflow.inventory.entity.StockDeductionAttempt.Key;
 import com.stockflow.stockflow.inventory.entity.StockMovement;
 import com.stockflow.stockflow.inventory.enums.MovementType;
 import com.stockflow.stockflow.inventory.repository.ItemRepository;
+import com.stockflow.stockflow.inventory.repository.StockDeductionAttemptRepository;
 import com.stockflow.stockflow.inventory.repository.StockMovementRepository;
 import jakarta.persistence.EntityManager;
 import java.util.Map;
@@ -42,6 +44,8 @@ public class StockDeductionService {
     private final StockChangeService changes;
     private final EntityManager entityManager;
     private final Clock clock;
+    private final StockDeductionAttemptRepository attempts;
+    private final StockAttemptService attemptService;
 
     /**
      * 판매 수량과 실제 금액을 기록하고 반영 직후 현재고를 반환한다.
@@ -50,10 +54,24 @@ public class StockDeductionService {
      * 같은 트랜잭션에서 현재고·버전·변동 이력을 저장한다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public StockDeductionResponse.Created createSale(AccountPrincipal principal, long storeId,
-                                                     StockDeductionRequest.Sale request) {
+    public StockDeductionResponse.Created createSale(
+            AccountPrincipal principal, long storeId, String requestKey,
+            StockDeductionRequest.Sale request) {
         authorization.require(principal, storeId, StoreAuthorization.Permission.STORE_WRITE);
 
+        // DTO에서 정규화한 판매 금액을 포함하여 동일 요청 여부를 판단한다.
+        return attemptService.execute(
+                attempts,
+                attemptKey(principal, storeId, "SALES", requestKey),
+                () -> request.itemId() + "|" + request.quantity() + "|" + request.amount(),
+                StockDeductionResponse.Created.class,
+                StockDeductionResponse.Created::id,
+                () -> saveSale(principal, storeId, request));
+    }
+
+    /** 최초 요청에 한해 판매 금액을 기록하고 현재고를 차감한다. */
+    private StockDeductionResponse.Created saveSale(
+            AccountPrincipal principal, long storeId, StockDeductionRequest.Sale request) {
         // 판매 시점의 제안 단가를 보존하기 위해 잠긴 품목에서 단가를 읽는다.
         Item item = lockActiveItem(storeId, request.itemId());
 
@@ -67,10 +85,24 @@ public class StockDeductionService {
 
     /** 소비 출고 또는 폐기·분실 출고를 기록하고 반영 직후 현재고를 반환한다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public StockDeductionResponse.Created createIssue(AccountPrincipal principal, long storeId,
-                                                      StockDeductionRequest.Issue request) {
+    public StockDeductionResponse.Created createIssue(
+            AccountPrincipal principal, long storeId, String requestKey,
+            StockDeductionRequest.Issue request) {
         authorization.require(principal, storeId, StoreAuthorization.Permission.STORE_WRITE);
 
+        // 소비 출고와 폐기·분실 출고를 구분하여 동일 요청 여부를 판단한다.
+        return attemptService.execute(
+                attempts,
+                attemptKey(principal, storeId, "ISSUES", requestKey),
+                () -> request.itemId() + "|" + request.quantity() + "|" + request.loss(),
+                StockDeductionResponse.Created.class,
+                StockDeductionResponse.Created::id,
+                () -> saveIssue(principal, storeId, request));
+    }
+
+    /** 최초 요청에 한해 출고를 기록하고 현재고를 차감한다. */
+    private StockDeductionResponse.Created saveIssue(
+            AccountPrincipal principal, long storeId, StockDeductionRequest.Issue request) {
         // 잠금을 기다리는 동안 자정이 지나더라도, 잠금 획득 이후의 시각으로 출고를 기록한다.
         lockActiveItem(storeId, request.itemId());
 
@@ -189,5 +221,12 @@ public class StockDeductionService {
                 original.getOccurredAt().atOffset(ZoneOffset.UTC),
                 original.getStockBalance().getItem().getId(),
                 quantity, amount, effectiveQuantity, effectiveAmount, cancelled);
+    }
+
+    /** 점포·작업자·API별로 요청 키를 구분하며 키 없는 기존 호출도 허용한다. */
+    private static Key attemptKey(AccountPrincipal principal, long storeId,
+                                  String apiType, String requestKey) {
+        return requestKey == null ? null
+                : new Key(storeId, principal.role().name(), principal.accountId(), apiType, requestKey);
     }
 }

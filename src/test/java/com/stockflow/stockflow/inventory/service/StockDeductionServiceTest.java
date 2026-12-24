@@ -7,6 +7,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.stockflow.stockflow.account.security.AccountPrincipal;
+import com.stockflow.stockflow.inventory.entity.StockDeductionAttempt.Key;
+import com.stockflow.stockflow.inventory.repository.StockDeductionAttemptRepository;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.service.StoreAuthorization;
 import com.stockflow.stockflow.inventory.dto.StockDeductionRequest;
@@ -15,6 +17,7 @@ import com.stockflow.stockflow.inventory.entity.StockBalance;
 import com.stockflow.stockflow.inventory.entity.StockMovement;
 import com.stockflow.stockflow.inventory.enums.MovementType;
 import com.stockflow.stockflow.inventory.repository.ItemRepository;
+import com.stockflow.stockflow.inventory.repository.StockDeductionAttemptRepository;
 import com.stockflow.stockflow.inventory.repository.StockMovementRepository;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -23,6 +26,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import tools.jackson.databind.json.JsonMapper;
 
 class StockDeductionServiceTest {
     private static final Instant BEFORE_KST_MIDNIGHT = Instant.parse("2026-12-08T14:59:59Z");
@@ -57,11 +61,12 @@ class StockDeductionServiceTest {
                 .thenReturn(movement);
 
         StockDeductionService service = new StockDeductionService(mock(StoreAuthorization.class), items,
-                mock(StockMovementRepository.class), changes, mock(EntityManager.class), clock);
+                mock(StockMovementRepository.class), changes, mock(EntityManager.class), clock,
+                mock(StockDeductionAttemptRepository.class), new StockAttemptService(JsonMapper.builder().build()));
         if (type == MovementType.SALE) {
-            service.createSale(principal, 2L, new StockDeductionRequest.Sale(3L, 1L, 0L));
+            service.createSale(principal, 2L, null, new StockDeductionRequest.Sale(3L, 1L, 0L));
         } else {
-            service.createIssue(principal, 2L,
+            service.createIssue(principal, 2L, null,
                     new StockDeductionRequest.Issue(3L, 1L, type == MovementType.OTHER_ISSUE));
         }
 
