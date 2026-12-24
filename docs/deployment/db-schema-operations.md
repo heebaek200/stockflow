@@ -75,3 +75,7 @@ MySQL 8.4의 결제사 CHECK 교체에는 테이블 복사가 필요합니다. �
 기존 시연·운영 DB는 점주 가입과 업무 쓰기를 중지하고, 계정 UUID가 없다면 [V014](../../src/main/resources/db/migration/V014__account_uuid.sql)를 먼저 적용한다. 이어서 [V015](../../src/main/resources/db/migration/V015__owner_withdrawal.sql)를 적용한 뒤 새 서버를 기동한다. V015는 점주 인증 버전 컬럼이 없으면 추가하고, 기존 점주 ID와 다음 ID 발급 번호를 `owner_identity`에 이전하며 업무 이력의 외래 키를 새 기준으로 연결한다.
 
 Hibernate로 만든 기존 공용 개발 DB는 V015가 사용하는 기존 외래 키의 이름을 실제 DB와 먼저 대조한다. 이름이 다르면 적용본의 `DROP FOREIGN KEY` 대상에 실제 이름을 사용한 뒤 실행한다. 신규 DB에는 초기 스키마와 공통 제약을 적용한다.
+
+V015 적용 전 대상 DB를 백업한다. `DELIMITER`를 처리하는 MySQL 클라이언트에서 `CREATE ROUTINE`·`ALTER ROUTINE`·`EXECUTE` 권한을 가진 마이그레이션 계정으로 SQL 파일을 실행한다. 오류가 나면 앱과 배치의 쓰기 중지를 유지한 채 오류 원인을 해결하고 같은 파일을 처음부터 다시 실행한다. 이미 옮긴 외래 키는 건너뛰고, 삭제 뒤 추가하지 못한 외래 키는 다시 만든다.
+
+재실행이 끝나면 `owner.id`의 외래 키 대상이 `owner_identity.id`인지, `owner_social_identity.owner_id`가 `owner.id`를 참조하는지, 스크립트의 업무 이력 외래 키가 모두 `owner_identity.id`를 참조하는지 확인한다. 점주 ID와 발급 순서까지 검증한 뒤 새 서버를 기동한다. 원인을 해결할 수 없으면 쓰기 중지를 유지하고 백업 복구 절차를 따른다.

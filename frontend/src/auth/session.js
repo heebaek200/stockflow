@@ -9,6 +9,9 @@ const channel = new BroadcastChannel(lockName)
 const listeners = new Set()
 const socialTabKey = 'stockflow.auth.social'
 const tabStorage = globalThis.sessionStorage
+const passwordChangeUnconfirmed = '비밀번호 변경 결과를 확인하지 못했습니다.'
+const passwordChangeSaved = '비밀번호는 변경되었지만 로그인 상태를 확인하지 못했습니다.'
+const passwordSignInHelp = ' 새 비밀번호로 로그인해 보세요. 새 비밀번호가 일치하지 않으면 기존 비밀번호를 확인해 주세요.'
 let initialization, socialNotice, sessionNotice
 let session, verification
 let snapshot = { status: 'anonymous', generation: undefined }
@@ -30,7 +33,10 @@ function synchronize(preserveSocialNotice = false, traceId) {
   const current = metadata()
   const same = current?.generation === snapshot.generation
   if (current?.status === 'ended') {
-    sessionNotice = current.endReason === 'expired' && snapshot.status !== 'anonymous'
+    sessionNotice = current.endReason === 'password-change'
+      ? { kind: 'uncertain', message: (current.passwordChange === 'saved' ? passwordChangeSaved : passwordChangeUnconfirmed)
+        + (current.passwordChange === 'saved' ? ' 새 비밀번호로 다시 로그인해 주세요.' : passwordSignInHelp), traceId }
+      : current.endReason === 'expired' && snapshot.status !== 'anonymous'
         ? { kind: 'expired', message: '인증이 만료되었습니다. 다시 로그인해 주세요.', traceId }
         : undefined
   }
@@ -45,7 +51,7 @@ function synchronize(preserveSocialNotice = false, traceId) {
     return current
   }
   const uncertain = current?.uncertain || current?.status === 'recoverable'
-  const error = current?.status === 'recoverable' ? recoveryRequired(traceId) : undefined
+  const error = current?.status === 'recoverable' ? recoveryRequired(traceId, current.passwordChange) : undefined
   if (!same || (current?.status === 'ended' && snapshot.status !== 'anonymous')
     || (uncertain && current.status !== 'ended'
       && (snapshot.status !== 'checking' || !!snapshot.error !== !!error || snapshot.recovery !== current.attempt))) {
@@ -73,8 +79,11 @@ function unauthenticated(error) {
   return error.status === 401 && error.code === 'UNAUTHENTICATED'
 }
 
-function recoveryRequired(traceId) {
-  return new ApiError(0, { code: 'AUTH_RECOVERY_REQUIRED', message: '인증 상태를 다시 확인해 주세요.', traceId })
+function recoveryRequired(traceId, passwordChange) {
+  const message = passwordChange
+    ? (passwordChange === 'saved' ? passwordChangeSaved : passwordChangeUnconfirmed) + ' 다시 확인을 눌러 로그인 상태를 확인해 주세요.'
+    : '인증 상태를 다시 확인해 주세요.'
+  return new ApiError(0, { code: 'AUTH_RECOVERY_REQUIRED', message, traceId })
 }
 
 function requireNoSocial(current = synchronize()) {
@@ -250,7 +259,7 @@ function refresh(generation, rejectedToken, observedVersion = metadata()?.versio
       return publish(data, current)
     } catch (error) {
       if (unauthenticated(error)) {
-        endLogin(current.generation, generation ? 'expired' : null, error.traceId)
+        endLogin(current.generation, current.passwordChange ? 'password-change' : generation ? 'expired' : null, error.traceId)
       }
       else if (metadata()?.generation === current.generation) {
         store({ ...current, status: 'recoverable', uncertain: true }, false, error.traceId)
@@ -314,27 +323,32 @@ export async function changeOwnerPassword(body) {
     const previous = requireGeneration(generation)
     const current = validSession() ?? beforeChange
     if (current?.generation !== generation) throw changed()
-    const pending = { ...previous, attempt: crypto.randomUUID(), status: 'rotating' }
+    const pending = { ...previous, attempt: crypto.randomUUID(), status: 'rotating', passwordChange: 'unconfirmed' }
     store(pending)
     try {
       await request('/api/auth/owners/me/password', { method: 'PUT', accessToken: current.accessToken, body })
     } catch (error) {
       if (error.status >= 400 && error.status < 500) store(previous)
-      else store({ ...pending, status: 'recoverable', uncertain: true }, false, error.traceId)
+      else {
+        store({ ...pending, status: 'recoverable', uncertain: true }, false, error.traceId)
+        throw recoveryRequired(error.traceId, pending.passwordChange)
+      }
       throw error
     }
 
+    const confirmed = { ...pending, passwordChange: 'saved' }
+    store(confirmed)
     try {
       const data = await refreshLogin()
       requireGeneration(generation)
       if (tokenSid(data?.accessToken) === previous.sid) throw recoveryRequired()
       return publish(data, pending)
     } catch (error) {
-      if (unauthenticated(error)) endLogin(generation, 'expired', error.traceId)
+      if (unauthenticated(error)) endLogin(generation, 'password-change', error.traceId)
       else if (metadata()?.generation === generation) {
-        store({ ...pending, status: 'recoverable', uncertain: true }, false, error.traceId)
+        store({ ...confirmed, status: 'recoverable', uncertain: true }, false, error.traceId)
       }
-      throw error
+      throw recoveryRequired(error.traceId, confirmed.passwordChange)
     }
   })
   await verifyAccount(active)

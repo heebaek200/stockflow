@@ -380,7 +380,7 @@
 
 이메일로 가입한 점주가 본인 계정을 탈퇴한다. 점주 액세스 토큰과 JSON 본문의 `currentPassword`가 필요하다. 운영 중인 점포가 남아 `409 OWNER_WITHDRAWAL_STORE_CONFIRMATION`을 받으면, 본인이 추가 확인한 뒤 `confirmStores: true`를 포함해 다시 요청한다.
 
-미만료 이용권은 `409 OWNER_WITHDRAWAL_ENTITLEMENT`, 처리 중인 결제·환불은 `409 BILLING_OPERATION_IN_PROGRESS`, 비밀번호 불일치는 `400 CURRENT_PASSWORD_INVALID`를 반환한다. 점원과 소셜 점주는 `403 ACCESS_DENIED`를 받는다. 성공 시 `204`와 갱신 쿠키를 만료시키는 `Set-Cookie`를 반환한다. 탈퇴한 계정과 소속 점원의 기존 액세스 토큰·갱신 토큰은 이후 요청에서 거절된다.
+미만료 이용권은 `409 OWNER_WITHDRAWAL_ENTITLEMENT`, 처리 중인 결제·환불은 `409 BILLING_OPERATION_IN_PROGRESS`, 비밀번호 불일치는 `400 CURRENT_PASSWORD_INVALID`를 반환한다. 점주 비밀번호 변경과 탈퇴의 확인 실패를 합산해 15분 안에 5번 실패하면 `429 OWNER_PASSWORD_ATTEMPTS_EXCEEDED`를 반환한다. 점원과 소셜 점주는 `403 ACCESS_DENIED`를 받는다. 성공 시 `204`와 갱신 쿠키를 만료시키는 `Set-Cookie`를 반환한다. 탈퇴한 계정과 소속 점원의 기존 액세스 토큰·갱신 토큰은 이후 요청에서 거절된다.
 
 ---
 
@@ -4503,6 +4503,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | `INVALID_CREDENTIALS` | 401 · 로그인 정보를 확인해 주세요. |
 | `STAFF_LOGIN_ID_DUPLICATE` | 409 · 이미 사용 중인 점원 로그인 ID입니다. |
 | `CURRENT_PASSWORD_INVALID` | 400 · 현재 비밀번호를 확인해 주세요. |
+| `OWNER_PASSWORD_ATTEMPTS_EXCEEDED` | 429 · 현재 비밀번호 확인에 여러 번 실패했습니다. 15분 뒤 다시 시도해 주세요. |
 | `INITIAL_STOCK_ALREADY_STARTED` | 409 · 이미 재고 기록이 있습니다. 실사로 수량을 확인해 주세요. |
 | `INSUFFICIENT_STOCK` | 409 · 현재고가 부족합니다. |
 | `STOCKTAKE_STALE` | 409 · 실사 중 재고가 변경되었습니다. 수량을 다시 확인해 주세요. |

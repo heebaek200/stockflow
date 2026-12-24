@@ -49,11 +49,13 @@ public class AccountService {
     private final LoginSessions sessions;
     private final EntitlementAccessService entitlementAccess;
     private final Clock clock;
+    private final OwnerPasswordAttempts passwordAttempts;
     private final String dummyHash;
 
     public AccountService(OwnerRepository owners, StaffRepository staff, EntityManager entities,
             PasswordEncoder passwords, EmailVerification verification, TransactionTemplate transactions,
-            LoginSessions sessions, EntitlementAccessService entitlementAccess, Clock clock) {
+            LoginSessions sessions, EntitlementAccessService entitlementAccess, Clock clock,
+            OwnerPasswordAttempts passwordAttempts) {
         this.owners = owners;
         this.staff = staff;
         this.entities = entities;
@@ -63,6 +65,7 @@ public class AccountService {
         this.sessions = sessions;
         this.entitlementAccess = entitlementAccess;
         this.clock = clock;
+        this.passwordAttempts = passwordAttempts;
         this.dummyHash = passwords.encode(java.util.UUID.randomUUID().toString());
     }
 
@@ -181,9 +184,13 @@ public class AccountService {
         if (!sessions.matchesOwnerVersion(principal, owner.getAccountUuid(), owner.getAuthVersion())) {
             throw new BusinessException(ErrorCode.UNAUTHENTICATED);
         }
+        // 두 작업은 같은 점주 행을 잠근 뒤 확인하므로 여러 서버에서도 시도 순서가 유지된다.
+        String uuid = owner.getAccountUuid();
+        passwordAttempts.requireAvailable(uuid);
         if (exceedsPasswordLimit(currentPassword) || !passwords.matches(currentPassword, owner.getPasswordHash())) {
-            throw new BusinessException(ErrorCode.CURRENT_PASSWORD_INVALID);
+            passwordAttempts.reject(uuid);
         }
+        passwordAttempts.clear(uuid);
     }
 
     private Owner ownerForUpdate(AccountPrincipal principal) {

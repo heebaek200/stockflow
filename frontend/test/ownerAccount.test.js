@@ -18,14 +18,15 @@ const { createRoot } = await import('react-dom/client')
 const vite = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
 test.after(async () => { await vite.close(); window.close() })
 const { App } = await vite.ssrLoadModule('/src/app/App.jsx')
-const { signIn } = await vite.ssrLoadModule('/src/auth/session.js')
+const { signIn, subscribeSession, getSessionSnapshot } = await vite.ssrLoadModule('/src/auth/session.js')
 const target = document.getElementById('root')
 const profile = () => target.querySelector('header .account-menu')
 const summary = () => target.querySelector('.account-identity')
 const noContent = () => new Response(null, { status: 204 })
 const success = data => Response.json({ data })
 
-async function renderAccount(context, { canChangePassword = true, pathname = '/account', readAccount = success, handle }) {
+async function renderAccount(context, { canChangePassword = true, pathname = '/account', readAccount = success,
+  refreshSession = token => token(), handle }) {
   let displayName = '기존 점주'
   let sid = crypto.randomUUID()
   const token = () => {
@@ -36,7 +37,8 @@ async function renderAccount(context, { canChangePassword = true, pathname = '/a
   context.mock.method(globalThis, 'fetch', async (url, options) => {
     requests.push(url)
     const body = options.body ? JSON.parse(options.body) : undefined
-    if (url === '/api/auth/owners/login' || url === '/api/auth/refresh') return token()
+    if (url === '/api/auth/owners/login') return token()
+    if (url === '/api/auth/refresh') return refreshSession(token)
     if (url === '/api/auth/me') return readAccount({ accountId: 1, displayName, role: 'OWNER',
       ownerContext: { activeStoreIds: [], canChangePassword } })
     if (url === '/api/notifications' || url.startsWith('/api/notifications?')) {
@@ -227,6 +229,59 @@ test('현재 비밀번호 오류가 나면 기존 로그인을 유지하고 새 
   assert.equal(location.pathname, '/account/password')
   assert.ok(profile())
   assert.match(target.querySelector('main').textContent, /현재 비밀번호가 일치하지 않습니다/)
+})
+
+test('비밀번호 변경 응답을 받지 못하면 재시도 대신 결과와 로그인 방법을 안내한다', async context => {
+  let changes = 0
+  const { requests } = await renderAccount(context, { pathname: '/account/password',
+    refreshSession: () => Response.json({ code: 'UNAUTHENTICATED', message: '로그인이 필요합니다.' }, { status: 401 }),
+    handle(url) {
+      assert.equal(url, '/api/auth/owners/me/password')
+      changes++
+      throw new TypeError('Failed to fetch')
+    },
+  })
+  await fill('currentPassword', 'old-password')
+  await fill('newPassword', 'new-password')
+  await click('비밀번호 변경')
+  assert.match(target.textContent, /비밀번호 변경 결과를 확인하지 못했습니다/)
+
+  const signedOut = Promise.withResolvers()
+  const unsubscribe = subscribeSession(() => {
+    if (getSessionSnapshot().status === 'anonymous') signedOut.resolve()
+  })
+  context.after(unsubscribe)
+  await click('다시 확인')
+  await act(async () => {
+    const { setTimeout } = await import('node:timers/promises')
+    const timeout = new AbortController()
+    try {
+      await Promise.race([signedOut.promise, setTimeout(3000, undefined, { signal: timeout.signal })
+        .then(() => assert.fail('로그인 확인이 완료되지 않았습니다.'))])
+    } finally {
+      timeout.abort()
+    }
+  })
+  assert.equal(location.pathname, '/login')
+  assert.match(target.textContent, /새 비밀번호로 로그인해 보세요/)
+  assert.equal(changes, 1)
+  assert.equal(requests.filter(url => url === '/api/auth/refresh').length, 1)
+})
+
+test('비밀번호 변경이 확정된 뒤 새 세션을 확인할 수 없으면 새 비밀번호로 로그인을 안내한다', async context => {
+  await renderAccount(context, { pathname: '/account/password',
+    refreshSession: () => Response.json({ code: 'UNAUTHENTICATED', message: '로그인이 필요합니다.' }, { status: 401 }),
+    handle(url) {
+      assert.equal(url, '/api/auth/owners/me/password')
+      return noContent()
+    },
+  })
+  await fill('currentPassword', 'old-password')
+  await fill('newPassword', 'new-password')
+  await click('비밀번호 변경')
+  assert.equal(location.pathname, '/login')
+  assert.match(target.textContent, /비밀번호는 변경되었지만 로그인 상태를 확인하지 못했습니다/)
+  assert.match(target.textContent, /새 비밀번호로 다시 로그인해 주세요/)
 })
 
 test('소셜 점주의 비밀번호 변경 화면을 직접 열어도 변경 폼을 표시하지 않는다', async context => {

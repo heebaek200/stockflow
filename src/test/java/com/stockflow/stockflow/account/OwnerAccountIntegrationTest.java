@@ -22,9 +22,11 @@ import com.stockflow.stockflow.account.service.TestMailbox;
 import jakarta.servlet.http.Cookie;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
@@ -56,6 +58,7 @@ class OwnerAccountIntegrationTest {
     @Autowired AccessTokens tokens;
     @Autowired AuthSettings settings;
     @Autowired JdbcTemplate jdbc;
+    @Autowired StringRedisTemplate redis;
     @Autowired EmailVerification verification;
     @Autowired TestMailbox mailbox;
 
@@ -127,6 +130,47 @@ class OwnerAccountIntegrationTest {
         login(email, newPassword).andExpect(status().isOk());
         login(email, oldPassword).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+    }
+
+    @Test
+    void sharesPasswordAttemptLimitAcrossDevicesAndEndpointsAndResetsAfterSuccessOrExpiry() throws Exception {
+        String email = email();
+        String password = UUID.randomUUID().toString();
+        Owner owner = directOwner(email, password);
+        String access = loginAccess(email, password);
+        String secondDevice = loginAccess(email, password);
+        String wrong = UUID.randomUUID().toString();
+        String replacement = UUID.randomUUID().toString();
+        var wrongPasswordChange = Map.of("currentPassword", wrong, "newPassword", replacement);
+        String attemptKey = "auth:owner:password-attempts:" + owner.getAccountUuid();
+
+        for (int i = 0; i < 4; i++) {
+            change(PASSWORD, access, wrongPasswordChange).andExpect(status().isBadRequest());
+        }
+        // 비밀번호가 맞으면 후속 입력 검증이 실패해도 비밀번호 실패 기록은 사라진다.
+        change(PASSWORD, secondDevice, Map.of("currentPassword", password, "newPassword", password))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].code").value("INVALID_VALUE"));
+        assertThat(redis.hasKey(attemptKey)).isFalse();
+
+        for (int i = 0; i < 4; i++) {
+            change(PASSWORD, access, wrongPasswordChange).andExpect(status().isBadRequest());
+        }
+        withdraw(secondDevice, wrong, false).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("OWNER_PASSWORD_ATTEMPTS_EXCEEDED"));
+        assertThat(redis.getExpire(attemptKey, TimeUnit.SECONDS)).isBetween(1L, 900L);
+
+        change(PASSWORD, secondDevice, Map.of("currentPassword", password, "newPassword", replacement))
+                .andExpect(status().isTooManyRequests());
+        withdraw(access, password, false).andExpect(status().isTooManyRequests());
+        login(email, password).andExpect(status().isOk());
+        String otherEmail = email();
+        directOwner(otherEmail, password);
+        withdraw(loginAccess(otherEmail, password), password, false).andExpect(status().isNoContent());
+
+        assertThat(redis.expire(attemptKey, java.time.Duration.ZERO)).isTrue();
+        change(PASSWORD, secondDevice, Map.of("currentPassword", password, "newPassword", replacement))
+                .andExpect(status().isNoContent());
+        login(email, replacement).andExpect(status().isOk());
     }
 
     @Test

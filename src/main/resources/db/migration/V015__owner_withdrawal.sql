@@ -1,4 +1,4 @@
--- 적용 중에는 계정·업무 쓰기를 중지한다. 기존 점주 ID와 다음 발급 번호를 유지한다.
+-- 첫 적용과 재실행 모두 앱과 배치의 DB 쓰기를 중지한 상태에서 mysql 클라이언트로 실행한다.
 SET @owner_auth_version_ddl = IF(EXISTS (
     SELECT 1 FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'owner' AND COLUMN_NAME = 'auth_version'
@@ -7,93 +7,116 @@ PREPARE owner_auth_version_ddl FROM @owner_auth_version_ddl;
 EXECUTE owner_auth_version_ddl;
 DEALLOCATE PREPARE owner_auth_version_ddl;
 
-SET @next_owner_id = (SELECT AUTO_INCREMENT FROM information_schema.TABLES
-                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'owner');
-
-CREATE TABLE owner_identity (
+CREATE TABLE IF NOT EXISTS owner_identity (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
-INSERT INTO owner_identity (id) SELECT id FROM owner;
-SET @owner_identity_sequence = CONCAT('ALTER TABLE owner_identity AUTO_INCREMENT = ', @next_owner_id);
+INSERT INTO owner_identity (id)
+SELECT o.id FROM owner o LEFT JOIN owner_identity i ON i.id = o.id WHERE i.id IS NULL;
+
+-- 기존 owner가 AUTO_INCREMENT를 가진 단계에서만 종전의 다음 발급 번호를 이전한다.
+-- 재실행 때 owner_identity의 번호가 뒤로 가지 않도록 현재 값도 비교한다.
+SET @v015_stats_expiry = @@SESSION.information_schema_stats_expiry;
+SET SESSION information_schema_stats_expiry = 0;
+SET @next_owner_id = (SELECT AUTO_INCREMENT FROM information_schema.TABLES
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'owner');
+SET @next_identity_id = (SELECT AUTO_INCREMENT FROM information_schema.TABLES
+                        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'owner_identity');
+SET SESSION information_schema_stats_expiry = @v015_stats_expiry;
+SET @owner_identity_sequence = IF(@next_owner_id > @next_identity_id,
+    CONCAT('ALTER TABLE owner_identity AUTO_INCREMENT = ', @next_owner_id), 'DO 0');
 PREPARE owner_identity_sequence FROM @owner_identity_sequence;
 EXECUTE owner_identity_sequence;
 DEALLOCATE PREPARE owner_identity_sequence;
 
-ALTER TABLE staff DROP FOREIGN KEY fk_staff_owner_id;
-ALTER TABLE staff
-  ADD CONSTRAINT fk_staff_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id);
+DROP PROCEDURE IF EXISTS stockflow_v015_move_owner_fk;
+DELIMITER $$
+CREATE PROCEDURE stockflow_v015_move_owner_fk(
+    IN child_table VARCHAR(64), IN fk_name VARCHAR(64), IN child_column VARCHAR(64)
+)
+BEGIN
+    DECLARE current_parent VARCHAR(64);
+    DECLARE unexpected_fk VARCHAR(128);
 
-ALTER TABLE store DROP FOREIGN KEY fk_store_owner_id;
-ALTER TABLE store
-  ADD CONSTRAINT fk_store_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id);
+    SELECT MAX(REFERENCED_TABLE_NAME) INTO current_parent
+      FROM information_schema.KEY_COLUMN_USAGE
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = child_table
+        AND CONSTRAINT_NAME = fk_name AND COLUMN_NAME = child_column;
 
-ALTER TABLE staff_assignment_event DROP FOREIGN KEY fk_staff_assignment_event_actor_owner_id;
-ALTER TABLE staff_assignment_event
-  ADD CONSTRAINT fk_staff_assignment_event_actor_owner_id FOREIGN KEY (actor_owner_id) REFERENCES owner_identity (id);
+    IF EXISTS (
+        SELECT 1 FROM information_schema.KEY_COLUMN_USAGE
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = child_table
+          AND COLUMN_NAME = child_column AND REFERENCED_TABLE_NAME IS NOT NULL
+          AND CONSTRAINT_NAME <> fk_name
+    ) OR (current_parent IS NOT NULL AND current_parent NOT IN ('owner', 'owner_identity')) THEN
+        SET unexpected_fk = CONCAT('V015: unexpected foreign key on ', child_table, '.', child_column);
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = unexpected_fk;
+    END IF;
 
-ALTER TABLE supplier DROP FOREIGN KEY fk_supplier_owner_id;
-ALTER TABLE supplier
-  ADD CONSTRAINT fk_supplier_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id);
+    IF current_parent = 'owner' THEN
+        SET @v015_fk_ddl = CONCAT('ALTER TABLE `', child_table, '` DROP FOREIGN KEY `', fk_name, '`');
+        PREPARE v015_fk_ddl FROM @v015_fk_ddl;
+        EXECUTE v015_fk_ddl;
+        DEALLOCATE PREPARE v015_fk_ddl;
+        SET current_parent = NULL;
+    END IF;
+    IF current_parent IS NULL THEN
+        SET @v015_fk_ddl = CONCAT('ALTER TABLE `', child_table, '` ADD CONSTRAINT `', fk_name,
+            '` FOREIGN KEY (`', child_column, '`) REFERENCES owner_identity (id)');
+        PREPARE v015_fk_ddl FROM @v015_fk_ddl;
+        EXECUTE v015_fk_ddl;
+        DEALLOCATE PREPARE v015_fk_ddl;
+    END IF;
+END$$
+DELIMITER ;
 
-ALTER TABLE stock_receipt DROP FOREIGN KEY fk_stock_receipt_actor_owner_id;
-ALTER TABLE stock_receipt
-  ADD CONSTRAINT fk_stock_receipt_actor_owner_id FOREIGN KEY (actor_owner_id) REFERENCES owner_identity (id);
+CALL stockflow_v015_move_owner_fk('staff', 'fk_staff_owner_id', 'owner_id');
+CALL stockflow_v015_move_owner_fk('store', 'fk_store_owner_id', 'owner_id');
+CALL stockflow_v015_move_owner_fk('staff_assignment_event', 'fk_staff_assignment_event_actor_owner_id', 'actor_owner_id');
+CALL stockflow_v015_move_owner_fk('supplier', 'fk_supplier_owner_id', 'owner_id');
+CALL stockflow_v015_move_owner_fk('stock_receipt', 'fk_stock_receipt_actor_owner_id', 'actor_owner_id');
+CALL stockflow_v015_move_owner_fk('stocktake', 'fk_stocktake_actor_owner_id', 'actor_owner_id');
+CALL stockflow_v015_move_owner_fk('stock_movement', 'fk_stock_movement_actor_owner_id', 'actor_owner_id');
+CALL stockflow_v015_move_owner_fk('payment', 'fk_payment_owner_id', 'owner_id');
+CALL stockflow_v015_move_owner_fk('entitlement', 'fk_entitlement_owner_id', 'owner_id');
+CALL stockflow_v015_move_owner_fk('notification', 'fk_notification_owner_id', 'owner_id');
+CALL stockflow_v015_move_owner_fk('owner_post', 'fk_owner_post_owner_id', 'owner_id');
+CALL stockflow_v015_move_owner_fk('owner_post_comment', 'fk_owner_post_comment_owner_id', 'owner_id');
+CALL stockflow_v015_move_owner_fk('handover_post', 'fk_handover_post_owner', 'author_owner_id');
+CALL stockflow_v015_move_owner_fk('handover_post', 'fk_handover_post_deleted_by_owner', 'deleted_by_owner_id');
+CALL stockflow_v015_move_owner_fk('handover_post_comment', 'fk_handover_comment_owner', 'author_owner_id');
+CALL stockflow_v015_move_owner_fk('handover_post_comment', 'fk_handover_comment_deleted_by_owner', 'deleted_by_owner_id');
+DROP PROCEDURE stockflow_v015_move_owner_fk;
 
-ALTER TABLE stocktake DROP FOREIGN KEY fk_stocktake_actor_owner_id;
-ALTER TABLE stocktake
-  ADD CONSTRAINT fk_stocktake_actor_owner_id FOREIGN KEY (actor_owner_id) REFERENCES owner_identity (id);
+-- 제거와 복구 사이에 끊겨도 다음 실행에서 존재 여부를 각각 확인한다.
+SET @social_fk_exists = EXISTS (
+    SELECT 1 FROM information_schema.KEY_COLUMN_USAGE
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'owner_social_identity'
+      AND CONSTRAINT_NAME = 'fk_owner_social_identity_owner_id' AND REFERENCED_TABLE_NAME = 'owner'
+);
+SET @v015_drop_social_fk = IF(@next_owner_id IS NOT NULL AND @social_fk_exists,
+    'ALTER TABLE owner_social_identity DROP FOREIGN KEY fk_owner_social_identity_owner_id', 'DO 0');
+PREPARE v015_drop_social_fk FROM @v015_drop_social_fk;
+EXECUTE v015_drop_social_fk;
+DEALLOCATE PREPARE v015_drop_social_fk;
 
-ALTER TABLE stock_movement DROP FOREIGN KEY fk_stock_movement_actor_owner_id;
-ALTER TABLE stock_movement
-  ADD CONSTRAINT fk_stock_movement_actor_owner_id FOREIGN KEY (actor_owner_id) REFERENCES owner_identity (id);
+SET @v015_owner_identity_fk = IF(EXISTS (
+    SELECT 1 FROM information_schema.KEY_COLUMN_USAGE
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'owner'
+      AND CONSTRAINT_NAME = 'fk_owner_identity' AND REFERENCED_TABLE_NAME = 'owner_identity'
+), 'DO 0', 'ALTER TABLE owner MODIFY COLUMN id BIGINT NOT NULL,
+              ADD CONSTRAINT fk_owner_identity FOREIGN KEY (id) REFERENCES owner_identity (id)');
+PREPARE v015_owner_identity_fk FROM @v015_owner_identity_fk;
+EXECUTE v015_owner_identity_fk;
+DEALLOCATE PREPARE v015_owner_identity_fk;
 
-ALTER TABLE payment DROP FOREIGN KEY fk_payment_owner_id;
-ALTER TABLE payment
-  ADD CONSTRAINT fk_payment_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id);
+SET @v015_restore_social_fk = IF(@social_fk_exists AND @next_owner_id IS NULL, 'DO 0',
+    'ALTER TABLE owner_social_identity ADD CONSTRAINT fk_owner_social_identity_owner_id FOREIGN KEY (owner_id) REFERENCES owner (id)');
+PREPARE v015_restore_social_fk FROM @v015_restore_social_fk;
+EXECUTE v015_restore_social_fk;
+DEALLOCATE PREPARE v015_restore_social_fk;
 
-ALTER TABLE entitlement DROP FOREIGN KEY fk_entitlement_owner_id;
-ALTER TABLE entitlement
-  ADD CONSTRAINT fk_entitlement_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id);
-
-ALTER TABLE notification DROP FOREIGN KEY fk_notification_owner_id;
-ALTER TABLE notification
-  ADD CONSTRAINT fk_notification_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id);
-
-ALTER TABLE owner_post DROP FOREIGN KEY fk_owner_post_owner_id;
-ALTER TABLE owner_post
-  ADD CONSTRAINT fk_owner_post_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id);
-
-ALTER TABLE owner_post_comment DROP FOREIGN KEY fk_owner_post_comment_owner_id;
-ALTER TABLE owner_post_comment
-  ADD CONSTRAINT fk_owner_post_comment_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id);
-
-ALTER TABLE handover_post DROP FOREIGN KEY fk_handover_post_owner;
-ALTER TABLE handover_post
-  ADD CONSTRAINT fk_handover_post_owner FOREIGN KEY (author_owner_id) REFERENCES owner_identity (id);
-
-ALTER TABLE handover_post DROP FOREIGN KEY fk_handover_post_deleted_by_owner;
-ALTER TABLE handover_post
-  ADD CONSTRAINT fk_handover_post_deleted_by_owner FOREIGN KEY (deleted_by_owner_id) REFERENCES owner_identity (id);
-
-ALTER TABLE handover_post_comment DROP FOREIGN KEY fk_handover_comment_owner;
-ALTER TABLE handover_post_comment
-  ADD CONSTRAINT fk_handover_comment_owner FOREIGN KEY (author_owner_id) REFERENCES owner_identity (id);
-
-ALTER TABLE handover_post_comment DROP FOREIGN KEY fk_handover_comment_deleted_by_owner;
-ALTER TABLE handover_post_comment
-  ADD CONSTRAINT fk_handover_comment_deleted_by_owner FOREIGN KEY (deleted_by_owner_id) REFERENCES owner_identity (id);
-
-ALTER TABLE owner_social_identity DROP FOREIGN KEY fk_owner_social_identity_owner_id;
-
-ALTER TABLE owner
-  MODIFY COLUMN id BIGINT NOT NULL,
-  ADD CONSTRAINT fk_owner_identity FOREIGN KEY (id) REFERENCES owner_identity (id);
-
-ALTER TABLE owner_social_identity
-  ADD CONSTRAINT fk_owner_social_identity_owner_id FOREIGN KEY (owner_id) REFERENCES owner (id);
-
-CREATE TABLE owner_withdrawal (
+CREATE TABLE IF NOT EXISTS owner_withdrawal (
     owner_id BIGINT NOT NULL PRIMARY KEY,
     email VARCHAR(254) NOT NULL,
     display_name VARCHAR(100) NOT NULL,
