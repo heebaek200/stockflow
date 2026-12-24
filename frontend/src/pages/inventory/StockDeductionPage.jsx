@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { cancelSale, correctSale, createIssue, createSale, getItemStock, getSale, listItems, listSales } from '../../api/inventoryApi.js'
+import { cancelSale, checkSaleQuantity, correctSale, createIssue, createSale, getItemStock, getSale, listItems, listSales } from '../../api/inventoryApi.js'
 import { createLatestRequest } from '../../async/createLatestRequest.js'
+import { captureRequestScope } from '../../auth/requestScope.js'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { Button } from '../../components/ui/Button.jsx'
@@ -133,7 +134,8 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
 
     const stock = !stockState.error && !stockState.pending && String(stockState.stock?.itemId) === itemId
         ? stockState.stock : undefined
-    const shortage = !unknownSave && Boolean(stock && /^\d+$/.test(quantity) && BigInt(quantity) > BigInt(stock.quantity))
+    const emptyStock = !unknownSave && Boolean(stock && BigInt(stock.quantity) === 0n)
+    const shortage = !unknownSave && !emptyStock && Boolean(stock && /^\d+$/.test(quantity) && BigInt(quantity) > BigInt(stock.quantity))
 
     function reset() {
         setQuantity('1')
@@ -146,16 +148,82 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
     /** 확인한 수량과 금액을 그대로 전송하고, 거절된 입력은 다음 시도를 위해 유지한다. */
     async function submit(event) {
         event.preventDefault()
-        if (!canRecord || save.pending || unknownSave || !selectedItem || !stock || shortage) return
+        if (!canRecord || save.pending || unknownSave || !selectedItem || !stock || emptyStock || shortage) return
         setSavedMessage('')
         const input = save.validate(() => deductionInput(quantity, isSale ? amount : undefined))
         if (!input) return
-        const accepted = await confirm(title, [
+        const current = BigInt(stock.quantity)
+        const deducted = BigInt(input.quantity)
+        const remaining = current - deducted
+        const summary = [
             [selectedItem.name, formatAmount(input.quantity, stock.unit)],
             isSale ? ['실제 판매 금액', formatAmount(input.amount ?? 0, '원')] : ['출고 구분', loss ? '폐기·분실' : '소비'],
-            ['저장 후 예상 재고', formatAmount(BigInt(stock.quantity) - BigInt(input.quantity), stock.unit)],
-        ])
-        if (!accepted) return
+            ['저장 후 예상 재고', formatAmount(remaining, stock.unit)],
+        ]
+        const options = {}
+
+        if (isSale && stock.unit === 'EA' && deducted >= 10n) {
+            const isCurrent = captureRequestScope()
+
+            const result = await save.run(async () => {
+                try {
+                    return await checkSaleQuantity(storeId, {
+                        itemId,
+                        quantity: input.quantity,
+                    })
+                } catch (error) {
+                    if (!isCurrent() || error?.code === 'REQUEST_ABORTED') return
+
+                    if (['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED'].includes(error?.code)) {
+                        setWriteDenied(error)
+                        return
+                    }
+
+                    if (error?.status === 0 || error?.status >= 500
+                        || error?.code === 'INVALID_RESPONSE') {
+                        return {unavailable: true}
+                    }
+
+                    throw error
+                }
+            })
+
+            if (!result || !isCurrent() || itemIdRef.current !== itemId) return
+
+            if (result.unavailable) {
+                options.warning = '평소 판매량을 비교할 수 없습니다. 입력한 수량을 확인해 주세요.'
+            } else if (result.warning) {
+                options.warning = '평소보다 많은 판매 수량이 입력되었습니다. 입력한 수량이 맞는지 확인해 주세요.'
+                options.cancelLabel = '수량 수정'
+                options.confirmLabel = '그대로 저장'
+
+                if (isOwner) {
+                    const median = Number(result.medianQuantity).toLocaleString('ko-KR', {
+                        maximumFractionDigits: 1,
+                    })
+
+                    summary.push(
+                        ['평소 판매량', `${median}개`],
+                        ['평소 대비', `${result.multiple}배`],
+                    )
+                }
+            }
+        }
+
+        if (!isSale && loss && deducted * 2n >= current) {
+            const rate = Number((deducted * 1000n + current / 2n) / current) / 10
+            summary.push(
+                ['현재고', formatAmount(current, stock.unit)],
+                ['재고 감소율', rate + '%'],
+            )
+            options.warning = remaining === 0n
+                ? '현재고가 모두 소진됩니다. 입력한 수량이 맞는지 확인해 주세요.'
+                : '현재고의 상당량을 폐기·분실 처리합니다.'
+            options.cancelLabel = '수량 수정'
+            options.confirmLabel = '그대로 저장'
+        }
+
+        if (!await confirm(title, summary, options)) return
         const body = isSale
             ? { itemId, ...input }
             : { itemId, quantity: input.quantity, loss }
@@ -348,9 +416,24 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
                         </option>)}
                     </select>
                 </label>
-                <BalancePreview stock={stock} quantity={quantity} label={title} disabled={inputLocked}
-                    unconfirmed={Boolean(unknownSave)}
-                    error={stockState.error} onRefresh={() => setStockRefreshToken(value => value + 1)} />
+                {emptyStock ? (
+                    <div className="grid gap-2" role="alert">
+                        <strong className="text-danger">현재고가 없습니다.</strong>
+                        <p className="text-sm text-muted">
+                            재고가 0이므로 {title}할 수 없습니다.
+                            입고 기록이 누락됐다면 실입고를 등록하고,
+                            실제 수량과 기록이 다르면 재고 실사를 진행해 주세요.
+                        </p>
+                        <Button secondary disabled={inputLocked}
+                            onClick={() => setStockRefreshToken(value => value + 1)}>
+                            현재고 다시 조회
+                        </Button>
+                    </div>
+                ) : (
+                    <BalancePreview stock={stock} quantity={quantity} label={title} disabled={inputLocked}
+                        unconfirmed={Boolean(unknownSave)}
+                        error={stockState.error} onRefresh={() => setStockRefreshToken(value => value + 1)} />
+                )}
                 <FormError error={stockState.error} />
                 <TextField label={title + ' 수량'} suffix={unitLabels[selectedItem?.baseUnit]} placeholder="수량 입력"
                     name="quantity" type="text" inputMode="numeric" pattern="[0-9]+" required error={save.error?.fields?.quantity}
@@ -377,10 +460,10 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
                     </label>
                     <p className="entry-hint">체크하지 않으면 소비 출고로 기록합니다.</p>
                 </div>}
-                {save.error?.code === 'INSUFFICIENT_STOCK' && !shortage &&
+                {save.error?.code === 'INSUFFICIENT_STOCK' && !shortage && !emptyStock &&
                     <Button secondary disabled={stockState.pending} onClick={() => setStockRefreshToken(value => value + 1)}>현재고 다시 조회</Button>}
                 {canRecord && !unknownSave && <EntryActions title={title} onReset={reset} pending={save.pending}
-                    disabled={!selectedItem || !stock || shortage || !quantity} />}
+                    disabled={!selectedItem || !stock || emptyStock || shortage || !quantity} />}
             </form>}
         </EntryCard>
     </EntryLayout>

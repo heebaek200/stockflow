@@ -305,6 +305,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
             {showCreateForm && <ReceiptCreateForm key={createFormKey} storeId={storeId} items={items}
                 onSave={saveReceipt} onReadError={reportReadError} stockRefreshToken={stockRefreshToken}
                 retryError={retryError} onClearRetryError={() => setRetryError(undefined)}
+                onWriteDenied={setWriteDenied}
                 disabled={Boolean(writeDenied)}
                 outcomeUnknown={Boolean(unknownSave)} initialBody={unknownSave?.body} />}
             {writeDenied?.code === 'ENTITLEMENT_REQUIRED' && <EntitlementNotice account={account} expired error={writeDenied} />}

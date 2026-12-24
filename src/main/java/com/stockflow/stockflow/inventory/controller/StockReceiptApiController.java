@@ -6,8 +6,10 @@ import static com.stockflow.stockflow._core.validation.RequestParameter.requireR
 import com.stockflow.stockflow.inventory.dto.StockRequestKey;
 import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
+import com.stockflow.stockflow.inventory.dto.QuantityCheckResponse;
 import com.stockflow.stockflow.inventory.dto.StockReceiptRequest;
 import com.stockflow.stockflow.inventory.dto.StockReceiptResponse;
+import com.stockflow.stockflow.inventory.service.QuantityCheckService;
 import com.stockflow.stockflow.inventory.service.StockReceiptService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class StockReceiptApiController {
 
     private final StockReceiptService receipts;
+    private final QuantityCheckService quantityChecks;
 
     /** 요청값을 검증하고, 생성한 입고 ID와 반영 직후 현재고를 HTTP 201로 반환한다. */
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -45,6 +48,18 @@ public class StockReceiptApiController {
 
         // 실제 HTTP 상태와 공통 응답 본문의 status를 같은 값으로 반환한다.
         return ResponseEntity.status(201).body(ApiResponse.success(201, created));
+    }
+
+    /** 실입고 저장 전에 여러 품목의 이상 수량을 일괄 확인한다. */
+    @PostMapping(path = "/quantity-check", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiResponse<QuantityCheckResponse.Receipt> checkQuantity(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @PathVariable long storeId,
+            @RequestBody StockReceiptRequest.QuantityCheck request) {
+        requireRange("storeId", storeId, 1, Long.MAX_VALUE);
+
+        return ApiResponse.success(200,
+                quantityChecks.checkReceipt(principal, storeId, request.validated()));
     }
 
     /** 한국 업무일과 품목 조건으로 입고 목록을 조회하고 전체 건수를 반환한다. */

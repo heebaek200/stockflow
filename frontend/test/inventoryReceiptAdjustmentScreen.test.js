@@ -76,6 +76,10 @@ async function mountReceipt(context, role, handlers, canCorrectReceipt = true) {
     if (method === 'GET' && path === '/api/stores/21/items/7/stock') {
       return ok({itemId: 7, quantity: handlers.stock.quantity, unit: 'G', version: handlers.stock.version})
     }
+    if (method === 'POST' && path === '/api/stores/21/receipts/quantity-check' && handlers.create) {
+      handlers.checkBody = JSON.parse(options.body)
+      return ok({warnings: []})
+    }
     if (method === 'POST' && path === '/api/stores/21/receipts' && handlers.create) {
       handlers.createBody = JSON.parse(options.body)
       return handlers.create()
@@ -148,6 +152,8 @@ test('정정 권한이 없는 점원은 신규 실입고를 저장하고 기존 
   await fill(mountPoint.querySelector('select[name="items[0].itemId"]'), '7')
   await fill(mountPoint.querySelector('input[name="items[0].quantity"]'), '5')
   await click([...mountPoint.querySelectorAll('button')].find(button => button.textContent === '실입고 저장'))
+  assert.deepEqual(handlers.checkBody, {items: [{itemId: 7, quantity: 5}]})
+  assert.equal(handlers.createBody, undefined)
   await dialogs.accept('저장')
 
   assert.deepEqual(handlers.createBody, {receivedAt: '2026-12-15T10:05:00+09:00', items: [{itemId: 7, quantity: 5}]})
