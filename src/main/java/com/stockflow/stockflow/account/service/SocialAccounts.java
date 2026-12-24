@@ -81,7 +81,7 @@ public class SocialAccounts {
                     owner = owners.saveAndFlush(Owner.socialSignup(profile.email(), profile.name(), SignupMethod.valueOf(profile.provider().name())));
                     identities.saveAndFlush(OwnerSocialIdentity.create(owner, profile.provider(), profile.subject()));
                 }
-                LoginSessions.Login login = sessions.start(owner.getId(), AccountRole.OWNER, owner.getAccountUuid(), 0);
+                LoginSessions.Login login = sessions.start(owner.getId(), AccountRole.OWNER, owner.getAccountUuid(), owner.getAuthVersion());
                 createdLogin.set(login);
                 if (!flows.finish(context, reservation)) throw invalid();
                 return login;

@@ -32,7 +32,9 @@ public class LoginSessions {
             if redis.call('HGET', KEYS[1], 'id') ~= ARGV[1]
                 or redis.call('HGET', KEYS[1], 'role') ~= ARGV[2] then return 0 end
             if redis.call('HGET', KEYS[1], 'accountUuid') ~= ARGV[7] then return 0 end
-            if ARGV[2] == 'STAFF' and redis.call('HGET', KEYS[1], 'authVersion') ~= ARGV[6] then return 0 end
+            local version = redis.call('HGET', KEYS[1], 'authVersion')
+            if ARGV[2] == 'OWNER' and (not version or version == '') then version = '0' end
+            if version ~= ARGV[6] then return 0 end
             if ARGV[3] == 'true' then
                 redis.call('HSET', KEYS[1], 'activity', ARGV[4])
                 redis.call('EXPIRE', KEYS[1], ARGV[5])
@@ -49,7 +51,9 @@ public class LoginSessions {
             if redis.call('HGET', KEYS[1], 'id') ~= ARGV[3]
                 or redis.call('HGET', KEYS[1], 'role') ~= ARGV[4] then return nil end
             if redis.call('HGET', KEYS[1], 'accountUuid') ~= ARGV[6] then return nil end
-            if ARGV[4] == 'STAFF' and redis.call('HGET', KEYS[1], 'authVersion') ~= ARGV[5] then return nil end
+            local version = redis.call('HGET', KEYS[1], 'authVersion')
+            if ARGV[4] == 'OWNER' and (not version or version == '') then version = '0' end
+            if version ~= ARGV[5] then return nil end
             redis.call('HSET', KEYS[1], 'hash', ARGV[2])
             redis.call('HINCRBY', KEYS[1], 'version', 1)
             return redis.call('HGET', KEYS[1], 'id') .. ':' ..
@@ -79,11 +83,11 @@ public class LoginSessions {
 
     /** 로그인 검증 시 읽은 값으로 고정해 지연된 로그인이 새 계정이나 새 버전으로 승격되지 않게 한다. */
     public Login start(long accountId, AccountRole role, String uuid, long version) {
-        String authVersion = role == AccountRole.STAFF ? Long.toString(version) : "";
         String sid = UUID.randomUUID().toString();
         String secret = tokenSecret();
-        redis.execute(START, List.of(key(sid)), Long.toString(accountId), role.name(), hash(secret),
-                activity(), Long.toString(IDLE_SECONDS), authVersion, uuid);
+        Long result = redis.execute(START, List.of(key(sid)), Long.toString(accountId), role.name(), hash(secret),
+                activity(), Long.toString(IDLE_SECONDS), Long.toString(version), uuid);
+        if (!Long.valueOf(1).equals(result)) throw new BusinessException(ErrorCode.INTERNAL_ERROR);
         return new Login(new AccountPrincipal(accountId, role, sid), sid + "." + secret, IDLE_SECONDS);
     }
 
@@ -96,6 +100,10 @@ public class LoginSessions {
     /** 행 잠금 후 읽은 계정과 버전으로 본인 변경 직전의 세션을 다시 확인한다. */
     public boolean matchesStaffVersion(AccountPrincipal principal, String uuid, long version) {
         return principal.role() == AccountRole.STAFF && check(principal, false, uuid, version);
+    }
+
+    public boolean matchesOwnerVersion(AccountPrincipal principal, String uuid, long version) {
+        return principal.role() == AccountRole.OWNER && check(principal, false, uuid, version);
     }
 
     private boolean check(AccountPrincipal principal, boolean activity, String uuid, long version) {
@@ -111,14 +119,14 @@ public class LoginSessions {
         if (identity == null) throw new BusinessException(ErrorCode.UNAUTHENTICATED);
         String[] account = identity.split(":", -1);
         AccountPrincipal principal = new AccountPrincipal(Long.parseLong(account[0]), AccountRole.valueOf(account[1]), token[0]);
+        String version = principal.role() == AccountRole.OWNER && account[2].isEmpty() ? "0" : account[2];
         Identity current = authentication.current(principal.accountId(), principal.role());
-        if (current == null || (principal.role() == AccountRole.STAFF
-                && !Long.toString(current.version()).equals(account[2]))) {
+        if (current == null || !Long.toString(current.version()).equals(version)) {
             throw new BusinessException(ErrorCode.UNAUTHENTICATED);
         }
         String next = tokenSecret();
         String result = redis.execute(ROTATE, List.of(key(token[0])), hash(token[1]), hash(next),
-                account[0], account[1], account[2], current.uuid());
+                account[0], account[1], version, current.uuid());
         if (result == null) {
             throw new BusinessException(ErrorCode.UNAUTHENTICATED);
         }

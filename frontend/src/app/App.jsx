@@ -12,7 +12,7 @@ import { Button } from '../components/ui/Button.jsx'
 import { AccountPage } from '../pages/account/AccountPage.jsx'
 import { getCurrentAccount } from '../api/accountApi.js'
 import { AccessErrorPage } from '../pages/AccessErrorPage.jsx'
-import { StaffPasswordPage } from '../pages/account/StaffPasswordPage.jsx'
+import { AccountPasswordPage } from '../pages/account/AccountPasswordPage.jsx'
 import { BillingPage } from '../pages/billing/BillingPage.jsx'
 import { LoginPage } from '../pages/login/LoginPage.jsx'
 import { SocialAuthPanel } from '../pages/login/SocialAuthPanel.jsx'
@@ -45,7 +45,7 @@ const pages = {
   [routes.login]: LoginPage,
   [routes.signup]: SignupPage,
   [routes.account]: AccountPage,
-  [routes.accountPassword]: StaffPasswordPage,
+  [routes.accountPassword]: AccountPasswordPage,
   [routes.stores]: StoresPage,
   [routes.newStore]: StoreCreatePage,
   [routes.billing]: BillingPage,
@@ -261,7 +261,7 @@ export function App() {
       store={managementStore.store}
       path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || Page === BillingPage || path === routes.stores || path === routes.staff || path === routes.suppliers}>
       {auth.notice && <StatusMessage error={['failed', 'expired'].includes(auth.notice.kind)}
-        warning={auth.notice.kind === 'uncertain'} traceId={auth.notice.traceId}>
+        warning={auth.notice.kind === 'uncertain'} kind={auth.notice.kind === 'success' ? 'success' : 'info'} traceId={auth.notice.traceId}>
         {auth.notice.message}
       </StatusMessage>}
       {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>

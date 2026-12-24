@@ -27,6 +27,9 @@ export function AccountSummary({ account, pending, onLogout }) {
         {assigned && <a href={routes.storeItems(assigned)}><Icon name="box" />품목·재고 조회<Icon name="right" /></a>}
         <a href={routes.accountPassword}><Icon name="lock" />비밀번호 변경<Icon name="right" /></a>
       </> : <>
+        {account.ownerContext?.canChangePassword && <a href={routes.accountPassword}>
+          <Icon name="lock" />비밀번호 변경<Icon name="right" />
+        </a>}
         <a href={routes.stores}><Icon name="store" />점포 선택<Icon name="right" /></a>
         <a href={routes.billing}><Icon name="wallet" />결제·환불<Icon name="right" /></a>
       </>}

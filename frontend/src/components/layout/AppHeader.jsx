@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react'
+import { signOut } from '../../auth/session.js'
 import { routes } from '../../app/routes.js'
+import { FormError } from '../forms/FormError.jsx'
 import { Icon } from '../ui/Icon.jsx'
 import { ThemeToggle } from '../ui/ThemeToggle.jsx'
+import { useRequestState } from '../../hooks/useRequestState.js'
 import { HeaderNotifications } from './HeaderNotifications.jsx'
 import { Brand, MobileMenu, NavigationLinks } from './Navigation.jsx'
 
@@ -27,7 +30,9 @@ function Location({ navigation, owner }) {
 /** 계정 링크는 기본 키보드 탐색을 사용하고 포커스가 영역을 벗어나면 닫는다. */
 function AccountMenu({ account, navigation }) {
   const menu = useRef(null)
-  const role = account.role === 'OWNER' ? '점주' : '점원'
+  const logout = useRequestState()
+  const owner = account.role === 'OWNER'
+  const role = owner ? '점주' : '점원'
   const name = account.displayName?.trim() || role
   useEffect(() => {
     const details = menu.current
@@ -60,6 +65,13 @@ function AccountMenu({ account, navigation }) {
         <strong>{name}</strong><span className="ml-2 text-xs text-muted">{role}</span>
       </div>
       <NavigationLinks links={navigation.links} current={navigation.current} />
+      {owner && <div className="mt-1 border-t border-line pt-1">
+        <button type="button" className="account-logout" aria-disabled={logout.pending}
+          onClick={() => void logout.run(signOut)}>
+          {logout.pending ? '로그아웃 중…' : '로그아웃'}
+        </button>
+        <FormError error={logout.error} />
+      </div>}
     </nav>
   </details>
 }

@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -94,6 +95,22 @@ public class AuthApiController {
         return response(200, accounts.current(principal));
     }
 
+    /** 로그인한 점주 본인의 표시 이름을 변경한다. */
+    @PutMapping("/owners/me/display-name")
+    public ResponseEntity<ApiResponse<DisplayName>> changeOwnerDisplayName(
+            @AuthenticationPrincipal AccountPrincipal principal, @Valid @RequestBody DisplayName request) {
+        return response(200, new DisplayName(accounts.changeOwnerDisplayName(principal, request.displayName())));
+    }
+
+    /** 이메일 가입 점주의 비밀번호를 바꾸고 요청한 브라우저에 새 세션 쿠키를 발급한다. */
+    @PutMapping("/owners/me/password")
+    public ResponseEntity<Void> changeOwnerPassword(@AuthenticationPrincipal AccountPrincipal principal,
+            @Valid @RequestBody OwnerPasswordChange request) {
+        LoginSessions.Login replacement = accounts.changeOwnerPassword(principal, request.currentPassword(), request.newPassword());
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, RefreshCookies.issue(replacement.refreshCookie()).toString()).build();
+    }
+
     /** 요청 출처를 확인한 뒤 브라우저의 갱신 쿠키를 새 값으로 교체한다. */
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<TokenResponse>> refresh(
@@ -158,6 +175,11 @@ public class AuthApiController {
     /** 직접 가입한 점주가 로그인할 때 제출하는 이메일과 비밀번호다. */
     public record OwnerLogin(@NotBlank @Email @Size(max = 254) String email,
                              @NotBlank @Size(max = 72) String password) {}
+    /** 점주가 변경할 표시 이름과 저장된 표시 이름을 담는다. */
+    public record DisplayName(@NotBlank String displayName) {}
+    /** 점주 본인의 현재 비밀번호와 새 비밀번호를 담는다. */
+    public record OwnerPasswordChange(@NotBlank @Size(max = 72) String currentPassword,
+                                      @NotBlank @Size(max = 72) String newPassword) {}
     /** 점주에게 발급받은 점원 로그인 ID와 비밀번호다. */
     public record StaffLogin(@NotBlank @Size(max = 64) String loginId,
                              @NotBlank @Size(max = 72) String password) {}

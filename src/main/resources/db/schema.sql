@@ -6,6 +6,7 @@ CREATE TABLE owner (
   , email              VARCHAR(254) NOT NULL
   , signup_method      VARCHAR(32)  NOT NULL
   , password_hash      VARCHAR(255) NULL
+  , auth_version       BIGINT       NOT NULL DEFAULT 0
   , display_name       VARCHAR(100) NOT NULL
   , pending_payment_id BIGINT       NULL
   , pending_refund_id  BIGINT       NULL

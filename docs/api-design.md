@@ -358,6 +358,7 @@
 | 응답 본문 | `data.ownerContext.onboardingComplete` | 불리언 | 필수 · `data.ownerContext`이 있는 경우 | true 또는 false · 첫 설정 체크리스트 완료 여부 |
 | 응답 본문 | `data.ownerContext.activeStoreIds` | 정수 배열 | 필수 · `data.ownerContext`이 있는 경우 | 64비트 양의 정수 · 해당 점주의 활성 점포 식별자 목록 |
 | 응답 본문 | `data.ownerContext.entitlementState` | 문자열 | 필수 · `data.ownerContext`이 있는 경우 | `NOT_PURCHASED`, `ACTIVE`, `INACTIVE` · 점주 이용권 상태 |
+| 응답 본문 | `data.ownerContext.canChangePassword` | 불리언 | 필수 · `data.ownerContext`이 있는 경우 | 이메일 가입 점주이면 true, 소셜 가입 점주이면 false |
 | 응답 본문 | `data.staffContext` | 객체 | 필수 · null 허용 | 점원 문맥. 점주 로그인에서는 null |
 | 응답 본문 | `data.staffContext.storeId` | 정수 | 필수 · `data.staffContext`이 있는 경우 | 64비트 양의 정수 · 대상 점포 식별자 |
 | 응답 본문 | `data.staffContext.storeName` | 문자열 | 필수 · null 허용 · `data.staffContext`이 있는 경우 | `entitlementActive=true`이면 배정 점포명(1~100자), false이면 null. 대시보드 권한과 무관하다. |
@@ -373,6 +374,80 @@
 | 401 | `UNAUTHENTICATED` | 필요한 인증 정보가 없거나 만료·무효임 |
 | 403 | `ACCESS_DENIED` | 점포 배정이 회수됐거나 활성 배정이 없는 점원 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
+
+---
+
+<a id="put-api-auth-owners-me-display-name"></a>
+
+### `PUT /api/auth/owners/me/display-name`
+
+로그인한 점주 본인의 닉네임을 변경한다.
+
+기능 ACC-001 · 접근 점주 본인.
+
+#### 요청 필드
+
+| 위치 | 필드 | 타입 | 입력 조건 | 제약과 의미 |
+|---|---|---|---|---|
+| 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
+| 요청 본문 | `displayName` | 문자열 | 필수 | 앞뒤 공백 제거 후 1~100자 |
+
+#### 응답 필드
+
+| 위치 | 필드 | 타입 | 반환 조건 | 값과 의미 |
+|---|---|---|---|---|
+| 응답 상태 | 200 | 정수 | 필수 | 변경 완료 |
+| 응답 본문 | `data.displayName` | 문자열 | 필수 | 저장된 닉네임 |
+
+#### 실패 코드
+
+| HTTP 상태 | 공개 코드 | 발생 조건 |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | 요청 본문이 없거나 JSON 형식이 잘못됨 |
+| 400 | `VALIDATION_FAILED` | 닉네임이 입력 조건을 충족하지 않음 |
+| 401 | `UNAUTHENTICATED` | 인증 정보가 없거나 만료·무효임 |
+| 403 | `ACCESS_DENIED` | 요청 계정이 점주가 아님 |
+| 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
+
+---
+
+<a id="put-api-auth-owners-me-password"></a>
+
+### `PUT /api/auth/owners/me/password`
+
+이메일 가입 점주 본인의 비밀번호를 변경한다.
+
+기능 ACC-001 · 접근 이메일 가입 점주 본인.
+
+#### 요청 필드
+
+| 위치 | 필드 | 타입 | 입력 조건 | 제약과 의미 |
+|---|---|---|---|---|
+| 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
+| 요청 본문 | `currentPassword` | 문자열 | 필수 | 현재 비밀번호 |
+| 요청 본문 | `newPassword` | 문자열 | 필수 | 8자 이상, UTF-8로 72바이트 이하. 현재 비밀번호와 달라야 한다. |
+
+#### 응답 필드
+
+| 위치 | 필드 | 타입 | 반환 조건 | 값과 의미 |
+|---|---|---|---|---|
+| 응답 상태 | 204 | 정수 | 필수 | 변경 완료 · 본문 없음 |
+| 응답 헤더 | `Set-Cookie` | 문자열 | 필수 | 요청 브라우저에 새 갱신 쿠키 발급 |
+
+#### 실패 코드
+
+| HTTP 상태 | 공개 코드 | 발생 조건 |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | 요청 본문이 없거나 JSON 형식이 잘못됨 |
+| 400 | `VALIDATION_FAILED` | 현재 비밀번호 또는 새 비밀번호가 입력 조건을 충족하지 않음 |
+| 400 | `CURRENT_PASSWORD_INVALID` | 현재 비밀번호가 일치하지 않음 |
+| 401 | `UNAUTHENTICATED` | 인증 정보가 없거나 만료·무효임 |
+| 403 | `ACCESS_DENIED` | 요청 계정이 이메일 가입 점주가 아님 |
+| 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
+
+#### 처리 규칙
+
+비밀번호 변경 시 기존 액세스·갱신 토큰을 무효화한다. 요청 브라우저는 새 갱신 쿠키로 [`POST /api/auth/refresh`](#post-api-auth-refresh)를 호출하여 액세스 토큰을 발급받는다.
 
 ---
 

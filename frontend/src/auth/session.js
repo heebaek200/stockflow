@@ -11,6 +11,7 @@ const socialTabKey = 'stockflow.auth.social'
 const tabStorage = globalThis.sessionStorage
 let initialization, socialNotice, sessionNotice
 let session, verification
+let passwordChange
 let snapshot = { status: 'anonymous', generation: undefined }
 
 function metadata() {
@@ -22,13 +23,27 @@ function metadata() {
 }
 
 function update(next) {
-  snapshot = { ...next, notice: sessionNotice ?? socialNotice }
+  snapshot = { ...next, notice: passwordChangeNotice(next) ?? sessionNotice ?? socialNotice }
   listeners.forEach(listener => listener())
+}
+
+function passwordChangeNotice({ generation, status }) {
+  if (!passwordChange || passwordChange.generation !== generation) return
+  const { outcome, traceId } = passwordChange
+  if (outcome === 'unknown') return { kind: 'uncertain', traceId, message: status === 'anonymous'
+    ? '비밀번호 변경 여부를 확인하지 못했습니다. 새 비밀번호로 먼저 로그인을 시도해 주세요.'
+    : '비밀번호 변경 여부를 확인하지 못했습니다.' }
+  if (status === 'anonymous') return { kind: 'success', traceId,
+    message: '비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인해 주세요.' }
+  if (status === 'authenticated') return { kind: 'success',
+    message: '비밀번호를 변경했습니다. 다른 기기의 로그인이 종료되었습니다.' }
+  return { kind: 'success', traceId, message: '비밀번호를 변경했습니다. 로그인 상태를 다시 확인해 주세요.' }
 }
 
 function synchronize(preserveSocialNotice = false, traceId) {
   const current = metadata()
   const same = current?.generation === snapshot.generation
+  if (passwordChange?.generation !== current?.generation) passwordChange = undefined
   if (current?.status === 'ended') {
     sessionNotice = current.endReason === 'expired' && snapshot.status !== 'anonymous'
         ? { kind: 'expired', message: '인증이 만료되었습니다. 다시 로그인해 주세요.', traceId }
@@ -128,6 +143,13 @@ export function clearLoginError() {
   if (snapshot.status === 'anonymous' && snapshot.error) update({ ...snapshot, error: undefined })
 }
 
+/** 서버에 저장된 표시 이름을 같은 로그인에서 사용하는 공통 계정 정보에 반영한다. */
+export function updateAccountDisplayName(generation, displayName) {
+  requireGeneration(generation)
+  if (snapshot.status !== 'authenticated') throw changed()
+  update({ ...snapshot, account: { ...snapshot.account, displayName } })
+}
+
 // Verify identity once for each login, independently in every tab.
 function verifyAccount(active) {
   if (snapshot.generation === active.generation && snapshot.status === 'authenticated') return Promise.resolve()
@@ -190,6 +212,9 @@ function publish(data, previous, preserveSocialNotice = false) {
   const same = previous?.sid === sid
   const generation = same ? previous.generation : crypto.randomUUID()
   const version = same ? previous.version + 1 : 0
+  if (passwordChange && passwordChange.generation === previous?.generation) {
+    passwordChange = { ...passwordChange, generation }
+  }
   store({ generation, version, sid, status: 'ready', attempt: previous?.attempt }, preserveSocialNotice)
   session = { generation, version, sid, accessToken: data.accessToken, expiresAt: Date.now() + data.expiresIn * 1000 }
   channel.postMessage({ kind: 'token', session })
@@ -212,7 +237,7 @@ function waitForPeer(milliseconds) {
   })
 }
 
-function refresh(generation, rejectedToken, observedVersion = metadata()?.version ?? -1) {
+function refresh(generation, rejectedToken, observedVersion = metadata()?.version ?? -1, { endOnFailure = false } = {}) {
   const observedAttempt = metadata()?.attempt
   const observedStatus = metadata()?.status
   return navigator.locks.request(lockName, async () => {
@@ -240,9 +265,11 @@ function refresh(generation, rejectedToken, observedVersion = metadata()?.versio
     try {
       const data = await refreshLogin()
       requireGeneration(current.generation, true)
+      if (passwordChange?.generation === current.generation && passwordChange.outcome === 'confirmed'
+        && tokenSid(data?.accessToken) === passwordChange.previousSid) throw recoveryRequired()
       return publish(data, current)
     } catch (error) {
-      if (unauthenticated(error)) {
+      if (unauthenticated(error) || endOnFailure) {
         endLogin(current.generation, generation ? 'expired' : null, error.traceId)
       }
       else if (metadata()?.generation === current.generation) {
@@ -280,6 +307,7 @@ export async function signIn(role, credentials) {
     requireNoSocial(previous)
     socialNotice = undefined
     sessionNotice = undefined
+    passwordChange = undefined
     const pending = { ...(previous ?? { generation: crypto.randomUUID(), version: -1 }),
       attempt: crypto.randomUUID(), status: 'rotating', uncertain: true }
     // Persist uncertainty BEFORE the cookie-changing request, including when this tab later closes.
@@ -295,6 +323,66 @@ export async function signIn(role, credentials) {
   })
   await verifyAccount(active)
   localStorage.setItem('stockflow.auth.lastRole', role)
+}
+
+/** 새 비밀번호 변경을 제출하면 이전 요청의 안내를 지운다. */
+export function clearOwnerPasswordNotice() {
+  if (passwordChange) {
+    passwordChange = undefined
+    update(snapshot)
+  }
+}
+
+/** 다른 탭의 로그인·갱신·로그아웃과 경합하지 않도록 새 쿠키를 같은 잠금 안에서 사용한다. */
+export async function changeOwnerPassword(body) {
+  const generation = synchronize()?.generation
+  requireGeneration(generation)
+  clearOwnerPasswordNotice()
+  await restoreSession()
+  const beforeChange = validSession()
+  const result = await navigator.locks.request(lockName, async () => {
+    const previous = requireGeneration(generation)
+    const current = validSession() ?? beforeChange
+    if (current?.generation !== generation) throw changed()
+    const pending = { ...previous, attempt: crypto.randomUUID(), status: 'rotating' }
+    store(pending)
+    try {
+      await request('/api/auth/owners/me/password', { method: 'PUT', accessToken: current.accessToken, body })
+    } catch (error) {
+      if (error.status >= 400 && error.status < 500) {
+        store(previous)
+        if (unauthenticated(error)) return { rejected: current, error }
+      } else {
+        passwordChange = { generation, outcome: 'unknown', traceId: error.traceId }
+        store({ ...pending, status: 'recoverable', uncertain: true }, false, error.traceId)
+      }
+      throw error
+    }
+
+    passwordChange = { generation, outcome: 'confirmed', previousSid: previous.sid }
+    try {
+      const data = await refreshLogin()
+      requireGeneration(generation)
+      if (tokenSid(data?.accessToken) === previous.sid) throw recoveryRequired()
+      return { active: publish(data, pending) }
+    } catch (error) {
+      if (unauthenticated(error)) endLogin(generation, 'expired', error.traceId)
+      else if (metadata()?.generation === generation) {
+        store({ ...pending, status: 'recoverable', uncertain: true }, false, error.traceId)
+      }
+      throw error
+    }
+  })
+  if (result.rejected) {
+    // 쿠키 잠금이 해제된 뒤 인증만 갱신한다. 비밀번호 변경 요청은 한 번만 보낸다.
+    const { rejected, error } = result
+    const renewed = await refresh(generation, rejected.accessToken, rejected.version, { endOnFailure: true })
+    await verifyAccount(renewed)
+    throw new ApiError(error.status, { code: error.code, traceId: error.traceId,
+      message: '로그인 상태를 갱신했습니다. 비밀번호 변경을 다시 시도해 주세요.' })
+  }
+  await verifyAccount(result.active)
+  requireGeneration(result.active.generation)
 }
 
 /** 최초 요청과 인증 갱신 후 재시도를 같은 로그인과 업무 화면에 한정한다. */
@@ -361,6 +449,7 @@ export function signOut() {
     } catch (error) {
       if (!unauthenticated(error)) throw error
     }
+    passwordChange = undefined
     endLogin(generation)
   })
 }
