@@ -84,14 +84,220 @@ async function fill(input, value) {
   })
 }
 
+async function mountEntry(context, {mode, unit = 'EA', initial = 100, staff = false, check, read, rejectSave, expireOnCheck = false}) {
+  sessionStorage.clear()
+  const actor = staff ? {accountId: 2, role: 'STAFF', entitlementActive: true, staffContext: {storeId: 21}} : account
+  const token = Buffer.from(JSON.stringify({sid: crypto.randomUUID()})).toString('base64url')
+  const stock = {itemId: 7, quantity: initial, unit, version: 1}
+  const checks = []
+  const saves = []
+  context.mock.method(globalThis, 'fetch', async (url, options) => {
+    const path = new URL(url, window.location.origin).pathname
+    if (path.endsWith('/login')) return ok({accessToken: `test.${token}.test`, expiresIn: 900})
+    if (path === '/api/auth/me') {
+      if (!expireOnCheck || !checks.length) return ok(actor)
+      return ok(staff ? {...actor, entitlementActive: false} : {...actor, ownerContext: {entitlementState: 'INACTIVE'}})
+    }
+    if (path.endsWith('/items')) {
+      return ok({items: [{id: 7, name: '쿠키', itemKind: 'RETAIL', baseUnit: unit}], totalElements: 1})
+    }
+    if (path.endsWith('/stock')) return read ? read(stock) : ok(stock)
+    if (options.method === 'POST' && path === '/api/stores/21/sales/quantity-check') {
+      checks.push(JSON.parse(options.body))
+      return check ? check() : ok({warning: false})
+    }
+    if (options.method === 'POST' && path === '/api/stores/21/' + (mode === 'sale' ? 'sales' : 'issues')) {
+      const body = JSON.parse(options.body)
+      saves.push({body, key: options.headers['Idempotency-Key']})
+      if (rejectSave) return rejectSave()
+      stock.quantity -= body.quantity
+      stock.version++
+      return ok({id: 35, stock})
+    }
+    return ok({stock, items: [], totalElements: 0, page: 0, size: 20})
+  })
+  await signIn(staff ? 'staff' : 'owner', {})
+  const root = createRoot(mountPoint)
+  context.after(async () => { await act(async () => root.unmount()) })
+  await act(async () => root.render(dialogs.wrap(
+    React.createElement(StockDeductionPage, {account: actor, storeId: '21', mode}))))
+  const form = mountPoint.querySelector('[name="quantity"]').form
+  const submit = () => act(async () => form.requestSubmit())
+  const message = () => mountPoint.querySelector('dialog[open]')?.textContent
+  return {form, submit, message, stock, checks, saves}
+}
+
+for (const staff of [false, true]) {
+  test(`EA 판매 경고에서 ${staff ? '점원은 입력량만' : '점주는 중앙값과 배수까지'} 확인하고 수정 후 한 번 저장한다`, async context => {
+    const {form, submit, message, checks, saves} = await mountEntry(context, {
+      mode: 'sale', staff, check: () => ok(staff ? {warning: true} : {warning: true, medianQuantity: 2.5, multiple: 5.2}),
+    })
+    await fill(form.elements.quantity, '13')
+    await fill(form.elements.amount, '13000')
+    await act(async () => { form.requestSubmit(); form.requestSubmit() })
+    assert.deepEqual(checks, [{itemId: 7, quantity: 13}])
+    assert.match(message(), /평소보다 많은 판매 수량/)
+    assert.match(message(), /13개/)
+    if (staff) assert.doesNotMatch(message(), /평소 판매량|평소 대비|2\.5개|5\.2배|NaN/)
+    else assert.match(message(), /평소 판매량 2\.5개.*평소 대비 5\.2배/)
+    await dialogs.accept('수량 수정')
+    assert.equal(saves.length, 0)
+    assert.equal(form.elements.quantity.value, '13')
+    assert.equal(form.elements.amount.value, '13000')
+    await submit()
+    assert.equal(checks.length, 2)
+    await dialogs.accept('그대로 저장')
+    assert.equal(saves.length, 1)
+    assert.match(saves[0].key, /^[0-9a-f-]{36}$/)
+    assert.equal(message(), undefined)
+  })
+}
+
+for (const [unit, quantity] of [['EA', 9], ['G', 20], ['ML', 20]]) {
+  test(`판매 ${quantity}${unit}는 이력 비교 없이 일반 확인한다`, async context => {
+    const {form, submit, message, checks} = await mountEntry(context, {mode: 'sale', unit})
+    await fill(form.elements.quantity, String(quantity))
+    await submit()
+    assert.match(message(), /판매 저장 확인/)
+    assert.deepEqual(checks, [])
+    await dialogs.accept('취소')
+  })
+}
+
+for (const [initial, quantity, warning] of [
+  [100, 49, '일반'], [100, 50, '상당량'], [100, 100, '모두 소진'],
+  [3, 1, '일반'], [2, 1, '상당량'], [1, 1, '모두 소진'],
+]) {
+  test(`폐기·분실 ${initial}개 중 ${quantity}개는 ${warning} 확인 후 한 번 차감한다`, async context => {
+    const {form, submit, message, checks, saves, stock} = await mountEntry(context, {mode: 'issue', initial})
+    await fill(form.elements.quantity, String(quantity))
+    await clickButton(form.elements.loss)
+    await submit()
+    if (warning === '일반') assert.doesNotMatch(message(), /감소율|상당량|모두 소진/)
+    else assert.match(message(), new RegExp(warning))
+    await dialogs.accept(warning === '일반' ? '저장' : '그대로 저장')
+    assert.equal(saves.length, 1)
+    assert.equal(stock.quantity, initial - quantity)
+    assert.deepEqual(checks, [])
+    if (quantity === initial) assert.match(mountPoint.textContent, /현재고가 없습니다/)
+  })
+}
+
+test('점원에게 폐기 감소율을 표시하고 소비 출고로 변경하면 경고하지 않는다', async context => {
+  const {form, submit, message, saves} = await mountEntry(context, {mode: 'issue', staff: true, unit: 'G', initial: 3000})
+  await fill(form.elements.quantity, '2500')
+  await clickButton(form.elements.loss)
+  await submit()
+  assert.match(message(), /500g.*3,000g.*83\.3%/)
+  await dialogs.accept('수량 수정')
+  assert.equal(saves.length, 0)
+  assert.equal(form.elements.quantity.value, '2500')
+  await clickButton(form.elements.loss)
+  await submit()
+  assert.doesNotMatch(message(), /감소율|상당량/)
+  await dialogs.accept('저장')
+  assert.equal(saves[0].body.loss, false)
+})
+
+for (const [mode, loss] of [['sale', false], ['issue', false], ['issue', true]]) {
+  test(`${mode} loss=${loss} 재고 0과 초과 차감을 차단하고 재조회 후 저장을 허용한다`, async context => {
+    const {form, stock, submit, message, checks, saves} = await mountEntry(context, {mode, initial: 0})
+    if (loss) await clickButton(form.elements.loss)
+    assert.match(form.textContent, /현재고가 없습니다/)
+    assert.equal(form.querySelector('[type="submit"]').disabled, true)
+    await fill(form.elements.quantity, '101')
+    await submit()
+    assert.equal(message(), undefined)
+    stock.quantity = 100
+    stock.version++
+    await clickButton([...form.querySelectorAll('button')].find(node => node.textContent === '현재고 다시 조회'))
+    assert.match(form.textContent, /현재고보다 많은 수량/)
+    await submit()
+    assert.equal(message(), undefined)
+    assert.deepEqual(checks, [])
+    assert.deepEqual(saves, [])
+    await fill(form.elements.quantity, '1')
+    await submit()
+    await dialogs.accept('저장')
+    assert.equal(saves.length, 1)
+  })
+}
+
+test('현재고 조회 실패는 재고 없음으로 표시하지 않고 저장을 차단한다', async context => {
+  const {form, message, submit, saves} = await mountEntry(context, {
+    mode: 'sale', read() { throw new TypeError('연결 끊김') },
+  })
+  assert.match(form.textContent, /조회 실패/)
+  assert.doesNotMatch(form.textContent, /현재고가 없습니다/)
+  assert.equal(form.querySelector('[type="submit"]').disabled, true)
+  await submit()
+  assert.equal(message(), undefined)
+  assert.deepEqual(saves, [])
+})
+
+test('판매 비교 조회만 실패하면 안내 후 유효한 판매를 저장한다', async context => {
+  const {form, message, submit, saves} = await mountEntry(context, {
+    mode: 'sale', check() { throw new TypeError('연결 끊김') },
+  })
+  await fill(form.elements.quantity, '10')
+  await submit()
+  assert.match(message(), /비교할 수 없습니다/)
+  assert.equal(saves.length, 0)
+  await dialogs.accept('저장')
+  assert.equal(saves.length, 1)
+})
+
+for (const [staff, code] of [[false, 'ENTITLEMENT_REQUIRED'], [true, 'ENTITLEMENT_REQUIRED'], [true, 'ACCESS_DENIED']]) {
+  test(`판매 비교 거절 ${staff ? '점원' : '점주'} ${code} 안내 후 입력을 유지하고 재제출을 막는다`, async context => {
+    const {form, submit, message, checks, saves} = await mountEntry(context, {
+      mode: 'sale', staff, expireOnCheck: code === 'ENTITLEMENT_REQUIRED',
+      check: () => Response.json({code, message: '거절', traceId: 'qa-sale-check'}, {status: 403}),
+    })
+    await fill(form.elements.quantity, '20')
+    await fill(form.elements.amount, '12000')
+    await submit()
+    assert.equal(message(), undefined)
+    assert.match(mountPoint.textContent, /qa-sale-check/)
+    assert.match(mountPoint.textContent, code === 'ACCESS_DENIED' ? /권한이 없습니다/ : staff ? /점주에게/ : /이용권이 만료되어/)
+    assert.equal(Boolean(mountPoint.querySelector('a[href="/billing"]')), !staff)
+    assert.equal(form.elements.quantity.value, '20')
+    assert.equal(form.elements.amount.value, '12000')
+    assert.equal(form.elements.quantity.disabled, true)
+    await submit()
+    assert.equal(checks.length, 1)
+    assert.deepEqual(saves, [])
+  })
+}
+
+for (const mode of ['sale', 'issue']) {
+  test(`${mode} 저장 직전 재고 부족으로 거절되면 입력을 보존하고 재확인 잠금을 해제한다`, async context => {
+    const {form, submit, saves} = await mountEntry(context, {
+      mode, rejectSave: () => Response.json({
+        status: 409, code: 'INSUFFICIENT_STOCK', message: '재고가 부족합니다.', errors: [], traceId: 'test',
+      }, {status: 409}),
+    })
+    await fill(form.elements.quantity, '50')
+    if (mode === 'issue') await clickButton(form.elements.loss)
+    await submit()
+    await dialogs.accept(mode === 'issue' ? '그대로 저장' : '저장')
+    assert.equal(saves.length, 1)
+    assert.equal(form.elements.quantity.value, '50')
+    assert.equal(form.elements.quantity.disabled, false)
+    assert.match(mountPoint.textContent, /현재고 다시 조회/)
+    assert.doesNotMatch(mountPoint.textContent, /같은 요청 다시 확인/)
+  })
+}
+
 for (const [mode, initial, quantity] of [
   ['sale', 100, 10], ['sale', 10, 7], ['issue', 100, 10], ['issue', 10, 7],
+  ['sale', 10, 10], ['issue', 1, 1],
 ]) {
   test(`${mode} ${initial}개 중 ${quantity}개 차감 후 응답 유실 시 예상 재고를 숨기고 최초 요청으로 재확인한다`, async context => {
     sessionStorage.clear()
     const token = Buffer.from(JSON.stringify({sid: crypto.randomUUID()})).toString('base64url')
     const requests = []
     const endpoint = mode === 'sale' ? '/sales' : '/issues'
+    let checks = 0
     const stock = {itemId: 7, quantity: initial, unit: 'EA', version: 1}
     context.mock.method(globalThis, 'fetch', async (url, options = {}) => {
       if (url === '/api/auth/owners/login') return ok({accessToken: `test.${token}.test`, expiresIn: 900})
@@ -101,6 +307,10 @@ for (const [mode, initial, quantity] of [
         return ok({items: [{id: 7, name: '쿠키', itemKind: 'RETAIL', baseUnit: 'EA'}], totalElements: 1})
       }
       if (path.endsWith('/stock')) return ok(stock)
+      if (path.endsWith('/sales/quantity-check')) {
+        checks++
+        return ok({warning: false})
+      }
       if (options.method === 'POST' && path.endsWith(endpoint)) {
         requests.push({key: options.headers['Idempotency-Key'], body: options.body})
         if (requests.length === 1) Object.assign(stock, {quantity: initial - quantity, version: 2})
@@ -123,7 +333,7 @@ for (const [mode, initial, quantity] of [
     if (mode === 'sale') await fill(field('amount'), '14000')
     else await act(async () => field('loss').click())
     await clickButton(button(mode === 'sale' ? '판매 저장' : '출고 저장'))
-    if (mode === 'issue') await dialogs.accept('저장')
+    if (mode === 'issue') await dialogs.accept(quantity * 2 >= initial ? '그대로 저장' : '저장')
     assert.equal(requests.length, 1)
     assert.match(requests[0].key, /^[0-9a-f-]{36}$/)
     await render('restored')
@@ -139,7 +349,9 @@ for (const [mode, initial, quantity] of [
     assert.deepEqual(requests, Array(3).fill(requests[0]))
     assert.equal(button('같은 요청 다시 확인'), undefined)
     assert.equal(field('quantity').disabled, false)
-    assert.deepEqual(balance(), [`${initial - quantity} 개`, `${initial - quantity - 1} 개`])
+    assert.equal(checks, mode === 'sale' && quantity >= 10 ? 1 : 0)
+    if (initial === quantity) assert.match(mountPoint.textContent, /현재고가 없습니다/)
+    else assert.deepEqual(balance(), [`${initial - quantity} 개`, `${initial - quantity - 1} 개`])
     await render('complete')
     assert.equal(field('quantity').value, '1')
     assert.equal(button('같은 요청 다시 확인'), undefined)
@@ -574,7 +786,8 @@ test('출고는 선택한 품목의 소비·폐기만 표시하고 재고 부족
   await clickButton(quantity.form.elements.loss)
   await clickButton(submit)
   assert.equal(bodies.length, 0)
-  await dialogs.accept('저장')
+  assert.match(mountPoint.querySelector('dialog[open]').textContent, /상당량/)
+  await dialogs.accept('그대로 저장')
   assert.equal(bodies.length, 1)
   assert.match(bodies[0], /"quantity":9007199254740992/)
   assert.equal(JSON.parse(bodies[0]).loss, true)

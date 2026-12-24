@@ -68,17 +68,24 @@ export function EntryActions({ title, onReset, pending, disabled }) {
 export function useConfirmEntry(scope) {
     const { confirm } = useDialog(scope)
     const waiting = useRef(false)
-    return async (title, lines) => {
+    return async (title, lines, options = {}) => {
         const isCurrent = captureRequestScope()
         if (waiting.current || !isCurrent()) return false
         waiting.current = true
         try {
             const summary = <span className="entry-confirm">
+                {options.warning && <span className="font-semibold text-danger">
+                    {options.warning}
+                </span>}
                 {lines.map(([label, value], index) => <span key={index}>
                     <span>{label}</span>{' '}<strong>{value}</strong>
                 </span>)}
             </span>
-            const accepted = await confirm(summary, { title: title + ' 저장 확인', confirmLabel: '저장' })
+            const accepted = await confirm(summary, {
+                title: title + ' 저장 확인',
+                confirmLabel: options.confirmLabel ?? '저장',
+                cancelLabel: options.cancelLabel,
+            })
             // 실입고는 요청 키를 보관하기 전에 점포가 바뀐 확인을 취소해야 한다.
             return accepted && isCurrent()
         } finally {

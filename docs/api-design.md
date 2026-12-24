@@ -1094,6 +1094,100 @@
 
 ---
 
+<a id="post-api-stores-storeid-receipts-quantity-check"></a>
+
+### `POST /api/stores/{storeId}/receipts/quantity-check`
+
+신규 실입고 저장 전 여러 품목의 입력 수량을 과거 유효 입고량과 일괄 비교한다.
+
+기능 INV-002 · 접근 유효한 이용권이 있는 소유 점주 또는 소속 점원.
+
+[이상 수량 감지 업무 규칙](business-rules.md#이상-수량-감지-및-저장-전-확인)을 적용한다.
+비교 결과는 재고와 이력을 변경하지 않으며 요청 키를 사용하지 않는다.
+
+#### 요청 필드
+
+| 위치 | 필드 | 타입 | 입력 조건 | 제약과 의미 |
+|---|---|---|---|---|
+| 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
+| 경로 | `storeId` | 정수 | 필수 | 64비트 양의 정수 · 대상 점포 식별자 |
+| 요청 헤더 | `Content-Type` | 문자열 | 필수 | `application/json` |
+| 요청 본문 | `items` | 객체 배열 | 필수 | 최소 한 항목 · 동일 품목 중복 불가 |
+| 요청 본문 | `items[].itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
+| 요청 본문 | `items[].quantity` | 정수 | 필수 | 64비트 양의 정수 · 입력한 입고 수량 |
+
+#### 응답 필드
+
+[공통 응답](#공통-응답)을 적용한다.
+
+| 위치 | 필드 | 타입 | 반환 조건 | 값과 의미 |
+|---|---|---|---|---|
+| 응답 상태 | 200 | 정수 | 필수 | 비교 완료 |
+| 응답 본문 | `data.warnings` | 객체 배열 | 필수 | 경고 대상만 요청 순서대로 반환한다. 대상이 없으면 빈 배열이다. |
+| 응답 본문 | `data.warnings[].itemId` | 정수 | 필수 | 품목 식별자 |
+| 응답 본문 | `data.warnings[].medianQuantity` | 숫자 | 필수 | 최근 유효 입고량 중앙값 |
+| 응답 본문 | `data.warnings[].multiple` | 숫자 | 필수 | 입력량을 중앙값으로 나눈 표시용 배수 · 소수 첫째 자리 반올림 |
+
+#### 실패 코드
+
+| HTTP 상태 | 공개 코드 | 발생 조건 |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | JSON이나 요청 형식을 해석할 수 없거나 입력 타입이 맞지 않음 |
+| 400 | `VALIDATION_FAILED` | 필수 필드·허용 범위 위반, 빈 배열, 중복 품목, 다른 점포 또는 삭제된 품목 |
+| 401 | `UNAUTHENTICATED` | 인증 정보가 없거나 만료·무효임 |
+| 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
+| 403 | `ENTITLEMENT_REQUIRED` | 유효한 이용권이 없음 |
+| 404 | `RESOURCE_NOT_FOUND` | 대상 점포가 없거나 접근 범위를 벗어남 |
+| 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
+
+<a id="post-api-stores-storeid-sales-quantity-check"></a>
+
+### `POST /api/stores/{storeId}/sales/quantity-check`
+
+신규 판매 저장 전 입력 수량을 과거 유효 판매량과 비교한다.
+
+기능 INV-003 · 접근 유효한 이용권이 있는 소유 점주 또는 소속 점원.
+
+[이상 수량 감지 업무 규칙](business-rules.md#이상-수량-감지-및-저장-전-확인)을 적용한다.
+EA 단위만 판정하며 G·ML 단위이거나 유효 이력이 5건 미만이면 경고하지 않는다.
+비교 결과는 재고와 이력을 변경하지 않으며 요청 키를 사용하지 않는다.
+
+#### 요청 필드
+
+| 위치 | 필드 | 타입 | 입력 조건 | 제약과 의미 |
+|---|---|---|---|---|
+| 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
+| 경로 | `storeId` | 정수 | 필수 | 64비트 양의 정수 · 대상 점포 식별자 |
+| 요청 헤더 | `Content-Type` | 문자열 | 필수 | `application/json` |
+| 요청 본문 | `itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
+| 요청 본문 | `quantity` | 정수 | 필수 | 64비트 양의 정수 · 입력한 판매 수량 |
+
+#### 응답 필드
+
+[공통 응답](#공통-응답)을 적용한다.
+
+| 위치 | 필드 | 타입 | 반환 조건 | 값과 의미 |
+|---|---|---|---|---|
+| 응답 상태 | 200 | 정수 | 필수 | 비교 완료 |
+| 응답 본문 | `data.warning` | Boolean | 필수 | 이상 수량 경고 여부 |
+| 응답 본문 | `data.medianQuantity` | 숫자 | 점주이며 경고 대상인 경우 | 최근 유효 판매량 중앙값 |
+| 응답 본문 | `data.multiple` | 숫자 | 점주이며 경고 대상인 경우 | 입력량을 중앙값으로 나눈 표시용 배수 · 소수 첫째 자리 반올림 |
+
+점원에게는 `data.warning`만 반환한다. 판매 이력·중앙값·배수·경고 기준값은 응답 필드에서 제외한다.
+
+#### 실패 코드
+
+| HTTP 상태 | 공개 코드 | 발생 조건 |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | JSON이나 요청 형식을 해석할 수 없거나 입력 타입이 맞지 않음 |
+| 400 | `VALIDATION_FAILED` | 필수 필드 또는 허용 범위 위반 |
+| 401 | `UNAUTHENTICATED` | 인증 정보가 없거나 만료·무효임 |
+| 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
+| 403 | `ENTITLEMENT_REQUIRED` | 유효한 이용권이 없음 |
+| 404 | `RESOURCE_NOT_FOUND` | 점포·품목이 없거나 삭제됐거나 접근 범위를 벗어남 |
+| 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
+
+
 <a id="post-api-stores-storeid-receipts"></a>
 
 ### `POST /api/stores/{storeId}/receipts`
