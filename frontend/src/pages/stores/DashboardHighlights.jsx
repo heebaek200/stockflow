@@ -50,9 +50,9 @@ export function DashboardHighlights({ months, storeId, counts, catalogError, end
       hint={currentMonth === endMonth ? '현재 집계 중' : '월 매출 합계'} trend={months.map(row => row.revenue)} onClick={showRevenue} />
     <Metric title={month + ' 판매 품목'} icon="receipt" tone="sales" value={sold.at(-1)}
       hint="순판매량 1 이상" trend={sold} href={`/stores/${storeId}/sales`} />
-    <Metric title="등록 품목" icon="box" tone="items" value={counts?.all}
+    <Metric title="등록 품목 (현재 기준)" icon="box" tone="items" value={counts?.all}
       hint={ready ? `정상 ${counts.normal} · 과잉 ${counts.high}` : stockHint} href={items} />
-    <Metric title="재고 부족" icon="alert" tone="shortage" value={ready ? counts.low : null}
+    <Metric title="재고 부족 (현재 기준)" icon="alert" tone="shortage" value={ready ? counts.low : null}
       hint={ready ? counts.low ? '입고 필요' : '부족 품목 없음' : stockHint} href={items + '?stock=low'} />
   </div>
 }

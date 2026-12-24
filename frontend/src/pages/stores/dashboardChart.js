@@ -13,7 +13,7 @@ export function dashboardBarOptions({ labels, values, previous, title, unit, cur
       datasets: series.map((data, index) => ({
         label: index ? '전년 동월' : '조회 기간',
         data: data.map(value => value == null ? null : Number(value)),
-        backgroundColor: data.map(value => value != null && BigInt(value) < 0n ? palette.negative : index ? palette.previous : palette.bar),
+        backgroundColor: index ? palette.previous : palette.bar,
         borderRadius: 4, maxBarThickness: 26, categoryPercentage: 0.72, barPercentage: 0.84,
       })),
     },
