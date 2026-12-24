@@ -43,9 +43,7 @@
           <article data-store="해운대점">
             <div class="actions">
               <button type="button">해운대점</button><a class="button secondary" href="dashboard.html">열기</a>
-              <details><summary aria-label="해운대점 더보기">⋮</summary><button type="button" aria-haspopup="dialog">점포 삭제</button></details>
             </div>
-            <p class="notice" role="alert" hidden>품목 기록이 있어 점포를 삭제할 수 없습니다.</p>
           </article>
           <article data-store="광안리점">
             <div class="actions">
@@ -100,7 +98,7 @@
     </main>
   </div>
   <script>
-    /** 카드에서 확인 후 삭제 성공과 업무 이력에 따른 거절을 시연한다. */
+    /** 삭제 가능한 점포에서만 더보기를 제공하고 삭제 후 목록과 3D 보기를 갱신한다. */
     const list = document.querySelector('#store-list')
     const dialog = list.querySelector('dialog')
     list.querySelectorAll('[aria-haspopup="dialog"]').forEach(button => {
@@ -111,8 +109,6 @@
         dialog.returnValue = ''
         dialog.onclose = () => {
           if (dialog.returnValue !== 'delete') return
-          const error = card.querySelector('[role="alert"]')
-          if (error) { error.hidden = false; return }
           card.remove()
           const names = Array.from(list.querySelectorAll('article'), item => item.dataset.store)
           list.querySelector('#count').textContent = '내 점포 ' + names.length + '곳'

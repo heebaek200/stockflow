@@ -8,6 +8,7 @@ import com.stockflow.stockflow.account.repository.OwnerRepository;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.store.dto.StoreRequest;
+import com.stockflow.stockflow.store.dto.StoreResponse;
 import com.stockflow.stockflow.store.dto.StoreOnboardingResponse;
 import com.stockflow.stockflow.store.entity.Store;
 import com.stockflow.stockflow.store.entity.StoreOnboardingStep;
@@ -19,6 +20,8 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
@@ -51,9 +54,31 @@ public class StoreService {
 
     /** 점주의 점포만 최신순 페이지로 조회한다. */
     @Transactional(readOnly = true)
-    public Page<Store> list(AccountPrincipal principal, PaginationRequest pagination) {
+    public Page<StoreResponse> list(AccountPrincipal principal, PaginationRequest pagination) {
         long ownerId = ownedStores.requireOwner(principal);
-        return storeRepository.findAllByOwnerIdOrderByCreatedAtDescIdDesc(ownerId, pagination.toPageRequest());
+        Page<Store> page = storeRepository.findAllByOwnerIdOrderByCreatedAtDescIdDesc(ownerId, pagination.toPageRequest());
+        List<Long> ids = page.stream().filter(Store::hasDefaultStockAlerts).map(Store::getId).toList();
+        Set<Long> deletable = ids.isEmpty() ? Set.of() : storeRepository.checkDeletion(ids).stream()
+                .filter(check -> check.getReason() == null)
+                .map(StoreRepository.DeletionCheck::getStoreId)
+                .collect(Collectors.toSet());
+        return page.map(store -> StoreResponse.from(store, deletable.contains(store.getId())));
+    }
+
+    /** 상세 조회에서도 같은 트랜잭션 안에서 삭제 가능 여부를 확인한다. */
+    @Transactional(readOnly = true)
+    public StoreResponse details(AccountPrincipal principal, long storeId) {
+        return describe(get(principal, storeId));
+    }
+
+    private StoreResponse describe(Store store) {
+        return StoreResponse.from(store, store.hasDefaultStockAlerts() && checkHistory(store.getId()).getReason() == null);
+    }
+
+    /** 단일 점포가 조회되지 않으면 삭제를 허용하지 않는다. */
+    private StoreRepository.DeletionCheck checkHistory(long id) {
+        return storeRepository.checkDeletion(List.of(id)).stream().findFirst()
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
     }
 
     /** 점주의 소유 범위에 속한 점포 기본 정보를 조회한다. */
@@ -82,11 +107,11 @@ public class StoreService {
 
     /** 점주의 소유 점포를 확인한 뒤 기본 정보와 상권 분류를 갱신한다. */
     @Transactional
-    public Store update(AccountPrincipal principal, long storeId, StoreRequest request) {
+    public StoreResponse update(AccountPrincipal principal, long storeId, StoreRequest request) {
         Store store = lockOwnedStoreForSetup(principal, storeId);
         store.updateBasicInfo(request.name(), request.areaCode(), request.salesBand(), request.sizeBand());
         completeStep(store, OnboardingStepCode.STORE_REGISTRATION);
-        return store;
+        return describe(store);
     }
 
     /** 이용권과 무관하게 소유권과 현재 저장 상태를 잠금 안에서 확인하고 삭제한다. */
@@ -96,9 +121,10 @@ public class StoreService {
         if (!store.hasDefaultStockAlerts()) {
             throw BusinessException.conflict("재고 알림이 기본값(09:00, 헤더·이메일 켜짐)과 달라 점포를 삭제할 수 없습니다.");
         }
-        storeRepository.findDeletionBlocker(storeId).ifPresent(kind -> {
-            throw BusinessException.conflict(kind + " 기록이 있어 점포를 삭제할 수 없습니다.");
-        });
+        String reason = checkHistory(storeId).getReason();
+        if (reason != null) {
+            throw BusinessException.conflict(reason + " 기록이 있어 점포를 삭제할 수 없습니다.");
+        }
         onboardingSteps.findByStore_IdAndStepCode(storeId, OnboardingStepCode.STORE_REGISTRATION)
                 .ifPresent(onboardingSteps::delete);
         onboardingSteps.flush();

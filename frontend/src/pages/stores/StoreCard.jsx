@@ -16,7 +16,7 @@ export function StoreCard({ store, selected = false, pending = false, locked = f
     </button>
     <button type="button" disabled={pending || locked} onClick={onOpen} aria-label={`${store.name} 열기`}
       className="action action-secondary">열기<Icon name="right" size={15} /></button>
-    <StoreActions name={store.name} locked={locked} onDelete={onDelete} />
+    {store.deletable === true && <StoreActions name={store.name} locked={locked} onDelete={onDelete} />}
     {deletionError && <div className="basis-full pb-3 pl-3"><FormError error={deletionError} /></div>}
   </article>
 }

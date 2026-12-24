@@ -243,6 +243,7 @@ class StockflowApplicationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items.length()").value(1))
                 .andExpect(jsonPath("$.data.items[0].id").value(secondStoreId))
+                .andExpect(jsonPath("$.data.items[0].deletable").value(true))
                 .andExpect(jsonPath("$.data.page").value(0))
                 .andExpect(jsonPath("$.data.size").value(1))
                 .andExpect(jsonPath("$.data.totalElements").value(2));
@@ -296,21 +297,30 @@ class StockflowApplicationTests {
         String first = "/api/stores/" + firstStoreId;
         String second = "/api/stores/" + secondStoreId;
         String auth = "Bearer " + ownerToken;
+        mvc.perform(get("/api/stores").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.data.items[0].deletable").value(true))
+                .andExpect(jsonPath("$.data.items[1].deletable").value(false));
         mvc.perform(delete(second)).andExpect(status().isUnauthorized());
         mvc.perform(delete(second).header(HttpHeaders.AUTHORIZATION, "Bearer " + staffToken))
                 .andExpect(status().isForbidden());
         mvc.perform(delete(second).header(HttpHeaders.AUTHORIZATION, "Bearer " + otherOwnerToken))
                 .andExpect(status().isNotFound());
         jdbc.update("UPDATE staff_assignment SET deleted_at = UTC_TIMESTAMP(6) WHERE staff_id = ?", staffId);
+        mvc.perform(get(first).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.data.deletable").value(false));
         mvc.perform(delete(first).header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"))
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("점원 배정")));
 
         jdbc.update("UPDATE store SET stock_email_enabled = FALSE WHERE id = ?", secondStoreId);
+        mvc.perform(get(second).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.data.deletable").value(false));
         mvc.perform(delete(second).header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("재고 알림")));
         jdbc.update("UPDATE store SET stock_email_enabled = TRUE WHERE id = ?", secondStoreId);
+        mvc.perform(get(second).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.data.deletable").value(true));
         mvc.perform(delete(second).header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isNoContent());
         mvc.perform(delete(second).header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isNotFound());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM store_onboarding_step WHERE store_id = ?",
@@ -321,6 +331,8 @@ class StockflowApplicationTests {
         String third = "/api/stores/" + thirdStoreId;
         mvc.perform(put(third + "/onboarding/ALERT_SETTINGS/confirmation").header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(status().isOk());
+        mvc.perform(get(third).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.data.deletable").value(false));
         mvc.perform(delete(third).header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("첫 설정")));

@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { useStoreDeletion } from './useStoreDeletion.js'
-import { updateStore } from '../../api/storeApi.js'
+import { getStore, updateStore } from '../../api/storeApi.js'
 import { TurnoverPanel } from './TurnoverPanel.jsx'
 import { RecommendationSettingsPanel } from './RecommendationSettingsPanel.jsx'
 import { StockAlertPanel } from './StockAlertPanel.jsx'
@@ -32,6 +32,8 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
   const [saved, setSaved] = useState(false)
   const save = useRequestState()
   const removal = useStoreDeletion(account.accountId, storeId)
+  const [deletable, setDeletable] = useState(store.deletable === true)
+  const checkVersion = useRef(0)
   const error = storeFormError(save.error)
   const entitlement = account.ownerContext?.entitlementState
   const canEdit = ['ACTIVE', 'NOT_PURCHASED'].includes(entitlement)
@@ -59,13 +61,30 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
     const name = save.validate(() => validateStoreName(fields.name))
     if (!name) return
     const result = await save.run(() => updateStore(storeId, storePayload(name, fields)))
-    if (result) { onStoreUpdated(result); setSaved(true) }
+    if (result) {
+      checkVersion.current++
+      removal.clearError()
+      setDeletable(result.deletable === true)
+      onStoreUpdated(result)
+      setSaved(true)
+    }
+  }
+
+  /** 알림·시즌 저장 뒤 삭제 가능 여부만 갱신해 편집 중인 기본 정보는 보존한다. */
+  async function refreshDeletion() {
+    const version = ++checkVersion.current
+    removal.clearError()
+    setDeletable(false)
+    try {
+      const latest = await getStore(storeId)
+      if (version === checkVersion.current) setDeletable(latest.deletable === true)
+    } catch { /* 조회할 수 없으면 삭제 동작을 노출하지 않는다. */ }
   }
 
   /** 등록·수정과 달리 만료 점주도 삭제할 수 있다. */
   async function removeStore() {
-    if (save.pending || removal.pending) return
-    if (await removal.remove(storeId, store.name)) window.location.replace(routes.stores)
+    if (!deletable || save.pending || removal.pending) return
+    if (await removal.remove(storeId, store.name, () => setDeletable(false))) window.location.replace(routes.stores)
   }
 
   return <section className="management-page store-settings">
@@ -113,19 +132,19 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
           )}
         </form>
       </EntryCard>
-      <StockAlertPanel storeId={storeId} entitlement={entitlement} />
+      <StockAlertPanel storeId={storeId} entitlement={entitlement} onSaved={refreshDeletion} />
     </div>
-    <RecommendationSettingsPanel storeId={storeId} account={account} itemCatalog={itemCatalog} />
+    <RecommendationSettingsPanel storeId={storeId} account={account} itemCatalog={itemCatalog} onSeasonsSaved={refreshDeletion} />
     <TurnoverPanel settings storeId={storeId} account={account} itemCatalog={itemCatalog} />
-    <EntryCard heading="점포 삭제" icon="store">
+    <FormError error={removal.error} />
+    {deletable && <EntryCard heading="점포 삭제" icon="store">
       <p className="management-hint">재고 알림이 기본값이고 점포 정보와 등록 기록만 남아 있을 때 삭제할 수 있습니다.</p>
-      <FormError error={removal.error} />
       <div className="management-actions">
         <Button danger disabled={save.pending || removal.pending} onClick={removeStore}>
           {removal.pending ? '삭제 중…' : '점포 삭제'}
         </Button>
       </div>
-    </EntryCard>
+    </EntryCard>}
   </section>
 }
 

@@ -73,7 +73,11 @@ function StoreSelection({ account }) {
 
   /** 확인한 카드만 목록에서 제거해 다른 점포의 초점과 3D 보기를 유지한다. */
   async function removeStore(store) {
-    if (locked || !await removal.remove(store.id, store.name)) return
+    if (locked || !store.deletable) return
+    const removed = await removal.remove(store.id, store.name, () => {
+      request.setData(stores.map(item => item.id === store.id ? { ...item, deletable: false } : item))
+    })
+    if (!removed) return
     setSelectionError(undefined)
     setFocusedStoreId(current => current === String(store.id) ? '' : current)
     request.setData(stores.filter(candidate => candidate.id !== store.id))

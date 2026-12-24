@@ -237,10 +237,9 @@ test('점포 카드 더보기에서 선택을 바꾸지 않고 삭제하며 마�
   const deletes = []
   fakeStoreApi(t, (url, options) => {
     if (url.startsWith('/api/stores?')) return new Response(
-      '{"data":{"items":[{"id":21,"name":"전포점"},{"id":9007199254740993,"name":"광안리점"}],"totalElements":2}}',
+      '{"data":{"items":[{"id":21,"name":"전포점","deletable":true},{"id":9007199254740993,"name":"광안리점","deletable":true}],"totalElements":2}}',
       { headers: { 'Content-Type': 'application/json' } })
     deletes.push([options.method, url])
-    if (deletes.length === 1) return Response.json({ code: 'CONFLICT', message: '품목 기록이 있습니다.' }, { status: 409 })
     return new Response(null, { status: 204 })
   })
   window.HTMLDialogElement.prototype.showModal = function () { this.open = true }
@@ -265,8 +264,6 @@ test('점포 카드 더보기에서 선택을 바꾸지 않고 삭제하며 마�
   assert.equal(button('광안리점 더보기').getAttribute('aria-expanded'), 'false')
   await remove('광안리점', '취소')
   assert.deepEqual(deletes, [])
-  await remove('전포점', '확인')
-  assert.match(button('전포점 선택').closest('article').textContent, /품목 기록이 있습니다/)
   assert.equal(getSelectedStoreId(account.accountId), '21')
   await remove('광안리점', '확인')
   assert.equal(button('광안리점 선택'), null)
@@ -274,19 +271,77 @@ test('점포 카드 더보기에서 선택을 바꾸지 않고 삭제하며 마�
   assert.equal(getSelectedStoreId(account.accountId), '21')
   assert.match(target.textContent, /총 1곳/)
   await remove('전포점', '확인')
-  assert.deepEqual(deletes, [['DELETE', '/api/stores/21'], ['DELETE', '/api/stores/9007199254740993'], ['DELETE', '/api/stores/21']])
+  assert.deepEqual(deletes, [['DELETE', '/api/stores/9007199254740993'], ['DELETE', '/api/stores/21']])
   assert.equal(getSelectedStoreId(account.accountId), null)
   assert.match(target.textContent, /등록된 점포가 없습니다/)
   assert.equal(target.querySelector('.store-selection-scene'), null)
 })
 
-test('만료 점주도 삭제할 수 있고 취소 시 미전송, 거절 시 이유 표시, 성공 시 선택 해제', async t => {
+test('삭제할 수 없는 점포는 더보기를 숨기고 조회 후 삭제가 거절된 카드도 사유만 표시한다', async t => {
+  const originalController = globalThis.AbortController
+  globalThis.AbortController = window.AbortController
+  t.after(() => { globalThis.AbortController = originalController })
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  window.HTMLDialogElement.prototype.close = function () { this.open = false }
+  fakeStoreApi(t, url => {
+    if (url.startsWith('/api/stores?')) return Response.json({ data: { items: [
+      { id: 21, name: '전포점', deletable: false }, { id: 22, name: '광안리점', deletable: true },
+    ] } })
+    return Response.json({ code: 'CONFLICT', message: '품목 기록이 있습니다.' }, { status: 409 })
+  })
+  await signIn('owner', {})
+  await mount(t, StoresPage, { account })
+  assert.ok(target.querySelector('[aria-label="전포점 열기"]'))
+  assert.equal(target.querySelector('[aria-label="전포점 더보기"]'), null)
+  await act(async () => target.querySelector('[aria-label="광안리점 더보기"]').click())
+  for (const label of ['점포 삭제', '확인']) {
+    await act(async () => [...target.querySelectorAll('button')].find(b => b.textContent === label).click())
+  }
+  assert.equal(target.querySelector('[aria-expanded="true"]'), null)
+  assert.equal(target.querySelector('[aria-label="광안리점 더보기"]'), null)
+  assert.match(target.textContent, /품목 기록이 있습니다/)
+})
+
+test('알림 저장으로 삭제 조건이 바뀌면 설정의 삭제 영역을 갱신하고 편집 중인 점포명은 보존한다', async t => {
+  let deletable = false
+  fakeStoreApi(t, url => {
+    if (url === '/api/stores/21') return Response.json({ data: { deletable } })
+    return Response.json({ data: { seasons: [] } })
+  })
+  await signIn('owner', {})
+  await mount(t, StoreSettingsPage, { account, storeId: '21', store: { id: 21, name: '전포점', deletable: false } })
+  await changeField('[name=name]', '편집 중')
+  assert.doesNotMatch(target.textContent, /점포 삭제/)
+  for (deletable of [true, false]) {
+    await act(async () => target.querySelector('[name=dailySendAt]').form.requestSubmit())
+    assert.equal(target.textContent.includes('점포 삭제'), deletable)
+    assert.equal(target.querySelector('[name=name]').value, '편집 중')
+  }
+})
+
+test('설정에서 삭제에 성공하면 해당 점포의 선택을 해제한다', async t => {
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  window.HTMLDialogElement.prototype.close = function () { this.open = false }
+  fakeStoreApi(t, (url, options) => {
+    assert.equal(options.method, 'DELETE')
+    assert.equal(url, '/api/stores/21')
+    return new Response(null, { status: 204 })
+  })
+  await signIn('owner', {})
+  markStoreSelected(account.accountId, '21')
+  await mount(t, StoreSettingsPage, { account, storeId: '21', store: { id: 21, name: '전포점', deletable: true } })
+  for (const label of ['점포 삭제', '확인']) {
+    await act(async () => [...target.querySelectorAll('button')].find(b => b.textContent === label).click())
+  }
+  assert.equal(getSelectedStoreId(account.accountId), null)
+})
+
+test('만료 점주도 삭제할 수 있고 취소 시 미전송, 거절 시 버튼을 숨기고 이유 표시', async t => {
   let deletes = 0
   fakeStoreApi(t, (url, options) => {
     assert.equal(options.method, 'DELETE')
     assert.equal(url, '/api/stores/21')
     deletes++
-    if (deletes === 2) return new Response(null, { status: 204 })
     return Response.json({ code: 'CONFLICT', message: '품목 기록이 있습니다.' }, { status: 409 })
   })
   window.HTMLDialogElement.prototype.showModal = function () { this.open = true }
@@ -294,7 +349,7 @@ test('만료 점주도 삭제할 수 있고 취소 시 미전송, 거절 시 이
   await signIn('owner', {})
   markStoreSelected(account.accountId, '21')
   await mount(t, StoreSettingsPage, { account: { ...account, ownerContext: { entitlementState: 'INACTIVE' } },
-    storeId: '21', store: { id: 21, name: '전포점' } })
+    storeId: '21', store: { id: 21, name: '전포점', deletable: true } })
   const click = text => act(async () => [...target.querySelectorAll('button')].find(b => b.textContent === text).click())
   await click('점포 삭제')
   assert.match(target.querySelector('dialog').textContent, /전포점.*복구/)
@@ -305,10 +360,7 @@ test('만료 점주도 삭제할 수 있고 취소 시 미전송, 거절 시 이
   assert.equal(deletes, 1)
   assert.match(target.textContent, /품목 기록이 있습니다/)
   assert.equal(getSelectedStoreId(account.accountId), '21')
-  await click('점포 삭제')
-  await click('확인')
-  assert.equal(deletes, 2)
-  assert.equal(getSelectedStoreId(account.accountId), null)
+  assert.doesNotMatch(target.textContent, /점포 삭제/)
 })
 
 test('the selected store dashboard shows page-level guidance and the server trace ID when access fails', async t => {

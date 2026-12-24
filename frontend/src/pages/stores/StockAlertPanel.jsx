@@ -9,7 +9,7 @@ import { useRequestState } from '../../hooks/useRequestState.js'
 import { AccessErrorNotice, AccessErrorPage, EntitlementNotice } from '../AccessErrorPage.jsx'
 
 /** 점포별 알림 채널과 한국 시각을 시간대 변환 없이 편집한다. */
-export function StockAlertPanel({ storeId, entitlement }) {
+export function StockAlertPanel({ storeId, entitlement, onSaved }) {
   const [fields, setFields] = useState()
   const [loadError, setLoadError] = useState()
   const [writeDenied, setWriteDenied] = useState()
@@ -57,6 +57,7 @@ export function StockAlertPanel({ storeId, entitlement }) {
       if (result) {
         setFields(result)
         setSaved(true)
+        onSaved?.()
       }
     } finally {
       submitting.current = false

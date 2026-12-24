@@ -3433,6 +3433,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.items[].areaCode` | 문자열 | 필수 · null 허용 | 1~64자 · 상권 지역 코드 |
 | 응답 본문 | `data.items[].salesBand` | 문자열 | 필수 · null 허용 | 1~32자 · 매출 수준 구간 코드 |
 | 응답 본문 | `data.items[].sizeBand` | 문자열 | 필수 · null 허용 | 1~32자 · 점포 규모 구간 코드 |
+| 응답 본문 | `data.items[].deletable` | 불리언 | 필수 | 응답 시점에 [점포 삭제 조건](business-rules.md#store-deletion)을 충족하면 `true` |
 | 응답 본문 | `data.page` | 정수 | 필수 | 64비트 정수 · 0 이상 · 0부터 시작하는 페이지 번호 |
 | 응답 본문 | `data.size` | 정수 | 필수 | 64비트 정수 · 0 이상 · 페이지당 항목 수 |
 | 응답 본문 | `data.totalElements` | 정수 | 필수 | 64비트 정수 · 0 이상 · 조건에 해당하는 전체 건수 |
@@ -3484,6 +3485,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.areaCode` | 문자열 | 필수 · null 허용 | 1~64자 · 상권 지역 코드 |
 | 응답 본문 | `data.salesBand` | 문자열 | 필수 · null 허용 | 1~32자 · 매출 수준 구간 코드 |
 | 응답 본문 | `data.sizeBand` | 문자열 | 필수 · null 허용 | 1~32자 · 점포 규모 구간 코드 |
+| 응답 본문 | `data.deletable` | 불리언 | 필수 | 응답 시점에 [점포 삭제 조건](business-rules.md#store-deletion)을 충족하면 `true` |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -3529,6 +3531,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.areaCode` | 문자열 | 필수 · null 허용 | 1~64자 · 상권 지역 코드 |
 | 응답 본문 | `data.salesBand` | 문자열 | 필수 · null 허용 | 1~32자 · 매출 수준 구간 코드 |
 | 응답 본문 | `data.sizeBand` | 문자열 | 필수 · null 허용 | 1~32자 · 점포 규모 구간 코드 |
+| 응답 본문 | `data.deletable` | 불리언 | 필수 | 응답 시점에 [점포 삭제 조건](business-rules.md#store-deletion)을 충족하면 `true` |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -3579,6 +3582,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.areaCode` | 문자열 | 필수 · null 허용 | 1~64자 · 상권 지역 코드 |
 | 응답 본문 | `data.salesBand` | 문자열 | 필수 · null 허용 | 1~32자 · 매출 수준 구간 코드 |
 | 응답 본문 | `data.sizeBand` | 문자열 | 필수 · null 허용 | 1~32자 · 점포 규모 구간 코드 |
+| 응답 본문 | `data.deletable` | 불리언 | 필수 | 응답 시점에 [점포 삭제 조건](business-rules.md#store-deletion)을 충족하면 `true` |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
