@@ -13,20 +13,14 @@ Java 21 · Spring Boot · React · MySQL · Redis · Spring AI · AWS
 
 ### 👥 팀원별 대표 성과
 
-<table>
-<tr>
-<td width="50%" valign="top"><a href="docs/contributions/heebaek200.md"><strong>heebaek200 →</strong></a><br>팀 리딩 · 무중단 배포</td>
-<td width="50%" valign="top"><a href="docs/contributions/JinwooLeeDev.md"><strong>JinwooLeeDev →</strong></a><br>인증 · 게시판 성능 최적화</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><a href="docs/contributions/a67286268-oss.md"><strong>a67286268-oss →</strong></a><br>재고 정합성 · 발주 추천</td>
-<td width="50%" valign="top"><a href="docs/contributions/life-random.md"><strong>life-random →</strong></a><br>동시성 · 점포 접근성</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><a href="docs/contributions/yunah111111.md"><strong>yunah111111 →</strong></a><br>결제 · 환불 · 비동기 처리</td>
-<td width="50%" valign="top"><a href="#team"><strong>담당 영역과 구현 PR →</strong></a><br>다섯 명의 성과 비교</td>
-</tr>
-</table>
+<p align="center">
+  <a href="docs/contributions/heebaek200.md"><img src="docs/assets/contributions/heebaek200.svg" width="416" alt="heebaek200 개인 기여 보기 · 팀 리딩 · 무중단 배포"></a>
+  <a href="docs/contributions/JinwooLeeDev.md"><img src="docs/assets/contributions/JinwooLeeDev.svg" width="416" alt="JinwooLeeDev 개인 기여 보기 · 인증 · 게시판 성능 최적화"></a>
+  <a href="docs/contributions/a67286268-oss.md"><img src="docs/assets/contributions/a67286268-oss.svg" width="416" alt="a67286268-oss 개인 기여 보기 · 재고 정합성 · 발주 추천"></a>
+  <a href="docs/contributions/life-random.md"><img src="docs/assets/contributions/life-random.svg" width="416" alt="life-random 개인 기여 보기 · 동시성 · 점포 접근성"></a>
+  <a href="docs/contributions/yunah111111.md"><img src="docs/assets/contributions/yunah111111.svg" width="416" alt="yunah111111 개인 기여 보기 · 결제 · 환불 · 비동기 처리"></a>
+  <a href="#team"><img src="docs/assets/contributions/team.svg" width="416" alt="담당 영역과 구현 PR 비교 · 다섯 명의 성과 비교"></a>
+</p>
 
 ## 🧭 목차
 

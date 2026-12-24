@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="108" viewBox="0 0 432 108" role="img" aria-labelledby="title desc">
+  <title id="title">a67286268-oss · 기여 보기</title>
+  <desc id="desc">재고 정합성 · 발주 추천</desc>
+  <defs>
+    <linearGradient id="surface" x2="1" y2=".35">
+      <stop stop-color="#573b33"/><stop offset=".55" stop-color="#122941"/><stop offset="1" stop-color="#0c1d33"/>
+    </linearGradient>
+    <linearGradient id="accent" x2=".2" y2="1">
+      <stop stop-color="#ffe2a1"/><stop offset="1" stop-color="#ffb05b"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".65" y2="1">
+      <stop stop-color="#ffe2a1"/><stop offset="1" stop-color="#9d5927"/>
+    </linearGradient>
+    <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#ffe2a1" opacity=".16"/>
+    </pattern>
+  </defs>
+  <rect x="4" y="8" width="424" height="96" rx="20" fill="#07162a"/>
+  <rect x="4" y="4" width="424" height="96" rx="20" fill="url(#surface)" stroke="url(#rim)" stroke-width="1.5"/>
+  <path d="M286 5h122a19 19 0 0 1 19 19v56a19 19 0 0 1-19 19h-78Z" fill="url(#dots)"/>
+  <g transform="translate(19 19)" color="#ffe2a1">
+    <rect x="1" y="1" width="64" height="64" rx="18" fill="#0a172a" fill-opacity=".39" stroke="currentColor" stroke-opacity=".28"/>
+    <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+      <path d="m10 22 23-12 23 12-23 12Z" fill="url(#accent)" stroke="currentColor" stroke-width="1.8"/>
+      <path d="m10 22 23 12v23L10 45Z" fill="#a95b31" stroke="currentColor" stroke-width="1.8"/>
+      <path d="m56 22-23 12v23l23-12Z" fill="#613a30" stroke="currentColor" stroke-width="1.8"/>
+      <path d="m19 17.5 23 12v9l6-3v-9l-23-12Z" fill="#fff1c9"/>
+      <path d="m16 40 8 4" stroke="#fff0d0" stroke-width="2.6"/>
+      <circle cx="50" cy="47" r="11" fill="#182c42" stroke="currentColor" stroke-width="2.2"/>
+      <path d="m45 47 3.5 3.5 6.5-7" stroke="#fff" stroke-width="2.8"/>
+    </g>
+  </g>
+  <g font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif">
+    <text x="99" y="48" font-size="23" font-family="Segoe UI, Arial, sans-serif" font-weight="700" letter-spacing="-.45" fill="#fff">a67286268-oss</text>
+    <text x="99" y="74" font-size="16.5" letter-spacing="-.55" font-weight="500" fill="#deebf8">재고 정합성 · 발주 추천</text>
+    <g transform="translate(309 31)">
+      <rect y="3" width="102" height="42" rx="14" fill="#9d5927"/>
+      <rect width="102" height="42" rx="14" fill="url(#accent)" stroke="#ffe2a1"/>
+      <text x="38.5" y="27" fill="#0a1e32" font-size="15.5" letter-spacing="-.7" font-weight="800" text-anchor="middle">기여 보기</text>
+      <path d="M75 21h14m-6-6 6 6-6 6" fill="none" stroke="#0a1e32" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>
