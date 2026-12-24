@@ -87,17 +87,25 @@ export function AccessErrorNotice({ error, account }) {
   const view = accessView(error, currentAccount)
   const isError = view.expired ?? error?.code !== 'ENTITLEMENT_REQUIRED'
   return (
+    <>
       <StatusMessage error={isError} traceId={error?.traceId}>
         {view.message}
         {error?.code === 'ENTITLEMENT_REQUIRED' && (
-            <>
-              {' '}
-              <a className="font-semibold underline" href={view.href}>
-                {view.link}
-              </a>
-            </>
+          <>
+            {' '}
+            <a className="font-semibold underline" href={view.href}>
+              {view.link}
+            </a>
+          </>
         )}
       </StatusMessage>
+      {!isError && error?.traceId && (
+        <details key={error.traceId} className="mt-2 text-xs">
+          <summary className="w-fit cursor-pointer font-semibold underline">문의용 상세</summary>
+          <p className="mt-1">문의 시 요청 추적 ID: <code className="whitespace-pre-wrap">{error.traceId}</code></p>
+        </details>
+      )}
+    </>
   )
 }
 

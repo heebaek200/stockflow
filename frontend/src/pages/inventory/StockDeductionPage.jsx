@@ -320,7 +320,7 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
                 : !writeDenied && !canRecord && account?.entitlementActive === false
                     ? <EntitlementNotice account={account} />
                     : !writeDenied && !canRecord && <AccessErrorNotice error={{ code: 'ACCESS_DENIED' }} account={account} />}
-            {eligibleItems.length > 0 && <form className="entry-form" onSubmit={submit}>            <FormError error={save.error} />
+            {!writeDenied && <FormError error={save.error} />}
             {savedMessage && <StatusMessage kind="success">{savedMessage}</StatusMessage>}
             {unknownSave && (
                 <div className="grid gap-3">
@@ -377,7 +377,6 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
                     </label>
                     <p className="entry-hint">체크하지 않으면 소비 출고로 기록합니다.</p>
                 </div>}
-                {!writeDenied && <FormError error={save.error} />}
                 {save.error?.code === 'INSUFFICIENT_STOCK' && !shortage &&
                     <Button secondary disabled={stockState.pending} onClick={() => setStockRefreshToken(value => value + 1)}>현재고 다시 조회</Button>}
                 {canRecord && !unknownSave && <EntryActions title={title} onReset={reset} pending={save.pending}
