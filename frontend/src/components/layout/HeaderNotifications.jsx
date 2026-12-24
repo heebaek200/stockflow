@@ -99,7 +99,7 @@ function NotificationTitle({ item, disabled, onOpenStore }) {
   const title = notificationTitle(item.type)
   if (item.type === 'ENTITLEMENT_EXPIRY') return <a className={titleStyle} href={routes.billing}>{title}</a>
   if ((item.type === 'STOCK_SHORTAGE' || item.type === 'STOCK_EXCESS') && /^[1-9]\d*$/.test(String(item.storeId))) {
-    return <button type="button" className={titleStyle} disabled={disabled} onClick={() => onOpenStore(String(item.storeId))}>{title}</button>
+    return <button type="button" className={titleStyle} disabled={disabled} onClick={() => onOpenStore(String(item.storeId), item)}>{title}</button>
   }
   return <p className="font-semibold">{title}</p>
 }
@@ -221,7 +221,7 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
     }
   }
 
-  async function openStore(storeId) {
+  async function openStore(storeId, notification) {
     if (pending.current) return
     const operation = { kind: 'storeNavigation' }
     const controller = new AbortController()
@@ -237,6 +237,16 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
       const previousStoreId = getSelectedStoreId(account.accountId)
       markStoreSelected(account.accountId, storeId)
       if (getSelectedStoreId(account.accountId) !== storeId) throw new Error('점포 선택을 저장할 수 없습니다.')
+      if (notification?.readAt == null && view.data) {
+        try {
+          const result = await markNotificationRead(notification.id)
+          if (pending.current !== operation || controller.signal.aborted) return
+          setUnreadCount(result.unreadCount)
+        } catch (error) {
+          if (pending.current !== operation || controller.signal.aborted) return
+          setWriteError(error)
+        }
+      }
       try {
         navigate(routes.storeItems(storeId))
       } catch (error) {

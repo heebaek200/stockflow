@@ -159,16 +159,23 @@ test('다른 점포의 재고 알림은 서버 확인 후 이동하고, 거절�
   const moves = []
   const visitedStores = []
   const notifiedAt = '2026-12-16T00:00:00Z'
+  const unread = new Set([1, 2, 3])
+  const calls = []
   const render = await mount(context, (path, method) => {
-    assert.equal(method, 'GET')
+    calls.push([method, path])
     if (path.startsWith('/api/notifications?')) return Response.json({ data: {
-      page: 0, size: 20, totalElements: 3, unreadCount: 3,
+      page: 0, size: 20, totalElements: 3, unreadCount: unread.size,
       items: [
-        { id: 1, type: 'STOCK_EXCESS', storeId: 22, itemId: 41, notifiedAt, readAt: null },
-        { id: 2, type: 'STOCK_SHORTAGE', storeId: 23, itemId: 42, notifiedAt, readAt: null },
-        { id: 3, type: 'ENTITLEMENT_EXPIRY', storeId: null, itemId: null, notifiedAt, readAt: null },
+        { id: 1, type: 'STOCK_EXCESS', storeId: 22, itemId: 41, notifiedAt, readAt: unread.has(1) ? null : notifiedAt },
+        { id: 2, type: 'STOCK_SHORTAGE', storeId: 23, itemId: 42, notifiedAt, readAt: unread.has(2) ? null : notifiedAt },
+        { id: 3, type: 'ENTITLEMENT_EXPIRY', storeId: null, itemId: null, notifiedAt, readAt: unread.has(3) ? null : notifiedAt },
       ],
     } })
+    if (method === 'PATCH' && path === '/api/notifications/1/read') {
+      unread.delete(1)
+      return Response.json({ data: { unreadCount: unread.size } })
+    }
+    assert.equal(method, 'GET')
     visitedStores.push(path)
     switch (path) {
       case '/api/stores/22': return Response.json({ data: { id: 22, name: '광안점' } })
@@ -188,10 +195,56 @@ test('다른 점포의 재고 알림은 서버 확인 후 이동하고, 거절�
   await click('재고 부족')
   assert.match(panel().querySelector('[role=alert]').textContent, /접근할 권한이 없습니다/)
   assert.equal(getSelectedStoreId(1), '21')
+  assert.equal(unread.has(2), true)
   assert.deepEqual(moves, [])
   await click('재고 과잉')
-  assert.deepEqual(visitedStores, ['/api/stores/23', '/api/stores/22'])
+  assert.deepEqual(visitedStores.slice(0, 2), ['/api/stores/23', '/api/stores/22'])
   assert.deepEqual(moves, [['/stores/22/items', '22']])
+  assert.equal(bell().textContent, '2')
+  await act(async () => bell().click())
+  await act(async () => bell().click())
+  assert.match(panel().querySelector('[data-type="STOCK_EXCESS"]').textContent, /읽음/)
+  assert.deepEqual(calls.filter(([, path]) => path.includes('/read')), [['PATCH', '/api/notifications/1/read']])
+})
+
+test('읽음 처리에 실패해도 재고 화면으로 이동하며 미열람 수와 상태를 유지한다', async context => {
+  const moves = []
+  const notifiedAt = '2026-12-16T00:00:00Z'
+  const render = await mount(context, (path, method) => {
+    if (path.startsWith('/api/notifications?')) return Response.json({ data: {
+      page: 0, size: 20, totalElements: 1, unreadCount: 1,
+      items: [{ id: 8, type: 'STOCK_SHORTAGE', storeId: 21, itemId: 41, notifiedAt, readAt: null }],
+    } })
+    if (method === 'PATCH') return Response.json({ status: 500, code: 'INTERNAL_ERROR', message: '오류', errors: [], traceId: 'read-failed' }, { status: 500 })
+    return Response.json({ data: { id: 21, name: '해운대점' } })
+  }, path => moves.push(path))
+
+  await render('OWNER')
+  await act(async () => bell().click())
+  await click('재고 부족')
+  assert.deepEqual(moves, ['/stores/21/items'])
+  assert.equal(bell().textContent, '1')
+  assert.match(panel().querySelector('[data-type="STOCK_SHORTAGE"]').textContent, /읽음 처리/)
+  assert.match(panel().querySelector('[role="alert"]').textContent, /읽음 처리하지 못했습니다/)
+})
+
+test('이미 읽은 재고 알림 제목을 눌러도 미열람 수는 다시 감소하지 않는다', async context => {
+  const calls = []
+  const notifiedAt = '2026-12-16T00:00:00Z'
+  const render = await mount(context, (path, method) => {
+    calls.push([method, path])
+    if (path.startsWith('/api/notifications?')) return Response.json({ data: {
+      page: 0, size: 20, totalElements: 1, unreadCount: 0,
+      items: [{ id: 9, type: 'STOCK_EXCESS', storeId: 21, itemId: 41, notifiedAt, readAt: notifiedAt }],
+    } })
+    return Response.json({ data: { id: 21, name: '해운대점' } })
+  }, () => {})
+
+  await render('OWNER')
+  await act(async () => bell().click())
+  await click('재고 과잉')
+  assert.equal(bell().getAttribute('aria-label'), '알림, 미열람 0건')
+  assert.deepEqual(calls.filter(([, path]) => path.includes('/read')), [])
 })
 
 test('패널을 다시 열면 변경된 건수를 반영하고 잘못된 응답은 렌더링하거나 읽음 처리하지 않는다', async context => {
@@ -233,6 +286,7 @@ test('점포 응답 ID가 다르거나 이동이 실패하면 기존 선택을 �
   const moves = []
   const item = `{"id":1,"type":"STOCK_SHORTAGE","storeId":${storeId},"itemId":null,"notifiedAt":"2026-12-16T00:00:00Z","readAt":null}`
   const render = await mount(context, (path, method) => {
+    if (method === 'PATCH') return Response.json({ data: { unreadCount: 0 } })
     assert.equal(method, 'GET')
     if (path === `/api/stores/${storeId}`) return new Response(`{"data":{"id":${returnedStoreId}}}`, {
       headers: { 'Content-Type': 'application/json' },
