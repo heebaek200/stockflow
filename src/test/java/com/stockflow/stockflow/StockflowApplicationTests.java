@@ -339,6 +339,79 @@ class StockflowApplicationTests {
     }
 
     @Test
+    void softDeletedItemAloneBlocksStoreDeletionAndIsPreserved() throws Exception {
+        long owner = createStoreOwner();
+        String token = tokens.issue(sessions.start(owner, AccountRole.OWNER).principal()).accessToken();
+        long id = createDeletableStore(token);
+
+        // 품목 등록 API가 함께 만드는 현재고와 첫 설정 기록이 판정에 개입하지 않도록 한다.
+        jdbc.update("""
+                INSERT INTO item (store_id, name, base_unit, item_kind, created_at, updated_at, deleted_at)
+                VALUES (?, '원두', 'G', 'INGREDIENT', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, id);
+
+        assertStoreDeletionBlocked(token, id, "품목");
+        assertThat(jdbc.queryForObject("""
+                SELECT name FROM item WHERE store_id = ? AND deleted_at IS NOT NULL
+                """, String.class, id)).isEqualTo("원두");
+    }
+
+    @Test
+    void softDeletedHandoverPostAloneBlocksStoreDeletionAndIsPreserved() throws Exception {
+        long owner = createStoreOwner();
+        String token = tokens.issue(sessions.start(owner, AccountRole.OWNER).principal()).accessToken();
+        long id = createDeletableStore(token);
+        jdbc.update("""
+                INSERT INTO handover_post (store_id, category, title, content, author_owner_id
+                                         , created_at, updated_at, deleted_at, deleted_by_owner_id)
+                VALUES (?, 'GENERAL', '마감', '마감 인수인계', ?
+                      , UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), ?)
+                """, id, owner, owner);
+
+        assertStoreDeletionBlocked(token, id, "인수인계");
+        assertThat(jdbc.queryForObject("""
+                SELECT content
+                  FROM handover_post
+                 WHERE store_id = ?
+                   AND author_owner_id = ?
+                   AND deleted_by_owner_id = ?
+                   AND deleted_at IS NOT NULL
+                """, String.class, id, owner, owner)).isEqualTo("마감 인수인계");
+    }
+
+    /** 차단 사유를 추가하기 전에 점포가 삭제 가능한지 확인한다. */
+    private long createDeletableStore(String token) throws Exception {
+        return data(postJson("/api/stores", "{\"name\":\"이력 보존점\"}", token)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.deletable").value(true))).get("id").asLong();
+    }
+
+    /** 목록·상세와 삭제 시점의 판정이 일치하고 점포와 등록 단계가 보존되는지 확인한다. */
+    private void assertStoreDeletionBlocked(String token, long id, String reason) throws Exception {
+        String auth = "Bearer " + token;
+        String path = "/api/stores/" + id;
+        mvc.perform(get("/api/stores").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].id").value(id))
+                .andExpect(jsonPath("$.data.items[0].deletable").value(false));
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deletable").value(false));
+        mvc.perform(delete(path).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString(reason)));
+        assertThat(jdbc.queryForObject("""
+                SELECT s.name
+                  FROM store s
+                  JOIN store_onboarding_step st ON st.store_id = s.id
+                 WHERE s.id = ?
+                   AND st.step_code = 'STORE_REGISTRATION'
+                   AND st.completed_at IS NOT NULL
+                """, String.class, id)).isEqualTo("이력 보존점");
+    }
+
+    @Test
     void deletionAndOnboardingConfirmationCannotBothSucceed() throws Exception {
         String token = tokens.issue(sessions.start(createStoreOwner(), AccountRole.OWNER).principal()).accessToken();
         long id = data(postJson("/api/stores", "{\"name\":\"동시 요청 매장\"}", token)
