@@ -19,7 +19,7 @@
 | 환경 | DBMS | Hibernate `ddl-auto` | 적용 순서 |
 |---|---|---|---|
 | 개인 개발·CI | Docker MySQL 8.4 | 폐기 가능한 DB에서만 `create` | Hibernate로 생성 → 공통 제약 SQL → 검증 |
-| 공용 개발 | Amazon RDS for MySQL 8.4 | `update` | Hibernate로 갱신 → 공통 제약 SQL → 검증 |
+| 공용 개발 | Amazon RDS for MySQL 8.4 | `update` | 기존 DB에 `account_uuid`가 없으면 앱 최초 기동 전 [V014 적용](deployment/db-schema-operations.md#신규-db-준비-및-기존-db-변경) → Hibernate로 갱신 → 공통 제약 SQL → 검증 |
 | 시연·운영 | 환경별 Amazon RDS for MySQL 8.4 | `validate` | 검토한 스키마 SQL → 공통 제약 SQL → 검증 → 앱 기동 |
 
 - 공용 개발·시연·운영 DB와 접속 계정은 환경별로 분리한다. H2를 사용하지 않는다.

@@ -10,6 +10,7 @@ import com.stockflow.stockflow.account.security.*;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -20,7 +21,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -40,6 +43,8 @@ class AccountSessionIntegrationTest {
     @Autowired Environment environment;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired PasswordEncoder passwords;
+    private final String password = UUID.randomUUID().toString();
 
     @ParameterizedTest
     @EnumSource(AccountRole.class)
@@ -48,7 +53,7 @@ class AccountSessionIntegrationTest {
         var login = sessions.start(id, role);
         var earlier = new AccessTokens(settings, Clock.offset(Clock.systemUTC(), Duration.ofMinutes(-16)), environment);
         unauthorized(me(earlier.issue(login.principal()).accessToken()));
-        verifyAccount(renew(login), role, id, "기존");
+        verifyAccount(renew(new Cookie("stockflow_refresh", login.refreshCookie())), role, id, "기존");
     }
 
     @ParameterizedTest
@@ -70,7 +75,7 @@ class AccountSessionIntegrationTest {
         reject(absent, tokens.issue(absent.principal()).accessToken());
         assertThat(create(role, id, "신규")).isEqualTo(id);
         reject(reused, previous);
-        verifyAccount(renew(sessions.start(id, role)), role, id, "신규");
+        verifyLoginAndRefresh(role, id, "신규");
     }
 
     @ParameterizedTest
@@ -80,7 +85,7 @@ class AccountSessionIntegrationTest {
         var login = sessions.start(id, role);
         assertThat(redis.opsForHash().delete(key(login), "accountUuid")).isOne();
         reject(login, tokens.issue(login.principal()).accessToken());
-        verifyAccount(renew(sessions.start(id, role)), role, id, "기존");
+        verifyLoginAndRefresh(role, id, "기존");
     }
 
     private String key(LoginSessions.Login login) {
@@ -90,7 +95,8 @@ class AccountSessionIntegrationTest {
     private void reject(LoginSessions.Login login, String jwt) throws Exception {
         assertThat(redis.hasKey(key(login))).isTrue();
         unauthorized(me(jwt));
-        unauthorized(refresh(login).andExpect(header().doesNotExist("Set-Cookie")));
+        unauthorized(refresh(new Cookie("stockflow_refresh", login.refreshCookie()))
+                .andExpect(header().doesNotExist("Set-Cookie")));
     }
 
     private void unauthorized(ResultActions result) throws Exception {
@@ -107,22 +113,38 @@ class AccountSessionIntegrationTest {
         return mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + jwt));
     }
 
-    private ResultActions refresh(LoginSessions.Login login) throws Exception {
-        return mvc.perform(post("/api/auth/refresh").header("Origin", settings.origin().toString())
-                .cookie(new Cookie("stockflow_refresh", login.refreshCookie())));
+    private void verifyLoginAndRefresh(AccountRole role, long id, String name) throws Exception {
+        boolean owner = role == AccountRole.OWNER;
+        String identifier = db.queryForObject(owner
+                ? "SELECT email FROM owner WHERE id = ?"
+                : "SELECT login_id FROM staff WHERE id = ?", String.class, id);
+        var credentials = Map.of(owner ? "email" : "loginId", identifier, "password", password);
+        var response = mvc.perform(post(owner ? "/api/auth/owners/login" : "/api/auth/staff/login")
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(credentials)))
+                .andExpect(status().isOk()).andExpect(cookie().exists("stockflow_refresh"))
+                .andReturn().getResponse();
+        String token = json.readTree(response.getContentAsByteArray()).get("data").get("accessToken").asString();
+        verifyAccount(token, role, id, name);
+        verifyAccount(renew(response.getCookie("stockflow_refresh")), role, id, name);
     }
 
-    private String renew(LoginSessions.Login login) throws Exception {
-        var response = refresh(login).andExpect(status().isOk()).andReturn().getResponse();
+    private ResultActions refresh(Cookie cookie) throws Exception {
+        return mvc.perform(post("/api/auth/refresh").header("Origin", settings.origin().toString())
+                .cookie(cookie));
+    }
+
+    private String renew(Cookie cookie) throws Exception {
+        var response = refresh(cookie).andExpect(status().isOk()).andReturn().getResponse();
         return json.readTree(response.getContentAsByteArray()).get("data").get("accessToken").asString();
     }
 
     private long create(AccountRole role, Long id, String name) {
         String email = UUID.randomUUID() + "@example.test";
+        String hash = passwords.encode(password);
         db.update("""
                 INSERT INTO owner (id, email, signup_method, password_hash, display_name, created_at, updated_at)
-                VALUES (?, ?, 'EMAIL', 'test-hash', ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-                """, role == AccountRole.OWNER ? id : null, email, name);
+                VALUES (?, ?, 'EMAIL', ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, role == AccountRole.OWNER ? id : null, email, hash, name);
         long owner = db.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
         if (role == AccountRole.OWNER) return owner;
 
@@ -131,8 +153,8 @@ class AccountSessionIntegrationTest {
         String login = UUID.randomUUID().toString();
         db.update("""
                 INSERT INTO staff (id, owner_id, login_id, password_hash, display_name, created_at, updated_at)
-                VALUES (?, ?, ?, 'test-hash', ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-                """, id, owner, login, name);
+                VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, id, owner, login, hash, name);
         long staff = db.queryForObject("SELECT id FROM staff WHERE login_id = ?", Long.class, login);
         db.update("""
                 INSERT INTO staff_assignment (staff_id, store_id, can_view_dashboard, can_correct_receipt, created_at, updated_at)
