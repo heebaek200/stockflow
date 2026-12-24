@@ -155,6 +155,7 @@ erDiagram
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
+| `account_uuid` | 계정 생성 식별자 | `VARCHAR(36)` | 불가 | `UUID()` | UQ · 생성 후 불변 |
 | `email` | 이메일 | `VARCHAR(254)` | 불가 | — | — |
 | `signup_method` | 가입 방식 | `VARCHAR(32)` | 불가 | — | — |
 | `local_email` | 직접 가입 이메일 | `VARCHAR(254)` | 허용 | — | UQ · 생성 컬럼 |
@@ -184,6 +185,7 @@ erDiagram
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
+| `account_uuid` | 계정 생성 식별자 | `VARCHAR(36)` | 불가 | `UUID()` | UQ · 생성 후 불변 |
 | `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner.id` |
 | `login_id` | 로그인 ID | `VARCHAR(64)` | 불가 | — | UQ |
 | `password_hash` | 비밀번호 해시 | `VARCHAR(255)` | 불가 | — | — |
