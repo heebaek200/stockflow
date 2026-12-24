@@ -128,6 +128,13 @@ export function clearLoginError() {
   if (snapshot.status === 'anonymous' && snapshot.error) update({ ...snapshot, error: undefined })
 }
 
+/** 서버에 저장된 표시 이름을 같은 로그인에서 사용하는 공통 계정 정보에 반영한다. */
+export function updateAccountDisplayName(generation, displayName) {
+  requireGeneration(generation)
+  if (snapshot.status !== 'authenticated') throw changed()
+  update({ ...snapshot, account: { ...snapshot.account, displayName } })
+}
+
 // Verify identity once for each login, independently in every tab.
 function verifyAccount(active) {
   if (snapshot.generation === active.generation && snapshot.status === 'authenticated') return Promise.resolve()
@@ -295,6 +302,45 @@ export async function signIn(role, credentials) {
   })
   await verifyAccount(active)
   localStorage.setItem('stockflow.auth.lastRole', role)
+}
+
+/** 다른 탭의 로그인·갱신·로그아웃과 경합하지 않도록 새 쿠키를 같은 잠금 안에서 사용한다. */
+export async function changeOwnerPassword(body) {
+  const generation = synchronize()?.generation
+  requireGeneration(generation)
+  await restoreSession()
+  const beforeChange = validSession()
+  const active = await navigator.locks.request(lockName, async () => {
+    const previous = requireGeneration(generation)
+    const current = validSession() ?? beforeChange
+    if (current?.generation !== generation) throw changed()
+    const pending = { ...previous, attempt: crypto.randomUUID(), status: 'rotating' }
+    store(pending)
+    try {
+      await request('/api/auth/owners/me/password', { method: 'PUT', accessToken: current.accessToken, body })
+    } catch (error) {
+      if (error.status >= 400 && error.status < 500) store(previous)
+      else store({ ...pending, status: 'recoverable', uncertain: true }, false, error.traceId)
+      throw error
+    }
+
+    try {
+      const data = await refreshLogin()
+      requireGeneration(generation)
+      if (tokenSid(data?.accessToken) === previous.sid) throw recoveryRequired()
+      return publish(data, pending)
+    } catch (error) {
+      if (unauthenticated(error)) endLogin(generation, 'expired', error.traceId)
+      else if (metadata()?.generation === generation) {
+        store({ ...pending, status: 'recoverable', uncertain: true }, false, error.traceId)
+      }
+      throw error
+    }
+  })
+  await verifyAccount(active)
+  requireGeneration(active.generation)
+  sessionNotice = { kind: 'success', message: '비밀번호를 변경했습니다. 다른 기기의 로그인이 종료되었습니다.' }
+  update(snapshot)
 }
 
 /** 최초 요청과 인증 갱신 후 재시도를 같은 로그인과 업무 화면에 한정한다. */

@@ -25,7 +25,7 @@ function validationFailure(field, code, message) {
 
 /** 개발용 목 서버 인스턴스마다 독립적인 인증 상태를 초기화한다. */
 export function createAuthMock(now = Date.now) {
-  const owners = new Map([[mockOwner.email, { hash: digest(mockOwner.password), account: mockOwner.account }]])
+  const owners = new Map([[mockOwner.email, { hash: digest(mockOwner.password), account: { ...mockOwner.account } }]])
   const challenges = new Map()
   const latestChallenge = new Map()
   const proofs = new Map()
@@ -107,10 +107,14 @@ export function createAuthMock(now = Date.now) {
     })
   }
 
-  function signIn(account) {
+  function startSession(account) {
     const session = { id: randomUUID(), account, accessTokens: new Set() }
     sessions.add(session)
-    return issueToken(session)
+    return session
+  }
+
+  function signIn(account) {
+    return issueToken(startSession(account))
   }
 
   function cookieSession(headers) {
@@ -123,6 +127,38 @@ export function createAuthMock(now = Date.now) {
     const authorization = headers.get('authorization')
     const value = authorization?.startsWith('Bearer ') ? authorization.slice(7) : ''
     return value && [...sessions].find(session => session.accessTokens.has(value))
+  }
+
+  function changeDisplayName(owner, body) {
+    const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : ''
+    if (!displayName || [...displayName].length > 100) {
+      return validationFailure('displayName', 'OUT_OF_RANGE', '닉네임은 1자 이상, 100자 이하여야 합니다.')
+    }
+    owner.account.displayName = displayName
+    return success({ displayName })
+  }
+
+  function changePassword(owner, { currentPassword, newPassword }) {
+    if (typeof currentPassword !== 'string' || !currentPassword.trim() || currentPassword.length > 72) {
+      return validationFailure('currentPassword', 'INVALID_VALUE', '현재 비밀번호를 입력해 주세요.')
+    }
+    if (typeof newPassword !== 'string' || !newPassword.trim() || [...newPassword].length < 8
+      || Buffer.byteLength(newPassword) > 72) {
+      return validationFailure('newPassword', 'OUT_OF_RANGE', '비밀번호는 8자 이상, UTF-8로 72바이트 이하여야 합니다.')
+    }
+    if (Buffer.byteLength(currentPassword) > 72 || owner.hash !== digest(currentPassword)) {
+      return failure('CURRENT_PASSWORD_INVALID')
+    }
+    if (newPassword === currentPassword) {
+      return validationFailure('newPassword', 'INVALID_VALUE', '현재 비밀번호와 다른 비밀번호를 입력해 주세요.')
+    }
+    owner.hash = digest(newPassword)
+    for (const session of sessions) {
+      if (session.account === owner.account) sessions.delete(session)
+    }
+    const replacement = startSession(owner.account)
+    replacement.refreshCookie = randomUUID()
+    return new Response(null, { status: 204, headers: { 'Set-Cookie': cookie(replacement.refreshCookie, 604800) } })
   }
 
   /** Spring Boot와 동일한 경로와 응답 형식으로 목 요청 한 건을 처리한다. */
@@ -144,6 +180,13 @@ export function createAuthMock(now = Date.now) {
     if (method === 'GET' && path === '/api/auth/me') {
       const session = accessSession(headers)
       return session ? success(session.account) : failure('UNAUTHENTICATED')
+    }
+    if (method === 'PUT' && [`${ownerPath}/me/display-name`, `${ownerPath}/me/password`].includes(path)) {
+      const session = accessSession(headers)
+      if (!session) return failure('UNAUTHENTICATED')
+      const owner = [...owners.values()].find(candidate => candidate.account === session.account)
+      if (!owner) return failure('ACCESS_DENIED')
+      return path.endsWith('/display-name') ? changeDisplayName(owner, body) : changePassword(owner, body)
     }
     if (method === 'POST' && path === '/api/auth/refresh') {
       const session = cookieSession(headers)

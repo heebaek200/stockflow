@@ -18,7 +18,9 @@ import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SourceType;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -29,6 +31,8 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "owner")
+// 결제 등에서 읽은 과거 점주 정보로 인증 버전과 비밀번호를 덮어쓰지 않는다.
+@DynamicUpdate
 public class Owner {
 
     @Id
@@ -46,6 +50,10 @@ public class Owner {
 
     @Column(name = "password_hash", length = 255)
     private String passwordHash;
+
+    @ColumnDefault("0")
+    @Column(name = "auth_version", nullable = false)
+    private long authVersion;
 
     @Column(name = "display_name", nullable = false, length = 100)
     private String displayName;
@@ -84,5 +92,16 @@ public class Owner {
         owner.displayName = displayName;
         owner.signupMethod = method;
         return owner;
+    }
+
+    /** 검증된 표시 이름으로 변경한다. */
+    public void changeDisplayName(String displayName) {
+        this.displayName = displayName;
+    }
+
+    /** 검증된 비밀번호의 해시를 저장한다. */
+    public void changePassword(String hash) {
+        this.passwordHash = hash;
+        this.authVersion = Math.incrementExact(authVersion);
     }
 }

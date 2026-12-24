@@ -159,13 +159,14 @@ erDiagram
 | `signup_method` | 가입 방식 | `VARCHAR(32)` | 불가 | — | — |
 | `local_email` | 직접 가입 이메일 | `VARCHAR(254)` | 허용 | — | UQ · 생성 컬럼 |
 | `password_hash` | 비밀번호 해시 | `VARCHAR(255)` | 허용 | — | — |
+| `auth_version` | 인증 버전 | `BIGINT` | 불가 | `0` | — |
 | `display_name` | 표시 이름 | `VARCHAR(100)` | 불가 | — | — |
 | `pending_payment_id` | 결제 준비·결과 확인 중인 결제 | `BIGINT` | 허용 | — | FK `payment.id` |
 | `pending_refund_id` | 처리 중인 환불 | `BIGINT` | 허용 | — | FK `refund.id` |
 | `created_at` | 생성 시각 | `DATETIME(6)` | 불가 | — | — |
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
 
-`local_email`은 직접 가입일 때 `LOWER(TRIM(email))`, 나머지는 `NULL`을 생성한다. `password_hash`는 직접 가입만 필수다. 처리 중 참조는 이 점주 소유 건만 허용하며 둘 중 하나만 설정한다. 갱신은 [결제 처리 트랜잭션](#결제-처리-트랜잭션)을 따른다.
+`local_email`은 직접 가입일 때 `LOWER(TRIM(email))`, 나머지는 `NULL`을 생성한다. `password_hash`는 직접 가입만 필수다. 비밀번호를 변경할 때 `auth_version`을 같은 트랜잭션에서 증가시켜 이전 버전의 세션을 무효화한다. 처리 중 참조는 이 점주 소유 건만 허용하며 둘 중 하나만 설정한다. 갱신은 [결제 처리 트랜잭션](#결제-처리-트랜잭션)을 따른다.
 
 ### `owner_social_identity` · 점주 소셜 식별자
 

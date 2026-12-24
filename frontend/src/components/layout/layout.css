@@ -92,6 +92,7 @@
   .account-panel a { @apply hover:bg-canvas; }
   .account-panel [aria-disabled="true"] { @apply cursor-default text-muted opacity-75; }
   .account-panel a[aria-current] { @apply bg-highlight text-accent; }
+  .account-panel .account-logout { @apply w-full rounded-control px-3 py-2 text-left text-sm font-semibold hover:bg-canvas; }
   /* 알림은 헤더와 페이지 이동을 고정하고 목록 안에서 스크롤한다. */
   .notification-panel { @apply w-[26rem] p-2.5; overflow-wrap: anywhere; }
   .notification-heading, .notification-pages { @apply flex flex-wrap items-center gap-1.5; }

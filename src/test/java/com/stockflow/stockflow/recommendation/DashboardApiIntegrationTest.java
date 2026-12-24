@@ -197,7 +197,13 @@ class DashboardApiIntegrationTest {
         jdbc.update("UPDATE entitlement SET expires_at='2026-01-02' WHERE owner_id=?",owner);
         mvc.perform(get(path(store)).header("Authorization",auth(member))).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
         mvc.perform(get(path(store)).header("Authorization",auth(principal))).andExpect(status().isOk());
-        AccountPrincipal outsider=sessions.start(owner+1000000,AccountRole.OWNER).principal();
+        String outsiderEmail = UUID.randomUUID() + "@example.test";
+        jdbc.update("""
+                INSERT INTO owner (email, signup_method, display_name, created_at, updated_at)
+                VALUES (?, 'GOOGLE', '다른 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, outsiderEmail);
+        long outsiderId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, outsiderEmail);
+        AccountPrincipal outsider = sessions.start(outsiderId, AccountRole.OWNER).principal();
         mvc.perform(get(path(store)).header("Authorization",auth(outsider))).andExpect(status().isNotFound());
     }
 }

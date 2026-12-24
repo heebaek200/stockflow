@@ -8,7 +8,6 @@ import com.stockflow.stockflow.account.entity.OwnerSocialIdentity;
 import com.stockflow.stockflow.account.enums.SignupMethod;
 import com.stockflow.stockflow.account.repository.OwnerRepository;
 import com.stockflow.stockflow.account.repository.OwnerSocialIdentityRepository;
-import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.security.LoginSessions;
 import com.stockflow.stockflow.account.security.social.SocialFlows;
 import com.stockflow.stockflow.account.security.social.SocialProfile;
@@ -81,7 +80,7 @@ public class SocialAccounts {
                     owner = owners.saveAndFlush(Owner.socialSignup(profile.email(), profile.name(), SignupMethod.valueOf(profile.provider().name())));
                     identities.saveAndFlush(OwnerSocialIdentity.create(owner, profile.provider(), profile.subject()));
                 }
-                LoginSessions.Login login = sessions.start(owner.getId(), AccountRole.OWNER);
+                LoginSessions.Login login = sessions.startOwner(owner.getId(), owner.getAuthVersion());
                 createdLogin.set(login);
                 if (!flows.finish(context, reservation)) throw invalid();
                 return login;

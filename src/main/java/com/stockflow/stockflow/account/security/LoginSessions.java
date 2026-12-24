@@ -30,7 +30,9 @@ public class LoginSessions {
     private static final DefaultRedisScript<Long> CHECK = new DefaultRedisScript<>("""
             if redis.call('HGET', KEYS[1], 'id') ~= ARGV[1]
                 or redis.call('HGET', KEYS[1], 'role') ~= ARGV[2] then return 0 end
-            if ARGV[2] == 'STAFF' and redis.call('HGET', KEYS[1], 'authVersion') ~= ARGV[6] then return 0 end
+            local version = redis.call('HGET', KEYS[1], 'authVersion')
+            if ARGV[2] == 'OWNER' and (not version or version == '') then version = '0' end
+            if version ~= ARGV[6] then return 0 end
             if ARGV[3] == 'true' then
                 redis.call('HSET', KEYS[1], 'activity', ARGV[4])
                 redis.call('EXPIRE', KEYS[1], ARGV[5])
@@ -46,7 +48,9 @@ public class LoginSessions {
             if redis.call('HGET', KEYS[1], 'hash') ~= ARGV[1] then return nil end
             if redis.call('HGET', KEYS[1], 'id') ~= ARGV[3]
                 or redis.call('HGET', KEYS[1], 'role') ~= ARGV[4] then return nil end
-            if ARGV[4] == 'STAFF' and redis.call('HGET', KEYS[1], 'authVersion') ~= ARGV[5] then return nil end
+            local version = redis.call('HGET', KEYS[1], 'authVersion')
+            if ARGV[4] == 'OWNER' and (not version or version == '') then version = '0' end
+            if version ~= ARGV[5] then return nil end
             redis.call('HSET', KEYS[1], 'hash', ARGV[2])
             redis.call('HINCRBY', KEYS[1], 'version', 1)
             return redis.call('HGET', KEYS[1], 'id') .. ':' ..
@@ -59,22 +63,22 @@ public class LoginSessions {
     private final StringRedisTemplate redis;
     private final Clock clock;
     private final StaffAuthentication staffAuthentication;
+    private final OwnerAuthentication ownerAuthentication;
     private final SecureRandom random = new SecureRandom();
 
-    public LoginSessions(StringRedisTemplate redis, Clock clock, StaffAuthentication staffAuthentication) {
+    public LoginSessions(StringRedisTemplate redis, Clock clock, StaffAuthentication staffAuthentication,
+            OwnerAuthentication ownerAuthentication) {
         this.redis = redis;
         this.clock = clock;
         this.staffAuthentication = staffAuthentication;
+        this.ownerAuthentication = ownerAuthentication;
     }
 
     /** 여러 애플리케이션 서버에서 공유할 로그인 상태를 생성한다. */
     public Login start(long accountId, AccountRole role) {
-        if (role == AccountRole.STAFF) {
-            Long version = staffAuthentication.currentVersion(accountId);
-            if (version == null) throw new BusinessException(ErrorCode.UNAUTHENTICATED);
-            return startStaff(accountId, version);
-        }
-        return start(accountId, role, "");
+        Long version = currentVersion(accountId, role);
+        if (version == null) throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+        return start(accountId, role, Long.toString(version));
     }
 
     /** 검증한 자격 정보와 함께 읽은 버전을 보존해 지연된 로그인을 최신 버전으로 승격하지 않는다. */
@@ -82,28 +86,37 @@ public class LoginSessions {
         return start(accountId, AccountRole.STAFF, Long.toString(authVersion));
     }
 
+    public Login startOwner(long accountId, long authVersion) {
+        return start(accountId, AccountRole.OWNER, Long.toString(authVersion));
+    }
+
     private Login start(long accountId, AccountRole role, String authVersion) {
         String sid = UUID.randomUUID().toString();
         String secret = tokenSecret();
-        redis.execute(START, List.of(key(sid)), Long.toString(accountId), role.name(), hash(secret),
+        Long result = redis.execute(START, List.of(key(sid)), Long.toString(accountId), role.name(), hash(secret),
                 activity(), Long.toString(IDLE_SECONDS), authVersion);
+        if (!Long.valueOf(1).equals(result)) throw new BusinessException(ErrorCode.INTERNAL_ERROR);
         return new Login(new AccountPrincipal(accountId, role, sid), sid + "." + secret, IDLE_SECONDS);
     }
 
     /** Redis에서 로그인 상태를 확인하고 사용자가 직접 요청한 경우에만 미활동 만료 시각을 연장한다. */
     public boolean isActive(AccountPrincipal principal, boolean activity) {
-        String version = "";
-        if (principal.role() == AccountRole.STAFF) {
-            Long current = staffAuthentication.currentVersion(principal.accountId());
-            if (current == null) return false;
-            version = Long.toString(current);
-        }
-        return check(principal, activity, version);
+        Long version = currentVersion(principal.accountId(), principal.role());
+        return version != null && check(principal, activity, Long.toString(version));
     }
 
     /** 행 잠금 후 읽은 최신 버전으로 본인 변경 직전의 세션을 다시 확인한다. */
     public boolean matchesStaffVersion(AccountPrincipal principal, long version) {
         return principal.role() == AccountRole.STAFF && check(principal, false, Long.toString(version));
+    }
+
+    public boolean matchesOwnerVersion(AccountPrincipal principal, long version) {
+        return principal.role() == AccountRole.OWNER && check(principal, false, Long.toString(version));
+    }
+
+    private Long currentVersion(long accountId, AccountRole role) {
+        return role == AccountRole.STAFF ? staffAuthentication.currentVersion(accountId)
+                : ownerAuthentication.currentVersion(accountId);
     }
 
     private boolean check(AccountPrincipal principal, boolean activity, String version) {
@@ -119,14 +132,13 @@ public class LoginSessions {
         if (identity == null) throw new BusinessException(ErrorCode.UNAUTHENTICATED);
         String[] account = identity.split(":", -1);
         AccountPrincipal principal = new AccountPrincipal(Long.parseLong(account[0]), AccountRole.valueOf(account[1]), token[0]);
-        if (principal.role() == AccountRole.STAFF) {
-            Long current = staffAuthentication.currentVersion(principal.accountId());
-            if (current == null || !Long.toString(current).equals(account[2])) {
-                throw new BusinessException(ErrorCode.UNAUTHENTICATED);
-            }
+        String version = principal.role() == AccountRole.OWNER && account[2].isEmpty() ? "0" : account[2];
+        Long current = currentVersion(principal.accountId(), principal.role());
+        if (current == null || !Long.toString(current).equals(version)) {
+            throw new BusinessException(ErrorCode.UNAUTHENTICATED);
         }
         String next = tokenSecret();
-        String result = redis.execute(ROTATE, List.of(key(token[0])), hash(token[1]), hash(next), account[0], account[1], account[2]);
+        String result = redis.execute(ROTATE, List.of(key(token[0])), hash(token[1]), hash(next), account[0], account[1], version);
         if (result == null) {
             throw new BusinessException(ErrorCode.UNAUTHENTICATED);
         }

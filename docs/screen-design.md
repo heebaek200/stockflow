@@ -36,8 +36,8 @@ flowchart TD
 | 점포 대시보드 | `/stores/:storeId/dashboard` | ANA-001 · ANA-002 · REC-001 | 점주·대시보드 권한 점원 | 최근 6개월 매출·판매량, 품목 회전율. 점주만 일별 소비 입력 마감·해제 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/dashboard.html) |
 | 점원 업무 | `/stores/:storeId/work` | STR-002 · INV-001~004 | 소속 점원 | 지정된 점포의 입력 화면, 3D 실패 시 버튼 사용 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/work.html) |
 | 점원 관리 | `/staff` | ACC-002 · STR-002 | 점주 | 생성·배정 회수·복원·권한 변경·계정 삭제·비밀번호 재설정 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/staff.html) |
-| 내 계정 | `/account` | ACC-001 · ACC-002 | 점주·점원 | 역할·이용권 상태, 점주의 운영 점포 수 또는 점원의 소속 점포, 로그아웃 | — |
-| 점원 비밀번호 변경 | `/account/password` | ACC-002 | 점원 본인 | 현재 비밀번호 확인, 변경 후 재로그인 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/staff-password.html) |
+| 내 계정 | `/account` | ACC-001 · ACC-002 | 점주·점원 | 역할·이용권 상태, 점주의 운영 점포 수와 닉네임 변경 또는 점원의 소속 점포, 로그아웃 | — |
+| 비밀번호 변경 | `/account/password` | ACC-001 · ACC-002 | 이메일 가입 점주·점원 본인 | 현재 비밀번호 확인. 점주는 변경한 브라우저에서 계속 이용하고 다른 기기에서 재로그인. 점원은 모든 기기에서 재로그인 | [점원 HTML](https://heebaek200.github.io/stockflow/design/wireframes/staff-password.html) |
 | 점주 게시판 | `/owner-posts` | BRD-001 | 전체 점주 | 제목·작성자 중 선택 검색, 말머리·제목·작성자·작성 시각, 글쓰기 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/owner-board.html) |
 | 글 상세 | `/owner-posts/:postId` | BRD-001 | 전체 점주 | 글 요약과 본문, 댓글 목록·입력·수정, 목록 복귀 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/owner-board-detail.html) |
 | 글 작성·수정 | `/owner-posts/new` · `/owner-posts/:postId/edit` | BRD-001 | 작성은 전체 점주, 수정은 작성자 | 점주 게시판 글 입력 폼 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/owner-board-form.html) |
@@ -57,6 +57,8 @@ flowchart TD
 | 이용권 결제·환불 | `/billing` | BIL-001 · BIL-002 | 점주 | 카카오페이·토스페이를 선택해 PortOne SDK 결제창을 호출한다. 결제·환불 상태와 이용권 정보를 표시한다. | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/billing.html) |
 | 헤더 알림 | `헤더 패널` | NTF-001 · NTF-002 | 점주 | 미열람 수, 개별·전체 읽음 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/notifications.html) |
 | 접근 안내 | `공통 오류 화면` | ACC-001 · STR-002 · BIL-001 | 상태별 | 인증 만료·권한 오류·이용권 만료·404 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/errors.html) |
+
+점주는 헤더의 계정 메뉴에서도 로그아웃할 수 있다. 성공하면 로그인 화면으로 이동한다.
 
 ## 메일
 

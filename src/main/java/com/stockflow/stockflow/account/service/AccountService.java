@@ -21,6 +21,7 @@ import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.store.entity.Store;
 import com.stockflow.stockflow.store.enums.OnboardingStepCode;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.slf4j.Logger;
@@ -62,10 +63,7 @@ public class AccountService {
     /** 일회용 가입 확인 토큰을 이 제출 요청에 할당한 뒤 계정을 생성한다. */
     public long signup(String rawEmail, String displayName, String password, String proof) {
         String email = EmailVerification.normalize(rawEmail);
-        if (password.codePointCount(0, password.length()) < 8 || exceedsPasswordLimit(password)) {
-            throw new InvalidFieldException("password", FieldErrorCode.OUT_OF_RANGE,
-                    "비밀번호는 8자 이상, UTF-8로 72바이트 이하여야 합니다.");
-        }
+        validateNewPassword(password, "password");
         EmailVerification.Reservation reservation = verification.reserve(proof, email);
         Long id;
         try {
@@ -95,7 +93,7 @@ public class AccountService {
     public LoginSessions.Login loginOwner(String rawEmail, String password) {
         Owner owner = findOwner(EmailVerification.normalize(rawEmail));
         verifyPassword(password, owner == null ? null : owner.getPasswordHash());
-        return sessions.start(owner.getId(), AccountRole.OWNER);
+        return sessions.startOwner(owner.getId(), owner.getAuthVersion());
     }
 
     /** 삭제되지 않은 점원 계정의 로그인 정보를 확인한다. */
@@ -117,6 +115,52 @@ public class AccountService {
         };
     }
 
+    /** 본인 계정의 표시 이름을 변경하고 저장한 값을 반환한다. */
+    @Transactional
+    public String changeOwnerDisplayName(AccountPrincipal principal, String rawName) {
+        Owner owner = ownerForUpdate(principal);
+        String displayName = rawName.strip();
+        if (displayName.isEmpty() || displayName.codePointCount(0, displayName.length()) > 100) {
+            throw new InvalidFieldException("displayName", FieldErrorCode.OUT_OF_RANGE,
+                    "닉네임은 1자 이상, 100자 이하여야 합니다.");
+        }
+        owner.changeDisplayName(displayName);
+        return displayName;
+    }
+
+    /** 현재 비밀번호가 일치하는 이메일 가입 점주만 비밀번호를 변경한다. */
+    @Transactional
+    public LoginSessions.Login changeOwnerPassword(AccountPrincipal principal, String currentPassword, String newPassword) {
+        Owner owner = ownerForUpdate(principal);
+        if (!canChangePassword(owner)) throw new BusinessException(ErrorCode.ACCESS_DENIED);
+        if (!sessions.matchesOwnerVersion(principal, owner.getAuthVersion())) {
+            throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+        }
+        if (exceedsPasswordLimit(currentPassword) || !passwords.matches(currentPassword, owner.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.CURRENT_PASSWORD_INVALID);
+        }
+        validateNewPassword(newPassword, "newPassword");
+        if (newPassword.equals(currentPassword)) {
+            throw new InvalidFieldException("newPassword", FieldErrorCode.INVALID_VALUE,
+                    "현재 비밀번호와 다른 비밀번호를 입력해 주세요.");
+        }
+        owner.changePassword(passwords.encode(newPassword));
+        // Redis 생성이 실패하면 DB 비밀번호 및 버전 변경도 롤백한다.
+        // 새 세션은 DB의 새 버전이 커밋된 후부터 유효하다.
+        return sessions.startOwner(owner.getId(), owner.getAuthVersion());
+    }
+
+    private Owner ownerForUpdate(AccountPrincipal principal) {
+        if (principal.role() != AccountRole.OWNER) throw new BusinessException(ErrorCode.ACCESS_DENIED);
+        Owner owner = entities.find(Owner.class, principal.accountId(), LockModeType.PESSIMISTIC_WRITE);
+        if (owner == null) throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+        return owner;
+    }
+
+    private static boolean canChangePassword(Owner owner) {
+        return owner.getSignupMethod() == SignupMethod.EMAIL && owner.getPasswordHash() != null;
+    }
+
     private CurrentAccount ownerContext(long ownerId) {
         Owner owner = owners.findById(ownerId).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED));
         List<Long> storeIds = entities.createQuery("""
@@ -131,7 +175,8 @@ public class AccountService {
                 .getResultList().isEmpty();
         EntitlementState entitlement = entitlement(ownerId);
         return new CurrentAccount(ownerId, AccountRole.OWNER, owner.getDisplayName(),
-                entitlement == EntitlementState.ACTIVE, new OwnerContext(complete, storeIds, entitlement), null);
+                entitlement == EntitlementState.ACTIVE,
+                new OwnerContext(complete, storeIds, entitlement, canChangePassword(owner)), null);
     }
 
     private CurrentAccount staffContext(long staffId) {
@@ -174,6 +219,13 @@ public class AccountService {
 
     private static boolean exceedsPasswordLimit(String password) {
         return password.getBytes(StandardCharsets.UTF_8).length > 72;
+    }
+
+    private static void validateNewPassword(String password, String field) {
+        if (password.codePointCount(0, password.length()) < 8 || exceedsPasswordLimit(password)) {
+            throw new InvalidFieldException(field, FieldErrorCode.OUT_OF_RANGE,
+                    "비밀번호는 8자 이상, UTF-8로 72바이트 이하여야 합니다.");
+        }
     }
 
     private void finish(EmailVerification.Reservation reservation, boolean committed) {

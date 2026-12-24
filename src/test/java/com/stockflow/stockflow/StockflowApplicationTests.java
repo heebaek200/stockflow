@@ -309,7 +309,7 @@ class StockflowApplicationTests {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 
-        LoginSessions.Login login = sessions.start(2929, AccountRole.OWNER);
+        LoginSessions.Login login = sessions.start(createSessionOwner(), AccountRole.OWNER);
         String accessToken = tokens.issue(login.principal()).accessToken();
         mvc.perform(post("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
                 .andExpect(status().isMethodNotAllowed())
@@ -407,7 +407,7 @@ class StockflowApplicationTests {
 
     @Test
     void twoConcurrentRefreshesHaveExactlyOneWinner() throws Exception {
-        LoginSessions.Login login = sessions.start(1919, AccountRole.OWNER);
+        LoginSessions.Login login = sessions.start(createSessionOwner(), AccountRole.OWNER);
         CountDownLatch start = new CountDownLatch(1);
         Callable<LoginSessions.Login> attempt = () -> {
             start.await();
@@ -432,7 +432,7 @@ class StockflowApplicationTests {
 
     @Test
     void userActivityExtendsRedisButRefreshDoesNotAndExpiredSessionsRejectLongLivedTokens() throws Exception {
-        LoginSessions.Login login = sessions.start(2121, AccountRole.OWNER);
+        LoginSessions.Login login = sessions.start(createSessionOwner(), AccountRole.OWNER);
         String key = "stockflow:login:" + login.principal().sessionId();
         try {
             assertThat(redis.getExpire(key)).isBetween(10795L, 10800L);
@@ -461,6 +461,15 @@ class StockflowApplicationTests {
         } finally {
             redis.delete(key);
         }
+    }
+
+    private long createSessionOwner() {
+        String email = UUID.randomUUID() + "@example.test";
+        jdbc.update("""
+                INSERT INTO owner (email, signup_method, display_name, created_at, updated_at)
+                VALUES (?, 'GOOGLE', '세션 테스트 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, email);
+        return jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
     }
 
     private AccessTokens localTokens() {
