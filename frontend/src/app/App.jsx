@@ -260,7 +260,8 @@ export function App() {
       hideWorkMenu={managementStore.pending || (checking && Boolean(storeRoute || requestedManagementStoreId))}
       store={managementStore.store}
       path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || Page === BillingPage || path === routes.stores || path === routes.staff || path === routes.suppliers}>
-      {auth.notice && <StatusMessage error={['failed', 'expired'].includes(auth.notice.kind)} traceId={auth.notice.traceId}>
+      {auth.notice && <StatusMessage error={['failed', 'expired'].includes(auth.notice.kind)}
+        warning={auth.notice.kind === 'uncertain'} traceId={auth.notice.traceId}>
         {auth.notice.message}
       </StatusMessage>}
       {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>

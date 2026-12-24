@@ -39,7 +39,8 @@ function synchronize(preserveSocialNotice = false, traceId) {
     const social = { ...current.social, owned: tabStorage.getItem(socialTabKey) === current.social.id }
     if (snapshot.status !== 'social' || JSON.stringify(snapshot.social) !== JSON.stringify(social)) {
       session = verification = undefined
-      update({ generation: current.generation, status: 'social', social })
+      update({ generation: current.generation, status: 'social', social,
+        socialExpirationTraceId: social.phase === 'expired' ? traceId : undefined })
     }
     return current
   }
@@ -139,6 +140,7 @@ function verifyAccount(active) {
         const account = await request('/api/auth/me', { accessToken: active.accessToken })
         requireGeneration(generation)
         sessionNotice = undefined
+        if (socialNotice?.kind === 'uncertain') socialNotice = undefined
         update({ generation, status: 'authenticated', account })
         return
       } catch (error) {
@@ -287,7 +289,7 @@ export async function signIn(role, credentials) {
       if (error.status >= 400 && error.status < 500) {
         store(previous)
         update({ ...previousSnapshot, error })
-      } else store({ ...pending, status: 'recoverable' })
+      } else store({ ...pending, status: 'recoverable' }, false, error.traceId)
       throw error
     }
   })
@@ -415,7 +417,14 @@ async function recoverSocialCookie(current, expectLogin = false) {
 
 /** 중단·만료 또는 취소·실패 뒤 기존 쿠키를 재확인한다. 다른 탭에서도 명시적으로 복구할 수 있다. */
 export async function recoverSocial(id) {
-  const active = await navigator.locks.request(lockName, () => recoverSocialCookie(requireSocial(id)))
+  const active = await navigator.locks.request(lockName, async () => {
+    const recovered = await recoverSocialCookie(requireSocial(id))
+    if (!recovered && socialNotice?.kind === 'uncertain') {
+      socialNotice = undefined
+      update({ ...snapshot })
+    }
+    return recovered
+  })
   if (active) await verifyAccount(active)
 }
 
@@ -448,11 +457,12 @@ export async function completeSocial(id, proof) {
     } catch (error) {
       requireSocial(id)
       if (!error.status || error.status >= 500 || error.status < 400) {
-        socialNotice = { kind: 'uncertain', message: '가입 완료 응답을 확인하지 못해 로그인 상태를 확인했습니다. 로그인되지 않았다면 소셜 인증을 다시 시작해 주세요.' }
+        socialNotice = { kind: 'uncertain', traceId: error.traceId,
+          message: '가입 완료 응답을 확인하지 못해 로그인 상태를 확인했습니다. 로그인되지 않았다면 소셜 인증을 다시 시작해 주세요.' }
         return recoverSocialCookie(pending)
       }
       const phase = error.status === 401 ? 'expired' : 'email'
-      store({ ...current, social: { ...current.social, phase } })
+      store({ ...current, social: { ...current.social, phase } }, false, error.traceId)
       throw error
     }
   })

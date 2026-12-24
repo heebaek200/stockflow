@@ -27,7 +27,7 @@ export function SocialAuthPanel({ auth }) {
   return <section className="management-page auth-entry">
     <h1 className="page-title">점주 소셜 인증</h1>
     <div className="panel">
-      <StatusMessage>{expired ? '소셜 인증 시간이 만료되었습니다. 로그인 상태를 복구하거나 인증을 다시 시작해 주세요.'
+      <StatusMessage warning={expired} traceId={auth.socialExpirationTraceId}>{expired ? '소셜 인증 시간이 만료되었습니다. 로그인 상태를 복구하거나 인증을 다시 시작해 주세요.'
         : recovering ? '로그인 상태를 확인하지 못했습니다. 다시 확인해 주세요.'
           : submitting ? '소셜 인증 결과와 로그인 상태를 확인하는 중입니다.'
             : '소셜 인증이 진행 중입니다. 완료할 때까지 다른 탭의 인증 변경과 업무 요청을 일시 중지합니다.'}</StatusMessage>
