@@ -354,6 +354,32 @@ class StockflowApplicationTests {
         }
     }
 
+    @Test
+    void storeCreationAndUpdateRejectUnicodeBlankNamesAndTrimOnlyTheEdges() throws Exception {
+        long owner = createStoreOwner();
+        String token = tokens.issue(sessions.start(owner, AccountRole.OWNER).principal()).accessToken();
+        String auth = "Bearer " + token;
+        String original = "전포\u00A01호점";
+        JsonNode store = data(postJson("/api/stores", "{\"name\":\"\u2007 \u00A0" + original + "\u202F\"}", token)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.name").value(original)));
+        String path = "/api/stores/" + store.get("id").asLong();
+        for (String blank : new String[]{"\u00A0", "\u2007", "\u202F", "\uFEFF", " \u3000\u00A0 \u202F\u2007 "}) {
+            String body = "{\"name\":\"" + blank + "\"}";
+            for (var request : java.util.List.of(post("/api/stores"), put(path))) {
+                mvc.perform(request.header(HttpHeaders.AUTHORIZATION, auth)
+                                .contentType(MediaType.APPLICATION_JSON).content(body))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                        .andExpect(jsonPath("$.errors[0].field").value("name"));
+            }
+        }
+        assertThat(jdbc.queryForObject("SELECT name FROM store WHERE owner_id = ?", String.class, owner))
+                .isEqualTo(original);
+        mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, auth)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\u202F전포 2호점\u2007 \"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.name").value("전포 2호점"));
+    }
+
     private long createStoreOwner() {
         String email = UUID.randomUUID() + "@example.test";
         jdbc.update("""

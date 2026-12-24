@@ -92,6 +92,33 @@ for (const [page, method, endpoint] of [
   [StoreCreatePage, 'POST', '/api/stores'],
   [StoreSettingsPage, 'PUT', '/api/stores/21'],
 ]) {
+  test(`${page.name} 행정동 검색 Enter는 저장을 막고 한글 조합과 지역 선택을 유지한다`, async t => {
+    const writes = []
+    fakeStoreApi(t, (url, options) => {
+      writes.push([url, options.method, JSON.parse(options.body).areaCode])
+      return Response.json({ code: 'VALIDATION_FAILED', message: '입력 확인' }, { status: 400 })
+    })
+    await signIn('owner', {})
+    await mount(t, page, { account, storeId: '21', store: { id: 21, name: '테스트점' } })
+    await changeField('[name=name]', '전포점')
+    await changeField('[type=search]', '전포1동')
+    const search = target.querySelector('[type=search]')
+    function press(key, isComposing = false) {
+      const event = new window.KeyboardEvent('keydown', { key, isComposing, bubbles: true, cancelable: true })
+      search.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    assert.equal(press('Enter', true), false)
+    assert.equal(press('ArrowDown'), false)
+    assert.equal(press('Enter'), true)
+    assert.equal(target.querySelector('[name=areaCode]').value, '')
+    await changeField('[name=areaCode]', 'SIM_BUSAN_JEONPO1')
+    assert.equal(press('Enter'), true)
+    assert.deepEqual(writes, [])
+    await act(async () => search.form.requestSubmit())
+    assert.deepEqual(writes, [[endpoint, method, 'SIM_BUSAN_JEONPO1']])
+  })
+
   test(`${page.name} shows field validation, API support details, and a network error without details`, async t => {
     const message = '점포 이름이 너무 깁니다. 이름을 줄인 뒤 다시 제출해 주세요.'
     const fieldMessage = '점포 이름을 100자 이내로 줄여 주세요.'
@@ -122,7 +149,7 @@ for (const [page, method, endpoint] of [
       await act(async () => form.requestSubmit())
     }
 
-    for (const invalidName of ['', '   ']) {
+    for (const invalidName of ['', '   ', '\u00A0', '\u2007', '\u202F', '\uFEFF', ' \u3000\u00A0 \u202F\u2007 ']) {
       await submitName(invalidName)
       assert.equal(writes.length, 0)
       assert.equal(document.getElementById(input.getAttribute('aria-describedby'))?.textContent,

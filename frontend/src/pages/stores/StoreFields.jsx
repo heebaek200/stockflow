@@ -76,6 +76,10 @@ export function StoreFields({ values, onChange, disabled, errors }) {
       value={values.name} onChange={onChange} error={errors?.name} />
     <div>
       <TextField label="행정동 검색" type="search" placeholder="예) 전포1동"
+        onKeyDown={event => {
+          // 한글 조합 확정은 입력기에 맡기고 검색 중 폼의 암묵적 제출만 막는다.
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault()
+        }}
         value={query} onChange={event => setQuery(event.target.value)} />
       <p className="mt-1 text-xs text-muted" role="status">
         {matches.length > results.length ? '앞 50건만 표시합니다. 지역명을 더 입력해 주세요.'
