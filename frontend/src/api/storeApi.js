@@ -5,7 +5,9 @@ import {parseInventoryJson} from './inventoryJson.js'
 /** 로그인 세션으로 점포 목록의 한 페이지를 조회한다. */
 export function listStores({page = 0, size = 100, signal} = {}) {
     const query = new URLSearchParams({page: String(page), size: String(size)})
-    return requestWithSession((accessToken, requestSignal) => request(`/api/stores?${query}`, {accessToken, signal: requestSignal}), {signal})
+    return requestWithSession((accessToken, requestSignal) => request(`/api/stores?${query}`, {
+        accessToken, parseJson: parseInventoryJson, signal: requestSignal,
+    }), {signal})
 }
 
 /** 로그인 세션으로 점포를 등록한다. */

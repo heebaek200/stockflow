@@ -20,6 +20,7 @@ const { createRoot } = await import('react-dom/client')
 const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 const { FormError } = await vite.ssrLoadModule('/src/components/forms/FormError.jsx')
 const { StoreCreatePage } = await vite.ssrLoadModule('/src/pages/stores/StoreCreatePage.jsx')
+const { StoresPage } = await vite.ssrLoadModule('/src/pages/stores/StoresPage.jsx')
 const { StoreSettingsPage } = await vite.ssrLoadModule('/src/pages/stores/StoreSettingsPage.jsx')
 const { App } = await vite.ssrLoadModule('/src/app/App.jsx')
 const { getSelectedStoreId, markStoreSelected } = await vite.ssrLoadModule('/src/pages/stores/storeSelectionState.js')
@@ -227,6 +228,56 @@ test('기존 코드 보존과 개별 선택 해제', async t => {
   await act(async () => target.querySelector('[name=name]').form.requestSubmit())
   assert.deepEqual(writes[0], { name: '수정', areaCode: 'legacy', salesBand: 'LOW', sizeBand: 'SMALL' })
   assert.deepEqual(writes[1], { ...writes[0], sizeBand: null })
+})
+
+test('점포 카드 더보기에서 선택을 바꾸지 않고 삭제하며 마지막 삭제 후 빈 목록을 표시한다', async t => {
+  const originalController = globalThis.AbortController
+  globalThis.AbortController = window.AbortController
+  t.after(() => { globalThis.AbortController = originalController })
+  const deletes = []
+  fakeStoreApi(t, (url, options) => {
+    if (url.startsWith('/api/stores?')) return new Response(
+      '{"data":{"items":[{"id":21,"name":"전포점"},{"id":9007199254740993,"name":"광안리점"}],"totalElements":2}}',
+      { headers: { 'Content-Type': 'application/json' } })
+    deletes.push([options.method, url])
+    if (deletes.length === 1) return Response.json({ code: 'CONFLICT', message: '품목 기록이 있습니다.' }, { status: 409 })
+    return new Response(null, { status: 204 })
+  })
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  window.HTMLDialogElement.prototype.close = function () { this.open = false }
+  await signIn('owner', {})
+  markStoreSelected(account.accountId, '21')
+  await mount(t, StoresPage, { account: { ...account, ownerContext: { entitlementState: 'INACTIVE' } } })
+  const button = label => target.querySelector(`[aria-label="${label}"]`)
+  const click = text => act(async () => [...target.querySelectorAll('button')].find(b => b.textContent === text).click())
+  const more = name => act(async () => button(name + ' 더보기').click())
+  async function remove(name, answer) {
+    await more(name)
+    await click('점포 삭제')
+    assert.ok(target.querySelector('dialog').textContent.includes(name))
+    assert.match(target.querySelector('dialog').textContent, /복구할 수 없습니다/)
+    await click(answer)
+  }
+  assert.doesNotMatch(target.textContent, /삭제 가능|삭제 제한|점포 삭제/)
+  await act(async () => button('전포점 선택').click())
+  await more('광안리점')
+  await act(async () => button('광안리점 더보기').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  assert.equal(button('광안리점 더보기').getAttribute('aria-expanded'), 'false')
+  await remove('광안리점', '취소')
+  assert.deepEqual(deletes, [])
+  await remove('전포점', '확인')
+  assert.match(button('전포점 선택').closest('article').textContent, /품목 기록이 있습니다/)
+  assert.equal(getSelectedStoreId(account.accountId), '21')
+  await remove('광안리점', '확인')
+  assert.equal(button('광안리점 선택'), null)
+  assert.equal(button('전포점 선택').getAttribute('aria-pressed'), 'true')
+  assert.equal(getSelectedStoreId(account.accountId), '21')
+  assert.match(target.textContent, /총 1곳/)
+  await remove('전포점', '확인')
+  assert.deepEqual(deletes, [['DELETE', '/api/stores/21'], ['DELETE', '/api/stores/9007199254740993'], ['DELETE', '/api/stores/21']])
+  assert.equal(getSelectedStoreId(account.accountId), null)
+  assert.match(target.textContent, /등록된 점포가 없습니다/)
+  assert.equal(target.querySelector('.store-selection-scene'), null)
 })
 
 test('만료 점주도 삭제할 수 있고 취소 시 미전송, 거절 시 이유 표시, 성공 시 선택 해제', async t => {

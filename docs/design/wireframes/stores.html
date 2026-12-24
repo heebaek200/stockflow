@@ -38,8 +38,29 @@
       <div class="grid">
         <section class="card" id="store-list">
           <h2>점포 선택</h2>
-          <div class="placeholder">점포를 선택하는 Three.js 영역</div>
-          <div class="actions"><button type="button">해운대점</button><button class="secondary" type="button">광안리점</button></div>
+          <div class="placeholder" id="scene">3D 보기 · 해운대점 · 광안리점</div>
+          <h3 id="count">내 점포 2곳</h3>
+          <article data-store="해운대점">
+            <div class="actions">
+              <button type="button">해운대점</button><a class="button secondary" href="dashboard.html">열기</a>
+              <details><summary aria-label="해운대점 더보기">⋮</summary><button type="button" aria-haspopup="dialog">점포 삭제</button></details>
+            </div>
+            <p class="notice" role="alert" hidden>품목 기록이 있어 점포를 삭제할 수 없습니다.</p>
+          </article>
+          <article data-store="광안리점">
+            <div class="actions">
+              <button type="button" class="secondary">광안리점</button><a class="button secondary" href="onboarding.html">열기</a>
+              <details><summary aria-label="광안리점 더보기">⋮</summary><button type="button" aria-haspopup="dialog">점포 삭제</button></details>
+            </div>
+          </article>
+          <dialog aria-labelledby="delete-title" aria-describedby="delete-warning">
+            <h2 id="delete-title"></h2>
+            <p id="delete-warning">삭제한 점포는 복구할 수 없습니다. 이용권과 결제 이력은 유지됩니다.</p>
+            <form method="dialog" class="actions">
+              <button class="secondary" value="cancel" autofocus>취소</button>
+              <button value="delete">확인</button>
+            </form>
+          </dialog>
         </section>
         <section class="card">
           <h2>점포 등록</h2>
@@ -78,5 +99,28 @@
       <details><summary>3D 미지원</summary><p>카드와 버튼으로 점포 선택·추가를 제공합니다.</p></details>
     </main>
   </div>
+  <script>
+    /** 카드에서 확인 후 삭제 성공과 업무 이력에 따른 거절을 시연한다. */
+    const list = document.querySelector('#store-list')
+    const dialog = list.querySelector('dialog')
+    list.querySelectorAll('[aria-haspopup="dialog"]').forEach(button => {
+      button.addEventListener('click', () => {
+        const card = button.closest('article')
+        button.closest('details').open = false
+        dialog.querySelector('h2').textContent = card.dataset.store + ' 점포를 삭제할까요?'
+        dialog.returnValue = ''
+        dialog.onclose = () => {
+          if (dialog.returnValue !== 'delete') return
+          const error = card.querySelector('[role="alert"]')
+          if (error) { error.hidden = false; return }
+          card.remove()
+          const names = Array.from(list.querySelectorAll('article'), item => item.dataset.store)
+          list.querySelector('#count').textContent = '내 점포 ' + names.length + '곳'
+          list.querySelector('#scene').textContent = '3D 보기 · ' + names.join(' · ')
+        }
+        dialog.showModal()
+      })
+    })
+  </script>
 </body>
 </html>

@@ -7,9 +7,8 @@ import { routes } from '../../app/routes.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
-import { useDeleteConfirmation } from '../../components/ui/Dialogs.jsx'
-import { getSelectedStoreId, markStoreSelected } from './storeSelectionState.js'
-import { deleteStore, updateStore } from '../../api/storeApi.js'
+import { useStoreDeletion } from './useStoreDeletion.js'
+import { updateStore } from '../../api/storeApi.js'
 import { TurnoverPanel } from './TurnoverPanel.jsx'
 import { RecommendationSettingsPanel } from './RecommendationSettingsPanel.jsx'
 import { StockAlertPanel } from './StockAlertPanel.jsx'
@@ -32,8 +31,7 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
   const [fields, setFields] = useState(() => fieldsFrom(store))
   const [saved, setSaved] = useState(false)
   const save = useRequestState()
-  const removal = useRequestState()
-  const confirmDeletion = useDeleteConfirmation(storeId)
+  const removal = useStoreDeletion(account.accountId, storeId)
   const error = storeFormError(save.error)
   const entitlement = account.ownerContext?.entitlementState
   const canEdit = ['ACTIVE', 'NOT_PURCHASED'].includes(entitlement)
@@ -67,16 +65,7 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
   /** 등록·수정과 달리 만료 점주도 삭제할 수 있다. */
   async function removeStore() {
     if (save.pending || removal.pending) return
-    if (!await confirmDeletion(`${store.name} 점포를 삭제할까요?`,
-      '삭제한 점포는 복구할 수 없습니다. 이용권과 결제 이력은 유지됩니다.')) return
-    const removed = await removal.run(async () => {
-      await deleteStore(storeId)
-      return true
-    })
-    if (!removed) return
-    const selected = getSelectedStoreId(account.accountId)
-    if (selected === String(storeId)) markStoreSelected(account.accountId, null)
-    window.location.replace(routes.stores)
+    if (await removal.remove(storeId, store.name)) window.location.replace(routes.stores)
   }
 
   return <section className="management-page store-settings">

@@ -32,7 +32,7 @@ flowchart TD
 | 로그인 | `/login` | ACC-001 · ACC-002 | 공개 | 점주·점원 탭, 점주 소셜 인증, 진행·취소·실패·만료, 추가 이메일 확인, 로그인 상태 복구 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/login.html) |
 | 점주 가입 | `/signup` | ACC-001 | 공개 | 직접 가입 및 Google·네이버 인증 시작 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/signup.html) |
 | 첫 설정 | `/stores/:storeId/onboarding` | STR-004 | 점주 | 점포·품목·초기 재고·추천·알림 단계별 진행 상태와 바로가기 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/onboarding.html) |
-| 점포 선택·등록 | `/stores` · `/stores/new` | STR-001 | 점주 | 3D 또는 카드로 점포 선택, 점포 추가 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/stores.html) |
+| 점포 선택·등록 | `/stores` · `/stores/new` | STR-001 | 점주 | 3D 또는 카드로 점포 선택, 점포 추가·삭제 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/stores.html) |
 | 점포 대시보드 | `/stores/:storeId/dashboard` | ANA-001 · ANA-002 · REC-001 | 점주·대시보드 권한 점원 | 최근 6개월 매출·판매량, 품목 회전율. 점주만 일별 소비 입력 마감·해제 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/dashboard.html) |
 | 점원 업무 | `/stores/:storeId/work` | STR-002 · INV-001~004 | 소속 점원 | 지정된 점포의 입력 화면, 3D 실패 시 버튼 사용 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/work.html) |
 | 점원 관리 | `/staff` | ACC-002 · STR-002 | 점주 | 생성·배정 회수·복원·권한 변경·계정 삭제·비밀번호 재설정 | [HTML](https://heebaek200.github.io/stockflow/design/wireframes/staff.html) |
@@ -83,7 +83,8 @@ flowchart TD
 | 등록 입력 복원 | 같은 탭의 `sessionStorage`에 점주 계정별로 점포명·상권 입력과 등록 상태를 보관한다. 뒤로 가기 후 재진입·새로고침 시 복원한다. 등록 성공·명시적 취소·로그아웃 시 모두 지우며 다른 계정에는 표시하지 않는다. |
 | 등록 결과 미확정 | [등록 요청](api-design.md#post-api-stores) 직전에 미확정 상태를 기록한다. 실패가 확정되면 입력만 남긴다. 응답 누락이나 화면 이탈로 결과를 모르면 입력과 상태를 유지하고 자동 재전송하지 않는다. 현재 화면과 재진입 화면에서 재등록 전 점포 목록을 확인하도록 `/stores` 링크를 제공한다. |
 | 점포 설정 | 기본 정보·재고 알림·품목 추천·시즌·회전율을 각각 저장한다. 첫 설정의 발주 설정은 `#reorder-settings`, 알림 기준 설정은 `#stock-alerts`로 연결한다. 설정 간 바로가기와 화면 모드 전환 시 입력값을 유지한다. |
-| 점포 삭제 | 설정에서 기본 정보 수정이 제한돼도 [삭제](api-design.md#delete-api-stores-storeid)를 제공한다. 점포명과 복구 불가 안내를 표시하고 확인한 경우에만 요청한다. 거절 시 사유를 표시한다. 성공하면 해당 점포 선택을 해제하고 `/stores`로 이동한다. |
+| 점포 삭제 | 점포 카드의 `⋮` 더보기와 점포 설정에서 기본 정보 수정이 제한돼도 [점포 삭제](api-design.md#delete-api-stores-storeid)를 제공한다. 카드에 삭제 가능 여부를 미리 표시하지 않는다. 점포명과 복구 불가 안내를 확인한 경우에만 요청하고, 거절 시 해당 카드나 설정에 사유를 표시한다. |
+| 삭제 성공 | 삭제된 점포의 선택만 해제한다. 설정에서는 `/stores`로 이동한다. 점포 선택 화면에서는 이동 없이 카드·점포 수·3D 보기를 갱신하고, 마지막 점포를 삭제하면 빈 목록을 표시한다. |
 | 월별 운영 | 매출과 품목별 순판매량을 전년 동월과 비교한다. 미조회 값은 `—`로 표시한다. 종료 월의 순판매량이 양수인 품목 수와 기준 단위별 상위 5개를 표시한다. |
 | 대시보드 재고 | 현재 활성 품목 기준으로 집계한다. 재고 부족을 누르면 `?stock=low`로 부족 목록을 연다. 현재고와 회전율은 응답이 도착한 행부터 각각 표시한다. 회전율은 이번 달 1일부터 오늘까지 유형별로 6개씩 표시하고 회전율을 누르면 조회 기간을 변경할 수 있다. |
 | 품목 목록 | 점포의 전체 활성 품목을 품목명·유형·재고 상태로 필터링해 10개씩 표시한다. 현재고 조회 실패 건은 정상·부족·과잉 집계에서 제외하고 재조회를 제공한다. |
