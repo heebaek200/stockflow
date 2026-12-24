@@ -1,4 +1,4 @@
-package com.stockflow.stockflow.inventory.service;
+package com.stockflow.stockflow.inventory.enums;
 
 import com.stockflow.stockflow.notification.enums.NotificationType;
 
