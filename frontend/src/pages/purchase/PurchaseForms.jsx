@@ -130,10 +130,10 @@ export function OrderForm({ order, storeId, suppliers, items, onSave, onCancel, 
         const unknown = order?.items.some(item => String(item.itemId) === row.itemId && item.baseUnit == null)
         return <fieldset key={index} className="receipt-line items-start">
           <legend className="sr-only">발주 품목 {index + 1}</legend>
-          <PurchaseSelect label={`품목 ${index + 1}`} name={field + '.itemId'} required value={row.itemId}
+          <PurchaseSelect label="품목" name={field + '.itemId'} required value={row.itemId}
             options={itemOptions.map(item => ({ ...item, disabled: values.items.some((other, i) => i !== index && other.itemId === String(item.id)) }))}
             onChange={event => changeRow(index, 'itemId', event.target.value)} error={save.error?.fields?.[field + '.itemId']} />
-          <TextField label={selected?.baseUnit ? `수량 ${index + 1} (${unitLabels[selected.baseUnit]})` : `수량 ${index + 1}`}
+          <TextField label={selected?.baseUnit ? `수량 (${unitLabels[selected.baseUnit]})` : '수량'}
             name={field + '.quantity'} required inputMode="numeric" value={row.quantity} disabled={Boolean(unknown)}
             onChange={event => changeRow(index, 'quantity', event.target.value)} error={save.error?.fields?.[field + '.quantity']} />
           <Button secondary disabled={values.items.length === 1} onClick={() => change('items', values.items.filter((_, i) => i !== index))}>
