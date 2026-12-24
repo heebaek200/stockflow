@@ -39,10 +39,17 @@
         <label>점포 이름<input name="name" maxlength="100" required value="전포점"></label>
         <div class="grid">
           <label>행정동 검색<input type="search" placeholder="행정동 이름"></label>
-          <label>상권 지역
+          <p>상권 지역　부산광역시 부산진구 전포1동 <button type="button" class="secondary">지역 해제</button></p>
+          <label>시·도
+            <select name="province"><option>서울특별시</option><option selected>부산광역시</option><option>세종특별자치시</option></select>
+          </label>
+          <label>시·군·구
+            <select name="district"><option selected>부산진구</option><option>수영구</option></select>
+          </label>
+          <label>읍·면·동
             <select name="areaCode">
-              <option value="">선택 안 함</option>
-              <option value="SIM_BUSAN_JEONPO1" selected>부산광역시 부산진구 전포1동</option>
+              <option value="" disabled>읍·면·동 선택</option>
+              <option value="SIM_BUSAN_JEONPO1" selected>전포1동</option>
             </select>
           </label>
           <label>일매출 구간

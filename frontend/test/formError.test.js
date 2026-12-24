@@ -120,6 +120,56 @@ for (const [page, method, endpoint] of [
     assert.deepEqual(writes, [[endpoint, method, 'SIM_BUSAN_JEONPO1']])
   })
 
+  test(`${page.name} 단계별 지역 선택과 전국 검색은 같은 코드를 저장하고 탐색 중 기존 선택을 보존한다`, async t => {
+    const writes = []
+    fakeStoreApi(t, (url, options) => {
+      if (url !== endpoint || options.method !== method) return Response.json({ data: { seasons: [] } })
+      writes.push(JSON.parse(options.body))
+      return Response.json({ code: 'VALIDATION_FAILED', message: '입력 확인' }, { status: 400 })
+    })
+    await signIn('owner', {})
+    await mount(t, page, { account, storeId: '21', store: { id: 21, name: '점포', areaCode: '4111156000' } })
+    const field = name => target.querySelector(`[name="${name}"]`)
+    const change = (name, value) => changeField(`[name="${name}"]`, value)
+    const submit = () => act(async () => field('name').form.requestSubmit())
+    await change('name', '지역 테스트')
+    if (page === StoreSettingsPage) {
+      assert.equal(field('province').value, '경기도')
+      assert.equal(field('district').value, '수원시 장안구')
+      assert.equal(field('areaCode').value, '4111156000')
+    } else {
+      assert.equal(field('district').disabled, true)
+      assert.equal(field('areaCode').disabled, true)
+    }
+    await change('province', '부산광역시')
+    assert.equal(field('district').value, '')
+    assert.equal(field('areaCode').disabled, true)
+    await change('district', '부산진구')
+    await change('areaCode', 'SIM_BUSAN_JEONPO1')
+    await change('province', '경기도')
+    await change('district', '수원시 장안구')
+    assert.equal(field('areaCode').value, '')
+    assert.match(target.textContent, /부산광역시 부산진구 전포1동/)
+    await submit()
+    await change('areaCode', '4111156000')
+    await submit()
+    await change('province', '세종특별자치시')
+    assert.equal(field('district').disabled, true)
+    await change('areaCode', '3611025000')
+    await changeField('[type=search]', '없는지역')
+    assert.match(target.textContent, /검색 결과가 없습니다/)
+    await submit()
+    await changeField('[type=search]', '전포제1동')
+    await change('areaCode', 'SIM_BUSAN_JEONPO1')
+    assert.equal(field('province').value, '부산광역시')
+    assert.equal(field('district').value, '부산진구')
+    await submit()
+    await act(async () => [...target.querySelectorAll('button')].find(b => b.textContent === '지역 해제').click())
+    await submit()
+    assert.deepEqual(writes.map(body => body.areaCode), ['SIM_BUSAN_JEONPO1', '4111156000', '3611025000', 'SIM_BUSAN_JEONPO1', null])
+    assert.ok(writes.every(body => !('province' in body) && !('district' in body)))
+  })
+
   test(`${page.name} shows field validation, API support details, and a network error without details`, async t => {
     const message = '점포 이름이 너무 깁니다. 이름을 줄인 뒤 다시 제출해 주세요.'
     const fieldMessage = '점포 이름을 100자 이내로 줄여 주세요.'
@@ -204,6 +254,8 @@ test('지역 검색은 코드만 저장하고 응답 누락 후 재진입은 재
   await act(async () => root.render(null))
   await act(async () => root.render(React.createElement(StoreCreatePage, { account })))
   assert.equal(target.querySelector('[name=name]').value, '  전포점  ')
+  assert.equal(target.querySelector('[name=province]').value, '부산광역시')
+  assert.equal(target.querySelector('[name=district]').value, '부산진구')
   assert.equal(target.querySelector('[name=areaCode]').value, 'SIM_BUSAN_JEONPO1')
   assert.match(target.textContent, /점포 목록/)
   assert.deepEqual(writes, [{ name: '전포점', areaCode: 'SIM_BUSAN_JEONPO1', salesBand: 'TIER_HIGH', sizeBand: 'SMALL_TAKEOUT' }])
