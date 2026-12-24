@@ -72,6 +72,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -740,9 +741,9 @@ class InventoryApiIntegrationTest {
                 firstStore.storeId(), secondStore.storeId());
 
         runAtNotificationSaveBarrier(
-                () -> deductions.createIssue(firstStore.login().principal(), firstStore.storeId(),
+                () -> deductions.createIssue(firstStore.login().principal(), firstStore.storeId(), null,
                         new StockDeductionRequest.Issue(firstItem, 2, false)),
-                () -> deductions.createIssue(secondStore.login().principal(), secondStore.storeId(),
+                () -> deductions.createIssue(secondStore.login().principal(), secondStore.storeId(), null,
                         new StockDeductionRequest.Issue(secondItem, 2, false)));
 
         assertThat(balanceValue(firstItem, "quantity")).isEqualTo(4);
@@ -2533,6 +2534,163 @@ class InventoryApiIntegrationTest {
         return response.getStatus();
     }
 
+    /** 첫 응답을 받지 못한 호출자가 같은 키로 재확인해도 차감과 매출은 한 번만 기록한다. */
+    @ParameterizedTest
+    @CsvSource({"sales, amount, 12000, 13000", "issues, loss, false, true", "issues, loss, true, false"})
+    void replaysDeductionWithoutApplyingStockOrRevenueTwice(
+            String endpoint, String field, String value, String changed) throws Exception {
+        StoreFixture store = createStore();
+        long item = createSaleItem(store, "병 음료", 1200);
+        initialStock(store, item, 100).andExpect(status().isCreated());
+        grantEntitlement(store.login().principal().accountId());
+        String key = UUID.randomUUID().toString();
+        String body = """
+                {"itemId":%d,"quantity":10,"%s":%s}
+                """.formatted(item, field, value);
+
+        // 최초 응답은 검증용으로만 보관하고 재요청에는 기존 키와 본문만 전달한다.
+        ResultActions first = postKeyedDeduction(store, endpoint, key, body)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.stock.quantity").value(90));
+        long movement = createdId(first);
+        postKeyedDeduction(store, endpoint, key, body).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.id").value(movement))
+                .andExpect(jsonPath("$.data.stock.quantity").value(90))
+                .andExpect(jsonPath("$.data.stock.version").value(2));
+        postKeyedDeduction(store, endpoint, key, body.replace(":" + value + "}", ":" + changed + "}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
+        postKeyedDeduction(store, endpoint, key, body.replace("\"quantity\":10", "\"quantity\":11"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
+        assertThat(balanceValue(item, "quantity")).isEqualTo(90);
+        assertThat(movementCount(item)).isEqualTo(2);
+        if ("sales".equals(endpoint)) {
+            assertThat(jdbc.queryForObject("""
+                    SELECT SUM(m.sales_amount_delta) FROM stock_movement m
+                    JOIN stock_balance b ON b.id = m.stock_balance_id WHERE b.item_id = ?
+                    """, Long.class, item)).isEqualTo(12000L);
+        }
+
+        // 같은 본문도 새 키면 별도 거래이며 이후 최초 키를 조회하면 당시 재고를 반환한다.
+        postKeyedDeduction(store, endpoint, UUID.randomUUID().toString(), body)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.stock.quantity").value(80));
+        postKeyedDeduction(store, endpoint, key, body).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.id").value(movement))
+                .andExpect(jsonPath("$.data.stock.quantity").value(90));
+        assertThat(balanceValue(item, "quantity")).isEqualTo(80);
+        assertThat(movementCount(item)).isEqualTo(3);
+    }
+
+    /** 판매와 출고의 키 공간은 분리하되 소비와 폐기·분실은 같은 출고 API에서 비교한다. */
+    @Test
+    void scopesDeductionKeysByApi() throws Exception {
+        StoreFixture store = createStore();
+        long item = createSaleItem(store, "병 음료", 1200);
+        initialStock(store, item, 100).andExpect(status().isCreated());
+        grantEntitlement(store.login().principal().accountId());
+        String key = UUID.randomUUID().toString();
+        String body = "{\"itemId\":" + item + ",\"quantity\":10}";
+        for (String endpoint : List.of("sales", "issues")) {
+            postKeyedDeduction(store, endpoint, "invalid", body)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors[0].field").value("Idempotency-Key"))
+                    .andExpect(jsonPath("$.errors[0].code").value("INVALID_FORMAT"));
+            long id = createdId(postKeyedDeduction(store, endpoint, key, body).andExpect(status().isCreated()));
+
+            // API 기본값을 명시해도 필드를 생략했을 때와 동일한 요청으로 처리한다.
+            List<String> defaults = "sales".equals(endpoint)
+                    ? List.of("\"amount\":null", "\"amount\":0") : List.of("\"loss\":false");
+            for (String field : defaults) {
+                postKeyedDeduction(store, endpoint, key, body.replace("}", "," + field + "}"))
+                        .andExpect(status().isCreated()).andExpect(jsonPath("$.data.id").value(id));
+            }
+        }
+        assertThat(balanceValue(item, "quantity")).isEqualTo(80);
+        assertThat(movementCount(item)).isEqualTo(3);
+    }
+
+    /** 같은 키로 동시에 저장해도 두 요청이 같은 변동 ID를 받고 재고와 매출은 한 번만 반영된다. */
+    @ParameterizedTest
+    @CsvSource({"sales, amount, 12000", "issues, loss, false", "issues, loss, true"})
+    void concurrentKeyedDeductionReturnsOneMovement(String endpoint, String field, String value) throws Exception {
+        StoreFixture store = createStore();
+        long item = createSaleItem(store, "병 음료", 1200);
+        initialStock(store, item, 100).andExpect(status().isCreated());
+        grantEntitlement(store.login().principal().accountId());
+        String key = UUID.randomUUID().toString();
+        String body = """
+                {"itemId":%d,"quantity":10,"%s":%s}
+                """.formatted(item, field, value);
+        CyclicBarrier start = new CyclicBarrier(2);
+        Callable<Long> submit = () -> {
+            start.await(10, TimeUnit.SECONDS);
+            return createdId(postKeyedDeduction(store, endpoint, key, body)
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.data.stock.quantity").value(90)));
+        };
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            Future<Long> first = workers.submit(submit);
+            Future<Long> retry = workers.submit(submit);
+            assertThat(first.get(30, TimeUnit.SECONDS)).isEqualTo(retry.get(30, TimeUnit.SECONDS));
+        }
+        assertThat(balanceValue(item, "quantity")).isEqualTo(90);
+        assertThat(movementCount(item)).isEqualTo(2);
+        if ("sales".equals(endpoint)) {
+            assertThat(jdbc.queryForObject("""
+                    SELECT SUM(m.sales_amount_delta) FROM stock_movement m
+                    JOIN stock_balance b ON b.id = m.stock_balance_id WHERE b.item_id = ?
+                    """, Long.class, item)).isEqualTo(12000L);
+        }
+    }
+
+    /** 응답까지 기록한 트랜잭션을 롤백한 뒤 같은 키로 재시도하고, 배정 회수 후에는 재조회를 거절한다. */
+    @ParameterizedTest
+    @CsvSource({"sales", "issues"})
+    void retriesKeyedDeductionAfterRollbackAndChecksCurrentAccess(String endpoint) throws Exception {
+        StoreFixture store = createStore();
+        long owner = store.login().principal().accountId();
+        long item = createSaleItem(store, "병 음료", 1200);
+        initialStock(store, item, 100).andExpect(status().isCreated());
+        grantEntitlement(owner);
+        long staffId = createStaff(owner, store.storeId());
+        LoginSessions.Login login = startLogin(staffId, AccountRole.STAFF);
+        StoreFixture staff = new StoreFixture(store.storeId(), login, authorization(login));
+        String key = UUID.randomUUID().toString();
+        String body = "{\"itemId\":" + item + ",\"quantity\":10}";
+        transaction.executeWithoutResult(status -> {
+            try {
+                postKeyedDeduction(staff, endpoint, key, body).andExpect(status().isCreated());
+                status.setRollbackOnly();
+            } catch (Exception exception) {
+                throw new IllegalStateException(exception);
+            }
+        });
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM stock_deduction_request WHERE request_key = ?",
+                Long.class, key)).isZero();
+        assertThat(balanceValue(item, "quantity")).isEqualTo(100);
+        assertThat(movementCount(item)).isEqualTo(1);
+        postKeyedDeduction(staff, endpoint, key, body).andExpect(status().isCreated());
+        jdbc.update("UPDATE staff_assignment SET deleted_at = UTC_TIMESTAMP(6) WHERE staff_id = ?", staffId);
+        postKeyedDeduction(staff, endpoint, key, body).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        // 같은 점포의 점주가 같은 키를 사용해도 독립된 거래로 처리한다.
+        postKeyedDeduction(store, endpoint, key, body).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.stock.quantity").value(80));
+        jdbc.update("UPDATE entitlement SET expires_at = UTC_TIMESTAMP(6) - INTERVAL 1 SECOND WHERE owner_id = ?", owner);
+        postKeyedDeduction(store, endpoint, key, body).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ENTITLEMENT_REQUIRED"));
+        assertThat(balanceValue(item, "quantity")).isEqualTo(80);
+        assertThat(movementCount(item)).isEqualTo(3);
+    }
+
+    private ResultActions postKeyedDeduction(StoreFixture store, String endpoint, String key, String body)
+            throws Exception {
+        return mvc.perform(post(deductionPath(store, endpoint))
+                .header(HttpHeaders.AUTHORIZATION, store.authorization())
+                .header("Idempotency-Key", key)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
     private ResultActions postDeduction(StoreFixture store, String endpoint, String auth, long item, String fields)
             throws Exception {
         return mvc.perform(post(deductionPath(store, endpoint)).header(HttpHeaders.AUTHORIZATION, auth)
@@ -2865,6 +3023,38 @@ class InventoryApiIntegrationTest {
 
     private static String saleRevisionPath(StoreFixture store, long sale, String action) {
         return deductionPath(store, "sales") + "/" + sale + "/" + action;
+    }
+
+    /** 공통화 전 형식으로 저장된 요청을 재전송하면 최초 응답을 복원하고 이후 재고를 유지한다. */
+    @Test
+    void replaysLegacyReceiptKeyWithoutChangingLaterStock() throws Exception {
+        StoreFixture store = createStore();
+        long owner = store.login().principal().accountId();
+        grantEntitlement(owner);
+        long item = createItem(store);
+        String key = UUID.randomUUID().toString();
+        long original = createdId(postReceipt(store, store.authorization(), "2026-12-08T09:30:00+09:00",
+                receiptInput(item, 2)).andExpect(status().isCreated()));
+
+        // 새 서비스의 직렬화와 독립적으로 기존 UTC 시각·품목·수량 비교값과 성공 JSON을 구성한다.
+        jdbc.update("""
+                INSERT INTO stock_receipt_request
+                    (store_id, actor_type, actor_account_id, request_key, request_hash, receipt_id, response_body)
+                VALUES (?, 'OWNER', ?, ?, UNHEX(SHA2(?, 256)), ?, ?)
+                """, store.storeId(), owner, key, "2026-12-08T00:30:00Z|" + item + ":2", original,
+                """
+                {"id":%d,"stocks":[{"itemId":%d,"quantity":2,"unit":"G","version":1}]}
+                """.formatted(original, item));
+        postReceipt(store, store.authorization(), "2026-12-08T10:30:00+09:00", receiptInput(item, 3))
+                .andExpect(status().isCreated());
+        postKeyedReceipt(store, key, item, 2).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.id").value(original))
+                .andExpect(jsonPath("$.data.stocks[0].quantity").value(2))
+                .andExpect(jsonPath("$.data.stocks[0].version").value(1));
+        assertThat(receiptCount(store)).isEqualTo(2);
+        assertThat(balanceValue(item, "quantity")).isEqualTo(5);
+        assertThat(balanceValue(item, "version")).isEqualTo(2);
+        assertThat(movementCount(item)).isEqualTo(2);
     }
 
     /** 같은 내용의 별개 입고는 새 키로 저장하고, 기존 키의 응답은 최초 현재고까지 보존한다. */
@@ -3205,6 +3395,10 @@ class InventoryApiIntegrationTest {
         }
         for (long owner : owners) {
             jdbc.update("""
+                    DELETE a FROM stock_deduction_request a JOIN store s ON s.id = a.store_id
+                    WHERE s.owner_id = ?
+                    """, owner);
+            jdbc.update("""
                     DELETE a FROM stock_receipt_request a JOIN store s ON s.id = a.store_id
                     WHERE s.owner_id = ?
                     """, owner);
@@ -3274,7 +3468,7 @@ class InventoryApiIntegrationTest {
             if (!start.await(10, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("동시 차감 시작 신호가 도착하지 않았습니다.");
             }
-            deductions.createIssue(fixture.login().principal(), fixture.storeId(),
+            deductions.createIssue(fixture.login().principal(), fixture.storeId(), null,
                     new StockDeductionRequest.Issue(item, 1, false));
             return true;
         } catch (BusinessException denied) {

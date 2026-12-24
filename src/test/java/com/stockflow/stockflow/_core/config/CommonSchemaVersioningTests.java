@@ -69,12 +69,46 @@ class CommonSchemaVersioningTests {
         }
     }
 
+    /** 기존 DB에 판매·출고 요청 테이블을 추가한 후 공통 제약을 적용해도 실입고 키는 보존된다. */
+    @Test
+    void preservesReceiptKeysWhenAddingDeductionRequests() throws Exception {
+        try (Connection connection = connectToDatabase()) {
+            JdbcTemplate jdbc = jdbc(connection);
+            // 테스트마다 새로 만든 격리 DB에서 V013 적용 전 상태를 재현한다.
+            jdbc.execute("DROP TABLE stock_deduction_request");
+            String key = UUID.randomUUID().toString();
+            jdbc.update("""
+                    INSERT INTO stock_receipt_request
+                        (store_id, actor_type, actor_account_id, request_key, request_hash, response_body)
+                    VALUES (1, 'OWNER', 1, ?, UNHEX(SHA2('receipt', 256)), JSON_OBJECT('id', 123))
+                    """, key);
+            executeScript(connection, "db/migration/V013__stock_deduction_request.sql");
+            executeScript(connection, "db/constraints/V007__stock_deduction_request_checks.sql");
+            assertThat(jdbc.queryForObject("""
+                    SELECT JSON_UNQUOTE(JSON_EXTRACT(response_body, '$.id')) FROM stock_receipt_request
+                    WHERE request_key = ? AND request_hash = UNHEX(SHA2('receipt', 256))
+                    """, String.class, key)).isEqualTo("123");
+
+            // 동일 작업자의 같은 키도 판매와 출고는 독립적이며 정의하지 않은 API는 거절한다.
+            String insert = """
+                    INSERT INTO stock_deduction_request
+                        (store_id, actor_type, actor_account_id, api_type, request_key, request_hash)
+                    VALUES (1, 'OWNER', 1, ?, ?, UNHEX(SHA2('deduction', 256)))
+                    """;
+            for (String api : List.of("SALES", "ISSUES")) {
+                assertThat(jdbc.update(insert, api, key)).isOne();
+            }
+            assertThatThrownBy(() -> jdbc.update(insert, "UNKNOWN", key))
+                    .hasStackTraceContaining("ck_stock_deduction_request_api_type");
+        }
+    }
+
     @Test
     void appliesVersionsInOrderAndDoesNotRepeatDdlOnRestart() throws Exception {
         writeFixture("V010__generated_name_unique.sql", """
                 ALTER TABLE owner ADD CONSTRAINT uq_owner_test_name UNIQUE (test_name);
                 """);
-        writeFixture("V007__generated_name.sql", """
+        writeFixture("V008__generated_name.sql", """
                 ALTER TABLE owner ADD COLUMN test_name VARCHAR(100)
                   GENERATED ALWAYS AS (LOWER(display_name)) VIRTUAL;
                 """);
@@ -82,7 +116,7 @@ class CommonSchemaVersioningTests {
         try (Connection connection = connectToDatabase()) {
             JdbcTemplate jdbc = jdbc(connection);
             assertThat(start(jdbc, "dev")).isPositive();
-            assertThat(appliedVersions(jdbc)).containsExactly(1, 2, 3, 4, 5, 6, 7, 10);
+            assertThat(appliedVersions(jdbc)).containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 10);
             insertOwner(jdbc, "first@example.test", "EMAIL", "Test name");
             assertThatThrownBy(() -> insertOwner(jdbc, "second@example.test", "EMAIL", "TEST NAME"))
                     .isInstanceOf(DataIntegrityViolationException.class);
@@ -90,7 +124,7 @@ class CommonSchemaVersioningTests {
         try (Connection connection = connectToDatabase()) {
             JdbcTemplate jdbc = jdbc(connection);
             assertThat(start(jdbc, "dev")).isZero();
-            assertThat(appliedVersions(jdbc)).containsExactly(1, 2, 3, 4, 5, 6, 7, 10);
+            assertThat(appliedVersions(jdbc)).containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 10);
         }
     }
 
@@ -107,6 +141,7 @@ class CommonSchemaVersioningTests {
             executeScript(connection, "db/constraints/V004__handover_board_checks.sql");
             executeScript(connection, "db/constraints/V005__stock_mail_snapshot_checks.sql");
             executeScript(connection, "db/constraints/V006__handover_delete_actor_checks.sql");
+            executeScript(connection, "db/constraints/V007__stock_deduction_request_checks.sql");
             long owner = insertOwner(jdbc, "legacy@example.test", "EMAIL", "Legacy owner");
             jdbc.update("""
                     INSERT INTO payment
@@ -160,6 +195,7 @@ class CommonSchemaVersioningTests {
             executeScript(connection, "db/constraints/V004__handover_board_checks.sql");
             executeScript(connection, "db/constraints/V005__stock_mail_snapshot_checks.sql");
             executeScript(connection, "db/constraints/V006__handover_delete_actor_checks.sql");
+            executeScript(connection, "db/constraints/V007__stock_deduction_request_checks.sql");
             PortOneSchema.contract(connection);
             assertThat(start(jdbc, "demo")).isZero();
             assertThat(jdbc.queryForList("SELECT code FROM payment_provider_code ORDER BY code", String.class))
@@ -176,6 +212,7 @@ class CommonSchemaVersioningTests {
             executeScript(migration, "db/constraints/V004__handover_board_checks.sql");
             executeScript(migration, "db/constraints/V005__stock_mail_snapshot_checks.sql");
             executeScript(migration, "db/constraints/V006__handover_delete_actor_checks.sql");
+            executeScript(migration, "db/constraints/V007__stock_deduction_request_checks.sql");
             jdbc(migration).execute("ALTER TABLE refund DROP INDEX uq_refund_portone_idempotency_key");
             blocker.setAutoCommit(false);
             jdbc(blocker).queryForObject("SELECT COUNT(*) FROM refund", Long.class);
@@ -199,12 +236,13 @@ class CommonSchemaVersioningTests {
             executeScript(connection, "db/constraints/V004__handover_board_checks.sql");
             executeScript(connection, "db/constraints/V005__stock_mail_snapshot_checks.sql");
             executeScript(connection, "db/constraints/V006__handover_delete_actor_checks.sql");
+            executeScript(connection, "db/constraints/V007__stock_deduction_request_checks.sql");
             JdbcTemplate jdbc = jdbc(connection);
             long owner = insertOwner(jdbc, "schema-test@example.test", "EMAIL", "Schema test");
             assertThat(historyTableCount(jdbc)).isZero();
 
             assertThat(start(jdbc, "dev")).isZero();
-            assertThat(appliedVersions(jdbc)).containsExactly(1, 2, 3, 4, 5, 6);
+            assertThat(appliedVersions(jdbc)).containsExactly(1, 2, 3, 4, 5, 6, 7);
             assertThat(jdbc.queryForObject("SELECT display_name FROM owner WHERE id = ?", String.class, owner))
                     .isEqualTo("Schema test");
             assertThatThrownBy(() -> insertOwner(jdbc, " SCHEMA-TEST@EXAMPLE.TEST ", "EMAIL", "Duplicate"))
@@ -250,13 +288,13 @@ class CommonSchemaVersioningTests {
         }
 
         try (Connection connection = connectToDatabase()) {
-            assertThat(appliedVersions(jdbc(connection))).containsExactly(1, 2, 3, 4, 5, 6);
+            assertThat(appliedVersions(jdbc(connection))).containsExactly(1, 2, 3, 4, 5, 6, 7);
         }
     }
 
     @Test
     void retainsSuccessfulDdlWithoutRecordingFailedVersionAndResumesAfterRepair() throws Exception {
-        writeFixture("V007__owner_display_checks.sql", """
+        writeFixture("V008__owner_display_checks.sql", """
                 ALTER TABLE owner ADD CONSTRAINT chk_test_nonempty CHECK (CHAR_LENGTH(display_name) > 0);
                 ALTER TABLE owner ADD CONSTRAINT chk_test_minimum CHECK (CHAR_LENGTH(display_name) >= 10);
                 """);
@@ -264,15 +302,15 @@ class CommonSchemaVersioningTests {
             JdbcTemplate jdbc = jdbc(connection);
             long owner = insertOwner(jdbc, "partial@example.test", "EMAIL", "Short");
             assertThatThrownBy(() -> start(jdbc, "dev"))
-                    .hasMessageContaining("V007__owner_display_checks.sql")
+                    .hasMessageContaining("V008__owner_display_checks.sql")
                     .hasRootCauseMessage("Check constraint 'chk_test_minimum' is violated.");
-            assertThat(appliedVersions(jdbc)).containsExactly(1, 2, 3, 4, 5, 6);
+            assertThat(appliedVersions(jdbc)).containsExactly(1, 2, 3, 4, 5, 6, 7);
             assertThat(ownerConstraintExists(jdbc, "chk_test_nonempty")).isTrue();
             assertThat(ownerConstraintExists(jdbc, "chk_test_minimum")).isFalse();
 
             jdbc.update("UPDATE owner SET display_name = 'Repaired name' WHERE id = ?", owner);
             assertThat(start(jdbc, "dev")).isEqualTo(1);
-            assertThat(appliedVersions(jdbc)).containsExactly(1, 2, 3, 4, 5, 6, 7);
+            assertThat(appliedVersions(jdbc)).containsExactly(1, 2, 3, 4, 5, 6, 7, 8);
             assertThat(ownerConstraintExists(jdbc, "chk_test_minimum")).isTrue();
         }
     }
@@ -316,7 +354,7 @@ class CommonSchemaVersioningTests {
 
     @Test
     void rejectsPrefixUniqueIndexWithoutRecordingItsVersion() throws Exception {
-        writeFixture("V007__provider_subject_unique.sql", """
+        writeFixture("V008__provider_subject_unique.sql", """
                 ALTER TABLE owner_social_identity
                   ADD CONSTRAINT uq_test_provider_subject UNIQUE (provider_subject);
                 """);
@@ -328,9 +366,9 @@ class CommonSchemaVersioningTests {
                     """);
 
             assertThatThrownBy(() -> start(jdbc, "dev"))
-                    .hasMessageContaining("V007__provider_subject_unique.sql")
+                    .hasMessageContaining("V008__provider_subject_unique.sql")
                     .hasRootCauseMessage("Common schema mismatch: owner_social_identity.uq_test_provider_subject");
-            assertThat(appliedVersions(jdbc)).containsExactly(1, 2, 3, 4, 5, 6);
+            assertThat(appliedVersions(jdbc)).containsExactly(1, 2, 3, 4, 5, 6, 7);
         }
     }
 
@@ -364,6 +402,7 @@ class CommonSchemaVersioningTests {
             executeScript(connection, "db/constraints/V004__handover_board_checks.sql");
             executeScript(connection, "db/constraints/V005__stock_mail_snapshot_checks.sql");
             executeScript(connection, "db/constraints/V006__handover_delete_actor_checks.sql");
+            executeScript(connection, "db/constraints/V007__stock_deduction_request_checks.sql");
             assertThat(start(jdbc, "demo")).isZero();
             assertThat(start(jdbc, "prod")).isZero();
             assertThat(historyTableCount(jdbc)).isZero();

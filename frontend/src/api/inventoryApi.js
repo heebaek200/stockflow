@@ -68,9 +68,11 @@ export function createInitialStock(storeId, itemId, quantity) {
 }
 
 /** 점포의 품목을 판매하고 저장 직후 현재고를 반환한다. */
-export function createSale(storeId, { itemId, quantity, amount }) {
+export function createSale(storeId, { itemId, quantity, amount }, requestKey) {
     return requestInventory(`${deductionsPath(storeId)}/sales`, {
-        method: 'POST', body: {
+        method: 'POST',
+        headers: requestKey ? { 'Idempotency-Key': requestKey } : {},
+        body: {
             itemId: inventoryJsonInteger(itemId),
             quantity: inventoryJsonInteger(quantity),
             amount: amount === null ? null : inventoryJsonInteger(amount),
@@ -79,9 +81,11 @@ export function createSale(storeId, { itemId, quantity, amount }) {
 }
 
 /** 점포의 소비 또는 폐기·분실 출고를 기록한다. */
-export function createIssue(storeId, { itemId, quantity, loss = false }) {
+export function createIssue(storeId, { itemId, quantity, loss = false }, requestKey) {
     return requestInventory(`${deductionsPath(storeId)}/issues`, {
-        method: 'POST', body: {
+        method: 'POST',
+        headers: requestKey ? { 'Idempotency-Key': requestKey } : {},
+        body: {
             itemId: inventoryJsonInteger(itemId),
             quantity: inventoryJsonInteger(quantity),
             loss,
