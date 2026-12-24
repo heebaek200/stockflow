@@ -36,6 +36,19 @@ export function createReceipt(storeId, {receivedAt, items}, requestKey) {
     })
 }
 
+export function checkReceiptQuantity(storeId, {items}, {signal} = {}) {
+    return requestReceipt(`${receiptsPath(storeId)}/quantity-check`, {
+        method: 'POST',
+        signal,
+        body: {
+            items: items.map(({itemId, quantity}) => ({
+                itemId: inventoryJsonInteger(itemId),
+                quantity: inventoryJsonInteger(quantity),
+            })),
+        },
+    })
+}
+
 /** 입고 상세 한 줄의 유효 수량을 사유와 함께 정정한다. */
 export function correctReceiptLine(storeId, receiptId, lineId, {quantity, reason}) {
     return requestReceipt(`${receiptsPath(storeId, receiptId)}/lines/${encodeURIComponent(lineId)}/corrections`, {

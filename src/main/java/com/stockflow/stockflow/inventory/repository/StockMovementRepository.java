@@ -18,6 +18,68 @@ import java.util.Optional;
 
 /** 재고 변동의 기본 저장 및 조회를 제공한다. */
 public interface StockMovementRepository extends JpaRepository<StockMovement, Long> {
+    /** 이상 수량 판정에 필요한 품목 ID와 정정 후 유효 수량만 조회한다. */
+    interface QuantitySample {
+        Long getItemId();
+        BigDecimal getQuantity();
+    }
+
+    /**
+     * 동일 점포·품목·업무의 최근 유효 수량을 품목별 최대 10건 조회한다.
+     *
+     * 취소된 원본은 순위를 매기기 전에 제외하고,
+     * 정정은 원본 수량에 증감량을 합산하여 하나의 표본으로 처리한다.
+     * 판매 차감량은 절댓값으로 변환하여 양수로 비교한다.
+     *
+     * @param storeId 대상 점포 ID
+     * @param itemIds 비교할 품목 ID 목록
+     * @param movementType 원본 변동 유형(RECEIPT 또는 SALE)
+     * @return 품목별 최근 유효 수량 표본
+     */
+    @Query(value = """
+            WITH ranked AS (
+                SELECT b.item_id,
+                       m.id AS movement_id,
+                       m.quantity_delta,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY b.item_id
+                           ORDER BY COALESCE(r.received_at, m.occurred_at) DESC,
+                                    COALESCE(r.id, m.id) DESC
+                       ) AS row_num
+                FROM stock_movement m
+                JOIN stock_balance b ON b.id = m.stock_balance_id
+                LEFT JOIN stock_receipt_line l ON l.id = m.receipt_line_id
+                LEFT JOIN stock_receipt r ON r.id = l.stock_receipt_id
+                WHERE b.store_id = :storeId
+                  AND b.item_id IN (:itemIds)
+                  AND m.movement_type = :movementType
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM stock_movement cancellation
+                      WHERE cancellation.revises_movement_id = m.id
+                        AND cancellation.movement_type = 'CANCELLATION'
+                  )
+            )
+            SELECT original.item_id AS itemId,
+                   ABS(
+                       CAST(original.quantity_delta AS DECIMAL(38, 0))
+                       + COALESCE(SUM(correction.quantity_delta), 0)
+                   ) AS quantity
+            FROM ranked original
+            LEFT JOIN stock_movement correction
+              ON correction.revises_movement_id = original.movement_id
+             AND correction.movement_type = 'CORRECTION'
+            WHERE original.row_num <= 10
+            GROUP BY original.item_id,
+                     original.movement_id,
+                     original.quantity_delta
+            """, nativeQuery = true)
+    List<QuantitySample> findRecentQuantitySamples(
+            @Param("storeId") long storeId,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("movementType") String movementType);
+
+
     /** 회전율 계산에 필요한 값만 읽어 원본 참조에 대한 추가 조회를 막는다. */
     interface TurnoverMovement {
         LocalDate getBusinessDate();

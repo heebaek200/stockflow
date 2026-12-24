@@ -20,6 +20,18 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     Optional<Item> findByStore_IdAndIdAndDeletedAtIsNull(long storeId, long itemId);
 
+    /** 수량 비교 대상 중 해당 점포에 소속된 활성 품목 ID만 일괄 조회한다. */
+    @Query("""
+        SELECT i.id
+        FROM Item i
+        WHERE i.store.id = :storeId
+          AND i.id IN :itemIds
+          AND i.deletedAt IS NULL
+        """)
+    List<Long> findActiveItemIds(
+            @Param("storeId") long storeId,
+            @Param("itemIds") List<Long> itemIds);
+
     /** 과거 이력 조회를 위해 논리 삭제된 품목도 포함하여 조회한다. */
     Optional<Item> findByStore_IdAndId(long storeId, long itemId);
 

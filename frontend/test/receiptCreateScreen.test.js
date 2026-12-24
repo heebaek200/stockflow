@@ -38,6 +38,7 @@ const field = name => [...mountPoint.querySelectorAll('input, select')].find(inp
 
 /** 입력 이벤트와 실제 API 모듈을 사용하고 응답만 테스트에서 제어한다. */
 async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', staffRoute, ownerRoute, catalog = items,
+  check = () => ok({ warnings: [] }),
   loadCatalog = () => ok({ items: catalog, totalElements: catalog.length }) } = {}) {
   sessionStorage.clear()
   const account = staffRoute
@@ -53,6 +54,9 @@ async function mount(context, { save, stocks, history, entitlement = 'ACTIVE', s
     }
     if (url === '/api/auth/me') return ok(account)
     if (ownerRoute && url === '/api/stores/21' && options.method === 'GET') return ok({ id: 21, name: '테스트 점포' })
+    if (url === '/api/stores/21/receipts/quantity-check' && options.method === 'POST') {
+      return check(JSON.parse(options.body))
+    }
     if (url === '/api/stores/21/receipts' && options.method === 'POST' && save) {
       return save(JSON.parse(options.body), options.headers['Idempotency-Key'])
     }
@@ -565,6 +569,65 @@ for (const action of ['다른 탭에서 점포 전환', '선택 삭제 알림 �
     assert.equal(sessionStorage.getItem('stockflow.receipt-attempt:OWNER:1:21'), null)
   })
 }
+
+test('실입고 경고를 일괄 표시하고 수량 수정 후 다시 비교해 전체를 한 번 저장한다', async context => {
+  const checks = []
+  const saves = []
+  await mount(context, {
+    check(body) {
+      checks.push(body)
+      const warnings = [{ itemId: 8, medianQuantity: 500, multiple: 3 }]
+      if (body.items[0].quantity >= 9000) warnings.push({ itemId: 7, medianQuantity: 3000, multiple: 10 })
+      return ok({ warnings })
+    },
+    save(body, key) {
+      saves.push({ body, key })
+      return ok({ id: 31, stocks: [] })
+    },
+  })
+  await fill('receivedAt', '2026-12-11T09:00')
+  await fill('items[0].itemId', '7')
+  await fill('items[0].quantity', '30000')
+  await click('품목 추가')
+  await fill('items[1].itemId', '8')
+  await fill('items[1].quantity', '1500')
+  const form = field('receivedAt').form
+  await act(async () => { form.requestSubmit(); form.requestSubmit() })
+  assert.equal(checks.length, 1)
+  assert.equal(mountPoint.querySelectorAll('dialog[open]').length, 1)
+  const message = () => mountPoint.querySelector('dialog[open]').textContent
+  assert.match(message(), /원두.*3,000g.*30,000g.*10배/)
+  assert.match(message(), /우유.*500mL.*1,500mL.*3배/)
+  await click('수량 수정')
+  assert.equal(saves.length, 0)
+  assert.equal(field('items[0].quantity').value, '30000')
+  await fill('items[0].quantity', '8999')
+  await act(async () => form.requestSubmit())
+  assert.doesNotMatch(message(), /원두/)
+  assert.match(message(), /우유/)
+  await dialogs.accept('그대로 입고')
+  assert.equal(checks.length, 2)
+  assert.deepEqual(checks[1], { items: [{ itemId: 7, quantity: 8999 }, { itemId: 8, quantity: 1500 }] })
+  assert.equal(saves.length, 1)
+  assert.deepEqual(saves[0].body.items, checks[1].items)
+  assert.match(saves[0].key, /^[0-9a-f-]{36}$/)
+})
+
+test('실입고 비교 연결 장애를 안내한 뒤 확인을 받으면 저장한다', async context => {
+  let saves = 0
+  await mount(context, {
+    check() { throw new TypeError('연결 끊김') },
+    save() { saves++; return ok({ id: 31, stocks: [] }) },
+  })
+  await fill('receivedAt', '2026-12-11T09:00')
+  await fill('items[0].itemId', '7')
+  await fill('items[0].quantity', '9000')
+  await act(async () => field('receivedAt').form.requestSubmit())
+  assert.match(mountPoint.querySelector('dialog[open]').textContent, /비교할 수 없습니다/)
+  assert.equal(saves, 0)
+  await dialogs.accept('저장')
+  assert.equal(saves, 1)
+})
 
 test('다품목 실입고 확인을 취소하면 행과 시각을 유지하고 초기화는 빈 행 하나만 남긴다', async context => {
   let attempts = 0
