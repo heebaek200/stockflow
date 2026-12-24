@@ -80,7 +80,7 @@ test('점원은 배정 점포의 재고 업무만 바로 열고 대시보드는 
 test('접근 안내는 원인과 역할에 따라 복귀 경로를 구분한다', () => {
   for (const [code, role, title, href] of [
     ['ENTITLEMENT_REQUIRED', 'OWNER', '이용권 확인 필요', '/billing'],
-    ['ENTITLEMENT_REQUIRED', 'STAFF', '이용권 만료', '/account'],
+    ['ENTITLEMENT_REQUIRED', 'STAFF', '이용권 확인 필요', '/account'],
     ['ACCESS_DENIED', 'STAFF', '권한 없음', '/account'],
     ['RESOURCE_NOT_FOUND', 'OWNER', '화면을 찾을 수 없음', '/account'],
     ['RESOURCE_NOT_FOUND', null, '화면을 찾을 수 없음', '/login'],
@@ -88,9 +88,20 @@ test('접근 안내는 원인과 역할에 따라 복귀 경로를 구분한다'
     const props = { error: { code }, account: role && { role } }
     const element = JSDOM.fragment(renderToStaticMarkup(React.createElement(AccessErrorPage, props)))
     assert.equal(element.querySelector('h1').textContent, title)
-    assert.ok(element.querySelector('[role="alert"]').textContent)
+    const notice = element.querySelector('[role="alert"], [role="status"]')
+    assert.ok(notice.textContent)
     assert.equal(element.querySelector('a').getAttribute('href'), href)
   }
+})
+
+test('이용권이 유효하지 않은 점원에게 점주 확인 안내를 표시한다', () => {
+  const element = JSDOM.fragment(renderToStaticMarkup(React.createElement(AccessErrorPage, {
+    error: { code: 'ENTITLEMENT_REQUIRED' },
+    account: { role: 'STAFF', entitlementActive: false, staffContext: { storeId: 21 } },
+  })))
+  assert.match(element.textContent, /소속 점포에 유효한 이용권이 없어/)
+  assert.match(element.textContent, /이용권 만료 또는 결제 상태를 점주에게 확인해 달라고 요청해 주세요/)
+  assert.equal(element.querySelector('a').getAttribute('href'), '/account')
 })
 
 test('staff menus use the assigned store when a different store URL is denied', () => {

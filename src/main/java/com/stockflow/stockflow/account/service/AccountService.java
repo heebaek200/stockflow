@@ -99,7 +99,7 @@ public class AccountService {
     public LoginSessions.Login loginOwner(String rawEmail, String password) {
         Owner owner = findOwner(EmailVerification.normalize(rawEmail));
         verifyPassword(password, owner == null ? null : owner.getPasswordHash());
-        return sessions.startOwner(owner.getId(), owner.getAuthVersion());
+        return sessions.start(owner.getId(), AccountRole.OWNER, owner.getAccountUuid(), owner.getAuthVersion());
     }
 
     /** 삭제되지 않은 점원 계정의 로그인 정보를 확인한다. */
@@ -110,7 +110,7 @@ public class AccountService {
                 AND s.deletedAt IS NULL AND EXISTS (SELECT o.id FROM Owner o WHERE o.id = s.owner.id)
                 """, Staff.class).setParameter("loginId", loginId).getSingleResultOrNull();
         verifyPassword(password, member == null ? null : member.getPasswordHash());
-        return sessions.startStaff(member.getId(), member.getAuthVersion());
+        return sessions.start(member.getId(), AccountRole.STAFF, member.getAccountUuid(), member.getAuthVersion());
     }
 
     /** 인증된 계정의 최신 점포 배정, 권한과 이용권 상태를 반환한다. */
@@ -148,7 +148,7 @@ public class AccountService {
         owner.changePassword(passwords.encode(newPassword));
         // Redis 생성이 실패하면 DB 비밀번호 및 버전 변경도 롤백한다.
         // 새 세션은 DB의 새 버전이 커밋된 후부터 유효하다.
-        return sessions.startOwner(owner.getId(), owner.getAuthVersion());
+        return sessions.start(owner.getId(), AccountRole.OWNER, owner.getAccountUuid(), owner.getAuthVersion());
     }
 
     /** 본인 비밀번호와 탈퇴 조건을 확인하고 업무 이력의 점주 ID를 보존한다. */
@@ -178,7 +178,7 @@ public class AccountService {
 
     private void requireCurrentOwnerPassword(AccountPrincipal principal, Owner owner, String currentPassword) {
         if (!canChangePassword(owner)) throw new BusinessException(ErrorCode.ACCESS_DENIED);
-        if (!sessions.matchesOwnerVersion(principal, owner.getAuthVersion())) {
+        if (!sessions.matchesOwnerVersion(principal, owner.getAccountUuid(), owner.getAuthVersion())) {
             throw new BusinessException(ErrorCode.UNAUTHENTICATED);
         }
         if (exceedsPasswordLimit(currentPassword) || !passwords.matches(currentPassword, owner.getPasswordHash())) {

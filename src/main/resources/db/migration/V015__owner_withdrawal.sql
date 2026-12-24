@@ -1,4 +1,12 @@
 -- 적용 중에는 계정·업무 쓰기를 중지한다. 기존 점주 ID와 다음 발급 번호를 유지한다.
+SET @owner_auth_version_ddl = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'owner' AND COLUMN_NAME = 'auth_version'
+), 'DO 0', 'ALTER TABLE owner ADD COLUMN auth_version BIGINT NOT NULL DEFAULT 0');
+PREPARE owner_auth_version_ddl FROM @owner_auth_version_ddl;
+EXECUTE owner_auth_version_ddl;
+DEALLOCATE PREPARE owner_auth_version_ddl;
+
 SET @next_owner_id = (SELECT AUTO_INCREMENT FROM information_schema.TABLES
                      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'owner');
 

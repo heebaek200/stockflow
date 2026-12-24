@@ -2,7 +2,6 @@ import { useId, useState } from 'react'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { Button } from '../../components/ui/Button.jsx'
-import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { baseUnits, itemFormValues, itemKinds, validateItemForm } from './itemForm.js'
 import { kindLabels, unitLabels } from './itemDisplay.js'
@@ -59,7 +58,9 @@ export function ItemEditorForm({ item, onSave, onCancel, disabled = false, disab
                 </div>
                 <StockThresholdFields values={values} onChange={change} fieldError={fieldError} />
             </fieldset>
-            {disabledMessage ? <StatusMessage error>{disabledMessage}</StatusMessage> : <FormError error={save.error} />}
+            {disabledMessage && save.error?.code === 'ENTITLEMENT_REQUIRED'
+                ? disabledMessage(save.error)
+                : <><FormError error={save.error} />{typeof disabledMessage === 'function' ? disabledMessage() : disabledMessage}</>}
             <div className="flex flex-row-reverse flex-wrap gap-3 border-t border-line pt-4">
                 <Button type="submit" disabled={disabled || save.pending}>
                     {save.pending ? '저장 중…' : editing ? '변경 저장' : '품목 등록'}

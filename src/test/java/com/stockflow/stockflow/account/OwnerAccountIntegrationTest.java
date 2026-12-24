@@ -142,7 +142,7 @@ class OwnerAccountIntegrationTest {
 
         Staff member = staff.saveAndFlush(Staff.create(social, UUID.randomUUID().toString(), "점원",
                 passwords.encode(password)));
-        String staffAccess = bearer(sessions.startStaff(member.getId(), member.getAuthVersion()));
+        String staffAccess = bearer(sessions.start(member.getId(), AccountRole.STAFF));
         change(PASSWORD, staffAccess, body).andExpect(status().isForbidden());
         change(DISPLAY_NAME, staffAccess, Map.of("displayName", "변경 시도")).andExpect(status().isForbidden());
         withdraw(socialAccess, password, false).andExpect(status().isForbidden());
@@ -170,7 +170,7 @@ class OwnerAccountIntegrationTest {
         long postId = jdbc.queryForObject("SELECT id FROM owner_post WHERE owner_id = ?", Long.class, ownerId);
         Staff member = staff.saveAndFlush(Staff.create(owners.getReferenceById(ownerId), UUID.randomUUID().toString(),
                 "점원", passwords.encode(password)));
-        LoginSessions.Login staffSession = sessions.startStaff(member.getId(), member.getAuthVersion());
+        LoginSessions.Login staffSession = sessions.start(member.getId(), AccountRole.STAFF);
 
         withdraw(access, UUID.randomUUID().toString(), false).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("CURRENT_PASSWORD_INVALID"));

@@ -101,7 +101,7 @@ class HandoverBoardApiIntegrationTest {
             SqlInspector.queries.set(new ArrayList<>());
             mvc.perform(get(path(st)).header("Authorization", auth)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.items.length()").value(20));
-            long posts = stats.getPrepareStatementCount();
+            long posts = boardStatements(stats);
             String summarySql = SqlInspector.queries.get().stream()
                     .filter(sql -> sql.contains("FROM handover_post p") && sql.contains("ORDER BY")).findFirst().orElseThrow();
             assertThat(summarySql.toLowerCase(Locale.ROOT)).doesNotContain("content", "p.*");
@@ -110,17 +110,27 @@ class HandoverBoardApiIntegrationTest {
             stats.clear();
             mvc.perform(get(path(st)+"/"+first+"/comments").header("Authorization", auth)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.items.length()").value(20));
-            long comments = stats.getPrepareStatementCount();
+            long comments = boardStatements(stats);
             String commentSql = SqlInspector.queries.get().stream().filter(sql -> sql.contains("handover_post_comment") && sql.contains("order by")).findFirst().orElseThrow();
             assertThat(commentSql).contains("left join owner", "left join staff");
             assertThat(SqlInspector.queries.get().stream().filter(sql -> sql.toLowerCase(Locale.ROOT).contains(" from store ")).count()).isOne();
             SqlInspector.queries.remove();
-            System.out.println("SQL_COUNTS authors="+authors+" posts="+posts+" comments="+comments);
-            // 점주 인증 버전 조회 한 건을 포함한다. 작성자 수와 무관하게 문장 수를 유지한다.
-            assertThat(posts).isEqualTo(4);
-            assertThat(comments).isEqualTo(5);
+            System.out.println("SQL_COUNTS authors="+authors+" boardPosts="+posts+" boardComments="+comments);
+            assertThat(posts).isEqualTo(3);
+            assertThat(comments).isEqualTo(4);
         }
     }
+
+    /** 점주 UUID 인증 조회가 요청당 한 번인지 확인하고 게시판 쿼리 수와 분리한다. */
+    private long boardStatements(Statistics stats) {
+        long authentication = SqlInspector.queries.get().stream()
+                .map(sql -> sql.toLowerCase(Locale.ROOT))
+                .filter(sql -> sql.contains(" from owner ") && sql.contains("account_uuid"))
+                .count();
+        assertThat(authentication).isOne();
+        return stats.getPrepareStatementCount() - authentication;
+    }
+
     @Test
     void authorizesEachOfSixRequestsOnceBeforeValidation() throws Exception {
         long o = owner("인가 검증"), st = store(o);

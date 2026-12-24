@@ -59,9 +59,7 @@ class DashboardApiIntegrationTest {
     @BeforeEach
     void setup() {
         clock.now.set(Instant.parse("2026-11-30T14:59:59Z"));
-        String email=UUID.randomUUID()+"@example.test";
-        jdbc.update("INSERT INTO owner(id, email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?, ?,'EMAIL','x','통계 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", OwnerFixture.nextId(jdbc),email);
-        owner=jdbc.queryForObject("SELECT id FROM owner WHERE email=?",Long.class,email);
+        owner=createOwner();
         store=createStore(); otherStore=createStore();
         item=createItem(store,"판매품목","EA"); grams=createItem(store,"중량품목","G"); millilitres=createItem(store,"용량품목","ML");
         String key=UUID.randomUUID().toString();
@@ -69,6 +67,11 @@ class DashboardApiIntegrationTest {
         long payment=jdbc.queryForObject("SELECT id FROM payment WHERE request_key=?",Long.class,key);
         jdbc.update("INSERT INTO entitlement(owner_id,payment_id,acquired_at,starts_at,expires_at) VALUES (?,?,'2026-01-01','2026-01-01','2027-01-01')",owner,payment);
         principal=sessions.start(owner,AccountRole.OWNER).principal();
+    }
+    private long createOwner() {
+        String email=UUID.randomUUID()+"@example.test";
+        jdbc.update("INSERT INTO owner(id,email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?,?,'EMAIL','x','통계 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",OwnerFixture.nextId(jdbc),email);
+        return jdbc.queryForObject("SELECT id FROM owner WHERE email=?",Long.class,email);
     }
     private long createStore() {
         String name=UUID.randomUUID().toString();
@@ -199,13 +202,7 @@ class DashboardApiIntegrationTest {
         jdbc.update("UPDATE entitlement SET expires_at='2026-01-02' WHERE owner_id=?",owner);
         mvc.perform(get(path(store)).header("Authorization",auth(member))).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
         mvc.perform(get(path(store)).header("Authorization",auth(principal))).andExpect(status().isOk());
-        String outsiderEmail = UUID.randomUUID() + "@example.test";
-        jdbc.update("""
-                INSERT INTO owner (id, email, signup_method, display_name, created_at, updated_at)
-                VALUES (?, ?, 'GOOGLE', '다른 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-                """, OwnerFixture.nextId(jdbc), outsiderEmail);
-        long outsiderId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, outsiderEmail);
-        AccountPrincipal outsider = sessions.start(outsiderId, AccountRole.OWNER).principal();
+        AccountPrincipal outsider=sessions.start(createOwner(),AccountRole.OWNER).principal();
         mvc.perform(get(path(store)).header("Authorization",auth(outsider))).andExpect(status().isNotFound());
     }
 }

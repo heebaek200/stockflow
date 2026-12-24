@@ -18,6 +18,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SourceType;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -31,6 +32,11 @@ import org.hibernate.type.SqlTypes;
 // 결제 등에서 읽은 과거 점주 정보로 인증 버전과 비밀번호를 덮어쓰지 않는다.
 @DynamicUpdate
 public class Owner extends OwnerIdentity {
+
+    @Generated
+    @ColumnDefault("(UUID())")
+    @Column(name = "account_uuid", nullable = false, unique = true, updatable = false, length = 36)
+    private String accountUuid;
 
     @Column(name = "email", nullable = false, length = 254)
     private String email;

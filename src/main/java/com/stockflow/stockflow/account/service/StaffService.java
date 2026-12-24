@@ -161,7 +161,7 @@ public class StaffService {
         if (principal.role() != AccountRole.STAFF) throw new BusinessException(ErrorCode.ACCESS_DENIED);
         Staff member = staff.findActiveForUpdate(principal.accountId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED));
-        if (!sessions.matchesStaffVersion(principal, member.getAuthVersion())) {
+        if (!sessions.matchesStaffVersion(principal, member.getAccountUuid(), member.getAuthVersion())) {
             throw new BusinessException(ErrorCode.UNAUTHENTICATED);
         }
         if (current.getBytes(StandardCharsets.UTF_8).length > 72 || !passwords.matches(current, member.getPasswordHash())) {

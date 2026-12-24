@@ -92,9 +92,9 @@ const account = { accountId: 12, role: 'OWNER', ownerContext: { entitlementState
 const storageKey = refundAttemptStorageKey(account.accountId, 45)
 const ok = data => Response.json({ code: 'SUCCESS', data })
 
-async function mountBilling(t, { saved, refund, failDetailRefresh, blockStorage } = {}) {
+async function mountBilling(t, { saved, refund, failDetailRefresh, blockStorage, refundStatus, openDetail = true } = {}) {
   const requests = []
-  const payment = { paymentId: 45, provider: 'KAKAOPAY', amount: 9900, status: 'APPROVED', refundable: !saved }
+  const payment = { paymentId: 45, provider: 'KAKAOPAY', amount: 9900, status: 'APPROVED', refundStatus, refundable: !saved }
   localStorage.removeItem(storageKey)
   if (saved) localStorage.setItem(storageKey, JSON.stringify({ requestKey: saved, mode: 'recheck' }))
   t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
@@ -124,9 +124,20 @@ async function mountBilling(t, { saved, refund, failDetailRefresh, blockStorage 
       return getItem.call(this, key)
     })
   }
-  await click('상세 보기')
+  if (openDetail) await click('상세 보기')
   return { requests, render }
 }
+
+test('환불 완료는 결제 목록의 대표 상태로 표시하고 상세에서는 승인과 환불 상태를 각각 표시한다', async t => {
+  await mountBilling(t, { refundStatus: 'SUCCEEDED', openDetail: false })
+  const status = target.querySelector('.billing-status')
+  assert.deepEqual([...status.querySelectorAll('span')].map(node => node.textContent), ['환불 완료'])
+
+  await click('상세 보기')
+  const detail = target.querySelector('dialog.detail-dialog[open]')
+  assert.match(detail.querySelector('.billing-receipt').textContent, /승인 완료/)
+  assert.match(detail.textContent, /환불 상태환불 완료/)
+})
 
 test('신규 환불은 취소에 포커스를 두고 Tab을 순환하며 취소와 Esc에서 키와 요청을 만들지 않는다', async t => {
   const { requests } = await mountBilling(t)
