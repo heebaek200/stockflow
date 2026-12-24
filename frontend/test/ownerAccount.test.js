@@ -8,8 +8,13 @@ const { window } = new JSDOM('<div id="root"></div>', { url: 'https://localhost/
 for (const name of ['window', 'document', 'history', 'location', 'localStorage', 'sessionStorage']) {
   Object.defineProperty(globalThis, name, { configurable: true, value: name === 'window' ? window : window[name] })
 }
+let lockQueue = Promise.resolve()
 Object.defineProperty(globalThis, 'navigator', {
-  configurable: true, value: { userAgent: window.navigator.userAgent, locks: { request: (_name, callback) => callback() } },
+  configurable: true, value: { userAgent: window.navigator.userAgent, locks: { request(_name, callback) {
+    const next = lockQueue.then(callback)
+    lockQueue = next.catch(() => {})
+    return next
+  } } },
 })
 globalThis.BroadcastChannel = class { addEventListener() {} removeEventListener() {} postMessage() {} }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -25,7 +30,8 @@ const summary = () => target.querySelector('.account-identity')
 const noContent = () => new Response(null, { status: 204 })
 const success = data => Response.json({ data })
 
-async function renderAccount(context, { canChangePassword = true, pathname = '/account', readAccount = success, handle }) {
+async function renderAccount(context, { canChangePassword = true, pathname = '/account',
+  readAccount = success, refreshSession = token => token(), handle }) {
   let displayName = '기존 점주'
   let sid = crypto.randomUUID()
   const token = () => {
@@ -36,7 +42,8 @@ async function renderAccount(context, { canChangePassword = true, pathname = '/a
   context.mock.method(globalThis, 'fetch', async (url, options) => {
     requests.push(url)
     const body = options.body ? JSON.parse(options.body) : undefined
-    if (url === '/api/auth/owners/login' || url === '/api/auth/refresh') return token()
+    if (url === '/api/auth/owners/login') return token()
+    if (url === '/api/auth/refresh') return refreshSession(token)
     if (url === '/api/auth/me') return readAccount({ accountId: 1, displayName, role: 'OWNER',
       ownerContext: { activeStoreIds: [], canChangePassword } })
     if (url === '/api/notifications' || url.startsWith('/api/notifications?')) {
@@ -171,7 +178,9 @@ test('이메일 점주 비밀번호 변경은 새 쿠키를 갱신하고 로그�
     assert.equal(url, '/api/auth/owners/me/password')
     assert.equal(options.method, 'PUT')
     assert.deepEqual(body, credentials)
-    changes++
+    if (++changes === 2) return Response.json({
+      code: 'CURRENT_PASSWORD_INVALID', message: '현재 비밀번호가 일치하지 않습니다.',
+    }, { status: 400 })
     replaceSession()
     return noContent()
   } })
@@ -186,7 +195,89 @@ test('이메일 점주 비밀번호 변경은 새 쿠키를 갱신하고 로그�
   assert.equal(location.pathname, '/account/password')
   assert.ok(profile())
   assert.equal(target.querySelector('input[name="newPassword"]').value, '')
+
+  await fill('currentPassword', credentials.currentPassword)
+  await fill('newPassword', credentials.newPassword)
+  await click('비밀번호 변경')
+  assert.match(target.textContent, /현재 비밀번호가 일치하지 않습니다/)
+  assert.doesNotMatch(target.textContent, /비밀번호를 변경했습니다/)
 })
+
+const passwordPath = '/api/auth/owners/me/password'
+const refreshPath = '/api/auth/refresh'
+const unauthorized = () => Response.json({ code: 'UNAUTHENTICATED', message: '로그인이 필요합니다.' }, { status: 401 })
+
+async function submitPassword() {
+  await fill('currentPassword', crypto.randomUUID())
+  await fill('newPassword', crypto.randomUUID())
+  await click('비밀번호 변경')
+}
+
+async function expectNotice(pattern) {
+  const deadline = Date.now() + 3500
+  while (!pattern.test(target.textContent) && Date.now() < deadline) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+  }
+  assert.match(target.textContent, pattern)
+}
+
+for (const recovered of [true, false]) {
+  test(`비밀번호 변경이 401이면 인증만 갱신한다 (갱신 성공: ${recovered})`, { timeout: 5000 }, async context => {
+    const { requests } = await renderAccount(context, { pathname: '/account/password',
+      handle: unauthorized, refreshSession: token => recovered ? token() : unauthorized(),
+    })
+    const before = requests.length
+    await submitPassword()
+    await expectNotice(recovered ? /로그인 상태를 갱신했습니다/ : /다시 로그인해 주세요/)
+    assert.deepEqual(requests.slice(before).filter(path => path.startsWith('/api/auth/')), [passwordPath, refreshPath])
+    assert.equal(location.pathname, recovered ? '/account/password' : '/login')
+  })
+}
+
+for (const { label, confirmed, applied, recovered } of [
+  { label: '변경 확정 후 갱신 재시도 성공', confirmed: true, applied: true, recovered: true },
+  { label: '변경 확정 후 갱신 거절', confirmed: true, applied: true, recovered: false },
+  { label: '변경 적용 전 응답 유실', confirmed: false, applied: false, recovered: true },
+  { label: '변경 적용 후 응답 유실', confirmed: false, applied: true, recovered: true },
+  { label: '응답 유실 후 갱신 거절', confirmed: false, applied: true, recovered: false },
+]) {
+  test(label, { timeout: 5000 }, async context => {
+    let refreshes = 0
+    const { requests } = await renderAccount(context, { pathname: '/account/password',
+      refreshSession(token) {
+        if (!recovered) return unauthorized()
+        if (++refreshes === 1 && confirmed) throw new TypeError('Failed to fetch')
+        return token()
+      },
+      handle(_url, _options, _body, _setName, replaceSession) {
+        if (applied) replaceSession()
+        if (confirmed) return noContent()
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    const before = requests.length
+    await submitPassword()
+    if (!confirmed || recovered) {
+      await expectNotice(confirmed ? /비밀번호를 변경했습니다.*로그인 상태를 다시 확인/
+        : /비밀번호 변경 여부를 확인하지 못했습니다/)
+      await click('다시 확인')
+    }
+    const expectedNotice = confirmed
+      ? recovered ? /비밀번호를 변경했습니다.*다른 기기/ : /비밀번호를 변경했습니다.*새 비밀번호로 다시 로그인/
+      : recovered ? /비밀번호 변경 여부를 확인하지 못했습니다/ : /비밀번호 변경 여부를 확인하지 못했습니다.*새 비밀번호로 먼저/
+    await expectNotice(expectedNotice)
+    if (recovered && !confirmed) {
+      // 알림이 복구 화면과 비밀번호 폼에 모두 표시되므로 폼이 다시 열릴 때까지 기다린다.
+      await expectNotice(/비밀번호 변경 여부를 확인하지 못했습니다.*비밀번호 변경.*새 비밀번호/)
+    }
+    if (!confirmed) assert.doesNotMatch(target.textContent, /비밀번호를 변경했습니다/)
+    assert.equal(location.pathname, recovered ? '/account/password' : '/login')
+    const authenticationRequests = requests.slice(before).filter(path => path.startsWith('/api/auth/'))
+    assert.deepEqual(authenticationRequests, [passwordPath, refreshPath,
+      ...(confirmed && recovered ? [refreshPath] : []), ...(recovered ? ['/api/auth/me'] : []),
+    ])
+  })
+}
 
 test('현재 비밀번호 오류가 나면 기존 로그인을 유지하고 새 쿠키를 갱신하지 않는다', async context => {
   const currentPassword = crypto.randomUUID()

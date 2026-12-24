@@ -83,12 +83,12 @@ class OwnerAccountIntegrationTest {
         String oldPassword = UUID.randomUUID().toString();
         String newPassword = UUID.randomUUID().toString();
         directOwner(email, oldPassword);
-        var original = login(email, oldPassword).andExpect(status().isOk()).andReturn().getResponse();
-        var otherDevice = login(email, oldPassword).andExpect(status().isOk()).andReturn().getResponse();
+        MockHttpServletResponse original = login(email, oldPassword).andExpect(status().isOk()).andReturn().getResponse();
+        MockHttpServletResponse otherDevice = login(email, oldPassword).andExpect(status().isOk()).andReturn().getResponse();
         String access = readAccess(original);
         String otherEmail = email();
         directOwner(otherEmail, oldPassword);
-        var unrelated = login(otherEmail, oldPassword).andExpect(status().isOk()).andReturn().getResponse();
+        MockHttpServletResponse unrelated = login(otherEmail, oldPassword).andExpect(status().isOk()).andReturn().getResponse();
         mvc.perform(get(ME).header(HttpHeaders.AUTHORIZATION, access))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.ownerContext.canChangePassword").value(true));
 
@@ -100,20 +100,20 @@ class OwnerAccountIntegrationTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].code").value("INVALID_VALUE"));
         mvc.perform(get(ME).header(HttpHeaders.AUTHORIZATION, readAccess(otherDevice))).andExpect(status().isOk());
 
-        var changed = change(PASSWORD, access, Map.of("currentPassword", oldPassword, "newPassword", newPassword))
+        MockHttpServletResponse changed = change(PASSWORD, access, Map.of("currentPassword", oldPassword, "newPassword", newPassword))
                 .andExpect(status().isNoContent()).andReturn().getResponse();
         assertThat(changed.getContentAsString()).isEmpty();
         assertThat(changed.getHeader(HttpHeaders.SET_COOKIE)).contains("HttpOnly", "Secure", "SameSite=Strict");
-        var replacement = requireCookie(changed);
+        Cookie replacement = requireCookie(changed);
         assertThat(replacement.getValue()).isNotEqualTo(requireCookie(original).getValue());
         assertThat(replacement.getValue()).isNotEqualTo(requireCookie(otherDevice).getValue());
-        for (var prior : new MockHttpServletResponse[]{original, otherDevice}) {
+        for (MockHttpServletResponse prior : new MockHttpServletResponse[]{original, otherDevice}) {
             mvc.perform(get(ME).header(HttpHeaders.AUTHORIZATION, readAccess(prior)))
                     .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
             refresh(requireCookie(prior)).andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
         }
-        var renewed = refresh(replacement).andExpect(status().isOk()).andReturn().getResponse();
+        MockHttpServletResponse renewed = refresh(replacement).andExpect(status().isOk()).andReturn().getResponse();
         mvc.perform(get(ME).header(HttpHeaders.AUTHORIZATION, readAccess(renewed)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayName").value("이메일 점주"));
         mvc.perform(get(ME).header(HttpHeaders.AUTHORIZATION, readAccess(unrelated))).andExpect(status().isOk());
@@ -130,7 +130,7 @@ class OwnerAccountIntegrationTest {
         String socialAccess = bearer(sessions.start(social.getId(), AccountRole.OWNER));
         mvc.perform(get(ME).header(HttpHeaders.AUTHORIZATION, socialAccess))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.ownerContext.canChangePassword").value(false));
-        var body = Map.of("currentPassword", password, "newPassword", UUID.randomUUID().toString());
+        Map<String, String> body = Map.of("currentPassword", password, "newPassword", UUID.randomUUID().toString());
         change(PASSWORD, socialAccess, body).andExpect(status().isForbidden());
         assertThat(owners.findById(social.getId()).orElseThrow().getPasswordHash()).isNull();
 
@@ -146,9 +146,9 @@ class OwnerAccountIntegrationTest {
         String email = email();
         String password = UUID.randomUUID().toString();
         directOwner(email, password);
-        var signedIn = login(email, password).andExpect(status().isOk()).andReturn().getResponse();
+        MockHttpServletResponse signedIn = login(email, password).andExpect(status().isOk()).andReturn().getResponse();
         String access = "Bearer " + json.readTree(signedIn.getContentAsString()).at("/data/accessToken").asString();
-        var refresh = signedIn.getCookie(RefreshCookies.NAME);
+        Cookie refresh = signedIn.getCookie(RefreshCookies.NAME);
         assertThat(refresh).isNotNull();
 
         mvc.perform(post("/api/auth/logout").header(HttpHeaders.ORIGIN, settings.origin())

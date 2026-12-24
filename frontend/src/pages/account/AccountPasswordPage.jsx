@@ -1,6 +1,6 @@
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { changeStaffPassword } from '../../api/staffApi.js'
-import { changeOwnerPassword, requireReauthentication } from '../../auth/session.js'
+import { changeOwnerPassword, clearOwnerPasswordNotice, requireReauthentication } from '../../auth/session.js'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { Button } from '../../components/ui/Button.jsx'
@@ -22,6 +22,13 @@ function PasswordForm({ staff }) {
     onChanged: staff ? requireReauthentication : undefined,
     postprocessErrorMessage: '비밀번호는 변경되었지만 재로그인 처리를 완료하지 못했습니다. 로그인 화면에서 다시 확인해 주세요.',
   })
+  function submit(event) {
+    event.preventDefault()
+    if (form.pending) return
+    if (!staff) clearOwnerPasswordNotice()
+    void form.submit()
+  }
+
   return (
     <section className="management-page">
       <h1 className="page-title">비밀번호 변경</h1>
@@ -29,7 +36,7 @@ function PasswordForm({ staff }) {
         <p className="management-hint">{staff
           ? '변경 후 모든 기존 로그인이 종료됩니다. 새 비밀번호로 다시 로그인해 주세요.'
           : '변경 후 다른 기기에서 다시 로그인해야 합니다. 현재 브라우저에서는 계속 이용할 수 있습니다.'}</p>
-        <form className="entry-form" onSubmit={event => { event.preventDefault(); void form.submit() }}>
+        <form className="entry-form" onSubmit={submit}>
           <fieldset disabled={form.pending} className="entry-form">
             {[['currentPassword', '현재 비밀번호', 'current-password'], ['newPassword', '새 비밀번호', 'new-password']].map(([name, label, autoComplete]) => (
               <TextField key={name} label={label} name={name} type="password" autoComplete={autoComplete} required
