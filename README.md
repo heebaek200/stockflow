@@ -1,10 +1,840 @@
-# StockFlow — 소상공인 재고 관리 SaaS
+# 📦 StockFlow — 소상공인 재고 관리 SaaS
 
-- [프로젝트 설계 문서 보기](docs/index.md)
-- [GitHub Projects 보기](https://github.com/heebaek200/stockflow/projects)
-- [팀 프로젝트 일일 리포트 보기](https://github.com/heebaek200/stockflow/discussions)
+**이번 주에 쓸 원두를 매장마다 얼마나 주문해야 할까요?** StockFlow는 입고일에 남을 재고와 예상 소모량을 계산해 발주량을 제안합니다. 새 매장에는 상권 자료를 참고한 이유를 보여 주고, 근거가 부족하면 추천을 보류합니다.
 
-## 로컬 실행 방법
+**5인 팀 · 2026.11.30 시작**　|　2026.12.24 기준 [통합 테스트와 피드백 반영 중](#qa)　|　[12.29 MVP 완성 목표](docs/requirements.md#프로젝트-제약)<br>
+Java 21 · Spring Boot · React · MySQL · Redis · Spring AI · AWS
+
+**[▶ 48초 시연 영상 받기](docs/assets/scenarios/stockflow-demo.mp4?raw=true)** · [시연 사이트](https://stockflow-demo.duckdns.org/) · [장면별 설명](#scenarios) · [기술 사례 60건](#troubleshooting) · [아키텍처](#architecture)
+
+[![가상 매장 두 곳의 원두 발주 근거 비교와 컵 0개·말차 산출 불가의 차이. 선택하면 장면별 계산 근거로 이동합니다.](docs/assets/scenarios/order-guide.gif)](#order-demo)
+
+### 👥 팀원별 대표 성과
+
+<table>
+<tr>
+<td width="33%" valign="top"><a href="docs/contributions/heebaek200.md"><strong>heebaek200 →</strong></a><br>팀 리딩 · 무중단 배포</td>
+<td width="33%" valign="top"><a href="docs/contributions/JinwooLeeDev.md"><strong>JinwooLeeDev →</strong></a><br>인증 · 게시판 성능 최적화</td>
+<td width="34%" valign="top"><a href="docs/contributions/a67286268-oss.md"><strong>a67286268-oss →</strong></a><br>재고 정합성 · 발주 추천</td>
+</tr>
+<tr>
+<td valign="top"><a href="docs/contributions/life-random.md"><strong>life-random →</strong></a><br>동시성 · 점포 접근성</td>
+<td valign="top"><a href="docs/contributions/yunah111111.md"><strong>yunah111111 →</strong></a><br>결제 · 환불 · 비동기 처리</td>
+<td valign="top"><a href="#team"><strong>담당 영역과 구현 PR →</strong></a><br>다섯 명의 성과 비교</td>
+</tr>
+</table>
+
+## 🧭 목차
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<strong>☕ 서비스와 팀</strong><br><br>
+01　<a href="#overview">프로젝트 개요</a><br>
+02　<a href="#roles">사용자 역할과 권한</a><br>
+03　<a href="#scenarios">주요 기능과 사용자 시나리오</a><br>
+04　<a href="#team"><strong>팀 구성 및 개인별 기여</strong></a>
+</td>
+<td width="50%" valign="top">
+<strong>🛠️ 기술과 아키텍처</strong><br><br>
+05　<a href="#stack">주요 기술 스택</a><br>
+06　<a href="#features">프로젝트 특화 기술</a><br>
+07　<a href="#troubleshooting">트러블슈팅과 기술적 의사 결정</a><br>
+08　<a href="#architecture">시스템 아키텍처와 기술 해설</a>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<strong>📐 설계와 프로젝트 관리</strong><br><br>
+09　<a href="#structure">프로젝트 구조</a> · <a href="#erd">ERD</a> · <a href="#api">URL 및 API</a><br>
+10　<a href="#design">명세 주도 개발과 설계 문서</a> · <a href="docs/index.md">전체 목록</a><br>
+11　<a href="#projects">위키 온보딩과 GitHub Projects</a><br>
+12　<a href="#reports">일일 리포트</a>
+</td>
+<td valign="top">
+<strong>🧪 검증과 배포</strong><br><br>
+13　<a href="#reviews">코드 리뷰와 협업</a><br>
+14　<a href="#qa">수동 테스트와 피드백</a><br>
+15　<a href="#deployment">CI/CD 및 배포</a><br>
+16　<a href="#로컬-실행-방법">로컬 실행 방법</a> · <a href="docs/qa/README.md#개인-포트폴리오-시연">시연 데이터 준비</a>
+</td>
+</tr>
+</table>
+
+<a id="overview"></a>
+
+## ☕ 프로젝트 개요
+
+<img src="frontend/public/favicon.svg" alt="StockFlow 로고" width="72" height="72">
+
+**월요일에 받을 원두를 오늘 몇 봉지 주문해야 할까요?** StockFlow에서는 점원이 매장에서 실제로 받은 물건과 판매·사용한 수량을 기록합니다. 점주는 이 기록으로 매장별 재고가 얼마나 빨리 소진되는지 확인합니다.
+
+금요일 오후, 카페 두 곳을 운영하는 점주에게 거래처에서 연락이 왔습니다. 월요일 아침에 받을 원두를 오늘 주문해야 합니다. 주말에 손님이 몰리는 본점은 배송 전에 원두가 떨어질 수도 있습니다. 이제 막 문을 연 매장은 지난달 판매 기록조차 없어 본점과 같은 양을 주문했다가는 다음 주문일까지 뜯지 못한 봉투가 남을 수 있습니다. 창고에 남은 봉투 수만으로는 어느 매장에 몇 봉지를 더 사야 할지 판단하기 어렵습니다.
+
+StockFlow는 이 질문을 둘로 나눕니다. **다음 달에 얼마나 쓸지**는 요일·공휴일·시즌에 따른 수요로 살펴봅니다. **이번에 얼마나 주문할지**는 물건이 도착할 날에 남아 있을 재고와 그날부터 며칠 치를 확보할지로 계산합니다. 우유는 사흘 치, 원두는 일주일 치를 준비할 수 있습니다. 배송 전에 소진될 위험과 새로 주문한 물량을 유통기한 안에 다 쓰기 어려울 위험도 따로 표시합니다.
+
+점주는 추천 옆에서 관측일 수, 예상 소모량, 안전재고와 발주 단위를 확인합니다. 새 매장에 비교할 자료가 있으면 출처를 밝히고, 충분한 근거가 없으면 산출할 수 없는 이유를 보여 줍니다. 매장의 사정을 가장 잘 아는 점주가 계산 근거를 검토하고, 지역 행사나 임시 휴무처럼 기록에 없는 사정까지 고려해 거래처에 직접 주문합니다.
+
+**작은 매장도 자기 기록을 바탕으로 매입을 결정할 수 있게 하는 것**이 이 프로젝트의 사회적 목표입니다. 과잉 매입으로 묶이는 운영 자금과 버리는 식재료를 줄이고, 단골이 찾는 상품이 떨어져 판매 기회를 놓치는 일을 줄이고자 합니다. 교대 근무자는 달라진 재고와 남은 일을 다음 근무자에게 전달하고, 점주들은 서로의 운영 경험을 나눌 수 있습니다.
+
+[프로젝트 배경과 시연 범위](docs/requirements.md) · [부산 전포1동을 배경으로 만든 가상 상권 데이터](docs/technical-validation/demo-area-demand-data.md)
+
+<a id="roles"></a>
+
+## 🔐 사용자 역할과 권한
+
+| 역할 | 담당 범위 | 할 수 있는 일 |
+|---|---|---|
+| **점주** | 본인이 소유한 여러 점포 | 점포 전환, 점원 배정·권한 관리, 품목·거래처·발주 관리, 재고 기록과 정정, 판매 분석·추천, 알림 설정, 이용권 결제·환불 |
+| **점원** | 점주가 배정한 한 점포 | 실입고·판매·출고·실사 입력, 인수인계 글과 댓글 작성. **대시보드 조회**와 **실입고 정정**은 각각 따로 부여받습니다. |
+
+- **점주 게시판**은 점포를 등록하기 전에도 이용할 수 있습니다. **인수인계 게시판**은 점포별로 분리하며, 소유 점주는 해당 점포의 글·댓글을 삭제할 수 있습니다. 수정은 작성자만 할 수 있습니다.
+- 첫 결제 전에는 점주가 점포와 초기 재고를 설정할 수 있습니다. 이용권 만료 후에도 점주는 기존 기록 조회와 게시판 이용이 가능합니다. 점원은 배정이 회수되거나 이용권이 만료되면 매장에 접근할 수 없습니다.
+- 공급업체는 점주가 관리하는 거래처입니다. 별도의 로그인 계정은 없습니다.
+
+[매장별 권한표](docs/business-rules.md#매장별-권한) · [게시판 권한](docs/business-rules.md#board-actions) · [이용권 적용 기준](docs/business-rules.md#이용권-결제와-환불)
+
+<a id="scenarios"></a>
+
+## 🎬 주요 기능과 사용자 시나리오
+
+[시연용 가상 데이터](docs/qa/README.md#개인-포트폴리오-시연)를 넣은 로컬 환경에서 점주와 점원 계정으로 촬영했습니다. [48초 영상](docs/assets/scenarios/stockflow-demo.mp4?raw=true)은 실제 화면 캡처 12장에 설명을 붙여 **발주 추천 → 주문과 실입고 → 마감과 인수인계** 순으로 편집했습니다. 로그인 없이 볼 수 있습니다.
+
+[AWS 시연 사이트](https://stockflow-demo.duckdns.org/)에서 매장 업무를 이용하려면 로그인이 필요합니다. 운영 기간이 끝난 뒤에도 영상과 아래 화면으로 확인할 수 있습니다.
+
+### 🏪 이번 달에 가장 많이 팔린 품목은?
+
+점주가 3D 화면이나 점포 목록에서 **전포 로스터리**를 엽니다. 12월 24일까지 판매량 1위는 버터 쿠키입니다. 554개가 팔렸고 119개가 남았습니다. 같은 화면에서 전년 동월 매출과 품목별 재고 회전율을 확인합니다.
+
+| 점포 선택 | 점포 대시보드 |
+|:---:|:---:|
+| ![3D 매장 두 곳과 점포별 열기 버튼이 있는 점포 선택 화면](docs/assets/scenarios/store-selection.png) | ![전포 로스터리의 월별 매출 비교, 버터 쿠키 판매 554개와 현재고 119개](docs/assets/scenarios/store-dashboard.png) |
+
+<a id="order-demo"></a>
+
+### 🫘 같은 원두를 두 매장에 얼마나 주문할까?
+
+노을 카페의 두 점포에서 **에스프레소 원두**를 선택하고 예정 입고일을 12월 24일로 맞췄습니다. 두 곳 모두 7일 치를 확보하려고 합니다. 예상 소모량을 구할 때 쓰는 자료와 입고일에 남을 재고에 따라 추천량이 달라집니다.
+
+| 노을 테라스점 · 41,700g | 노을 본점 · 7,400g |
+|:---:|:---:|
+| ![신규 매장 원두 추천량 41,700g과 상권 참고량을 사용했다는 안내](docs/assets/scenarios/recommendation-area.png) | ![본점의 원두 추천량 7,400g과 매장 소비 이력으로 계산한 예상 소모량](docs/assets/scenarios/recommendation-store.png) |
+| **관측 0일 · 실입고 0회**<br>같은 품목과 단위로 집계한 가상 상권 자료를 참고합니다. | **관측 28일 · 실입고 18회**<br>본점에서 실제로 기록한 소비량을 사용합니다. |
+
+**두 매장 모두 100g 단위로 주문합니다.** 7일간 쓸 양에 안전재고를 더하고 입고일의 예상 가용재고를 뺀 뒤, 주문할 수 있는 단위로 올림합니다.
+
+| 시연 매장 | 예상 소모량 + 안전재고 − 가용재고 | 추가 발주량 |
+|---|---:|---:|
+| 테라스점 · 가상 상권 자료 | 44,982 + 2,570.4 − 5,949 = 41,603.4g | **41,700g** |
+| 본점 · 매장 소비 이력 | 8,467.619 + 483.8639 − 1,651 = 7,300.4829g | **7,400g** |
+
+여기서 확인한 범위는 추천 자료 선택과 수량 계산입니다. 실제 매장의 수요 예측 정확도와 폐기량 감소 효과는 아직 측정하지 않았습니다.
+
+<details>
+<summary><strong>🔎 추천 이력과 추가 주문 0개·산출 불가의 차이</strong></summary>
+
+점주는 **추천 이력**에서 계산 당시의 조건을 다시 볼 수 있습니다. [이전 수동 테스트](docs/qa/recommendation.md)에서는 본점의 관측일이 21일, 실입고가 18회였고 추천량은 5,600g이었습니다.
+
+| 테이크아웃 컵 · 추가 주문 불필요 | 말차 파우더 · 판단 자료 부족 |
+|:---:|:---:|
+| ![테이크아웃 컵은 14일 기준 추가 발주량이 0개](docs/assets/scenarios/recommendation-zero.png) | ![말차 파우더는 추천량 대신 산출 불가 표시](docs/assets/scenarios/recommendation-unavailable.png) |
+| 현재 재고로 14일 치를 충당할 수 있습니다. | 매장 이력이 부족하고 비교할 상권 자료도 없습니다. |
+
+</details>
+
+### 📦 주문한 24개 가운데 12개만 도착했다면?
+
+노을 본점에는 버터 쿠키가 **8개** 남아 있습니다. 점주가 거래처에 24개를 주문해도 현재고는 그대로입니다. 점원이 먼저 도착한 12개를 실입고로 저장하면 그때 재고가 **20개**로 늘어납니다.
+
+[![버터 쿠키를 주문한 뒤 일부만 입고하고 판매·폐기·실사를 거쳐 마감 재고 15개와 미도착 수량 12개를 인계하는 과정](docs/assets/scenarios/cookie-shift.gif)](#shift)
+
+<details>
+<summary><strong>📱 발주서와 점원의 입고·판매·폐기·실사 화면을 한 장씩 보기</strong></summary>
+
+| 점주가 기록한 발주 24개 | 점원이 등록한 실입고 12개 |
+|:---:|:---:|
+| ![노을 커피유통에 주문한 버터 쿠키 24개의 발주 상세](docs/assets/scenarios/cookie-order.png) | ![버터 쿠키 12개가 입고된 시각과 유효 수량을 보여 주는 실입고 상세](docs/assets/scenarios/cookie-receipt-detail.png) |
+
+점원은 **모바일 판매 화면**에서 3개를 9,600원에 판매하면 17개가 남는 것을 확인합니다. 깨진 1개를 폐기로 기록하면 장부에는 16개가 남습니다. 마감 때 직접 센 쿠키는 15개여서 실사로 1개를 차감합니다.
+
+<p align="center">
+  <img src="docs/assets/scenarios/cookie-receipt.png" width="194" alt="재고 8개인 버터 쿠키를 12개 입고">
+  <img src="docs/assets/scenarios/cookie-sale.png" width="194" alt="3개를 9,600원에 판매하면 20개에서 17개로 변경">
+  <img src="docs/assets/scenarios/cookie-loss.png" width="194" alt="폐기·분실을 선택해 1개를 출고하면 16개가 남는 화면">
+  <img src="docs/assets/scenarios/cookie-stocktake.png" width="194" alt="장부 16개와 실물 15개의 차이로 1개를 차감하는 실사 화면">
+</p>
+
+폐기한 수량은 발주 추천 수요에서 제외합니다. 음료를 만들 때 쓴 원두와 우유는 **소비 출고**로 따로 입력합니다. 실사 도중 다른 사람이 판매를 입력하면 최신 변동을 확인한 뒤 다시 셉니다.
+
+</details>
+
+[발주와 실입고](docs/business-rules.md#발주와-실입고) · [재고·판매 검증](docs/qa/inventory.md) · [거래처·발주 검증](docs/qa/purchase.md)
+
+<a id="shift"></a>
+
+### 🔔 남은 재고와 미도착 수량을 어떻게 공유할까?
+
+점주는 **재고 부족 알림**에서 점포와 품목을 확인합니다. 마감 후 장부에 남은 쿠키는 15개로 부족 기준인 24개보다 적습니다. 점원은 **아직 받지 못한 12개**를 인수인계 게시판에 남기고, 다음 근무자는 실사 결과와 거래처에 확인할 일을 댓글로 공유합니다.
+
+<p align="center">
+  <img src="docs/assets/scenarios/stock-alerts.png" width="208" alt="노을 본점의 버터 쿠키가 부족하다는 알림">
+  <img src="docs/assets/scenarios/cookie-history.png" width="236" alt="버터 쿠키 현재고 15개, 부족 기준 24개와 실사·폐기·판매 이력">
+  <img src="docs/assets/scenarios/cookie-handover.png" width="330" alt="미도착한 버터 쿠키 12개를 알린 글과 다음 근무자의 실사 결과 댓글">
+</p>
+
+### 🗂️ 개점부터 교대까지
+
+| 상황 | 화면에서 이어지는 작업 | 확인할 결과 |
+|---|---|---|
+| 첫 매장 개점 | 점주 가입 → 점포 등록 → 첫 설정 체크리스트 | 품목과 단위, 초기 재고, 발주 설정, 알림 기준을 준비하고 미완료 단계부터 재개 |
+| 두 매장의 실적 비교 | 3D 또는 카드로 점포 선택 → 대시보드 → 품목별 회전율 | 선택한 점포의 월별 매출·판매량과 재고 소진 속도 확인 |
+| 재고 부족 대응 | 점주가 품목별 기준 설정 → 점원이 출고 → 점주가 헤더 알림·메일 확인 | 기준을 벗어난 품목과 당시 수량 확인. 같은 상태가 이어지면 다음 날 설정 시각에 재알림 |
+| 근무 교대 | 점원이 인수인계에 미도착 수량 작성 → 다음 근무자가 댓글로 입고 사실 공유 | 같은 점포에서 대시보드 권한 없이도 인수인계 확인 |
+| 다른 점주에게 질문 | 계정 메뉴 → 점주 게시판 → 제목·작성자 검색 → 댓글 | 점포를 선택하지 않아도 다른 점주와 운영 경험 공유 |
+| 이용권 연장·환불 | 점주가 카카오페이·토스페이 테스트 채널로 결제 → 결제 내역 확인 → 환불 | 승인 건당 30일 부여. 획득 후 24시간 이내인 최신 미환불 이용권을 전액 환불하면 기간 원복 |
+
+<details>
+<summary><strong>🌓 대시보드와 모바일 판매 화면 개편 전후 비교</strong></summary>
+
+[화면 개편 PR #209](https://github.com/heebaek200/stockflow/pull/209)에서 같은 업무를 개편 전, 라이트 모드, 다크 모드 순으로 비교한 검증 화면입니다.
+
+**점주 · 월별 매출과 판매 순위, 재고 회전율을 한 화면에서 확인합니다.**
+
+![점포 대시보드 개편 전과 개편 후 라이트·다크 모드의 매출, 판매 순위, 회전율 비교](docs/qa/evidence/frontend/issue-140/dashboard-1440.png)
+
+**점원 · 판매 수량을 입력하며 판매 후 예상 재고를 미리 확인합니다.**
+
+![모바일 판매 화면에서 2개 판매 전 42개와 판매 후 40개를 비교](docs/qa/evidence/frontend/issue-140/sales-390.png)
+
+[발주 입력과 이력 화면](docs/qa/evidence/frontend/issue-140/orders-1440.png) · [전체 화면 설계와 와이어프레임](docs/screen-design.md#화면과-와이어프레임)
+
+</details>
+
+<a id="team"></a>
+
+## 👥 팀 구성 및 개인별 기여
+
+첫 사흘 동안 다섯 명이 같은 화면을 보며 매장 업무와 완료 기준을 정했습니다. 이후 [공통 기반 구현과 기술 검증](#design)을 병행하고, 수동 테스트에서는 서로의 기능을 교차 검증했습니다.
+
+| 팀원 | 담당 영역과 구현 PR | 대표 기술 성과 |
+|---|---|---|
+| [heebaek200](https://github.com/heebaek200)<br>[📄 개인 기여](docs/contributions/heebaek200.md) | 팀장 · 명세 주도 개발, 팀 온보딩과 일정 관리, 공통 기반, AWS 배포, 공통 UI<br>[설계 보완](https://github.com/heebaek200/stockflow/pull/18) · [공통 기반](https://github.com/heebaek200/stockflow/pull/20) · [순차 배포](https://github.com/heebaek200/stockflow/pull/180) | **① [팀 프로젝트 관리](docs/troubleshooting/README.md#case-dependency-management)**<br>마일스톤과 `Blocked by`로 선행 작업과 기한을 [Projects](#projects)에 표시했습니다. 인증 구현은 먼저 병합하고 실제 이용권으로 등록 거절과 계정 미생성을 확인한 뒤 이슈를 닫았습니다.<br><br>**② [로드 밸런싱과 무중단 배포](docs/troubleshooting/README.md#case-alb-rollout)**<br>AWS 시연 환경에서 내부 ALB로 요청을 분산했습니다. 백엔드 순차 교체 전후 **683/683건**, [상태 검사 실패를 유도한 복구 시험](#deployment)에서 **844/844건**의 HTTPS 요청이 재로그인 없이 성공했습니다. |
+| [JinwooLeeDev](https://github.com/JinwooLeeDev)<br>[📄 개인 기여](docs/contributions/JinwooLeeDev.md) | 소셜 인증과 점원 권한, 거래처·발주, 통계·회전율, 추천 설정·결과 화면, 게시판<br>[점원 권한](https://github.com/heebaek200/stockflow/pull/117) · [발주](https://github.com/heebaek200/stockflow/pull/149) · [게시판](https://github.com/heebaek200/stockflow/pull/183) | **① [게시판 조회 성능](docs/troubleshooting/README.md#case-board-query-plan)**<br>게시글 30만 건을 단일 클라이언트로 조회했습니다. 전체 목록 첫 페이지 응답 중앙값은 조회 분리로 **964.33 → 365.80ms**, 복합 인덱스 3개 적용 후 **46.05ms**로 줄었습니다.<br><br>**② [재고 회전율 계산](docs/troubleshooting/README.md#case-backdated-turnover)**<br>뒤늦게 입력한 입고도 실제 입고일에 반영해 일별 마감 재고를 복원했습니다. 이틀간 평균 재고 14개, 순판매 2개인 사례에서 회전율을 **0.1905회 → 0.1429회**로 바로잡았습니다. |
+| [a67286268-oss](https://github.com/a67286268-oss)<br>[📄 개인 기여](docs/contributions/a67286268-oss.md) | DB 제약 관리, 품목과 재고 변동, 실입고 화면, 알림 API, 발주 추천 산정과 AI 설명<br>[재고 정정](https://github.com/heebaek200/stockflow/pull/147) · [발주량 계산](https://github.com/heebaek200/stockflow/pull/181) · [추천 설명](https://github.com/heebaek200/stockflow/pull/194) | **① [입고·판매·출고 중복 방지](docs/troubleshooting/README.md#case-receipt-retry)**<br>응답이 끊긴 실입고를 재확인해도 입고는 **1건**만 남았습니다. [판매·출고로 확장](https://github.com/heebaek200/stockflow/pull/277)해 같은 요청 키로 10개 차감을 동시에 제출해도 100개 중 **90개**가 남았습니다.<br><br>**② [발주 추천 근거 선택](docs/troubleshooting/README.md#case-receipt-cancellation)**<br>관측 7일에 전체 취소로 유효 입고가 10회에서 9회로 줄자 상권 자료로 전환하거나 추천을 보류했습니다. 다시 10회를 채우면 매장 이력을 사용합니다. |
+| [life-random](https://github.com/life-random)<br>[📄 개인 기여](docs/contributions/life-random.md) | 점포 관리와 첫 설정, Three.js 점포 선택·점원 업무, 알림 발송과 화면, 공통 접근 권한 검사<br>[3D 점포](https://github.com/heebaek200/stockflow/pull/158) · [알림 메일](https://github.com/heebaek200/stockflow/pull/169) · [점포 권한](https://github.com/heebaek200/stockflow/pull/214) | **① [예약 알림 교착 해소](docs/troubleshooting/README.md#case-reminder-deadlock)**<br>재알림 처리 중 점포 조회에 공유 잠금을 적용했습니다. 출고와 재알림이 겹쳐도 두 점포에 알림이 **각각 1건** 생성됐습니다.<br><br>**② [공통 권한 검사의 DB 연결 관리](docs/troubleshooting/README.md#case-authorization-pool)**<br>권한 검사를 마친 뒤 업무 트랜잭션을 시작하도록 순서를 바꿨습니다. DB 연결 5개로 현재고를 동시에 20회 조회했을 때 실패가 **18건 → 0건**으로 줄었습니다. |
+| [yunah111111](https://github.com/yunah111111)<br>[📄 개인 기여](docs/contributions/yunah111111.md) | 결제·이용권·환불, 판매·출고·정정·실사 화면, 프런트엔드 공통 API와 비동기 요청 처리<br>[이용권](https://github.com/heebaek200/stockflow/pull/116) · [실사](https://github.com/heebaek200/stockflow/pull/185) · [비동기 조회](https://github.com/heebaek200/stockflow/pull/220) | **① [중복 환불 방지](docs/troubleshooting/README.md#case-refund-confirmation)**<br>결제사의 환불 결과가 불분명할 때는 기존 요청 번호로 상태를 조회합니다. 환불 성공이 확정되면 이용권 만료 시각을 되돌립니다.<br><br>**② [결제 이력 일괄 조회](docs/troubleshooting/README.md#case-payment-history)**<br>개발 환경에서 결제 이력 20·50·100건 모두 **SQL 5회**로 조회했습니다. 100건 조회 시 SQL은 532회에서 5회로, 응답 시간은 **534.72 → 192.25ms**로 줄었습니다. |
+
+<a id="stack"></a>
+
+## 🛠️ 주요 기술 스택
+
+| 구분 | 기술 | StockFlow에서 맡은 일 |
+|---|---|---|
+| 화면 | React 19, Vite 8, Tailwind CSS 4, JavaScript | 브라우저에서 화면을 구성하고 점주와 점원의 업무 동선 분리 |
+| 시각화 | Chart.js 4, Three.js 0.187.0 | 월별 실적·발주량 차트, 점포 선택과 점원 업무의 3D 장면 |
+| 서버 | Java 21, Spring Boot 4.1.1, Spring MVC, Spring Data JPA, Gradle | REST API, 입력 검증, 재고·발주·결제 트랜잭션 |
+| 인증과 권한 | Spring Security, OAuth 2.0 Client, JWT, Redis 7.4 | Google·네이버 로그인, 로그인 상태 공유, 점포별 접근 검사 |
+| 데이터 | MySQL 8.4, Hibernate, 버전별 제약 SQL | 현재고와 변동 이력 저장, 데이터 제약 적용과 스키마 검증 |
+| 외부 연동 | Spring AI 2.0.3, Gemini, PortOne V2, Spring Mail | 추천 설명, 카카오페이·토스페이 테스트 결제와 환불, 이메일 발송 |
+| 테스트 | JUnit, Spring Boot Test, Node.js Test Runner, jsdom, Playwright, Mailpit | API와 DB 통합 검증, 화면 회귀 테스트, 로컬 메일 확인 |
+| 빌드와 배포 | GitHub Actions, Docker Compose, Nginx, AWS EC2·ECR·RDS·ALB·SSM | PR 빌드와 테스트, 시연 서버 순차 배포와 복구 |
+
+[서버 의존성](build.gradle) · [프런트엔드 의존성](frontend/package.json) · [Three.js 로딩](frontend/src/components/three/ThreeStorePicker.jsx)
+
+<a id="features"></a>
+
+## 🧩 프로젝트 특화 기술
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<strong>🧾 같은 입고를 두 번 저장하지 않도록</strong><br><br>
+실입고 화면은 저장할 때 요청 번호를 만듭니다. 응답이 끊기면 같은 번호로 결과를 다시 확인합니다. 수량까지 똑같은 별도 배송은 새 번호로 구분합니다.<br><br>
+<a href="frontend/src/api/receiptApi.js">요청 구성</a> · <a href="src/main/java/com/stockflow/stockflow/inventory/service/StockReceiptService.java">중복 검사</a>
+</td>
+<td width="50%" valign="top">
+<strong>⚖️ 실사하는 동안에도 판매가 이어질 때</strong><br><br>
+실사 시작 시 읽은 재고 버전을 저장 시점에 비교합니다. 버전이 달라지면 그동안의 변동을 보여 주고, 최신 재고를 기준으로 다시 확인하게 합니다.<br><br>
+<a href="src/main/java/com/stockflow/stockflow/inventory/service/StockChangeService.java">재고 변경 처리</a> · <a href="frontend/test/inventoryStocktakeScreen.test.js">실사 화면 테스트</a>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<strong>📊 매장 이력과 상권 자료로 발주량 산정</strong><br><br>
+매장 이력이 부족하면 같은 품목과 단위의 상권 자료를 찾습니다. 매장 평균을 계산할 때는 소모 기록이 없는 마감일을 0으로 세고, 기록도 마감도 없는 날은 제외합니다.<br><br>
+<a href="docs/business-rules.md#카페-발주량-산정">수요 계산 기준</a>
+</td>
+<td valign="top">
+<strong>💡 추천 수량을 확정한 뒤 붙이는 AI 설명</strong><br><br>
+서버가 수량과 근거를 먼저 저장합니다. Gemini가 제안한 설명 구성을 검증하고 서버의 값으로 문장을 만듭니다. 응답이 늦거나 검증에 실패하면 기본 근거를 제공합니다.<br><br>
+<a href="src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationFacade.java">처리 순서</a> · <a href="docs/deployment/issue-115-demo-ai-explanation.md">시연 검증</a>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<strong>🔑 두 서버가 공유하는 로그인과 권한 회수</strong><br><br>
+어느 서버가 요청을 받든 Redis에서 로그인 상태를 확인합니다. 점포 업무를 처리할 때는 DB에서 현재 배정과 권한을 읽어 다음 요청부터 회수를 반영합니다.<br><br>
+<a href="docs/deployment/issue-85-aws-two-app-servers.md">두 서버 검증</a> · <a href="src/main/java/com/stockflow/stockflow/account/service/StoreAuthorization.java">점포 권한 검사</a>
+</td>
+<td valign="top">
+<strong>💳 결제 확인과 이용권 중복 지급 방지</strong><br><br>
+서버가 PortOne에서 조회한 승인 상태와 금액, 결제 수단을 주문 정보와 대조합니다. 같은 결제를 여러 번 확인해도 이용권은 한 번만 부여합니다.<br><br>
+<a href="docs/deployment/issue-114-demo-pg-testing.md">테스트 결제 기록</a> · <a href="src/test/java/com/stockflow/stockflow/billing/service/PaymentTransactionsConcurrencyIntegrationTest.java">동시 승인 테스트</a>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<strong>🏪 3D와 카드로 점포 선택</strong><br><br>
+Three.js 장면에서 키보드로 점포를 선택할 수 있습니다. 3D를 표시할 수 없으면 카드를 제공합니다. 다른 탭에서 점포를 바꾸면 이전 점포의 저장 확인창을 닫습니다.<br><br>
+<a href="frontend/e2e/storeSelection.mjs">점포 전환 테스트</a> · <a href="docs/technical-validation/threejs-store-selection.md">3D 검증</a>
+</td>
+<td valign="top">
+<strong>☁️ AWS 순차 배포와 자동 복구</strong><br><br>
+한 서버가 요청을 처리하는 동안 다른 서버를 교체합니다. 첫 서버가 상태 검사에 실패하면 이전 이미지로 되돌리고 다음 서버의 배포를 중단합니다.<br><br>
+<a href="deploy/demo/rollout.py">배포 제어 코드</a> · <a href="docs/deployment/issue-86-alb-rolling-deployment.md#alb-recovery">복구 기준</a>
+</td>
+</tr>
+</table>
+
+<a id="troubleshooting"></a>
+
+## 🧰 트러블슈팅과 기술적 의사 결정
+
+다섯 팀원이 직접 겪은 문제와 구현 방향을 정한 사례를 한 건씩 골랐습니다. 각 카드에서 재현 조건과 검증 결과, 당시 판단의 근거가 된 이슈와 PR을 확인할 수 있습니다.
+
+<table>
+<tr>
+<th colspan="2" align="left">👤 <a href="docs/contributions/heebaek200.md">heebaek200</a>　·　설계와 팀 운영</th>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<sub>🛠️ 트러블슈팅</sub><br>
+<strong>점포 목록을 고치다 점원 명세가 바뀌었습니다</strong><br><br>
+목록마다 반복되던 페이지 규칙을 한곳에 모았습니다. 이미 개발 중인 기능은 담당 이슈에 남겨 병합 뒤 서버와 화면에 순서대로 적용했습니다.<br><br>
+<a href="docs/troubleshooting/README.md#case-pagination-contract"><strong>명세 충돌과 이관 과정 보기 →</strong></a>
+</td>
+<td width="50%" valign="top">
+<sub>🧭 기술적 의사 결정</sub><br>
+<strong>이용권이 준비되기 전에 점원 인증을 끝낼 수 있을까?</strong><br><br>
+선행 이슈를 연결하고 인증 구현과 연동 검증을 나눴습니다. 첫 PR을 병합한 뒤에도 실제 이용권으로 등록 거절과 데이터 보존을 확인할 때까지 이슈를 열어 뒀습니다.<br><br>
+<a href="docs/troubleshooting/README.md#case-dependency-management"><strong>병렬 개발과 이슈 종료 기준 보기 →</strong></a>
+</td>
+</tr>
+<tr>
+<th colspan="2" align="left">👤 <a href="docs/contributions/JinwooLeeDev.md">JinwooLeeDev</a>　·　게시판 성능과 점원 인증</th>
+</tr>
+<tr>
+<td valign="top">
+<sub>🛠️ 트러블슈팅</sub><br>
+<strong>인덱스를 추가했는데 게시판이 더 느려진 이유</strong><br><br>
+게시글 30만 건을 단일 클라이언트로 조회했습니다. 쿼리를 분리하니 전체 첫 페이지 중앙값은 964.33ms에서 365.80ms로 줄었지만 제목 검색은 느려졌습니다. 실행 계획을 보고 복합 인덱스 3개를 적용하자 전체 첫 페이지가 <strong>46.05ms</strong>로 줄었습니다.<br><br>
+<a href="docs/troubleshooting/README.md#case-board-query-plan"><strong>실행 계획과 전후 측정표 보기 →</strong></a>
+</td>
+<td valign="top">
+<sub>🧭 기술적 의사 결정</sub><br>
+<strong>다른 서버에 남은 점원 로그인은 언제 끊을까?</strong><br><br>
+비밀번호 변경은 인증 버전으로 모든 기기에 반영했습니다. 점포 배정이나 업무 권한이 바뀌면 다음 요청에서 해당 업무를 허용할지 다시 판단합니다.<br><br>
+<a href="docs/troubleshooting/README.md#case-staff-token-version"><strong>인증과 업무 권한을 나눈 기준 보기 →</strong></a>
+</td>
+</tr>
+<tr>
+<th colspan="2" align="left">👤 <a href="docs/contributions/a67286268-oss.md">a67286268-oss</a>　·　실입고와 발주 추천</th>
+</tr>
+<tr>
+<td valign="top">
+<sub>🛠️ 트러블슈팅</sub><br>
+<strong>응답이 끊긴 입고일까, 같은 수량의 새 배송일까?</strong><br><br>
+배송마다 요청 번호를 부여했습니다. 동료가 서버의 저장 직후 응답을 끊고 브라우저에서 같은 요청을 다시 보냈습니다. 두 요청 뒤에도 <strong>입고는 1건, 재고는 3개</strong>였습니다.<br><br>
+<a href="docs/troubleshooting/README.md#case-receipt-retry"><strong>요청 재전송과 DB 대조 결과 보기 →</strong></a>
+</td>
+<td valign="top">
+<sub>🧭 기술적 의사 결정</sub><br>
+<strong>AI가 응답하지 않아도 발주량은 같아야 합니다</strong><br><br>
+수량과 산정 근거를 서버에 먼저 저장하고 AI에는 설명 순서를 맡겼습니다. 필요한 15개를 12개 묶음으로 주문할 때 연동 여부와 관계없이 <strong>24개</strong>를 추천했습니다.<br><br>
+<a href="docs/troubleshooting/README.md#case-ai-explanation"><strong>계산과 AI 설명의 책임 범위 보기 →</strong></a>
+</td>
+</tr>
+<tr>
+<th colspan="2" align="left">👤 <a href="docs/contributions/life-random.md">life-random</a>　·　공통 인가와 점포 진입</th>
+</tr>
+<tr>
+<td valign="top">
+<sub>🛠️ 트러블슈팅</sub><br>
+<strong>순차 조회는 통과했지만 동시 조회 20건 중 18건이 실패했습니다</strong><br><br>
+업무 처리가 DB 연결 5개를 점유한 채 권한 검사용 연결을 기다렸습니다. 인가를 마친 뒤 업무 트랜잭션을 시작하자 같은 부하에서 <strong>실패가 0건</strong>이 됐습니다.<br><br>
+<a href="docs/troubleshooting/README.md#case-authorization-pool"><strong>연결 대기 원인과 재현 조건 보기 →</strong></a>
+</td>
+<td valign="top">
+<sub>🧭 기술적 의사 결정</sub><br>
+<strong>3D 장면이 뜨기 전 누른 첫 방향키는 어디로 갈까?</strong><br><br>
+기본 카드가 먼저 키 입력을 받습니다. 3D 장면이 준비되면 선택한 점포와 키보드 포커스를 넘기고, 장면을 띄울 수 없는 기기에서는 카드로 진입합니다.<br><br>
+<a href="docs/troubleshooting/README.md#case-store-selection"><strong>로딩 중에도 선택을 이어 가는 방법 보기 →</strong></a>
+</td>
+</tr>
+<tr>
+<th colspan="2" align="left">👤 <a href="docs/contributions/yunah111111.md">yunah111111</a>　·　결제 조회와 환불</th>
+</tr>
+<tr>
+<td valign="top">
+<sub>🛠️ 트러블슈팅</sub><br>
+<strong>결제 100건을 표시하는 데 SQL이 532번 실행됐습니다</strong><br><br>
+결제마다 반복하던 이용권·환불 조회를 페이지 단위로 묶었습니다. 20건·50건·100건 모두 <strong>SQL 5회</strong>로 조회하고 실제 환불 시점에는 자격을 다시 확인합니다.<br><br>
+<a href="docs/troubleshooting/README.md#case-payment-history"><strong>페이지 크기별 측정 결과 보기 →</strong></a>
+</td>
+<td valign="top">
+<sub>🧭 기술적 의사 결정</sub><br>
+<strong>환불 응답이 끊기면 이용권은 언제 되돌릴까?</strong><br><br>
+결과가 불분명할 때는 기존 요청 번호로 처리 상태를 확인합니다. 다른 탭의 재확인이 새 환불로 이어지지 않도록 하고, 성공이 확정되면 이용 기간을 되돌립니다.<br><br>
+<a href="docs/troubleshooting/README.md#case-refund-confirmation"><strong>환불 확정과 이용권 복구 조건 보기 →</strong></a>
+</td>
+</tr>
+</table>
+
+### 📚 전체 사례 60건
+
+[팀원별 카드 목차](docs/troubleshooting/README.md#case-index)에서 트러블슈팅 37건과 기술적 의사 결정 23건을 확인할 수 있습니다.
+
+[![트러블슈팅 상세 문서 열기 · 문제 재현부터 원인 분석, 개선 전후 측정까지](docs/assets/troubleshooting.svg)](docs/troubleshooting/README.md)
+
+[📚 설계 결정 기록](docs/decision-log.md)
+
+<a id="architecture"></a>
+
+## 🏗️ 시스템 아키텍처
+
+시연 환경에서 브라우저는 같은 HTTPS 주소로 화면과 API를 요청합니다. 서버 A의 Nginx가 React 정적 파일을 제공하고, 내부 로드 밸런서가 API 요청을 두 백엔드에 분산합니다.
+
+```mermaid
+flowchart LR
+    Browser["브라우저 · React"] -->|HTTPS| Web["Nginx · 서버 A"]
+    Web -->|"/api/"| LB["내부 ALB"]
+    LB --> A["Spring Boot · 서버 A"]
+    LB --> B["Spring Boot · 서버 B"]
+    A --> DB["RDS MySQL · 업무 기록"]
+    B --> DB
+    A --> Session["Redis · 서버 A의 공유 세션"]
+    B --> Session
+```
+
+두 백엔드는 로그인 상태와 매장 데이터를 공유합니다. [순차 배포 검증](docs/deployment/issue-86-alb-rolling-deployment.md#02-2-배포-중-유지할-서비스와-장애-범위)은 백엔드를 한 대씩 교체하는 범위입니다. Nginx와 Redis가 함께 있는 서버 A 전체가 중단되면 외부 접속과 로그인 유지가 보장되지 않습니다.
+
+[![기술과 아키텍처 해설 열기 · 브라우저 요청부터 Redis, 복수 서버와 무중단 배포까지](docs/assets/architecture.svg)](docs/tech-stack.md)
+
+<a id="structure"></a>
+
+## 📁 프로젝트 구조
+
+### 🌳 주요 폴더 트리
+
+```text
+stockflow/
+├── frontend/
+│   ├── public/                         파비콘과 글꼴
+│   ├── src/
+│   │   ├── app/ · auth/ · api/         화면 경로, 로그인 상태, API 요청
+│   │   ├── pages/ · components/        업무 화면과 공통 UI
+│   │   └── async/ · hooks/ · utils/    비동기 처리와 공통 함수
+│   ├── mocks/                          개발용 모의 응답
+│   └── test/ · e2e/                    단위·화면 테스트와 브라우저 검증
+├── src/main/
+│   ├── java/com/stockflow/stockflow/
+│   │   ├── _core/                      설정, 공통 응답과 오류 처리
+│   │   ├── account/ · store/           계정, 인증, 점포와 권한
+│   │   ├── inventory/ · ordering/      재고, 거래처와 발주
+│   │   ├── recommendation/             대시보드, 회전율과 발주 추천
+│   │   └── billing/ · notification/ · board/
+│   └── resources/db/                   스키마, 제약 SQL, 시연 데이터
+├── src/test/                           백엔드 테스트
+├── scripts/                            시연 데이터 검증과 게시판 성능 측정
+├── deploy/demo/                        AWS 시연 배포 설정과 실행 파일
+├── .github/workflows/                  CI, 시연 배포, 일일 리포트
+└── docs/                               설계, 기술 검증, QA와 운영 문서
+```
+
+<a id="erd"></a>
+
+### 🗃️ 요약 ERD
+
+점포의 품목을 중심으로 **주문한 수량**, **실제로 받은 수량**, **현재 남은 수량**을 구분합니다.
+
+```mermaid
+erDiagram
+    owner ||--o{ store : owns
+    store ||--o{ staff_assignment : has
+    staff ||--|| staff_assignment : belongs_via
+    store ||--o{ item : owns
+    item ||--|| stock_balance : tracked_in
+    stock_balance ||--o{ stock_movement : has
+    stock_balance ||--o{ stocktake : counts
+    item ||--o{ recommendation_snapshot : records
+    item ||--o{ purchase_order_line : ordered_as
+    purchase_order ||--|{ purchase_order_line : contains
+    item ||--o{ stock_receipt_line : received_as
+    stock_receipt ||--|{ stock_receipt_line : contains
+```
+
+[전체 33개 테이블과 제약](docs/database-design.md) · [결제·이용권·알림·게시판을 포함한 ERD](docs/database-design.md#핵심-erd)
+
+<a id="api"></a>
+
+### 🧭 주요 URL 및 API 매핑
+
+화면의 `:storeId`와 API의 `{storeId}`에는 선택한 점포 번호가 들어갑니다. 예를 들어 `/stores/3/receipts`에서 저장하면 `POST /api/stores/3/receipts`를 호출합니다.
+
+| 업무 | 화면 URL | 대표 API |
+|---|---|---|
+| 점주 가입 | `/signup` | `POST /api/auth/owners/signup` |
+| 점주·점원 로그인 | `/login` | `POST /api/auth/owners/login` · `POST /api/auth/staff/login` |
+| 점포 선택·등록 | `/stores` · `/stores/new` | `GET /api/stores` · `POST /api/stores` |
+| 첫 설정 | `/stores/:storeId/onboarding` | `GET /api/stores/{storeId}/onboarding` |
+| 점원 권한 | `/staff` | `PUT /api/staff/{staffId}/permissions` |
+| 대시보드 | `/stores/:storeId/dashboard` | `GET /api/stores/{storeId}/dashboard` |
+| 품목·재고 | `/stores/:storeId/items` | `GET /api/stores/{storeId}/items` |
+| 실입고 | `/stores/:storeId/receipts` | `POST /api/stores/{storeId}/receipts` |
+| 판매 | `/stores/:storeId/sales` | `POST /api/stores/{storeId}/sales` |
+| 출고 | `/stores/:storeId/issues` | `POST /api/stores/{storeId}/issues` |
+| 실사 | `/stores/:storeId/stocktakes` | `POST /api/stores/{storeId}/stocktakes` |
+| 거래처 | `/suppliers` | `GET /api/suppliers` |
+| 발주 | `/stores/:storeId/orders` | `POST /api/stores/{storeId}/orders` |
+| 발주 추천 | `/stores/:storeId/recommendations` | `POST /api/stores/{storeId}/recommendations` |
+| 추천 이력 | `/stores/:storeId/recommendations/history` | `GET /api/stores/{storeId}/recommendations` |
+| 알림 설정 | `/stores/:storeId/settings` | `PUT /api/stores/{storeId}/settings/stock-alerts` |
+| 점주 게시판 | `/owner-posts` | `GET /api/owner-posts` |
+| 인수인계 | `/stores/:storeId/handover-posts` | `GET /api/stores/{storeId}/handover-posts` |
+| 이용권 결제·환불 | `/billing` | `POST /api/payments` · `POST /api/payments/{paymentId}/refunds` |
+
+[화면별 접근 조건](docs/screen-design.md#화면과-와이어프레임) · [전체 API와 오류 코드](docs/api-design.md) · [프런트엔드 경로](frontend/src/app/routes.js)
+
+<a id="design"></a>
+
+## 📐 명세 주도 개발과 설계 문서
+
+**10개를 주문하고 6개만 받았다면 재고는 얼마나 늘어야 할까요?** 발주를 등록할 때 10개를 더하고 입고를 기록할 때 6개를 또 더하면, 매장에 도착한 물건은 6개인데 장부에는 16개가 늘어납니다. 팀은 [실제로 받은 6개만 재고에 더하고 나머지 4개는 도착할 때 별도로 기록](docs/decision-log.md#2026-12-01-실입고-기록과-재고-정정)하기로 했습니다.
+
+화면과 API를 나눠 맡은 다섯 명이 같은 업무를 다르게 해석하지 않도록 **명세 주도 개발**(Spec-Driven Development, SDD)을 도입했습니다. 코드를 작성하기 전에 **어떤 상황에서 무엇이 바뀌고 무엇은 그대로 남아야 하는지** 구체적인 예시로 합의했습니다. AI에 구현을 요청할 때도 이 조건을 제시하고, 생성된 코드와 테스트가 조건을 충족하는지 담당자가 직접 확인했습니다.
+
+### 🧭 첫 사흘의 공동 설계에서 기능별 개발까지
+
+11월 30일부터 12월 2일까지 [팀 전원이 한 화면을 보며](https://github.com/heebaek200/stockflow/issues/1) 점주와 점원의 업무를 순서대로 짚었습니다. 발주와 실입고처럼 서로 연결된 업무는 어느 단계에서 재고를 바꿀지 정하고, [설계 결정 기록](docs/decision-log.md)에 그 이유와 검증 기준을 함께 남겼습니다.
+
+| 단계 | 팀이 함께 정한 일과 나눠 맡은 일 |
+|---|---|
+| **일괄 설계 프로토콜** | 한 가지 업무를 놓고 요구사항부터 화면, API, DB 제약까지 함께 검토했습니다. [초기 설계](https://github.com/heebaek200/stockflow/pull/15)에서 API 83개와 테이블 27개, 와이어프레임 21개를 정리하고 [결제·인증·DB 규칙](https://github.com/heebaek200/stockflow/pull/18)을 보완했습니다. |
+| **기술 검증 분담** | [12월 2일에 검증 과제 6건을 나눴습니다.](https://github.com/heebaek200/stockflow/discussions/8#discussioncomment-20077779) JinwooLeeDev는 [인증](https://github.com/heebaek200/stockflow/pull/16)과 [추천 수식](https://github.com/heebaek200/stockflow/pull/40), a67286268-oss는 [AI 설명](https://github.com/heebaek200/stockflow/pull/17)과 [상권 데이터](https://github.com/heebaek200/stockflow/pull/28), yunah111111은 [결제·환불](https://github.com/heebaek200/stockflow/pull/53), life-random은 [3D 점포 선택](https://github.com/heebaek200/stockflow/pull/152)을 검증했습니다. |
+| **고속 구현 프로토콜** | 검증이 진행되는 동안 팀장은 합의된 명세에서 여러 기능이 함께 쓸 부분을 추려 구현했습니다. 12월 3일에 [이메일 인증부터 가입·로그인·로그아웃까지 확인](https://github.com/heebaek200/stockflow/issues/19#issuecomment-7361681675)하고 [데이터 접근 계층, 공통 오류 응답, React 입력 폼과 CI](https://github.com/heebaek200/stockflow/pull/20)를 병합했습니다. |
+| **기능별 구현과 리뷰** | [팀의 SDD 작업 절차](https://github.com/heebaek200/stockflow/wiki/AI-작업-절차와-프로젝트-공통-규칙#명세-주도-개발sdd-작업-절차)에 따라 구현 전에 이슈에서 작업 범위와 인수 조건을 확정했습니다. 담당자는 PR에 조건별 검증 결과와 확인하지 못한 항목을 남기고, 리뷰어는 같은 조건으로 코드와 테스트를 대조했습니다. |
+
+[설계 이슈 #1](https://github.com/heebaek200/stockflow/issues/1)에서 정한 이메일 인증 시점과 로그인 상태 저장 방식은 [명세 보완 #18](https://github.com/heebaek200/stockflow/pull/18)을 거쳐 [공통 구현 #20](https://github.com/heebaek200/stockflow/pull/20)으로 이어졌습니다. 12월 3일에 가입과 로그인을 연결하고 Redis에 로그인 상태를 저장했습니다.
+
+### ⚖️ 점주가 재고를 세는 동안 점원이 원두를 사용했다면?
+
+**INV-004 재고 실사**에는 [실사 도중 재고가 바뀌면 최신 수량과 변동 내역을 보여 주고 재확인을 받는다](docs/business-rules.md#재고와-판매-규칙)는 규칙이 있습니다. 팀장은 이를 서버와 화면의 인수 조건으로 나누고 두 이슈에 같은 기능 번호를 붙였습니다.
+
+**장부와 실물의 차이 3g 중 실사로 차감한 양은 1g입니다.** 점주가 97g을 세는 사이 점원이 2g을 사용해 장부가 100g에서 98g으로 바뀌었습니다. 서버가 첫 저장을 거절했고, 점주가 출고 내역을 확인한 뒤 다시 저장하자 1g만 조정됐습니다.
+
+<details>
+<summary><strong>📐 설계 기록 164줄과 재고 실사 구현·교차 검증 보기</strong></summary>
+
+<table>
+<tr>
+<td rowspan="5" width="36%" valign="middle">
+<a href="docs/assets/collaboration/sdd-masked.png"><img src="docs/assets/collaboration/sdd-masked.png" width="100%" alt="설계 기록 164줄 중 재고 실사의 테이블 29행, 화면 55행, 저장 API 94행을 강조한 공개용 캡처"></a><br>
+<sub>PR #18 당시 공개 명세와 병합 기록을 재구성한 화면입니다. 커밋 식별자는 가렸습니다.</sub><br>
+<a href="docs/assets/collaboration/sdd-masked.png"><strong>🔎 설계 기록 164줄 확대하기</strong></a>
+</td>
+<td width="64%" valign="middle">
+<strong>📐 한 기능을 세 곳에서 확인하기</strong><br><br>
+초기 명세의 <strong>테이블 27개 · 화면 21개 · API 83개</strong> 중 재고 실사에 해당하는 세 줄을 초록색으로 표시했습니다. 장부에 100g이 남아 있고 점주가 직접 센 수량은 97g인 상황입니다.
+</td>
+</tr>
+<tr>
+<td valign="middle">
+<strong>🗄️ 29행 · 무엇을 기록할까?</strong><br><br>
+<a href="docs/database-design.md#stocktake--실사">실사 테이블</a>에 점주가 직접 센 수량과 실사 시작 시점의 재고 버전을 기록합니다. 점원이 사용한 양과 실사로 조정한 양은 <a href="docs/database-design.md#핵심-erd">재고 변동 이력</a>에서 구분합니다.
+</td>
+</tr>
+<tr>
+<td valign="middle">
+<strong>🖥️ 55행 · 점주에게 무엇을 보여 줄까?</strong><br><br>
+<a href="docs/screen-design.md#입력과-목록">화면 설계</a>와 <a href="https://heebaek200.github.io/stockflow/design/wireframes/stocktakes.html">실사 와이어프레임</a>을 바탕으로 yunah111111이 <a href="https://github.com/heebaek200/stockflow/issues/47">화면 #47</a>을 구현했습니다. 수량이 바뀌어도 입력한 97g은 유지하고 최신 재고와 변동 내역을 보여 줍니다. <a href="https://github.com/heebaek200/stockflow/pull/185">점주가 다시 확인한 뒤에만 저장합니다.</a>
+</td>
+</tr>
+<tr>
+<td valign="middle">
+<strong>🔌 94행 · 서버는 언제 저장을 멈출까?</strong><br><br>
+a67286268-oss가 <a href="https://github.com/heebaek200/stockflow/issues/46">서버 #46</a>에서 <a href="docs/api-design.md#post-api-stores-storeid-stocktakes">실사 저장 API</a>를 구현했습니다. 실사 시작 후 점원이 2g을 출고하면 재고 버전이 달라집니다. 서버는 <a href="https://github.com/heebaek200/stockflow/pull/142"><code>409 STOCKTAKE_STALE</code>을 반환하고 실사 기록을 추가하지 않습니다.</a>
+</td>
+</tr>
+<tr>
+<td valign="middle">
+<strong>🧪 점주와 점원 계정으로 함께 검증한 결과</strong><br><br>
+heebaek200이 <a href="docs/requirements.md#mvp-기능과-완료-기준">완료 기준</a>에 따라 <a href="docs/qa/inventory.md#검증-항목">수동 테스트 05a·05b</a>를 진행하고 <a href="https://github.com/heebaek200/stockflow/pull/237">화면과 DB 이력</a>을 대조했습니다. 첫 저장에서 현재고 98g과 출고 내역이 표시됐습니다. 점주가 97g을 재확인하자 실사 조정은 한 번만 기록됐습니다.<br><br>
+<strong>장부와 실물의 차이 3g = 점원 출고 2g + 실사 조정 1g</strong>
+</td>
+</tr>
+</table>
+
+</details>
+
+### 🔁 구현 중 공통 명세가 바뀌었을 때
+
+[점포 목록 코드 리뷰](https://github.com/heebaek200/stockflow/pull/102#issuecomment-7473567563)에서 명세상 유효한 페이지 번호를 입력해도 실제 조회 위치가 JPA의 처리 한도를 넘을 수 있음을 발견했습니다. 같은 규칙을 API마다 따로 적어 두다 보니 점포 목록의 수정 사항이 점원 목록 문서에 반영되는 혼선도 생겼습니다.
+
+팀은 [페이지 번호와 크기의 허용 범위](docs/api-design.md#공통-페이지-조회)를 한곳에 정의하고 [당시 목록 API 11개가 이 규칙을 참조](https://github.com/heebaek200/stockflow/pull/108)하도록 바꿨습니다. 새 기능에는 즉시 적용하고, 개발 중인 기능은 [별도 이슈로 추적](https://github.com/heebaek200/stockflow/issues/107)해 병합 후 함께 반영했습니다. 이후 [목록 API 15개에 같은 입력 검증을 적용](https://github.com/heebaek200/stockflow/pull/206)하고 [화면의 페이지 이동 처리도 통합](https://github.com/heebaek200/stockflow/pull/221)했습니다.
+
+[게시판 수동 테스트](docs/qa/board.md#board-09-작성자별-초기-건수)에서는 검색 결과 21건 중 2페이지에 남은 글 한 건을 삭제했습니다. 검색 조건을 유지한 채 20건이 있는 1페이지로 돌아왔고, 새로고침 후에도 같은 결과를 확인했습니다.
+
+[전체 설계 문서](docs/index.md) · [클래스 다이어그램](docs/class-diagram.md#재고와-추천) · [코드 컨벤션](docs/convention.md#통합-검증-기준) · [기술 검증 자료](docs/technical-validation/)
+
+<a id="projects"></a>
+
+## 📋 위키 온보딩과 GitHub Projects
+
+### 🧭 첫 이슈부터 데모 환경 검증까지 함께 쓴 위키
+
+서로 다른 팀에서 개발해 온 다섯 명이 모이면서 **화면과 API 담당자가 구현 전에 합의할 내용**과 **리뷰어가 작업 완료를 판단할 기준**을 맞출 필요가 있었습니다. 팀장은 첫날 함께 살펴보고 각자 작업할 때도 다시 찾아볼 수 있도록 [협업 위키](https://github.com/heebaek200/stockflow/wiki)를 준비했습니다.
+
+11월 30일에는 [첫 작업 예시](https://github.com/heebaek200/stockflow/wiki/작업-순서)를 따라 담당 이슈를 `In Progress`로 옮기고 브랜치를 만들어 테스트 결과와 함께 PR을 올리는 순서를 익혔습니다. 화면과 API를 나눠 맡으면 요청 경로와 입출력 예시를 이슈에 먼저 기록하기로 했습니다. [AI와 함께 개발할 때](https://github.com/heebaek200/stockflow/wiki/AI-작업-절차와-프로젝트-공통-규칙)도 담당자가 직접 실행한 결과를 PR에 남겨 리뷰어가 이슈의 예시와 대조할 수 있게 했습니다.
+
+개발 환경이 바뀔 때마다 **어디까지 확인하면 준비가 끝나는지**도 위키에 반영했습니다.
+
+- **로컬 개발** — 12월 3일 공통 기반이 완성되자 [기존 H2 실행 안내를 개정](https://github.com/heebaek200/stockflow/wiki/최초-개발-절차/_history)했습니다. [새 개발 절차](https://github.com/heebaek200/stockflow/wiki/최초-개발-절차)에는 Docker Compose로 MySQL·Redis·Mailpit을 띄운 뒤 화면과 서버 간 API 통신과 테스트 결과까지 확인하는 과정을 담았습니다.
+- **데모 DB 접속** — 팀장이 [검증용 계정으로 직접 접속](docs/deployment/issue-130-demo-db-access-setup.md#06-자체-접속-테스트-및-기존-환경-영향-검증)한 뒤 [MySQL Workbench 설정부터 테이블 목록 확인까지](https://github.com/heebaek200/stockflow/wiki/데모-DB-접속-방법) 화면별로 정리해 [팀원들에게 안내](https://github.com/heebaek200/stockflow/discussions/223#discussioncomment-20589917)했습니다.
+
+이제 테스트 담당자가 화면에 표시된 수치의 근거를 직접 확인할 수 있었습니다. [판매 통계 테스트](https://github.com/heebaek200/stockflow/pull/222)에서 레몬 파운드 판매량을 19개에서 10개로 정정한 뒤 취소했습니다. 담당자가 [DB의 재고 변동 이력](docs/qa/analytics.md#데모-db-대조--판매-26663)을 조회해 보니 정정 때 9개, 취소 때 나머지 10개가 재고로 돌아왔습니다. 최종 재고는 DB와 대시보드 모두 **118개**로 일치했습니다.
+
+### 🗂️ GitHub Projects로 구현과 검증 일정 맞추기
+
+[초기 계획](https://github.com/heebaek200/stockflow/issues/72)에서 2~3주 차 개발 범위를 **8개 도메인의 구현 이슈 43건**으로 나누고, 4주 차 **수동 테스트 이슈 9건**을 미리 등록했습니다. 화면과 API를 나눠 개발하고 다른 팀원이 검증하려면 **누가 무엇을 맡았고, 어떤 작업이 끝나야 다음 사람이 시작할 수 있는지** 알아야 했습니다. 담당자와 일정을 한눈에 보고 각 이슈에서 구현 PR과 리뷰 결과까지 확인할 수 있도록 [GitHub Projects](https://github.com/users/heebaek200/projects/13)를 도입했습니다.
+
+12월 23일 기준 이슈 132건을 모두 Projects에서 관리하고, 그중 130건에 마일스톤을 지정했습니다. 팀 전체의 목표일은 [공통 기반 12월 4일](https://github.com/heebaek200/stockflow/milestone/1), [담당 영역 개발 12월 18일](https://github.com/heebaek200/stockflow/milestone/2), [통합 테스트와 피드백 12월 28일](https://github.com/heebaek200/stockflow/milestone/3)로 정했습니다.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<strong>📌 작업 보드</strong><br><br>
+<a href="docs/assets/collaboration/project-board.png"><img src="docs/assets/collaboration/project-board.png" width="100%" alt="마일스톤별로 이슈를 묶고 미정, 예정, 진행 중, 완료, 계획 제외로 구분한 작업 보드"></a><br><br>
+검토 중인 제안과 착수한 작업을 구분했습니다. 구현 PR의 리뷰와 병합을 마치면 <code>Done</code>으로 옮겼습니다.<br><br>
+<a href="https://github.com/users/heebaek200/projects/13/views/2">작업 보드 열기 ↗</a>
+</td>
+<td width="50%" valign="top">
+<strong>🧩 도메인별 보드</strong><br><br>
+<a href="docs/assets/collaboration/project-domains.png"><img src="docs/assets/collaboration/project-domains.png" width="100%" alt="품목·재고, 거래처·발주, 발주 추천 등 도메인별로 서버와 화면 구현, 테스트 이슈를 모은 보드"></a><br><br>
+한 열에 API·화면·테스트 이슈를 모았습니다. 실사 테스트 전에는 품목·재고 열에서 서버와 화면의 병합 여부를 확인했습니다.<br><br>
+<a href="https://github.com/users/heebaek200/projects/13/views/5">구현 현황 열기 ↗</a>
+</td>
+</tr>
+<tr>
+<td valign="middle">
+<a href="docs/assets/collaboration/project-roadmap.png"><img src="docs/assets/collaboration/project-roadmap.png" width="100%" alt="12월 발주 추천 구현과 공통 리팩터링, 통합 테스트 일정을 담당자와 함께 표시한 GitHub Projects 일정표"></a>
+</td>
+<td valign="middle">
+<strong>🗓️ 일정과 담당자</strong><br><br>
+<code>Blocked by</code>로 연결한 선행 작업의 완료 예정일과 내 작업의 시작일을 비교했습니다.<br><br>
+담당자별 목록에서 <code>Done</code>과 <code>Not Planned</code>를 제외해 남은 일의 우선순위를 확인했습니다.<br><br>
+<a href="https://github.com/users/heebaek200/projects/13/views/4">일정표 열기 ↗</a> · <a href="https://github.com/users/heebaek200/projects/13/views/3">담당자별 목록 열기 ↗</a>
+</td>
+</tr>
+</table>
+
+### 🔄 작업 순서와 담당자를 조율한 사례
+
+**점원 인증 구현과 이용권 연동 검증 분리** — 점주가 점원을 등록하려면 유효한 이용권이 필요합니다. 팀장은 [점원 계정 이슈 #27](https://github.com/heebaek200/stockflow/issues/27)의 `Blocked by`에 [이용권 이슈 #67](https://github.com/heebaek200/stockflow/issues/67)을 연결했습니다. 12월 7일 인증 담당자는 [테스트 코드에서만 이용권 판정을 대신 처리](https://github.com/heebaek200/stockflow/pull/110)해 [점원 인증을 먼저 구현](https://github.com/heebaek200/stockflow/discussions/112#discussioncomment-20199559)했습니다. 다음 날 [이용권 기능이 병합](https://github.com/heebaek200/stockflow/pull/116)되자 [실제 이용권으로 연동을 검증](https://github.com/heebaek200/stockflow/pull/122)해 만료되거나 환불된 이용권으로는 점원을 등록할 수 없음을 확인했습니다.
+
+**발주 추천 화면 인계** — 발주 추세와 추천 이력 화면은 후속 리팩터링 4건의 선행 작업이었습니다. 팀장이 작업을 이어받을 때 [이슈 #57](https://github.com/heebaek200/stockflow/issues/57#issuecomment-7826236129)에 두 담당자를 함께 등록하고, 기존 인수 조건과 검증 범위를 댓글로 확인했습니다. 12월 18일에 [화면 구현 PR](https://github.com/heebaek200/stockflow/pull/211)을 병합했고, 21일에는 추천 이력을 포함한 여러 화면에 [공통 목록 조회와 페이지 이동 기능](https://github.com/heebaek200/stockflow/pull/221)을 적용했습니다.
+
+**보류한 재고 검증 추적** — 12월 22일 [품목·재고 테스트 #76](https://github.com/heebaek200/stockflow/issues/76)을 마친 뒤, 보류한 두 시나리오를 [후속 이슈 #242](https://github.com/heebaek200/stockflow/issues/242)로 분리해 다른 팀원에게 배정했습니다. 덕분에 완료된 이슈를 일일이 열지 않고도 담당자별 목록에서 남은 검증을 찾을 수 있었습니다. [다음 날 검증 결과](https://github.com/heebaek200/stockflow/pull/270), 마지막 재고 1개에 판매 요청이 동시에 두 건 들어와도 한 건만 저장됐고, 입고 응답이 끊긴 뒤 재확인해도 재고는 한 번만 늘었습니다.
+
+[GitHub Projects 도입과 운영 규칙](https://github.com/heebaek200/stockflow/wiki/GitHub-Projects-도입) · [프로젝트 관리 온보딩](https://github.com/heebaek200/stockflow/wiki/프로젝트-관리-온보딩)
+
+<a id="reports"></a>
+
+## 💬 일일 리포트
+
+점원 권한을 검증하려면 이용권 기능이 어디까지 구현됐는지도 알아야 했습니다. 이렇게 서로의 작업이 맞물릴 때 **다음 날 누구와 무엇을 확인해야 하는지** 미리 파악할 수 있도록 하루를 마치며 일일 리포트를 작성했습니다.
+
+- **진행 상황 공유** — 각자 마친 일과 다음 작업을 한곳에 모아 팀 전체의 진척도와 다른 팀원이 이어받을 일을 확인했습니다.
+- **문제 조기 발견** — 작업이 막히거나 일정이 늦어질 때 어떤 도움이 필요한지 알리고 작업 순서를 함께 조율했습니다.
+- **업무 회고** — 각자 그날 내린 판단과 검증 결과를 돌아보고, 다음 날 무엇부터 할지 정리했습니다.
+- **개발 과정 기록** — 이슈와 PR 링크를 첨부하고 기능을 완성하기까지 겪은 시행착오와 새로 배운 점을 기록했습니다.
+
+<table>
+<tr>
+<td width="50%" valign="middle">
+<a href="docs/assets/collaboration/daily-reports.png"><img src="docs/assets/collaboration/daily-reports.png" width="100%" alt="12월 7일부터 22일까지 날짜별로 게시한 일일 리포트와 참여자, 댓글 수가 보이는 GitHub Discussions 목록"></a>
+</td>
+<td width="50%" valign="middle">
+<strong>💬 일일 리포트 17건 · 댓글 76개</strong><br><br>
+2026년 11월 30일부터 12월 22일까지 평일마다 <a href=".github/workflows/daily-report.yml">GitHub Actions</a>로 게시글을 준비했습니다. 팀원들은 <strong>오늘 한 일 → 다음 작업 → 오늘의 한 마디</strong> 순서로 댓글을 남겼습니다.<br><br>
+<a href="https://github.com/heebaek200/stockflow/discussions/112#discussioncomment-20199559">12월 7일 점원 인증 구현</a><br>
+<a href="https://github.com/heebaek200/stockflow/discussions/126#discussioncomment-20227529">12월 8일 이용권 연동 검증</a>
+</td>
+</tr>
+</table>
+
+<details>
+<summary><strong>🗓️ 11월 30일~12월 22일 일일 리포트 17건과 날짜별 작업 보기</strong></summary>
+
+### 🗓️ 1주 차 · 도메인 설계와 기술 검증
+
+- [2026-11-30 (월)](https://github.com/heebaek200/stockflow/discussions/2) · 프로젝트 주제 선정과 쟁점 논의, GitHub 저장소 개설
+- [2026-12-01 (화)](https://github.com/heebaek200/stockflow/discussions/6) · 사용자 시나리오와 업무 규칙 정의, 데이터베이스 설계서와 ERD 초안 작성
+- [2026-12-02 (수)](https://github.com/heebaek200/stockflow/discussions/8) · 화면·REST API 설계, Redis와 JWT를 이용한 인증·인가 시나리오 검증
+- [2026-12-03 (목)](https://github.com/heebaek200/stockflow/discussions/92) · 프런트엔드와 백엔드 공통 기반 구현, 브라우저 탭 간 로그인 상태 동기화
+- [2026-12-04 (금)](https://github.com/heebaek200/stockflow/discussions/101) · Google·네이버 소셜 로그인과 회원가입 구현, PortOne 결제 정책 검토
+
+### 🗓️ 2주 차 · 업무 기능 구현과 AWS 시연 환경 구축
+
+- [2026-12-07 (월)](https://github.com/heebaek200/stockflow/discussions/112) · AWS 시연 환경 구축, 점원 계정과 전체 로그인 무효화 기능 구현
+- [2026-12-08 (화)](https://github.com/heebaek200/stockflow/discussions/126) · CI/CD 검증과 배포 절차 문서화, 이용권에 따른 점원 권한 회귀 테스트
+- [2026-12-09 (수)](https://github.com/heebaek200/stockflow/discussions/144) · 점원 계정·배정 화면 검증, 결제 환불과 이용권 접근 안내 화면 구현
+- [2026-12-10 (목)](https://github.com/heebaek200/stockflow/discussions/154) · 거래처·발주 동시 요청에서 교착 상태를 재현해 잠금 순서 개선, 조회 SQL 실행 횟수를 **45회에서 4회로** 축소
+- [2026-12-11 (금)](https://github.com/heebaek200/stockflow/discussions/162) · 매출 대시보드 리뷰 반영, 재고 회전율 계산 구현과 쿼리 변경 전후의 결과 비교
+
+### 🗓️ 3주 차 · 서비스 통합과 무중단 배포 검증
+
+- [2026-12-14 (월)](https://github.com/heebaek200/stockflow/discussions/171) · 시연 환경의 백엔드 서버를 두 대로 확장, 거래처·발주 화면의 API 연동 검증
+- [2026-12-15 (화)](https://github.com/heebaek200/stockflow/discussions/188) · 게시판 조회 성능 측정과 개선, 로드 밸런서를 이용한 무중단 순차 배포 검증
+- [2026-12-16 (수)](https://github.com/heebaek200/stockflow/discussions/198) · 시연 데이터와 테스트 계정 준비, 인수인계 게시판 구현과 수동 검증
+- [2026-12-17 (목)](https://github.com/heebaek200/stockflow/discussions/208) · 발주 추천 결과 화면 리뷰 반영과 병합, 시연 서버에서 AI 설명 기능 연동 검증
+- [2026-12-18 (금)](https://github.com/heebaek200/stockflow/discussions/217) · 월별 발주 추세와 추천 이력 화면 구현, 공통 화면 디자인과 페이지 처리 방식 통일
+
+### 🗓️ 4주 차 · 수동 테스트와 피드백
+
+- [2026-12-21 (월)](https://github.com/heebaek200/stockflow/discussions/223) · 계정·점포·거래처·통계·게시판 수동 테스트 진행, 팀원에게 시연 DB 접속 방법 안내
+- [2026-12-22 (화)](https://github.com/heebaek200/stockflow/discussions/253) · 재고·알림·결제·실행 환경 수동 테스트, 피드백을 바탕으로 후속 이슈 등록
+
+</details>
+
+[일일 리포트 전체 보기](https://github.com/heebaek200/stockflow/discussions/categories/일일-리포트) · [게시글 템플릿](.github/templates/daily-report.md) · [예약·수동 게시 방법](.github/daily-report-operations.md)
+
+<a id="reviews"></a>
+
+## 🔎 코드 리뷰와 협업
+
+입고를 저장하는 순간 연결이 끊기면 점원은 같은 물건을 다시 등록할 수 있습니다. 이런 상황에서 작성자가 놓친 예외나 기존 기능에 미치는 영향을 병합 전에 찾기 위해 **다른 팀원이 점주와 점원의 작업 순서를 따라가며 화면과 API, 저장 결과를 대조**했습니다.
+
+**다섯 명 모두 PR 작성자와 리뷰어를 맡았습니다.** 2026년 11월 30일부터 12월 22일까지 [`main`에 병합한 PR 109건](https://github.com/heebaek200/stockflow/pulls?q=is%3Apr+is%3Amerged+base%3Amain+merged%3A2026-11-30..2026-12-22) 중 [102건에 다른 팀원의 승인 기록](https://github.com/heebaek200/stockflow/pulls?q=is%3Apr+is%3Amerged+base%3Amain+merged%3A2026-11-30..2026-12-22+review%3Aapproved)이 남아 있습니다.
+
+### 🔁 같은 PR에서 수정과 재검증
+
+1. **작성자**는 이슈의 인수 조건을 기준으로 변경한 동작과 직접 확인한 결과, 검증하지 못한 항목을 PR에 적었습니다.
+2. **리뷰어**는 설계 문서와 구현을 대조하고, 문제가 생기는 입력과 조작 순서, 기대한 결과와 실제 동작의 차이를 댓글로 남겼습니다.
+3. **수정 후** 작성자는 [같은 브랜치에서 다시 테스트](https://github.com/heebaek200/stockflow/wiki/작업-순서#5-함께-리뷰하고-수정)하고 기존 PR에 수정 커밋을 추가했습니다. 리뷰어는 처음 문제를 발견한 조건에서 다시 확인하고 결과를 남겼습니다.
+
+### 🤝 작성자와 리뷰어가 역할을 바꾼 두 사례
+
+**📦 원두 2g을 두 번 받은 경우와 한 번 받고 저장만 재시도한 경우를 어떻게 구분할까?**
+
+[실입고 화면 PR #161](https://github.com/heebaek200/stockflow/pull/161)에서 a67286268-oss가 구현한 저장 흐름을 heebaek200이 검토했습니다.
+
+| 단계 | 확인한 내용 |
+|---|---|
+| [리뷰 의견](https://github.com/heebaek200/stockflow/pull/161#issuecomment-7615329735) | 입고 시각·품목·수량만 비교하면 별도 배송을 놓치거나, 처리가 늦어진 입고를 두 번 저장할 수 있었습니다. |
+| [수정과 회귀 테스트](https://github.com/heebaek200/stockflow/commit/287b68df2393c95c7ff996c1cf04fa9c29235c6f) | 새 입고마다 요청 번호를 발급하고, 응답이 끊겨 결과를 재확인할 때는 처음 번호를 다시 사용했습니다. |
+| [재검증](https://github.com/heebaek200/stockflow/pull/161#issuecomment-7685295869) · [승인](https://github.com/heebaek200/stockflow/pull/161#pullrequestreview-6324573466) | **두 번 배송받으면 4g, 한 번 받고 재시도하면 2g**만 재고에 더해집니다. 서버가 저장을 거절해도 입력값이 유지되는지 확인했습니다. |
+
+이후 heebaek200이 [응답 유실 재현을 별도 검증으로 분리](https://github.com/heebaek200/stockflow/issues/242)했습니다. life-random은 [실제 브라우저와 프록시](https://github.com/heebaek200/stockflow/pull/270)로 서버가 저장을 마친 직후 응답만 끊었습니다. 같은 번호로 재확인한 뒤에도 입고와 재고 변동은 각각 1건이었습니다. a67286268-oss는 이 방식을 [판매·출고에도 적용](https://github.com/heebaek200/stockflow/pull/277)했습니다.
+
+**📈 삭제한 품목의 과거 발주량은 어디서 찾을까?**
+
+[발주 추세 화면 PR #211](https://github.com/heebaek200/stockflow/pull/211)에서는 a67286268-oss가 heebaek200의 구현을 검토했습니다. 서버는 삭제한 품목의 발주량도 조회할 수 있었지만, [화면은 신규 추천용 활성 품목 목록만 사용](https://github.com/heebaek200/stockflow/pull/211#issuecomment-7827367702)하고 있었습니다.
+
+작성자는 [신규 추천과 과거 추세의 검색 기준을 분리](https://github.com/heebaek200/stockflow/commit/26847692ac70e2fd64054da7241c3e682f95a455)하고 [화면 설계와 API 계약도 함께 갱신](https://github.com/heebaek200/stockflow/pull/211#issuecomment-7827760165)했습니다. 리뷰어는 [추천 이력이 없는 삭제 품목으로 재검증](https://github.com/heebaek200/stockflow/pull/211#issuecomment-7827851787)했습니다. **유효한 발주 기록이 있으면 과거 발주량을 조회할 수 있고, 신규 추천은 활성 품목에만 허용됩니다.**
+
+### 🧪 공통 기능을 다른 팀원이 직접 검증한 사례
+
+| 검증 대상 | 리뷰어가 확인한 동작 |
+|---|---|
+| [공통 화면 개편 PR #209](https://github.com/heebaek200/stockflow/pull/209) | [life-random](https://github.com/heebaek200/stockflow/pull/209#issuecomment-7827113287)은 Chrome 모의 응답 환경에서 320px부터 1440px까지 다섯 가지 화면 너비로 키보드 이동을 점검하고, 환불을 취소하면 요청이 전송되지 않는지 확인했습니다. [yunah111111](https://github.com/heebaek200/stockflow/pull/209#pullrequestreview-6403421793)은 테마 전환 후 입력값·검색 조건 유지와 환불 중복 요청 방지를 검토했습니다. |
+| [서버 순차 배포 PR #180](https://github.com/heebaek200/stockflow/pull/180) | [JinwooLeeDev](https://github.com/heebaek200/stockflow/pull/180#pullrequestreview-6344870853)는 서버 B가 정상 복귀한 뒤에만 A를 교체하는지, 배포 실패 시 어떤 순서로 복구하는지 검토했습니다. 해당 커밋에서 모의 배포 테스트 17건을 별도로 실행해 모두 통과한 것을 확인했습니다. |
+
+<a id="qa"></a>
+
+## 🧪 수동 테스트와 피드백
+
+**재고 부족 메일을 받은 점주는 무엇이 얼마나 부족한지 바로 알 수 있을까요?** [메일 수신 테스트](docs/qa/notification.md#시나리오별-실행-기록)는 통과했습니다. 명세에 적힌 점주와 점포 정보가 모두 표시됐기 때문입니다. 막상 메일을 열어 보니 품목명과 수량이 빠져 있어 무엇을 발주할지 판단하려면 다시 서비스에 접속해야 했습니다.
+
+자동 테스트로 미리 정한 조건을 반복해서 확인하고, 수동 테스트에서는 **점주와 점원이 다음 업무를 이어 가는 데 무엇이 더 필요한지** 살폈습니다. [메일 개선 제안](https://github.com/heebaek200/stockflow/issues/245)을 반영해 **품목명·현재고·부족 또는 과잉 기준·단위**를 메일에 담았습니다. 발송 대기 중 재고가 바뀌어도 [알림이 발생한 시점의 수량이 표시되는지 검증](https://github.com/heebaek200/stockflow/pull/254)했습니다.
+
+### 🗂️ 역할을 바꿔 진행한 수동 테스트
+
+[초기 테스트 계획](https://github.com/heebaek200/stockflow/issues/72)에 [게시판 검증](https://github.com/heebaek200/stockflow/issues/179)을 더해 **10개 영역**을 점검했습니다. 2026년 12월 21일부터 23일까지 개선 제안과 정책 검토, 추가 검증을 [QA 피드백 이슈 27건](https://github.com/heebaek200/stockflow/issues?q=is%3Aissue+in%3Atitle+%22QA피드백%22+created%3A2026-12-21..2026-12-23)으로 정리했습니다.
+
+1. **환경과 역할 배정** — 팀원마다 [신규 매장과 기존 매장, 전용 점주·점원 계정](docs/qa/README.md#환경과-증빙)을 배정해 각자 독립적으로 테스트했습니다. 가능한 한 다른 팀원이 구현한 기능을 검증했습니다.
+2. **업무 재현과 결과 대조** — 점주가 권한을 바꾼 뒤 점원 화면에서 같은 업무를 다시 시도하거나, 판매를 취소한 뒤 대시보드를 열었습니다. 화면에 보이는 값과 API 응답, DB의 변동 이력을 대조했습니다.
+3. **피드백과 재검증** — 기대 결과와 실제 동작, 사용 중 느낀 불편을 구분해 기록했습니다. [최초 테스트 결과와 보류 사유](docs/qa/README.md)는 그대로 보존하고, 수정한 뒤 같은 상황을 다시 확인한 결과를 해당 PR에 남겼습니다.
+
+### 🔍 직접 써 보고 바꾼 화면과 업무 규칙
+
+| 테스트 중 발견한 문제 | 피드백을 반영한 변경 | 다시 확인한 결과 |
+|---|---|---|
+| [점포 선택](docs/qa/store.md#발견-사항) · `Tab`으로 3D 영역에 먼저 포커스를 옮겨야 방향키가 동작했습니다. | 다른 조작 요소에 포커스가 없으면 [첫 방향키 입력으로 점포를 선택](https://github.com/heebaek200/stockflow/issues/228)하게 했습니다. | [3D 로딩을 늦춰도](https://github.com/heebaek200/stockflow/pull/251) `→` 한 번에 두 번째 점포 카드가 선택됐습니다. 로딩이 끝난 뒤 `Enter`를 누르자 같은 점포가 열렸습니다. |
+| [매출 대시보드](docs/qa/analytics.md#analytics-01-판매-정정취소-후-월별-집계) · 판매 취소 후 순판매량은 −1개로 정확했지만, 음수 막대가 모두 빨간색이라 연도를 구분하기 어려웠습니다. | [음수 막대에도 연도별 색상을 유지](https://github.com/heebaek200/stockflow/issues/232)하고, 0선 아래는 정정·취소에 따른 순감소임을 안내했습니다. | [모의 API로 두 해의 9월 데이터를 불러와](https://github.com/heebaek200/stockflow/pull/272) 다섯 가지 화면 너비에서 음수 매출·순판매량을 상세 표와 대조했습니다. |
+| [인수인계 게시판](docs/qa/board.md#board-08-점원-계정-삭제) · 점원 계정을 삭제하면 작성한 글은 남지만 [잘못된 내용을 아무도 삭제할 수 없었습니다](https://github.com/heebaek200/stockflow/issues/256). | [점주가 자기 점포의 글·댓글을 개별 삭제](https://github.com/heebaek200/stockflow/pull/260)할 수 있도록 바꿨습니다. 수정은 작성자만 할 수 있습니다. | 점주가 타인의 글을 수정하거나 다른 점포의 글을 삭제할 수 없었습니다. [동시 삭제 검증](https://github.com/heebaek200/stockflow/pull/264)에서도 최초 삭제자와 시각이 보존됐습니다. |
+
+### 🧾 입력 오류를 고칠 때와 문의해야 할 때
+
+[오류 안내 개선 요청](https://github.com/heebaek200/stockflow/issues/238)을 반영해 점포명이 비어 있거나 너무 길면 수정 방법을 먼저 안내했습니다. 서버가 추적 ID를 보낸 경우에만 **문의용 상세**를 펼쳐 확인할 수 있습니다. [실사 충돌을 재현한 자동 회귀 테스트](https://github.com/heebaek200/stockflow/pull/275)에서는 수량을 고쳐도 기존 ID가 유지되고, 충돌이 다시 발생하면 새 ID가 표시되는지 확인했습니다.
+
+### ⏱️ Redis 장애 시 오류 응답 시간 단축
+
+[격리 환경에서 Redis를 정지](docs/qa/infrastructure.md#발견-사항)하자 로그인한 사용자의 계정 조회 요청이 45초 만에 시간 초과됐습니다. 클라이언트의 대기 시간을 90초로 늘려 다시 측정하니 서버가 약 60초 뒤에야 오류를 반환했습니다.
+
+[클라이언트가 연결을 끊기 전에 오류를 전달](https://github.com/heebaek200/stockflow/issues/249)하도록 Redis 연결 제한을 3초, 명령 제한을 5초로 설정했습니다. [같은 계정 조회를 다시 실행](https://github.com/heebaek200/stockflow/pull/250)하자 장애 중 인증 요청을 거절하기까지 걸린 시간이 **약 60초에서 5.031초로** 줄었습니다. Redis를 재시작한 뒤에는 재로그인 없이 같은 계정을 조회할 수 있었습니다.
+
+[수동 테스트 체크리스트](docs/qa/README.md#체크리스트-파일) · [QA 피드백과 처리 상태](https://github.com/heebaek200/stockflow/issues?q=is%3Aissue%20in%3Atitle%20%22QA피드백%22)
+
+**외부 사용성 테스트는 준비 단계입니다.** 위 결과는 팀 내부 검증 기록입니다. [진행용 과제와 익명 기록표](docs/usability/README.md)로 처음 보는 사람이 추천 근거를 해석하고, 일부만 도착한 주문을 다음 근무자에게 정확히 인계하는지 확인할 예정입니다.
+
+<a id="deployment"></a>
+
+## 🚀 CI/CD 및 배포
+
+다섯 명이 나눠 만든 기능이 함께 동작하는지 확인하려면 코드를 합칠 때마다 같은 환경에서 테스트해야 했습니다. 팀이 함께 쓰는 AWS 시연 환경에서는 백엔드를 교체하는 동안에도 점주가 로그인 상태를 유지하고 대시보드를 조회할 수 있어야 했습니다.
+
+[GitHub Actions로 빌드와 테스트를 자동화](.github/workflows/foundation-ci.yml)하고, **배포 시점과 대상 커밋은 담당자가 선택**하도록 했습니다. 두 서버를 순서대로 교체하는 동안 구버전과 새 버전이 같은 DB를 사용하므로, 담당자가 먼저 두 버전의 호환성을 확인합니다.
+
+### 🧪 PR 검사를 통과한 코드를 병합 후 다시 검사한 이유
+
+`Foundation CI`는 PR을 열거나 갱신할 때와 `main`에 변경이 반영될 때 실행됩니다. 백엔드는 MySQL·Redis를 사용해 통합 테스트를 실행하고 별도 MySQL 컨테이너에서 스키마를 검사합니다. [시연용 초기 데이터](scripts/demo-data/verify.ps1)도 격리 환경에서 검증합니다. 동시에 프런트엔드 테스트와 배포용 빌드를 실행합니다.
+
+12월 15일, [재고 실사 화면의 PR 검사](https://github.com/heebaek200/stockflow/actions/runs/49499172706)는 통과했지만 [병합 직후 백엔드 검사](https://github.com/heebaek200/stockflow/actions/runs/49501268790/job/152392060649)에서 **523건 중 6건이 실패**했습니다. 테스트가 데이터를 지우는 순간 [매분 실행되는 작업이 재고 부족 알림을 다시 생성](https://github.com/heebaek200/stockflow/issues/189)해 해당 품목을 삭제할 수 없었습니다.
+
+팀은 [CI에서만 예약 작업의 자동 실행을 끄고 회귀 테스트 2건을 추가](https://github.com/heebaek200/stockflow/pull/190)했습니다. 테스트에서 알림 기능을 직접 호출해 같은 날 두 번 실행해도 알림이 한 건만 생기고, 다음 날에는 다시 생성되는지 확인했습니다. 수정 후 [`main`의 CI가 통과](https://github.com/heebaek200/stockflow/actions/runs/49689832775)했습니다.
+
+### ☁️ 검증한 커밋을 두 서버에 배포하는 순서
+
+| 단계 | [시연 배포 워크플로](.github/workflows/demo-deploy.yml)의 실행 조건과 동작 |
+|---|---|
+| **1. 버전 선택** | 담당자가 [DB 변경 사항](docs/deployment/db-schema-operations.md)을 확인하고 커밋 식별자(SHA)를 입력합니다. 해당 커밋이 `main`에서 CI를 통과한 기록이 있어야 다음 단계로 넘어갑니다. |
+| **2. 배포 준비** | 두 서버에서 실행 중인 백엔드 이미지가 같은지 확인해 복구할 버전을 정합니다. 선택한 커밋에서 백엔드와 화면을 빌드해 Docker 이미지를 Amazon ECR에 저장하고 이미지별 식별자를 기록합니다. |
+| **3. B → A 순차 교체** | [배포 스크립트](deploy/demo/rollout.py)가 내부 로드 밸런서(ALB)에서 B를 제외해 새 요청을 A로 보냅니다. 기존 요청이 끝날 시간을 둔 뒤 AWS Systems Manager로 B의 백엔드를 교체합니다. B가 상태 검사를 통과해 복귀한 뒤에만 A에 같은 이미지를 적용합니다. |
+| **4. 외부 접속 확인** | 공개 HTTPS 주소에서 로그인 화면과 JS·CSS가 `200`, 로그인하지 않은 사용자의 계정 조회가 `401`을 반환하는지 확인합니다. |
+
+[서버 교체 명령의 실행 결과가 불분명하면](docs/deployment/issue-86-alb-rolling-deployment.md#alb-recovery) 추가 교체를 멈춥니다. 담당자가 GitHub Actions와 Systems Manager의 실행 기록을 실제 서버 상태와 대조한 뒤 재개합니다.
+
+**12월 16일 시연 준비**에서는 [인수인계 테이블 2개와 제약 조건 3개를 먼저 적용](docs/deployment/issue-88-demo-seed.md#demo-record)한 뒤 [CI를 통과한 커밋](https://github.com/heebaek200/stockflow/actions/runs/49727194490)을 [두 서버에 배포](https://github.com/heebaek200/stockflow/actions/runs/49734309501)했습니다. 양쪽에 같은 상권 매핑 73건이 적용된 것을 확인하고 시연 데이터를 적재했습니다. 현재고 125건은 모두 마지막 재고 변동의 수량·버전과 일치했습니다.
+
+### 🔄 배포가 실패해도 점주는 대시보드를 계속 볼 수 있을까?
+
+12월 15일 AWS 시연 환경에서 정상 배포와 장애 복구를 각각 시험했습니다. 시험마다 점주 계정으로 한 번 로그인한 뒤 [로그인 화면과 인증이 필요한 대시보드 API를 반복 조회](deploy/demo/monitor_rollout.py)했습니다. 실패한 요청은 재시도하지 않았고, 로그인·계정 조회·세션 갱신도 집계에 포함했습니다.
+
+| 검증 상황 | 서버에서 일어난 일 | HTTPS 요청 성공 |
+|---|---|---:|
+| [정상 순차 배포](docs/deployment/issue-86-alb-rolling-deployment.md#14-정상-순차-배포) | [B가 정상 복귀한 뒤 A를 교체](https://github.com/heebaek200/stockflow/actions/runs/49478070671)했습니다. 배포 전부터 종료 후까지 로그인 화면과 대시보드를 각각 340회 조회했습니다. | **683 / 683** |
+| [B의 상태 검사 실패 유도](docs/deployment/issue-86-alb-rolling-deployment.md#15-b의-alb-상태-검사-실패와-복구) | B를 이전 이미지로 복구하고 A 교체를 건너뛰었습니다. [배포 실행은 실패로 기록](https://github.com/heebaek200/stockflow/actions/runs/49481321279)됐고 A가 요청을 계속 처리했습니다. 화면과 대시보드를 각각 420회 조회했습니다. | **844 / 844** |
+
+[두 시험 모두](https://github.com/heebaek200/stockflow/pull/184) 재로그인 없이 대시보드를 조회했고 연결 실패·시간 초과·서버 오류는 **각각 0건**이었습니다. [공개 Nginx와 공유 Redis가 있는 서버 A 전체가 중단되면](docs/deployment/issue-86-alb-rolling-deployment.md#02-2-배포-중-유지할-서비스와-장애-범위) 접속과 로그인 유지를 보장할 수 없습니다.
+
+[자동 빌드와 테스트](https://github.com/heebaek200/stockflow/actions/workflows/foundation-ci.yml) · [배포 실행 이력](https://github.com/heebaek200/stockflow/actions/workflows/demo-deploy.yml) · [AWS 시연 환경 운영 매뉴얼](docs/deployment/aws-demo-operations.md) · [CI/CD 흐름도와 기술 해설](docs/tech-stack.md#pipeline)
+
+<a id="로컬-실행-방법"></a>
+
+## 🔌 로컬 실행 방법
+
+<details>
+<summary><strong>💻 개발 환경 준비부터 회원가입, 소셜 로그인·결제·Gemini·JWT 설정까지 펼치기</strong></summary>
 
 <table>
 <tr><th align="left">목차</th></tr>
@@ -42,7 +872,9 @@ flowchart TD
     frontend --> npm --> signup
 ```
 
-### 1. 공통 준비
+<a id="1-공통-준비"></a>
+
+### 🧰 1. 공통 준비
 
 | 준비물 | 용도 |
 |---|---|
@@ -71,9 +903,11 @@ flowchart TD
    docker compose up -d --wait
    ```
 
-#### 선택 · MySQL Workbench로 Docker DB 접속
+<a id="선택--mysql-workbench로-docker-db-접속"></a>
 
-1. Compose를 실행한 PC에서 MySQL Workbench를 열고 **MySQL Connections** 옆의 **+**를 누릅니다. [Workbench 화면 안내](https://dev.mysql.com/doc/workbench/en/wb-getting-started-tutorial-create-connection.html)
+#### 🗄️ 선택 · MySQL Workbench로 Docker DB 접속
+
+1. Compose를 실행한 PC에서 MySQL Workbench를 열고 **MySQL Connections** 옆의 **+ 버튼**을 누릅니다. [Workbench 화면 안내](https://dev.mysql.com/doc/workbench/en/wb-getting-started-tutorial-create-connection.html)
 2. 아래 값으로 연결을 설정합니다.
 
    | Workbench 항목 | 입력값 |
@@ -90,11 +924,15 @@ flowchart TD
 
 연결에 실패하면 저장소 루트에서 `docker compose ps mysql`로 MySQL이 `healthy`인지 확인합니다. `docker compose port mysql 3306`이 출력한 호스트 주소와 포트가 Workbench 설정과 일치해야 합니다.
 
-### 2. 백엔드 실행
+<a id="2-백엔드-실행"></a>
+
+### ⚙️ 2. 백엔드 실행
 
 PowerShell, Bash, IntelliJ IDEA 중 **한 가지**를 선택합니다. 실행 로그에서 백엔드가 `8080`번 포트로 기동했는지 확인합니다.
 
-#### PowerShell
+<a id="powershell"></a>
+
+#### 🪟 PowerShell
 
 저장소 루트에서 `.env`를 불러오고 Gradle Wrapper를 실행합니다.
 
@@ -107,7 +945,9 @@ Get-Content .env | ForEach-Object {
 .\gradlew.bat bootRun
 ```
 
-#### Bash
+<a id="bash"></a>
+
+#### 🐚 Bash
 
 저장소 루트에서 `.env`를 불러오고 Gradle Wrapper를 실행합니다.
 
@@ -118,18 +958,24 @@ set +a
 ./gradlew bootRun
 ```
 
-#### IntelliJ IDEA
+<a id="intellij-idea"></a>
+
+#### 💻 IntelliJ IDEA
 
 1. **Run → Edit Configurations… → + → Application**을 선택합니다.
 2. **Main class**에 `com.stockflow.stockflow.StockflowApplication`을 지정하고, 클래스패스에는 백엔드의 main 소스가 포함된 모듈을 선택합니다. **JRE**는 JDK 21, **Working directory**는 저장소 루트로 설정합니다.
 3. **Environment variables**에서 저장소 루트의 `.env`를 선택합니다. 항목이 숨겨져 있으면 **Modify options → Environment variables**를 선택합니다.
-4. **Apply → OK**를 누른 뒤 상단의 **Run ▶**을 클릭합니다. [IntelliJ 환경변수 설정](https://www.jetbrains.com/help/idea/program-arguments-and-environment-variables.html)
+4. **Apply → OK**를 누른 뒤 상단의 **Run**(▶)을 클릭합니다. [IntelliJ 환경변수 설정](https://www.jetbrains.com/help/idea/program-arguments-and-environment-variables.html)
 
-### 3. 프런트엔드 실행
+<a id="3-프런트엔드-실행"></a>
+
+### 🖥️ 3. 프런트엔드 실행
 
 백엔드를 실행한 상태에서 **터미널과 IntelliJ IDEA 중 한 가지**를 선택합니다.
 
-#### 터미널
+<a id="터미널"></a>
+
+#### ⌨️ 터미널
 
 별도 터미널을 열고 저장소 루트에서 실행합니다.
 
@@ -138,15 +984,19 @@ npm ci --prefix frontend
 npm run dev --prefix frontend
 ```
 
-#### IntelliJ IDEA에서 npm 실행
+<a id="intellij-idea에서-npm-실행"></a>
+
+#### 💻 IntelliJ IDEA에서 npm 실행
 
 1. IntelliJ의 **Terminal**에서 `npm ci --prefix frontend`를 실행합니다. 처음 실행할 때와 의존성이 바뀌었을 때 필요합니다.
-2. 프로젝트 창에서 [`frontend/package.json`](frontend/package.json)을 열고 `scripts`의 `dev` 왼쪽에 있는 **Run ▶**을 클릭합니다.
+2. 프로젝트 창에서 [`frontend/package.json`](frontend/package.json)을 열고 `scripts`의 `dev` 왼쪽에 있는 **Run**(▶)을 클릭합니다.
 3. 실행 아이콘이 보이지 않으면 **Run → Edit Configurations… → + → NPM**에서 `frontend/package.json`을 선택합니다. **Command**는 `run-script`, **Scripts**는 `dev`, **Node.js runtime**은 Node.js 24.22.1로 설정합니다. NPM 실행 설정을 지원하지 않는 IDE에서는 터미널 방법을 사용합니다. [IntelliJ npm 실행 설정](https://www.jetbrains.com/help/idea/run-debug-configuration-npm.html)
 
 백엔드 없이 화면만 개발하려면 `npm ci --prefix frontend`를 실행한 뒤 `npm run dev:mock --prefix frontend`를 사용합니다. [프런트엔드 개발 견본](frontend/README.md)
 
-### 4. 접속과 회원가입 확인
+<a id="4-접속과-회원가입-확인"></a>
+
+### 📬 4. 접속과 회원가입 확인
 
 브라우저에서 [https://localhost:5173](https://localhost:5173)을 엽니다. 로컬 개발 인증서 안내가 뜨면 주소가 `localhost:5173`인지 확인하고 계속합니다. 프런트엔드는 `/api` 요청을 로컬 백엔드의 `8080`번 포트로 전달합니다.
 
@@ -157,11 +1007,15 @@ npm run dev --prefix frontend
 
 메일이 보이지 않으면 `docker compose ps mailbox`로 Mailpit 실행 여부를 확인하고 백엔드에 `.env`가 적용됐는지 확인합니다. 로컬 SMTP 기본 주소는 `127.0.0.1:1025`입니다.
 
-## 선택 환경 설정
+<a id="선택-환경-설정"></a>
+
+## 🔧 선택 환경 설정
 
 기본 실행과 이메일 가입은 아래의 외부 서비스 설정 없이 확인할 수 있습니다. 시험할 기능에 필요한 값만 백엔드 시작 전에 `.env`에 넣습니다.
 
-### Google·네이버 소셜 인증 환경 설정
+<a id="google네이버-소셜-인증-환경-설정"></a>
+
+### 🔑 Google·네이버 소셜 인증 환경 설정
 
 `.env`의 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`에 각 개발자 콘솔에서 발급한 값을 입력합니다.
 백엔드가 실행 중이면 `.env`를 다시 불러와 재기동합니다. 비밀값은 Git과 로그에 남기지 않습니다.
@@ -176,9 +1030,11 @@ npm run dev --prefix frontend
 네이버는 애플리케이션의 서비스 URL·콜백 URL과 제공 정보의 이메일·이름 설정을 확인합니다.
 `/login`의 점주 탭 또는 `/signup`에서 Google·네이버 로그인 버튼을 선택하여 소셜 인증을 시작합니다. 백엔드의 모의 제공자 자동 테스트는 실제 Client Secret 없이 실행할 수 있습니다.
 
-### PG 결제 연동 환경 설정
+<a id="pg-결제-연동-환경-설정"></a>
 
-1. PortOne 관리자 콘솔의 **결제 연동 → 연동 정보 → 채널 관리**에서 카카오페이와 토스페이 채널을 각각 **테스트** 환경으로 추가합니다. 토스페이는 **간편결제 → 일반/정기결제 (V1·V2)** 모듈에서 일반 결제를 사용합니다. [PortOne 채널 관리](https://developers.portone.io/opi/ko/console/guide/channel-manage?v=v2) · [토스페이 V2 가이드](https://developers.portone.io/opi/ko/integration/pg/v2/tosspay-v2?v=v2)
+### 💳 PG 결제 연동 환경 설정
+
+1. PortOne 관리자 콘솔의 **결제 연동 → 연동 정보 → 채널 관리**에서 카카오페이와 토스페이 채널을 각각 **테스트** 환경으로 추가합니다. 토스페이는 **간편결제 → 일반/정기결제**(V1·V2) 모듈에서 일반 결제를 사용합니다. [PortOne 채널 관리](https://developers.portone.io/opi/ko/console/guide/channel-manage?v=v2) · [토스페이 V2 가이드](https://developers.portone.io/opi/ko/integration/pg/v2/tosspay-v2?v=v2)
 2. 같은 상점의 **식별코드 · API Keys → V2 API**와 채널 상세 화면에서 값을 확인하고, 저장소 루트의 `.env`에 입력합니다.
 
    | 환경변수 | 입력값 |
@@ -192,7 +1048,9 @@ npm run dev --prefix frontend
 
 `PORTONE_API_SECRET`은 백엔드에만 설정합니다. Git, 프런트엔드 설정, 로그 및 캡처에 남기지 않습니다. `local`은 시작 시 PortOne 스키마를 적용합니다.
 
-### Gemini API 연동 환경 설정
+<a id="gemini-api-연동-환경-설정"></a>
+
+### 💡 Gemini API 연동 환경 설정
 
 기본값은 `AI_ENABLED=false`입니다. API 키 없이도 발주 추천 수량과 기본 계산 근거를 확인할 수 있습니다. AI 설명까지 확인하려면 아래 설정을 적용합니다.
 
@@ -209,7 +1067,9 @@ npm run dev --prefix frontend
 3. [백엔드 실행](#2-백엔드-실행) 절차에 따라 `.env`를 다시 불러와 시작합니다. **`local` 프로파일은 백엔드를 시작할 때마다 DB 스키마를 새로 생성합니다.**
 4. 유효한 이용권이 있는 점주 계정으로 [발주 추천 API](docs/api-design.md#post-apistoresstoreidrecommendations)를 호출합니다. HTTP 201 응답의 `data.aiExplanation`에 설명이 표시되면 연동에 성공한 것입니다. Gemini 호출이 실패하면 이 값은 `null`이고 추천 수량과 기본 계산 근거는 유지됩니다.
 
-### 로컬 액세스 JWT 유효 시간
+<a id="로컬-액세스-jwt-유효-시간"></a>
+
+### ⏱️ 로컬 액세스 JWT 유효 시간
 
 `local` 프로파일만 활성화한 백엔드는 액세스 JWT를 기본 12시간(`43200`초)으로 발급합니다.
 Postman에서 만료와 갱신을 빠르게 확인하려면 `.env`에 다음 값을 설정합니다.
@@ -224,3 +1084,5 @@ JWT_ACCESS_TOKEN_TTL=10s
 
 Redis 로그인 세션은 액세스 JWT와 별도로 3시간 미활동 시 만료됩니다. Redis 세션이 만료되거나 로그아웃하면
 JWT의 남은 유효 시간과 관계없이 보호 API는 요청을 거부합니다.
+
+</details>
