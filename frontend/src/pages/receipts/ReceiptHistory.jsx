@@ -8,7 +8,7 @@ import { EntryHistory, EntryRow, EntryTime } from '../inventory/EntryHistory.jsx
 import { formatAmount, unitLabels } from '../items/itemDisplay.js'
 
 /** 다품목 입고는 대표 품목과 추가 건수를 표시하고 상세에서 전체 행을 구분한다. */
-export function ReceiptHistory({ items, page, listing, detail, selectedId, onSearch, onPageChange, onSelect, onRetry,
+export function ReceiptHistory({ account, items, page, listing, detail, selectedId, onSearch, onPageChange, onSelect, onRetry,
     canCorrect, canCancel, stocks, onCorrectLine, onCancelReceipt, onRefreshDetail, recentRevisionReason }) {
     const itemById = new Map(items.map(item => [String(item.id), item]))
     const [seenItemIds, setSeenItemIds] = useState(() => new Set())
@@ -43,7 +43,7 @@ export function ReceiptHistory({ items, page, listing, detail, selectedId, onSea
                 </EntryRow>
             })}
         </EntryHistory>
-        {selectedId != null && <ReceiptDetail key={selectedId} detail={detail} itemById={itemById}
+        {selectedId != null && <ReceiptDetail account={account} key={selectedId} detail={detail} itemById={itemById}
             onClose={() => onSelect()} onRetry={() => onSelect(selectedId)}
             canCorrect={canCorrect} canCancel={canCancel} stocks={stocks} onCorrectLine={onCorrectLine}
             onCancelReceipt={onCancelReceipt} onRefreshDetail={onRefreshDetail} recentRevisionReason={recentRevisionReason} />}
@@ -52,7 +52,7 @@ export function ReceiptHistory({ items, page, listing, detail, selectedId, onSea
 
 /** 최초·유효 수량을 구분하고, 점원은 정정 권한이 있을 때만 행별 정정을 제공한다. */
 function ReceiptDetail({ detail, itemById, onClose, onRetry, canCorrect, canCancel, stocks, onCorrectLine,
-    onCancelReceipt, onRefreshDetail, recentRevisionReason }) {
+    onCancelReceipt, onRefreshDetail, recentRevisionReason, account }) {
     const [busy, setBusy] = useState(false)
     const receipt = detail.result
     const itemName = id => itemById.get(String(id))?.name ?? '품목 #' + id
@@ -76,7 +76,7 @@ function ReceiptDetail({ detail, itemById, onClose, onRetry, canCorrect, canCanc
                     {!receipt.cancelled && canCorrect && <AdjustmentForm summary={'수량 정정 · ' + itemName(line.itemId)}
                         title="정정 내용 입력" submitLabel="수량 정정 저장" initialQuantity={line.effectiveQuantity}
                         unit={unitLabels[unit]} onSubmit={body => onCorrectLine(receipt.id, line.lineId, body)}
-                        onRefresh={() => onRefreshDetail(receipt.id)} onBusyChange={setBusy} />}
+                        onRefresh={() => onRefreshDetail(receipt.id)} onBusyChange={setBusy} account={account} />}
                 </div>
             })}
             <RevisionResult title="입고 전체 취소" stocks={stocks} itemById={itemById}
@@ -85,7 +85,7 @@ function ReceiptDetail({ detail, itemById, onClose, onRetry, canCorrect, canCanc
             {!receipt.cancelled && canCancel && <AdjustmentForm summary="입고 전체 취소" title="취소 사유 입력"
                 submitLabel="입고 취소" warning="이 입고의 유효 수량 전체를 취소합니다. 사유를 입력해 주세요."
                 onSubmit={body => onCancelReceipt(receipt.id, body)}
-                onRefresh={() => onRefreshDetail(receipt.id)} onBusyChange={setBusy} />}
+                onRefresh={() => onRefreshDetail(receipt.id)} onBusyChange={setBusy} account={account}/>}
         </fieldset>}
     </DetailDialog>
 }

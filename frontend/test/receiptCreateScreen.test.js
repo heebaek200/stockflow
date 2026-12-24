@@ -109,6 +109,31 @@ async function fill(name, value) {
   })
 }
 
+test('점주 실입고 저장 중 이용권 만료를 받으면 결제 안내를 표시하고 입력을 보존한 채 저장을 막는다', async context => {
+  let writes = 0
+  await mount(context, {
+    history: () => ok({ page: 0, size: 20, totalElements: 0, items: [] }),
+    save: () => {
+      writes++
+      return Response.json({ code: 'ENTITLEMENT_REQUIRED', message: '이용권을 확인해 주세요.', traceId: 'qa-receipt-denied' }, { status: 403 })
+    },
+  })
+  await fill('receivedAt', '2026-12-22T09:00')
+  await fill('items[0].itemId', '7')
+  await fill('items[0].quantity', '2')
+  await click('실입고 저장')
+
+  assert.match(mountPoint.textContent, /이용권 상태를 확인할 수 없어/)
+  assert.equal(mountPoint.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+  assert.match(mountPoint.textContent, /qa-receipt-denied/)
+  assert.equal(mountPoint.querySelectorAll('[role="alert"]').length, 0)
+  assert.equal(field('receivedAt').value, '2026-12-22T09:00')
+  assert.equal(field('items[0].quantity').value, '2')
+  assert.equal(field('receivedAt').closest('fieldset').disabled, true)
+  await act(async () => field('receivedAt').form.requestSubmit())
+  assert.equal(writes, 1)
+})
+
 test('두 번째 행의 서버 오류와 공통 장애 후 입력을 유지하고, 성공한 뒤에만 비운다', async context => {
   const bodies = []
   await mount(context, { save(body) {

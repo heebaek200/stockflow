@@ -73,13 +73,15 @@ async function change(name, value) {
 }
 test('거래처 저장 권한 오류는 입력과 목록을 유지한다', async t => {
   await mount(t, { handler(path, query, options) {
-    if (options.method === 'POST') return Response.json({ code: 'ENTITLEMENT_REQUIRED', message: '이용권을 확인해 주세요.' }, { status: 403 })
+    if (options.method === 'POST') return Response.json({ code: 'ENTITLEMENT_REQUIRED', message: '이용권을 확인해 주세요.', traceId: 'qa-purchase-trace' }, { status: 403 })
     return ok({ items: [{ id: 1, name: '기존 거래처', contact: null }], totalElements: 1 })
   } })
   await click('거래처 등록'); await change('name', '입력 유지'); await click('거래처 저장')
   assert.equal(scope().querySelector('[name="name"]').value, '입력 유지')
   assert.match(point.textContent, /기존 거래처/)
-  assert.match(point.textContent, /이용권을 확인/)
+  assert.match(point.textContent, /이용권 상태를 확인할 수 없어/)
+  assert.equal(point.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+  assert.match(point.textContent, /qa-purchase-trace/)
   assert.equal([...point.querySelectorAll('button')].find(row => row.textContent === '거래처 저장').disabled, true)
 })
 
@@ -146,8 +148,10 @@ test('삭제 참조는 상세와 수정에 남고 신규 발주 선택지에서�
   assert.doesNotMatch(scope().querySelector('form [name="supplierId"]').textContent, /삭제 거래처/)
 })
 test('만료 점주는 빈 목록 조회만 제공한다', async t => {
-  await mount(t, { account: { ...owner, ownerContext: { entitlementState: 'EXPIRED' } }, handler() { return ok({ items: [], totalElements: 0 }) } })
+  await mount(t, { account: { ...owner, ownerContext: { entitlementState: 'INACTIVE' } }, handler() { return ok({ items: [], totalElements: 0 }) } })
   assert.match(point.textContent, /활성 거래처가 없습니다/)
+  assert.match(point.textContent, /이용권이 만료되어/)
+  assert.equal(point.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
   assert.equal([...point.querySelectorAll('button')].some(row => row.textContent === '거래처 등록'), false)
 })
 

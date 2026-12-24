@@ -9,6 +9,7 @@ import { useRequestState } from '../../hooks/useRequestState.js'
 import { formatAmount, unitLabels } from '../items/itemDisplay.js'
 import { BalancePreview, EntryActions, EntryCard, EntryLayout, useConfirmEntry } from './EntryLayout.jsx'
 import { canRecordInventory, deductionInput } from './inventoryEntry.js'
+import { AccessErrorNotice, EntitlementNotice } from '../AccessErrorPage.jsx'
 import { SaleHistory } from './SaleHistory.jsx'
 import { IssueHistory } from './IssueHistory.jsx'
 import { fetchAllPages } from '../../utils/pagination.js'
@@ -26,7 +27,8 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
     const isSale = mode === 'sale'
     const isOwner = account?.role === 'OWNER'
     const title = isSale ? '판매' : '출고'
-    const canRecord = canRecordInventory(account, storeId)
+    const [writeDenied, setWriteDenied] = useState()
+    const canRecord = canRecordInventory(account, storeId) && !writeDenied
     const itemsRequest = useMemo(() => createLatestRequest(
         signal => fetchAllPages(paging => listItems(storeId, paging), {}, signal),
         { initialStatus: 'loading', isEmpty: items => items.length === 0 },
@@ -180,6 +182,9 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
                 setUnknownSave(undefined)
                 return created
             } catch (error) {
+                if (['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED'].includes(error?.code)) {
+                    setWriteDenied(error)
+                }
                 const missing = error?.status === 404 && error.code === 'RESOURCE_NOT_FOUND'
                 const catalog = missing ? await itemsRequest.load() : undefined
                 const removed = Array.isArray(catalog?.data)
@@ -292,7 +297,7 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
         ? <SaleHistory items={itemsState.data ?? []} listing={history} page={history.page} onPage={history.setPage}
             onSearch={applyFilters} onRetry={history.retry}
             selectedId={selectedSaleId} onSelect={selectSale}
-            detail={{ state: saleDetail, stocks: saleMutationStocks, canMutate: canRecord,
+            detail={{ account, state: saleDetail, stocks: saleMutationStocks, canMutate: canRecord,
                 cancellation: recentSaleCancellationReason, onClose: () => selectSale(),
                 onRetry: () => setSaleDetailReload(value => value + 1), onRefresh: refreshSelectedSale,
                 onCorrect: correctSelectedSale, onCancel: cancelSelectedSale }} />
@@ -308,8 +313,14 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
             {!itemsState.pending && !itemsState.error && eligibleItems.length === 0 && (
                 <StatusMessage kind="empty">{isSale ? '판매할 수 있는 활성 판매 품목이 없습니다.' : '출고할 수 있는 활성 품목이 없습니다.'}</StatusMessage>
             )}
-            {!canRecord && <StatusMessage>기록하려면 유효한 이용권이 필요합니다.</StatusMessage>}
-            <FormError error={save.error} />
+            {writeDenied?.code === 'ENTITLEMENT_REQUIRED' && <EntitlementNotice account={account} expired error={writeDenied} />}
+            {writeDenied?.code === 'ACCESS_DENIED' && <AccessErrorNotice error={writeDenied} account={account} />}
+            {!writeDenied && !canRecord && account?.role === 'OWNER'
+                ? <EntitlementNotice account={account} expired={account.ownerContext?.entitlementState === 'INACTIVE'} />
+                : !writeDenied && !canRecord && account?.entitlementActive === false
+                    ? <EntitlementNotice account={account} />
+                    : !writeDenied && !canRecord && <AccessErrorNotice error={{ code: 'ACCESS_DENIED' }} account={account} />}
+            {!writeDenied && <FormError error={save.error} />}
             {savedMessage && <StatusMessage kind="success">{savedMessage}</StatusMessage>}
             {unknownSave && (
                 <div className="grid gap-3">
@@ -326,6 +337,7 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
                 </div>
             )}
             {(eligibleItems.length > 0 || unknownSave) && <form className="entry-form" onSubmit={submit}>
+
                 <label className="grid gap-1.5 font-semibold">품목
                     <select name="itemId" required value={itemId} onChange={changeItem} disabled={inputLocked} className="field">
                         {itemId && !selectedItem && (

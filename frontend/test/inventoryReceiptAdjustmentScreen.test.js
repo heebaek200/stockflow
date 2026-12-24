@@ -55,7 +55,7 @@ async function mountReceipt(context, role, handlers, canCorrectReceipt = true) {
     if (url === `/api/auth/${staff ? 'staff' : 'owners'}/login`) {
       return ok({accessToken: `test.${token}.test`, expiresIn: 900})
     }
-    if (url === '/api/auth/me') return ok(account)
+    if (url === '/api/auth/me') return ok(handlers.currentAccount?.() ?? account)
     const method = options.method ?? 'GET'
     const path = new URL(url, window.location.origin).pathname
     if (method === 'GET' && path === '/api/stores/21/items') {
@@ -222,3 +222,41 @@ test('재고 부족으로 입고 취소가 거절되면 현재 상태와 사유�
   assert.match(mountPoint.textContent, /현재고[\s\S]*원두 · 3 g/)
   assert.doesNotMatch(mountPoint.textContent, /취소됨/)
 })
+
+for (const action of ['correction', 'cancellation']) {
+  test(`실입고 ${action === 'correction' ? '정정' : '취소'} 중 만료되면 결제 안내와 추적 ID를 표시하고 입력·재저장을 막는다`, async context => {
+    const handlers = {
+      receipt: {id: 41, receivedAt: '2026-12-15T01:00:00Z', cancelled: false, effectiveQuantity: 10},
+      stock: {quantity: 20, version: 1},
+    }
+    const rejectForExpiredEntitlement = async () => {
+      handlers.currentAccount = () => ({accountId: 1, role: 'OWNER', ownerContext: {entitlementState: 'INACTIVE'}})
+      return Response.json({code: 'ENTITLEMENT_REQUIRED', message: '이용권을 확인해 주세요.',
+        traceId: `qa-receipt-${action}`}, {status: 403})
+    }
+    handlers.correct = rejectForExpiredEntitlement
+    handlers.cancel = rejectForExpiredEntitlement
+    await mountReceipt(context, 'OWNER', handlers)
+    await click(mountPoint.querySelector('tbody button'))
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    const label = action === 'correction' ? '수량 정정' : '입고 전체 취소'
+    await click([...mountPoint.querySelectorAll('summary')].find(node => node.textContent.includes(label)))
+    const formTitle = action === 'correction' ? '정정 내용 입력' : '취소 사유 입력'
+    const form = [...mountPoint.querySelectorAll('form')].find(node => node.textContent.includes(formTitle))
+    if (action === 'correction') await fill(form.querySelector('input[name="quantity"]'), '8')
+    await fill(form.querySelector('textarea[name="reason"]'), '이용권 만료 재현')
+    await click(form.querySelector('button[type="submit"]'))
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    assert.match(form.textContent, /이용권이 만료되어/)
+    assert.equal(form.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+    assert.ok(form.textContent.includes(`qa-receipt-${action}`))
+    assert.equal(form.querySelector('textarea[name="reason"]').disabled, true)
+    assert.equal(form.querySelector('button[type="submit"]').disabled, true)
+    if (action === 'correction') {
+      assert.equal(form.querySelector('input[name="quantity"]').value, '8')
+      assert.equal(form.querySelector('input[name="quantity"]').disabled, true)
+    }
+  })
+}

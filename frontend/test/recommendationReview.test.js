@@ -26,7 +26,7 @@ const target = document.getElementById('root')
 const initial = { lookbackDays: 28, coverageDays: 7, leadTimeDays: null, shelfLifeDays: null, forecastBasis: 'DAILY_AVERAGE', safetyStockBasis: 'DAILY_CONSUMPTION_PERCENT', safetyStockRate: 0.4, minimumOrderQuantity: 1, orderMultiple: 1 }
 const catalog = [{ id: 1, name: '품목 A', baseUnit: 'G' }, { id: 2, name: '품목 B', baseUnit: 'ML' }]
 const ok = data => Response.json({ data })
-const fail = code => Response.json({ code, message: code, errors: [] }, { status: code === 'ENTITLEMENT_REQUIRED' ? 403 : code === 'RESOURCE_NOT_FOUND' ? 404 : 500 })
+const fail = (code, traceId) => Response.json({ code, message: code, errors: [], ...(traceId ? { traceId } : {}) }, { status: ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(code) ? 403 : code === 'RESOURCE_NOT_FOUND' ? 404 : 500 })
 const field = label => [...target.querySelectorAll('label')].find(node => node.textContent.trim().startsWith(label))?.control
 const button = text => [...(target.querySelector('dialog[open]') ?? target).querySelectorAll('button')].find(node => node.textContent === text)
 async function fill(label, value) {
@@ -39,7 +39,7 @@ async function fill(label, value) {
   })
 }
 async function click(text) { await act(async () => button(text).click()) }
-async function mount(t, { closure = false, entitlement = 'ACTIVE', hash = '', count = 2, turnover = { templateCode: 'NET_SALES', customFormula: null }, route } = {}) {
+async function mount(t, { closure = false, entitlement = 'ACTIVE', refreshEntitlement, hash = '', count = 2, turnover = { templateCode: 'NET_SALES', customFormula: null }, route } = {}) {
   history.replaceState(null, '', `/stores/21/settings${hash}`)
   const calls = [], unexpected = []
   const account = { accountId: 1, role: 'OWNER', ownerContext: { entitlementState: entitlement } }
@@ -47,7 +47,12 @@ async function mount(t, { closure = false, entitlement = 'ACTIVE', hash = '', co
   t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
     calls.push([url, options.method])
     if (url.endsWith('/login')) return ok({ accessToken: `test.${payload}.test`, expiresIn: 900 })
-    if (url === '/api/auth/me') return ok(account)
+    if (url === '/api/auth/me') {
+      const accountReads = calls.filter(([path]) => path === '/api/auth/me').length
+      return ok(accountReads > 1 && refreshEntitlement
+        ? { ...account, ownerContext: { ...account.ownerContext, entitlementState: refreshEntitlement } }
+        : account)
+    }
     const custom = route?.(url, options)
     if (custom !== undefined) return custom
     if (url.includes('/items?')) {
@@ -77,6 +82,53 @@ async function mount(t, { closure = false, entitlement = 'ACTIVE', hash = '', co
   }
   return { calls, store: async id => { await act(async () => render(id)) } }
 }
+
+for (const code of ['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED']) test(`점포 정보 저장 ${code} 거절은 만료 안내와 권한 안내를 구분한다`, async t => {
+  await mount(t, { route: (url, options) => url.endsWith('/api/stores/21') && options.method === 'PUT' ? fail(code, 'qa-store-trace') : undefined })
+  await fill('점포 이름', '수정 점포')
+  await click('점포 정보 저장')
+  if (code === 'ENTITLEMENT_REQUIRED') {
+    assert.match(target.textContent, /이용권 상태를 확인할 수 없어/)
+    assert.equal(target.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+    assert.match(target.textContent, /qa-store-trace/)
+    assert.equal(button('점포 정보 저장'), undefined)
+  } else {
+    assert.match(target.textContent, /권한이 없습니다/)
+    assert.equal(target.querySelector('a[href="/billing"]'), null)
+  }
+})
+
+test('이미 만료된 상태로 점포 설정에 진입하면 기본 정보 수정에 만료 사유와 결제 링크가 보인다', async t => {
+  await mount(t, { entitlement: 'INACTIVE', hash: '#store-info' })
+  const basics = target.querySelector('#store-info')
+  assert.match(basics.textContent, /이용권이 만료되어/)
+  assert.equal(basics.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+  assert.equal(basics.querySelector('fieldset').disabled, true)
+})
+
+test('미결제 상태에서 저장 거절 시 만료로 단정하지 않고 결제 안내와 원본 오류를 보존한다', async t => {
+  await mount(t, { entitlement: 'NOT_PURCHASED', route: (url, options) =>
+    url.endsWith('/api/stores/21') && options.method === 'PUT' ? fail('ENTITLEMENT_REQUIRED', 'qa-not-purchased') : undefined })
+  await fill('점포 이름', '수정 점포')
+  await click('점포 정보 저장')
+  assert.match(target.textContent, /결제 전에는/)
+  assert.doesNotMatch(target.textContent, /이용권이 만료되어/)
+  assert.match(target.textContent, /qa-not-purchased/)
+  assert.equal(target.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+  assert.equal(button('점포 정보 저장'), undefined)
+})
+
+test('사용 중 저장 거절 뒤 최신 계정을 조회해 실제 만료 사유를 안내한다', async t => {
+  const state = await mount(t, { refreshEntitlement: 'INACTIVE', route: (url, options) =>
+    url.endsWith('/api/stores/21') && options.method === 'PUT' ? fail('ENTITLEMENT_REQUIRED', 'qa-expired-during-use') : undefined })
+  await fill('점포 이름', '수정 점포')
+  await click('점포 정보 저장')
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.match(target.textContent, /이용권이 만료되어/)
+  assert.equal(target.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+  assert.match(target.textContent, /qa-expired-during-use/)
+  assert.ok(state.calls.filter(([path]) => path === '/api/auth/me').length >= 2)
+})
 
 for (const error of [false, true]) test(`추천 저장 ${error ? '실패' : '성공'} 전 품목 왕복 전환을 이벤트에서도 막고 완료 후 해제한다`, async t => {
   let release, saved
@@ -123,7 +175,7 @@ for (const closed of [false, true]) for (const error of [false, true]) test(`${c
 
 for (const source of ['추천', '시즌']) test(`${source} 만료 응답을 다른 품목과 시즌에 공유하고 입력을 보존한다`, async t => {
   const state = await mount(t, { route: (url, options) => {
-    if (options.method === 'PUT' && url.endsWith(source === '추천' ? '/reorder-settings' : '/seasons')) return fail('ENTITLEMENT_REQUIRED')
+    if (options.method === 'PUT' && url.endsWith(source === '추천' ? '/reorder-settings' : '/seasons')) return fail('ENTITLEMENT_REQUIRED', 'qa-settings-trace')
   } })
   await fill('추천 설정 품목', '1')
   await fill('소비량 참조 기간', '44')
@@ -134,7 +186,10 @@ for (const source of ['추천', '시즌']) test(`${source} 만료 응답을 다�
   await fill('추천 설정 품목', '2')
   assert.equal(field('소비량 참조 기간').closest('fieldset').disabled, true)
   assert.equal(button('추천 설정 저장'), undefined)
-  assert.match(target.textContent, /이용권이 만료/)
+  assert.match(target.textContent, /이용권 상태를 확인할 수 없어/)
+  assert.match(target.textContent, /qa-settings-trace/)
+  assert.equal(target.querySelectorAll('a[href="/billing"]').length, 1)
+  assert.equal(target.querySelectorAll('[role="alert"]').length, 0)
   assert.equal(state.calls.filter(([, method]) => method === 'PUT').length, 1)
 })
 
@@ -143,7 +198,15 @@ test('마감 만료 이후 업무일을 바꿔도 만료 안내와 쓰기 제한
   await click('소비 입력 마감')
   await fill('마감 업무일', '2026-12-16')
   assert.equal(button('소비 입력 마감'), undefined)
-  assert.match(target.textContent, /만료/)
+  assert.match(target.textContent, /이용권 상태를 확인할 수 없어/)
+  assert.equal(target.querySelectorAll('a[href="/billing"]').length, 1)
+})
+
+test('이미 만료된 점주가 소비 입력 마감 대화상자를 열면 만료 안내를 한 번만 표시한다', async t => {
+  await mount(t, { closure: true, entitlement: 'INACTIVE' })
+  await act(async () => target.querySelector('button[title="일별 소비 입력 마감"]').click())
+  await fill('마감 업무일', '2026-12-16')
+  assert.equal(target.querySelectorAll('a[href="/billing"]').length, 1)
 })
 
 test('첫 결제 전 추천 설정 저장은 허용하고 시즌 쓰기는 제한한다', async t => {
