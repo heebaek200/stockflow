@@ -23,6 +23,5 @@ StockFlow는 매장별 재고와 소비 기록을 바탕으로 입고일에 필�
 | [설계 결정 기록](decision-log.md) | 설계 판단과 검증 기준 |
 | [백엔드 통합 테스트](qa/backend-integration-tests.md) | 가입·인증과 MySQL 스키마 검증 명령 |
 | [검증 자료 (`docs/qa/`)](qa/README.md) | 확정된 설계를 기준으로 실행하는 수동 테스트 절차, 도메인별 체크리스트, 결과와 증빙 |
-| [외부 사용성 테스트 준비](usability/README.md) | 가상 매장 화면을 활용한 참가자 과제와 진행자용 판정 기준·기록표 |
 
 배포 절차와 운영 기준은 [최초 AWS 배포 (#83)](deployment/issue-83-aws-demo-first-deploy.md), [수동 CI/CD 배포 (#84)](deployment/issue-84-aws-demo-cicd.md), [운영 매뉴얼](deployment/aws-demo-operations.md)에 둔다. 배포 기록에서 `docs/qa/`에 보관한 증빙을 참조한다. 저장소의 `deploy/`는 배포 작업에서만 참조하는 설정 예제와 실행 보조 파일 경로다.

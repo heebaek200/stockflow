@@ -132,7 +132,7 @@ StockFlow는 이 질문을 둘로 나눕니다. **다음 달에 얼마나 쓸지
 | 테라스점 · 가상 상권 자료 | 44,982 + 2,570.4 − 5,949 = 41,603.4g | **41,700g** |
 | 본점 · 매장 소비 이력 | 8,467.619 + 483.8639 − 1,651 = 7,300.4829g | **7,400g** |
 
-여기서 확인한 범위는 추천 자료 선택과 수량 계산입니다. 실제 매장의 수요 예측 정확도와 폐기량 감소 효과는 아직 측정하지 않았습니다.
+시연용 가상 데이터로 추천 자료 선택과 수량 계산을 검증했습니다. 실제 매장의 수요 예측 정확도와 폐기량 감소 효과는 측정하지 않았습니다.
 
 <details>
 <summary><strong>🔎 추천 이력과 추가 주문 0개·산출 불가의 차이</strong></summary>
@@ -761,7 +761,7 @@ heebaek200이 <a href="docs/requirements.md#mvp-기능과-완료-기준">완료 
 
 자동 테스트로 미리 정한 조건을 반복해서 확인하고, 수동 테스트에서는 **점주와 점원이 다음 업무를 이어 가는 데 무엇이 더 필요한지** 살폈습니다. [메일 개선 제안](https://github.com/heebaek200/stockflow/issues/245)을 반영해 **품목명·현재고·부족 또는 과잉 기준·단위**를 메일에 담았습니다. 발송 대기 중 재고가 바뀌어도 [알림이 발생한 시점의 수량이 표시되는지 검증](https://github.com/heebaek200/stockflow/pull/254)했습니다.
 
-### 🗂️ 역할을 바꿔 진행한 수동 테스트
+### 🗂️ 팀원들이 역할을 바꿔 진행한 수동 테스트
 
 [초기 테스트 계획](https://github.com/heebaek200/stockflow/issues/72)에 [게시판 검증](https://github.com/heebaek200/stockflow/issues/179)을 더해 **10개 영역**을 점검했습니다. 2026년 12월 21일부터 23일까지 개선 제안과 정책 검토, 추가 검증을 [QA 피드백 이슈 27건](https://github.com/heebaek200/stockflow/issues?q=is%3Aissue+in%3Atitle+%22QA피드백%22+created%3A2026-12-21..2026-12-23)으로 정리했습니다.
 
@@ -788,8 +788,6 @@ heebaek200이 <a href="docs/requirements.md#mvp-기능과-완료-기준">완료 
 [클라이언트가 연결을 끊기 전에 오류를 전달](https://github.com/heebaek200/stockflow/issues/249)하도록 Redis 연결 제한을 3초, 명령 제한을 5초로 설정했습니다. [같은 계정 조회를 다시 실행](https://github.com/heebaek200/stockflow/pull/250)하자 장애 중 인증 요청을 거절하기까지 걸린 시간이 **약 60초에서 5.031초로** 줄었습니다. Redis를 재시작한 뒤에는 재로그인 없이 같은 계정을 조회할 수 있었습니다.
 
 [수동 테스트 체크리스트](docs/qa/README.md#체크리스트-파일) · [QA 피드백과 처리 상태](https://github.com/heebaek200/stockflow/issues?q=is%3Aissue%20in%3Atitle%20%22QA피드백%22)
-
-**외부 사용성 테스트는 준비 단계입니다.** 위 결과는 팀 내부 검증 기록입니다. [진행용 과제와 익명 기록표](docs/usability/README.md)로 처음 보는 사람이 추천 근거를 해석하고, 일부만 도착한 주문을 다음 근무자에게 정확히 인계하는지 확인할 예정입니다.
 
 <a id="deployment"></a>
 
