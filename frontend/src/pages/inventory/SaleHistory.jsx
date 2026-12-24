@@ -27,7 +27,7 @@ export function SaleHistory({ items, selectedId, onSelect, detail, ...history })
 }
 
 /** 판매 원본과 유효 값을 비교하고, 이용권이 유효한 점주에게만 변경 동작을 노출한다. */
-function SaleDetail({ id, itemById, state, canMutate, stocks, cancellation, onClose, onRetry, onCorrect, onCancel, onRefresh }) {
+function SaleDetail({ id, itemById, state, canMutate, stocks, cancellation, onClose, onRetry, onCorrect, onCancel, onRefresh, account }) {
     const [busy, setBusy] = useState(false)
     const sale = state.result
     const item = itemById.get(String(sale?.itemId))
@@ -53,9 +53,9 @@ function SaleDetail({ id, itemById, state, canMutate, stocks, cancellation, onCl
             {canMutate && !sale.cancelled && <>
                 <AdjustmentForm title="판매 정정" initialQuantity={sale.effectiveQuantity} unit={unitLabels[unit]}
                     initialAmount={sale.effectiveAmount} includeAmount onSubmit={onCorrect}
-                    onRefresh={onRefresh} onBusyChange={setBusy} />
+                    onRefresh={onRefresh} onBusyChange={setBusy} account={account}/>
                 <AdjustmentForm title="판매 취소" warning="판매를 취소하면 재고와 매출에 반영됩니다."
-                    onSubmit={onCancel} onRefresh={onRefresh} onBusyChange={setBusy} />
+                    onSubmit={onCancel} onRefresh={onRefresh} onBusyChange={setBusy} account={account}/>
             </>}
         </fieldset>}
     </DetailDialog>

@@ -1,13 +1,12 @@
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { getStockAlertSettings, updateStockAlertSettings } from '../../api/storeApi.js'
-import { writeAccessMessage } from '../../api/writeAccess.js'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
-import { AccessErrorPage } from '../AccessErrorPage.jsx'
+import { AccessErrorNotice, AccessErrorPage, EntitlementNotice } from '../AccessErrorPage.jsx'
 
 /** 점포별 알림 채널과 한국 시각을 시간대 변환 없이 편집한다. */
 export function StockAlertPanel({ storeId, entitlement }) {
@@ -51,8 +50,7 @@ export function StockAlertPanel({ storeId, entitlement }) {
         try {
           return await updateStockAlertSettings(storeId, fields)
         } catch (error) {
-          const message = writeAccessMessage(error)
-          if (message) setWriteDenied(message)
+          if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(error?.code)) setWriteDenied(error)
           throw error
         }
       })
@@ -89,9 +87,19 @@ export function StockAlertPanel({ storeId, entitlement }) {
             <TextField label="일일 발송 시각 (한국 시간)" type="time" name="dailySendAt" required
                        value={fields.dailySendAt} onChange={change} error={save.error?.fields?.dailySendAt} />
           </fieldset>
-          {writeDenied && <StatusMessage error traceId={save.error?.traceId}>{writeDenied}</StatusMessage>}
+          {writeDenied?.code === 'ENTITLEMENT_REQUIRED' && (
+              <EntitlementNotice account={{ role: 'OWNER' }} expired error={writeDenied} />
+          )}
+          {writeDenied?.code === 'ACCESS_DENIED' && (
+              <AccessErrorNotice error={writeDenied} account={{ role: 'OWNER' }} />
+          )}
+          {writeDenied && !['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED'].includes(writeDenied?.code) && (
+              <StatusMessage error traceId={writeDenied?.traceId}>
+                {writeDenied?.message ?? writeDenied}
+              </StatusMessage>
+          )}
           {!writeDenied && <FormError error={save.error} />}
-          {!canEdit && !writeDenied && <StatusMessage>현재 이용권 상태에서는 재고 알림 설정을 조회만 할 수 있습니다.</StatusMessage>}
+          {!canEdit && !writeDenied && <EntitlementNotice account={{ role: 'OWNER', ownerContext: { entitlementState: entitlement } }} expired={entitlement === 'INACTIVE'} />}
           {saved && <StatusMessage kind="success">재고 알림 설정을 저장했습니다.</StatusMessage>}
           {canEdit && <div className="management-actions"><Button type="submit" disabled={save.pending}>
             {save.pending ? '저장 중…' : '알림 설정 저장'}

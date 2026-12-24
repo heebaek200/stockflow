@@ -160,7 +160,7 @@ test('이용권 만료 오류가 나면 기존 내용 제거 후 현재 계정�
     textarea.dispatchEvent(new window.Event('input', { bubbles: true }))
   })
   await act(async () => target.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
-  assert.match(target.textContent, /이용권 만료/)
+  assert.match(target.textContent, /이용권 확인 필요/)
   assert.doesNotMatch(target.textContent, /테스트 가게|이전 글|본문/)
   assert.ok(env.calls.filter(c => c.url === '/api/auth/me').length >= 3)
 })

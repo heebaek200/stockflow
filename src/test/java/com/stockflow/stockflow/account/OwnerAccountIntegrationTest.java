@@ -136,7 +136,7 @@ class OwnerAccountIntegrationTest {
 
         Staff member = staff.saveAndFlush(Staff.create(social, UUID.randomUUID().toString(), "점원",
                 passwords.encode(password)));
-        String staffAccess = bearer(sessions.startStaff(member.getId(), member.getAuthVersion()));
+        String staffAccess = bearer(sessions.start(member.getId(), AccountRole.STAFF, member.getAccountUuid(), member.getAuthVersion()));
         change(PASSWORD, staffAccess, body).andExpect(status().isForbidden());
         change(DISPLAY_NAME, staffAccess, Map.of("displayName", "변경 시도")).andExpect(status().isForbidden());
     }

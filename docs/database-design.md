@@ -19,7 +19,7 @@
 | 환경 | DBMS | Hibernate `ddl-auto` | 적용 순서 |
 |---|---|---|---|
 | 개인 개발·CI | Docker MySQL 8.4 | 폐기 가능한 DB에서만 `create` | Hibernate로 생성 → 공통 제약 SQL → 검증 |
-| 공용 개발 | Amazon RDS for MySQL 8.4 | `update` | Hibernate로 갱신 → 공통 제약 SQL → 검증 |
+| 공용 개발 | Amazon RDS for MySQL 8.4 | `update` | 기존 DB에 `account_uuid`가 없으면 앱 최초 기동 전 [V014 적용](deployment/db-schema-operations.md#신규-db-준비-및-기존-db-변경) → Hibernate로 갱신 → 공통 제약 SQL → 검증 |
 | 시연·운영 | 환경별 Amazon RDS for MySQL 8.4 | `validate` | 검토한 스키마 SQL → 공통 제약 SQL → 검증 → 앱 기동 |
 
 - 공용 개발·시연·운영 DB와 접속 계정은 환경별로 분리한다. H2를 사용하지 않는다.
@@ -155,6 +155,7 @@ erDiagram
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
+| `account_uuid` | 계정 생성 식별자 | `VARCHAR(36)` | 불가 | `UUID()` | UQ · 생성 후 불변 |
 | `email` | 이메일 | `VARCHAR(254)` | 불가 | — | — |
 | `signup_method` | 가입 방식 | `VARCHAR(32)` | 불가 | — | — |
 | `local_email` | 직접 가입 이메일 | `VARCHAR(254)` | 허용 | — | UQ · 생성 컬럼 |
@@ -185,6 +186,7 @@ erDiagram
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
+| `account_uuid` | 계정 생성 식별자 | `VARCHAR(36)` | 불가 | `UUID()` | UQ · 생성 후 불변 |
 | `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner.id` |
 | `login_id` | 로그인 ID | `VARCHAR(64)` | 불가 | — | UQ |
 | `password_hash` | 비밀번호 해시 | `VARCHAR(255)` | 불가 | — | — |

@@ -111,10 +111,12 @@ function PaymentRow({ payment, pending, onDetail, onReconcile }) {
         <td className="billing-amount">{formatAmount(amount)}</td>
         <td className="billing-status">
             <div className="flex flex-wrap items-center gap-1.5">
-                <PaymentStatus payment={payment} />
-                {refundStatus && <StatusBadge kind={refundStatus === 'SUCCEEDED' ? 'info' : 'error'}>
-                    {getRefundStatus(refundStatus)}
-                </StatusBadge>}
+                {refundStatus === 'SUCCEEDED'
+                    ? <StatusBadge kind="info">{getRefundStatus(refundStatus)}</StatusBadge>
+                    : <>
+                        <PaymentStatus payment={payment} />
+                        {refundStatus && <StatusBadge kind="error">{getRefundStatus(refundStatus)}</StatusBadge>}
+                    </>}
                 {payment.status === 'PENDING' &&
                     <Button secondary disabled={pending} aria-label={`결제 ${paymentId} 같은 결제 결과 다시 확인`}
                         onClick={() => onReconcile(paymentId)}>결과 다시 확인</Button>}

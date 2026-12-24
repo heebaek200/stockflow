@@ -47,7 +47,7 @@ class StaffAccountIntegrationTest {
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Autowired com.stockflow.stockflow.account.service.StaffService staffService;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-    com.stockflow.stockflow.account.security.StaffAuthentication authentication;
+    com.stockflow.stockflow.account.security.AccountAuthentication authentication;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
     org.springframework.data.redis.core.StringRedisTemplate redis;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
@@ -290,7 +290,7 @@ class StaffAccountIntegrationTest {
         LoginSessions.Login login = sessions.start(member, AccountRole.STAFF);
         String token = tokens.issue(login.principal()).accessToken();
         org.mockito.Mockito.doThrow(new org.springframework.dao.DataAccessResourceFailureException("injected DB failure"))
-                .when(authentication).currentVersion(member);
+                .when(authentication).current(member, AccountRole.STAFF);
         try {
             mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
                     .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
