@@ -84,7 +84,7 @@ async function fill(input, value) {
   })
 }
 
-async function mountEntry(context, {mode, unit = 'EA', initial = 100, staff = false, check, read, rejectSave}) {
+async function mountEntry(context, {mode, unit = 'EA', initial = 100, staff = false, check, read, rejectSave, expireOnCheck = false}) {
   sessionStorage.clear()
   const actor = staff ? {accountId: 2, role: 'STAFF', entitlementActive: true, staffContext: {storeId: 21}} : account
   const token = Buffer.from(JSON.stringify({sid: crypto.randomUUID()})).toString('base64url')
@@ -94,7 +94,10 @@ async function mountEntry(context, {mode, unit = 'EA', initial = 100, staff = fa
   context.mock.method(globalThis, 'fetch', async (url, options) => {
     const path = new URL(url, window.location.origin).pathname
     if (path.endsWith('/login')) return ok({accessToken: `test.${token}.test`, expiresIn: 900})
-    if (path === '/api/auth/me') return ok(actor)
+    if (path === '/api/auth/me') {
+      if (!expireOnCheck || !checks.length) return ok(actor)
+      return ok(staff ? {...actor, entitlementActive: false} : {...actor, ownerContext: {entitlementState: 'INACTIVE'}})
+    }
     if (path.endsWith('/items')) {
       return ok({items: [{id: 7, name: '쿠키', itemKind: 'RETAIL', baseUnit: unit}], totalElements: 1})
     }
@@ -244,17 +247,27 @@ test('판매 비교 조회만 실패하면 안내 후 유효한 판매를 저장
   assert.equal(saves.length, 1)
 })
 
-test('판매 비교 권한 거절은 비교 장애로 우회하지 않는다', async context => {
-  const {form, submit, message, checks, saves} = await mountEntry(context, {
-    mode: 'sale', staff: true,
-    check: () => Response.json({status: 403, code: 'ACCESS_DENIED', message: '권한이 없습니다.', errors: []}, {status: 403}),
+for (const [staff, code] of [[false, 'ENTITLEMENT_REQUIRED'], [true, 'ENTITLEMENT_REQUIRED'], [true, 'ACCESS_DENIED']]) {
+  test(`판매 비교 거절 ${staff ? '점원' : '점주'} ${code} 안내 후 입력을 유지하고 재제출을 막는다`, async context => {
+    const {form, submit, message, checks, saves} = await mountEntry(context, {
+      mode: 'sale', staff, expireOnCheck: code === 'ENTITLEMENT_REQUIRED',
+      check: () => Response.json({code, message: '거절', traceId: 'qa-sale-check'}, {status: 403}),
+    })
+    await fill(form.elements.quantity, '20')
+    await fill(form.elements.amount, '12000')
+    await submit()
+    assert.equal(message(), undefined)
+    assert.match(mountPoint.textContent, /qa-sale-check/)
+    assert.match(mountPoint.textContent, code === 'ACCESS_DENIED' ? /권한이 없습니다/ : staff ? /점주에게/ : /이용권이 만료되어/)
+    assert.equal(Boolean(mountPoint.querySelector('a[href="/billing"]')), !staff)
+    assert.equal(form.elements.quantity.value, '20')
+    assert.equal(form.elements.amount.value, '12000')
+    assert.equal(form.elements.quantity.disabled, true)
+    await submit()
+    assert.equal(checks.length, 1)
+    assert.deepEqual(saves, [])
   })
-  await fill(form.elements.quantity, '20')
-  await submit()
-  assert.equal(checks.length, 1)
-  assert.equal(message(), undefined)
-  assert.deepEqual(saves, [])
-})
+}
 
 for (const mode of ['sale', 'issue']) {
   test(`${mode} 저장 직전 재고 부족으로 거절되면 입력을 보존하고 재확인 잠금을 해제한다`, async context => {

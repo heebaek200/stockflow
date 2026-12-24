@@ -31,6 +31,10 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
      * 정정은 원본 수량에 증감량을 합산하여 하나의 표본으로 처리한다.
      * 판매 차감량은 절댓값으로 변환하여 양수로 비교한다.
      *
+     * 여러 품목의 최근 유효 이력을 한 번에 조회하면서 품목별로 최대 10건씩 선별한다.
+     * 이를 위해 표준 JPQL로 표현하기 어려운 ROW_NUMBER() OVER (PARTITION BY ...)를
+     * Native SQL로 작성한다.
+     *
      * @param storeId 대상 점포 ID
      * @param itemIds 비교할 품목 ID 목록
      * @param movementType 원본 변동 유형(RECEIPT 또는 SALE)

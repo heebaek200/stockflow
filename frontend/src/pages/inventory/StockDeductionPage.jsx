@@ -172,7 +172,12 @@ function StockDeductionForm({ account, storeId, mode, storageKey }) {
                         quantity: input.quantity,
                     })
                 } catch (error) {
-                    if (error?.code === 'REQUEST_ABORTED') return
+                    if (!isCurrent() || error?.code === 'REQUEST_ABORTED') return
+
+                    if (['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED'].includes(error?.code)) {
+                        setWriteDenied(error)
+                        return
+                    }
 
                     if (error?.status === 0 || error?.status >= 500
                         || error?.code === 'INVALID_RESPONSE') {

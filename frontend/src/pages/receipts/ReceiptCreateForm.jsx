@@ -14,7 +14,7 @@ import {validateReceiptForm} from './receiptForm.js'
 
 /** 다품목 입고를 한 요청으로 제출하고, 저장 실패 시 입력과 행별 오류를 유지한다. */
 export function ReceiptCreateForm({
-    storeId, items, onSave, onReadError, retryError, onClearRetryError, outcomeUnknown = false, initialBody,
+    storeId, items, onSave, onReadError, onWriteDenied, retryError, onClearRetryError, outcomeUnknown = false, initialBody,
     stockRefreshToken = 0, disabled = false,
 }) {
     const [receivedAt, setReceivedAt] = useState(() => initialBody?.receivedAt.slice(0, 16) ?? '')
@@ -56,7 +56,7 @@ export function ReceiptCreateForm({
 
     async function submit(event) {
         event.preventDefault()
-        if (save.pending || outcomeUnknown) return
+        if (disabled || save.pending || outcomeUnknown) return
 
         onClearRetryError?.()
         const body = save.validate(() => validateReceiptForm({receivedAt, items: lines}))
@@ -77,6 +77,9 @@ export function ReceiptCreateForm({
                     || error?.code === 'INVALID_RESPONSE') {
                     unavailable = true
                 } else {
+                    if (['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED'].includes(error?.code)) {
+                        onWriteDenied?.(error)
+                    }
                     await onReadError?.(error)
                     throw error
                 }
