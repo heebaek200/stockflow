@@ -86,7 +86,19 @@ export function AccessErrorNotice({ error, account }) {
   const currentAccount = useFreshAccountForEntitlement(error, account)
   const view = accessView(error, currentAccount)
   const isError = view.expired ?? error?.code !== 'ENTITLEMENT_REQUIRED'
-  return <StatusMessage error={isError}>{view.message}{error?.code === 'ENTITLEMENT_REQUIRED' && <> <a className="font-semibold underline" href={view.href}>{view.link}</a></>}{error?.traceId && <span className="block">문의 시 요청 추적 ID: {error.traceId}</span>}</StatusMessage>
+  return (
+      <StatusMessage error={isError} traceId={error?.traceId}>
+        {view.message}
+        {error?.code === 'ENTITLEMENT_REQUIRED' && (
+            <>
+              {' '}
+              <a className="font-semibold underline" href={view.href}>
+                {view.link}
+              </a>
+            </>
+        )}
+      </StatusMessage>
+  )
 }
 
 /** 만료된 이용권의 다음 행동을 업무 화면 안에서 바로 안내한다. */
@@ -109,7 +121,9 @@ export function AccessErrorPage({ error, account }) {
         <Icon name={view.icon} size={26} />
       </span>
       <h1 id="access-error-title" className="page-title">{view.title}</h1>
-      <p role="alert" className="max-w-sm text-sm leading-relaxed break-keep text-muted">{view.message}</p>
+      <div className="w-full max-w-sm text-left">
+        <StatusMessage error traceId={error?.traceId}>{view.message}</StatusMessage>
+      </div>
       <a className="action action-primary mt-2 w-full sm:w-auto" href={view.href}>
         {view.link}<Icon name="arrow" size={16} />
       </a>

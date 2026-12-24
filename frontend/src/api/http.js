@@ -19,7 +19,7 @@ export async function request(path, { method = 'GET', body, accessToken, headers
     if (signal?.aborted || error?.name === 'AbortError') {
       throw new ApiError(0, {code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.'})
     }
-    throw new ApiError(0, {message: '서버에 연결할 수 없습니다.'})
+    throw new ApiError(0, {message: '서버에 연결할 수 없습니다. 연결을 확인한 뒤 다시 시도해 주세요.'})
   }
 
   if (response.status === 204) return undefined

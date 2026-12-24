@@ -123,7 +123,7 @@ test('passes AbortSignal to fetch and reports cancellation separately from netwo
   context.mock.method(globalThis, 'fetch', async () => { throw new TypeError('network down') })
   await assert.rejects(request('/api/example'), error => {
     assert.equal(error.code, undefined)
-    assert.equal(error.message, '서버에 연결할 수 없습니다.')
+    assert.equal(error.message, '서버에 연결할 수 없습니다. 연결을 확인한 뒤 다시 시도해 주세요.')
     return true
   })
 })

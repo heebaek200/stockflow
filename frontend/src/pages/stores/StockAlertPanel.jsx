@@ -87,8 +87,17 @@ export function StockAlertPanel({ storeId, entitlement }) {
             <TextField label="일일 발송 시각 (한국 시간)" type="time" name="dailySendAt" required
                        value={fields.dailySendAt} onChange={change} error={save.error?.fields?.dailySendAt} />
           </fieldset>
-          {writeDenied?.code === 'ENTITLEMENT_REQUIRED' && <EntitlementNotice account={{ role: 'OWNER' }} expired error={writeDenied} />}
-          {writeDenied?.code === 'ACCESS_DENIED' && <AccessErrorNotice error={writeDenied} account={{ role: 'OWNER' }} />}
+          {writeDenied?.code === 'ENTITLEMENT_REQUIRED' && (
+              <EntitlementNotice account={{ role: 'OWNER' }} expired error={writeDenied} />
+          )}
+          {writeDenied?.code === 'ACCESS_DENIED' && (
+              <AccessErrorNotice error={writeDenied} account={{ role: 'OWNER' }} />
+          )}
+          {writeDenied && !['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED'].includes(writeDenied?.code) && (
+              <StatusMessage error traceId={writeDenied?.traceId}>
+                {writeDenied?.message ?? writeDenied}
+              </StatusMessage>
+          )}
           {!writeDenied && <FormError error={save.error} />}
           {!canEdit && !writeDenied && <EntitlementNotice account={{ role: 'OWNER', ownerContext: { entitlementState: entitlement } }} expired={entitlement === 'INACTIVE'} />}
           {saved && <StatusMessage kind="success">재고 알림 설정을 저장했습니다.</StatusMessage>}

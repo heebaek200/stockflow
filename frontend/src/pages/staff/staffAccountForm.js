@@ -56,12 +56,15 @@ export function createStaffAccountForm({ mode, storeIds = [], submit, onChanged,
         }
         update({ success: true, values })
         try { await onChanged?.(result) }
-        catch { update({ refreshError: new Error(postprocessErrorMessage) }) }
+        catch (error) { update({ refreshError: { message: postprocessErrorMessage, traceId: error.traceId } }) }
       } catch (failure) {
         let error = failure
         if (failure.code === 'STAFF_LOGIN_ID_DUPLICATE' || failure.code === 'CURRENT_PASSWORD_INVALID') {
           const name = failure.code === 'STAFF_LOGIN_ID_DUPLICATE' ? 'loginId' : 'currentPassword'
-          error = new ApiError(failure.status, { code: failure.code, message: failure.message, errors: [{ field: name, message: failure.message }] })
+          error = new ApiError(failure.status, {
+            code: failure.code, message: failure.message, traceId: failure.traceId,
+            errors: [{ field: name, message: failure.message }],
+          }, failure.retryAfter)
         }
         update({ error })
       } finally { update({ pending: false }) }

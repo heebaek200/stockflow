@@ -42,7 +42,7 @@ export function boardReadState(state, retry) {
       status: (
           <div className="space-y-3">
             {state.error.status === 404
-                ? <StatusMessage error>삭제되었거나 존재하지 않는 글입니다.</StatusMessage>
+                ? <StatusMessage error traceId={state.error.traceId}>삭제되었거나 존재하지 않는 글입니다.</StatusMessage>
                 : (
                     <>
                       <FormError error={state.error} />

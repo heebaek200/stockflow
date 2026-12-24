@@ -46,8 +46,20 @@ function RecommendationSettings({ storeId, account, itemCatalog: items }) {
       tools={<a className="management-link ml-auto" href={`/stores/${storeId}/onboarding`}>첫 설정으로 돌아가기</a>}>
       <p className="management-hint">설정하지 않은 품목은 28일간의 일평균을 기준으로 7일분을 추천합니다. 안전재고 비율은 40%, 최소 주문 수량과 발주 단위는 각각 1입니다.</p>
       <ResourceStatus resource={items} />
-      {items.missingNotices?.reorder && <StatusMessage error>{items.missingNotices.reorder.itemName} 품목의 추천 설정 {items.missingNotices.reorder.action}에 실패했습니다. {items.missingNotices.reorder.message}</StatusMessage>}
-      {control.expired && <EntitlementNotice account={{ role: 'OWNER' }} expired error={control.denialError} />}
+      {items.missingNotices?.reorder && (
+          <StatusMessage error traceId={items.missingNotices.reorder.traceId}>
+            {items.missingNotices.reorder.itemName} 품목의 추천 설정
+            {items.missingNotices.reorder.action}에 실패했습니다.{' '}
+            {items.missingNotices.reorder.message}
+          </StatusMessage>
+      )}
+      {control.expired && (
+          <EntitlementNotice
+              account={{ role: 'OWNER' }}
+              expired
+              error={control.denialError}
+          />
+      )}
       {items.data?.length === 0 && <p>등록된 품목이 없습니다. <a className="underline" href={`/stores/${storeId}/items`}>품목 등록하기</a></p>}
       {items.data?.length > 0 && <label className="grid min-w-0 gap-1 text-sm font-semibold">추천 설정 품목
         <select className="field" value={item ? selected : ''} disabled={control.pending}
@@ -68,7 +80,7 @@ function ReorderEditor({ storeId, item, control, onMissingItem }) {
   useEffect(() => {
     const failure = r.loadError?.code === 'RESOURCE_NOT_FOUND' ? r.loadError : r.error?.code === 'RESOURCE_NOT_FOUND' ? r.error : null
     if (failure) onMissingItem?.(item.id, { section: 'reorder', itemName: item.name,
-      action: failure === r.loadError ? '조회' : '저장', message: failure.message })
+      action: failure === r.loadError ? '조회' : '저장', message: failure.message, traceId: failure.traceId })
   }, [r.loadError, r.error, item.id, item.name, onMissingItem])
   function change(event) { if (editable && !control.isBusy()) r.change({ ...r.data, [event.target.name]: event.target.value }) }
   const days = [['lookbackDays', '소비량 참조 기간 (일)', 1, true], ['coverageDays', '커버 기간 (일)', 1, true],

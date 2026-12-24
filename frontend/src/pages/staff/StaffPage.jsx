@@ -70,9 +70,9 @@ function StaffManagement({ account, managementStoreNotice }) {
     try {
       await refresh()
       if (change?.type === 'delete') setResult({ message: '점원 계정을 삭제했습니다.' })
-    } catch {
+    } catch (error) {
       setResult({ message: change?.type === 'delete' ? '점원 계정을 삭제했습니다.' : undefined,
-        refreshError: new Error('변경은 저장되었지만 목록을 새로 불러오지 못했습니다. 목록을 다시 확인해 주세요.') })
+        refreshError: { message: '변경은 저장되었지만 목록을 새로 불러오지 못했습니다. 목록을 다시 확인해 주세요.', traceId: error.traceId } })
     }
   }
 

@@ -212,7 +212,7 @@ export function ReceiptsPage({account, storeId, onApiError}) {
             if (status >= 400 && status < 500 && status !== 408) {
                 sessionStorage.removeItem(attemptStorageKey)
             } else {
-                setUnknownSave(attempt)
+                setUnknownSave({ ...attempt, error })
             }
             if (error?.code === 'ACCESS_DENIED' || error?.code === 'ENTITLEMENT_REQUIRED') {
                 setWriteDenied(error)

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
-import { StoreFields } from './StoreFields.jsx'
+import { StoreFields, storeFormError, validateStoreName } from './StoreFields.jsx'
 import { routes } from '../../app/routes.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
@@ -30,6 +30,7 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
   const [fields, setFields] = useState(() => fieldsFrom(store))
   const [saved, setSaved] = useState(false)
   const save = useRequestState()
+  const error = storeFormError(save.error)
   const entitlement = account.ownerContext?.entitlementState
   const canEdit = ['ACTIVE', 'NOT_PURCHASED'].includes(entitlement)
     && !['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(save.error?.code)
@@ -53,8 +54,10 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
     event.preventDefault()
     if (!canEdit || save.pending) return
     setSaved(false)
+    const name = save.validate(() => validateStoreName(fields.name))
+    if (!name) return
     const result = await save.run(() => updateStore(storeId, {
-      name: fields.name.trim(), areaCode: fields.areaCode.trim() || null,
+      name, areaCode: fields.areaCode.trim() || null,
       salesBand: fields.salesBand.trim() || null, sizeBand: fields.sizeBand.trim() || null,
     }))
     if (result) { onStoreUpdated(result); setSaved(true) }
@@ -70,16 +73,39 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
     </nav>
     <div className="store-basics">
       <EntryCard heading="기본 정보" icon="store" id="store-info">
-        <form className="entry-form" onSubmit={submit}>
-          <StoreFields values={fields} onChange={change} errors={save.error?.fields} disabled={!canEdit || save.pending} />
-          {!['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(save.error?.code) && <FormError error={save.error} />}
-          {save.error?.code === 'ENTITLEMENT_REQUIRED' && <EntitlementNotice account={account} expired error={save.error} />}
-          {save.error?.code === 'ACCESS_DENIED' && <AccessErrorNotice error={save.error} account={account} />}
-          {!canEdit && !save.error && <EntitlementNotice account={account} expired={entitlement === 'INACTIVE'} />}
+
+        <form className="entry-form" onSubmit={submit} noValidate>
+          <StoreFields
+              values={fields}
+              onChange={change}
+              errors={error?.fields}
+              disabled={!canEdit || save.pending}
+          />
+
+          {!['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(save.error?.code) && (
+              <FormError error={error} />
+          )}
+          {save.error?.code === 'ENTITLEMENT_REQUIRED' && (
+              <EntitlementNotice account={account} expired error={save.error} />
+          )}
+          {save.error?.code === 'ACCESS_DENIED' && (
+              <AccessErrorNotice error={save.error} account={account} />
+          )}
+          {!canEdit && !save.error && (
+              <EntitlementNotice
+                  account={account}
+                  expired={entitlement === 'INACTIVE'}
+              />
+          )}
+
           {saved && <StatusMessage kind="success">점포 정보를 저장했습니다.</StatusMessage>}
-          {canEdit && <div className="management-actions"><Button type="submit" disabled={save.pending}>
-            {save.pending ? '저장 중…' : '점포 정보 저장'}
-          </Button></div>}
+          {canEdit && (
+              <div className="management-actions">
+                <Button type="submit" disabled={save.pending}>
+                  {save.pending ? '저장 중…' : '점포 정보 저장'}
+                </Button>
+              </div>
+          )}
         </form>
       </EntryCard>
       <StockAlertPanel storeId={storeId} entitlement={entitlement} />

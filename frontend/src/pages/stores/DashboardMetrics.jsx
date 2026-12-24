@@ -90,7 +90,7 @@ export function DashboardMetrics({ months, previous, currentMonth = recentMonths
           </div>
         </div>
         {compareError && <div className="mx-4 mb-3 flex flex-wrap items-center gap-2 text-sm">
-          <StatusMessage warning>전년 동월 자료를 불러오지 못했습니다.</StatusMessage>
+          <StatusMessage warning traceId={compareError.traceId}>전년 동월 자료를 불러오지 못했습니다.</StatusMessage>
           <button type="button" className="font-semibold text-accent" onClick={retryComparison}>전년 다시 조회</button>
         </div>}
         {large && <p className="px-4 pb-3 text-xs text-muted">축과 좌표는 근삿값입니다. 정확한 값은 툴팁과 상세 표에서 확인하세요.</p>}
