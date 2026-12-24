@@ -68,6 +68,31 @@ async function click(label, container = target) {
   await act(async () => button.click())
 }
 
+test('점포가 남은 점주의 탈퇴를 다시 확인하고 취소 시 계정을 유지한다', async context => {
+  const attempts = []
+  await renderAccount(context, { handle(url, options, body) {
+    assert.equal(url, '/api/auth/owners/me/withdrawal')
+    assert.equal(options.method, 'POST')
+    attempts.push(body)
+    return body.confirmStores ? noContent() : Response.json({
+      code: 'OWNER_WITHDRAWAL_STORE_CONFIRMATION', message: '운영 중인 점포가 남아 있습니다.',
+    }, { status: 409 })
+  } })
+  await click('회원 탈퇴')
+  await fill('withdrawalPassword', 'valid-password')
+  await click('탈퇴 요청')
+  assert.match(target.textContent, /그래도 계정을 삭제하시겠습니까/)
+  await click('취소')
+  assert.equal(attempts.length, 1)
+  assert.ok(summary())
+  await click('회원 탈퇴')
+  await fill('withdrawalPassword', 'valid-password')
+  await click('탈퇴 요청')
+  await click('네, 계정 삭제')
+  assert.deepEqual(attempts.map(body => body.confirmStores), [false, false, true])
+  assert.match(location.pathname, /login/)
+})
+
 test('닉네임 저장 실패 시 기존 이름과 오류를 표시하고 성공 시 계정 화면과 헤더를 갱신한다', async context => {
   let attempts = 0
   const { requests, root } = await renderAccount(context, { handle(url, options, body, setName) {

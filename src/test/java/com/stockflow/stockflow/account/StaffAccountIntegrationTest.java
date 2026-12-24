@@ -437,7 +437,7 @@ class StaffAccountIntegrationTest {
 
     private long owner() {
         String email = UUID.randomUUID() + "@example.test";
-        jdbc.update("INSERT INTO owner(email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?,'EMAIL',?,'점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", email, passwords.encode(PASSWORD));
+        jdbc.update("INSERT INTO owner(id, email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?, ?,'EMAIL',?,'점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", OwnerFixture.nextId(jdbc), email, passwords.encode(PASSWORD));
         long owner = jdbc.queryForObject("SELECT id FROM owner WHERE email=?", Long.class, email);
         String order = UUID.randomUUID().toString();
         jdbc.update("INSERT INTO payment(owner_id,provider_code,request_key,merchant_order_id,amount,status,requested_at,approved_at) VALUES (?,'KAKAOPAY',?,?,9900,'APPROVED',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", owner, order, order);

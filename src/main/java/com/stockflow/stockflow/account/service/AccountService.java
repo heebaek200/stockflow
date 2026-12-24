@@ -8,6 +8,7 @@ import com.stockflow.stockflow.account.dto.CurrentAccount.OwnerContext;
 import com.stockflow.stockflow.account.dto.CurrentAccount.StaffContext;
 import com.stockflow.stockflow.account.dto.CurrentAccount;
 import com.stockflow.stockflow.account.entity.Owner;
+import com.stockflow.stockflow.account.entity.OwnerWithdrawal;
 import com.stockflow.stockflow.account.entity.Staff;
 import com.stockflow.stockflow.account.entity.StaffAssignment;
 import com.stockflow.stockflow.account.enums.SignupMethod;
@@ -23,6 +24,9 @@ import com.stockflow.stockflow.store.enums.OnboardingStepCode;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,11 +48,12 @@ public class AccountService {
     private final TransactionTemplate transactions;
     private final LoginSessions sessions;
     private final EntitlementAccessService entitlementAccess;
+    private final Clock clock;
     private final String dummyHash;
 
     public AccountService(OwnerRepository owners, StaffRepository staff, EntityManager entities,
             PasswordEncoder passwords, EmailVerification verification, TransactionTemplate transactions,
-            LoginSessions sessions, EntitlementAccessService entitlementAccess) {
+            LoginSessions sessions, EntitlementAccessService entitlementAccess, Clock clock) {
         this.owners = owners;
         this.staff = staff;
         this.entities = entities;
@@ -57,6 +62,7 @@ public class AccountService {
         this.transactions = transactions;
         this.sessions = sessions;
         this.entitlementAccess = entitlementAccess;
+        this.clock = clock;
         this.dummyHash = passwords.encode(java.util.UUID.randomUUID().toString());
     }
 
@@ -100,7 +106,8 @@ public class AccountService {
     @Transactional(readOnly = true)
     public LoginSessions.Login loginStaff(String loginId, String password) {
         Staff member = entities.createQuery("""
-                SELECT s FROM Staff s WHERE s.loginId = :loginId AND s.deletedAt IS NULL
+                SELECT s FROM Staff s WHERE s.loginId = :loginId
+                AND s.deletedAt IS NULL AND EXISTS (SELECT o.id FROM Owner o WHERE o.id = s.owner.id)
                 """, Staff.class).setParameter("loginId", loginId).getSingleResultOrNull();
         verifyPassword(password, member == null ? null : member.getPasswordHash());
         return sessions.startStaff(member.getId(), member.getAuthVersion());
@@ -132,13 +139,7 @@ public class AccountService {
     @Transactional
     public LoginSessions.Login changeOwnerPassword(AccountPrincipal principal, String currentPassword, String newPassword) {
         Owner owner = ownerForUpdate(principal);
-        if (!canChangePassword(owner)) throw new BusinessException(ErrorCode.ACCESS_DENIED);
-        if (!sessions.matchesOwnerVersion(principal, owner.getAuthVersion())) {
-            throw new BusinessException(ErrorCode.UNAUTHENTICATED);
-        }
-        if (exceedsPasswordLimit(currentPassword) || !passwords.matches(currentPassword, owner.getPasswordHash())) {
-            throw new BusinessException(ErrorCode.CURRENT_PASSWORD_INVALID);
-        }
+        requireCurrentOwnerPassword(principal, owner, currentPassword);
         validateNewPassword(newPassword, "newPassword");
         if (newPassword.equals(currentPassword)) {
             throw new InvalidFieldException("newPassword", FieldErrorCode.INVALID_VALUE,
@@ -148,6 +149,41 @@ public class AccountService {
         // Redis 생성이 실패하면 DB 비밀번호 및 버전 변경도 롤백한다.
         // 새 세션은 DB의 새 버전이 커밋된 후부터 유효하다.
         return sessions.startOwner(owner.getId(), owner.getAuthVersion());
+    }
+
+    /** 본인 비밀번호와 탈퇴 조건을 확인하고 업무 이력의 점주 ID를 보존한다. */
+    @Transactional
+    public void withdrawOwner(AccountPrincipal principal, String currentPassword, boolean confirmStores) {
+        Owner owner = ownerForUpdate(principal);
+        requireCurrentOwnerPassword(principal, owner, currentPassword);
+        if (owner.getPendingPayment() != null || owner.getPendingRefund() != null) {
+            throw new BusinessException(ErrorCode.BILLING_OPERATION_IN_PROGRESS);
+        }
+        if (entitlementAccess.hasUnexpiredEntitlement(owner.getId())) {
+            throw new BusinessException(ErrorCode.OWNER_WITHDRAWAL_ENTITLEMENT);
+        }
+        if (!confirmStores && !entities.createQuery("""
+                SELECT s.id FROM Store s WHERE s.owner.id = :ownerId
+                """, Long.class).setParameter("ownerId", owner.getId()).setMaxResults(1).getResultList().isEmpty()) {
+            throw new BusinessException(ErrorCode.OWNER_WITHDRAWAL_STORE_CONFIRMATION);
+        }
+        LocalDateTime withdrawnAt = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        entities.persist(new OwnerWithdrawal(owner, withdrawnAt));
+        entities.flush();
+        // JOINED 상위 행은 업무 이력의 FK이므로 활성 계정 테이블에서만 제거한다.
+        entities.createNativeQuery("DELETE FROM owner WHERE id = :ownerId")
+                .setParameter("ownerId", owner.getId()).executeUpdate();
+        entities.clear();
+    }
+
+    private void requireCurrentOwnerPassword(AccountPrincipal principal, Owner owner, String currentPassword) {
+        if (!canChangePassword(owner)) throw new BusinessException(ErrorCode.ACCESS_DENIED);
+        if (!sessions.matchesOwnerVersion(principal, owner.getAuthVersion())) {
+            throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+        }
+        if (exceedsPasswordLimit(currentPassword) || !passwords.matches(currentPassword, owner.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.CURRENT_PASSWORD_INVALID);
+        }
     }
 
     private Owner ownerForUpdate(AccountPrincipal principal) {
@@ -162,7 +198,8 @@ public class AccountService {
     }
 
     private CurrentAccount ownerContext(long ownerId) {
-        Owner owner = owners.findById(ownerId).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED));
+        Owner owner = owners.findById(ownerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED));
         List<Long> storeIds = entities.createQuery("""
                 SELECT s.id FROM Store s WHERE s.owner.id = :ownerId ORDER BY s.id
                 """, Long.class).setParameter("ownerId", ownerId).getResultList();
@@ -180,7 +217,8 @@ public class AccountService {
     }
 
     private CurrentAccount staffContext(long staffId) {
-        Staff member = staff.findById(staffId).filter(item -> item.getDeletedAt() == null)
+        Staff member = staff.findById(staffId)
+                .filter(item -> item.getDeletedAt() == null && owners.existsById(item.getOwner().getId()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED));
         StaffAssignment assignment = entities.createQuery("""
                 SELECT a FROM StaffAssignment a JOIN FETCH a.store

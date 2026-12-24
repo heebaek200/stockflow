@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.board;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 import static org.assertj.core.api.Assertions.*;
 import com.stockflow.stockflow._core.config.CommonSchema;
 import java.sql.*;
@@ -41,6 +43,7 @@ class OwnerBoardSchemaIntegrationTest {
             String database = "stockflow_board_test_" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
             try (Connection connection = DriverManager.getConnection(System.getenv("SCHEMA_TEST_DB_URL"),
                     System.getenv("SCHEMA_TEST_DB_USERNAME"), System.getenv("SCHEMA_TEST_DB_PASSWORD"))) {
+                String originalCatalog = connection.getCatalog();
                 JdbcTemplate jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
                 assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).startsWith("8.4.");
                 jdbc.execute("CREATE DATABASE " + database + " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
@@ -49,7 +52,7 @@ class OwnerBoardSchemaIntegrationTest {
                     String schema = new ClassPathResource("db/schema.sql").getContentAsString(StandardCharsets.UTF_8);
                     if (legacy) schema = schema.substring(0, schema.indexOf("CREATE TABLE owner_post ("));
                     ScriptUtils.executeSqlScript(connection, new ByteArrayResource(schema.getBytes(StandardCharsets.UTF_8)));
-                    jdbc.update("INSERT INTO owner(email, signup_method, password_hash, display_name, created_at, updated_at) VALUES ('schema@example.test','EMAIL','hash','스키마 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+                    jdbc.update("INSERT INTO owner(id, email, signup_method, password_hash, display_name, created_at, updated_at) VALUES (?, 'schema@example.test','EMAIL','hash','스키마 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", OwnerFixture.nextId(jdbc));
                     if (legacy) {
                         ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V007__owner_board.sql"));
                         jdbc.update("""
@@ -91,7 +94,9 @@ class OwnerBoardSchemaIntegrationTest {
                     assertThatThrownBy(() -> jdbc.update(comment, 999, 1)).isInstanceOf(DataIntegrityViolationException.class);
                     assertThatThrownBy(() -> jdbc.update(comment, 1, 999)).isInstanceOf(DataIntegrityViolationException.class);
                     assertThatThrownBy(() -> jdbc.update("DELETE FROM owner_post WHERE id=1")).isInstanceOf(DataIntegrityViolationException.class);
-                    assertThatThrownBy(() -> jdbc.update("DELETE FROM owner WHERE id=1")).isInstanceOf(DataIntegrityViolationException.class);
+                    String recordOwnerTable = legacy ? "owner" : "owner_identity";
+                    assertThatThrownBy(() -> jdbc.update("DELETE FROM " + recordOwnerTable + " WHERE id=1"))
+                            .isInstanceOf(DataIntegrityViolationException.class);
                     assertThat(jdbc.queryForList("""
                         SELECT CONCAT(index_name, ':', GROUP_CONCAT(column_name ORDER BY seq_in_index))
                         FROM information_schema.statistics
@@ -108,7 +113,7 @@ class OwnerBoardSchemaIntegrationTest {
                         AND datetime_precision = 6
                         """, Long.class)).isEqualTo(6);
                 } finally {
-                    connection.setCatalog("stockflow_schema_test");
+                    connection.setCatalog(originalCatalog);
                     jdbc.execute("DROP DATABASE " + database);
                 }
             }

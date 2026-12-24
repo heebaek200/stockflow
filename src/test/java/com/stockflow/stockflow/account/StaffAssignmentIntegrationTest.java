@@ -301,7 +301,7 @@ class StaffAssignmentIntegrationTest {
 
     private long owner() {
         String email = UUID.randomUUID() + "@example.test", order = UUID.randomUUID().toString();
-        jdbc.update("INSERT INTO owner(email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?,'EMAIL','unused-test-password','배정 검증 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", email);
+        jdbc.update("INSERT INTO owner(id, email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?, ?,'EMAIL','unused-test-password','배정 검증 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", OwnerFixture.nextId(jdbc), email);
         long owner = jdbc.queryForObject("SELECT id FROM owner WHERE email=?", Long.class, email);
         jdbc.update("INSERT INTO payment(owner_id,provider_code,request_key,merchant_order_id,amount,status,requested_at,approved_at) VALUES (?,'KAKAOPAY',?,?,9900,'APPROVED',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", owner, order, order);
         long payment = jdbc.queryForObject("SELECT id FROM payment WHERE merchant_order_id=?", Long.class, order);

@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.recommendation.service;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.stockflow.stockflow.inventory.entity.StockBalance;
@@ -104,9 +106,9 @@ class RecommendationObservationsIntegrationTest {
         String token = UUID.randomUUID().toString();
         String email = token + "@example.test";
         jdbc.update("""
-            INSERT INTO owner(email, signup_method, password_hash, display_name, created_at, updated_at)
-            VALUES (?, 'EMAIL', 'test-hash', '추천 테스트 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-            """, email);
+            INSERT INTO owner(id, email, signup_method, password_hash, display_name, created_at, updated_at)
+            VALUES (?, ?, 'EMAIL', 'test-hash', '추천 테스트 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+            """, OwnerFixture.nextId(jdbc), email);
         long ownerId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
         jdbc.update("""
             INSERT INTO store(owner_id, name, created_at, updated_at)

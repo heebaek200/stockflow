@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.ordering;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import com.stockflow.stockflow.account.security.*;
@@ -44,7 +46,7 @@ class PurchaseReviewIntegrationTest {
     @BeforeEach
     void fixture() {
         String key = UUID.randomUUID().toString();
-        jdbc.update("INSERT INTO owner(email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?,'EMAIL','x','리뷰',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",key+"@example.test");
+        jdbc.update("INSERT INTO owner(id, email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?, ?,'EMAIL','x','리뷰',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", OwnerFixture.nextId(jdbc),key+"@example.test");
         owner=jdbc.queryForObject("SELECT id FROM owner WHERE email=?",Long.class,key+"@example.test");
         jdbc.update("INSERT INTO store(owner_id,name,created_at,updated_at) VALUES (?,'리뷰점포',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",owner);
         store=jdbc.queryForObject("SELECT id FROM store WHERE owner_id=?",Long.class,owner);

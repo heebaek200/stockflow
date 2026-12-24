@@ -197,7 +197,7 @@ class StoreAuthorizationIntegrationTest {
 
     private Fixture fixture() {
         String name = UUID.randomUUID().toString();
-        jdbc.update("INSERT INTO owner(email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?,'EMAIL','unused','검증 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", name + "@example.test");
+        jdbc.update("INSERT INTO owner(id, email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?, ?,'EMAIL','unused','검증 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", OwnerFixture.nextId(jdbc), name + "@example.test");
         long owner = jdbc.queryForObject("SELECT id FROM owner WHERE email=?", Long.class, name + "@example.test");
         jdbc.update("INSERT INTO store(owner_id,name,created_at,updated_at) VALUES (?,'검증 점포',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", owner);
         long store = jdbc.queryForObject("SELECT id FROM store WHERE owner_id=?", Long.class, owner);

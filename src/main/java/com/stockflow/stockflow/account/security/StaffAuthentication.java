@@ -18,7 +18,9 @@ public class StaffAuthentication {
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public Long currentVersion(long id) {
         List<Long> versions = entities.createQuery("""
-                SELECT s.authVersion FROM Staff s WHERE s.id = :id AND s.deletedAt IS NULL
+                SELECT s.authVersion FROM Staff s
+                WHERE s.id = :id AND s.deletedAt IS NULL
+                AND EXISTS (SELECT o.id FROM Owner o WHERE o.id = s.owner.id)
                 """, Long.class).setParameter("id", id).getResultList();
         return versions.isEmpty() ? null : versions.getFirst();
     }

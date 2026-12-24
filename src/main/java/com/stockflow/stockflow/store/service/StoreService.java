@@ -40,9 +40,9 @@ public class StoreService {
     @Transactional
     public Store create(AccountPrincipal principal, StoreRequest request) {
         long ownerId = ownedStores.requireOwner(principal);
+        Owner owner = ownerRepository.findLockedById(ownerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED));
         entitlementAccess.requireInitialSetupAccess(ownerId);
-        Owner owner = ownerRepository.findById(ownerId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         Store store = Store.create(owner, request.name(), request.areaCode(), request.salesBand(), request.sizeBand());
         Store saved = storeRepository.save(store);
         completeStep(saved, OnboardingStepCode.STORE_REGISTRATION);

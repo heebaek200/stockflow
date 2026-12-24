@@ -16,6 +16,8 @@ public enum ErrorCode {
     INVALID_CREDENTIALS(401, "로그인 정보를 확인해 주세요."),
     STAFF_LOGIN_ID_DUPLICATE(409, "이미 사용 중인 점원 로그인 ID입니다."),
     CURRENT_PASSWORD_INVALID(400, "현재 비밀번호를 확인해 주세요."),
+    OWNER_WITHDRAWAL_ENTITLEMENT(409, "만료되지 않은 이용권이 있어 탈퇴할 수 없습니다."),
+    OWNER_WITHDRAWAL_STORE_CONFIRMATION(409, "운영 중인 점포가 남아 있습니다. 그래도 계정을 삭제하시겠습니까?"),
     INITIAL_STOCK_ALREADY_STARTED(409, "이미 재고 기록이 있습니다. 실사로 수량을 확인해 주세요."),
     INSUFFICIENT_STOCK(409, "현재고가 부족합니다."),
     STOCKTAKE_STALE(409, "실사 중 재고가 변경되었습니다. 수량을 다시 확인해 주세요."),

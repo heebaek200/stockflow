@@ -46,7 +46,7 @@ class StoreServiceTests {
     @Test
     void createsStoreForOwnerBeforeFirstEntitlement() {
         Owner owner = Owner.directSignup("first-store@example.test", "점주", "hash");
-        when(owners.findById(OWNER_ID)).thenReturn(Optional.of(owner));
+        when(owners.findLockedById(OWNER_ID)).thenReturn(Optional.of(owner));
         when(stores.save(any(Store.class))).thenAnswer(invocation -> {
             Store store = invocation.getArgument(0);
             ReflectionTestUtils.setField(store, "id", 100L);
@@ -67,6 +67,8 @@ class StoreServiceTests {
     @Test
     void rejectsOwnerWithExpiredEntitlements() {
         givenExpiredEntitlement();
+        when(owners.findLockedById(OWNER_ID)).thenReturn(Optional.of(
+                Owner.directSignup("expired-owner@example.test", "점주", "hash")));
 
         assertThatThrownBy(() -> service.create(new AccountPrincipal(OWNER_ID, AccountRole.OWNER, "session"),
                 new StoreRequest("새 매장", null, null, null)))
@@ -147,7 +149,7 @@ class StoreServiceTests {
         long storeId = 70L;
         Store existing = store("기존 이름");
         ReflectionTestUtils.setField(existing, "id", storeId);
-        Owner ownerBefore = existing.getOwner();
+        var ownerBefore = existing.getOwner();
         LocalTime alertTimeBefore = existing.getStockAlertTime();
         Boolean headerAlertBefore = existing.getStockHeaderEnabled();
         Boolean emailAlertBefore = existing.getStockEmailEnabled();

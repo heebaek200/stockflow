@@ -8,6 +8,7 @@ import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { AccountSummary } from './AccountSummary.jsx'
+import { OwnerWithdrawalForm } from './OwnerWithdrawalForm.jsx'
 
 /** 인증이 필요한 계정 조회의 로딩·실패·성공 상태를 화면에 표시한다. */
 export function AccountPage({ account }) {
@@ -25,6 +26,7 @@ export function AccountPage({ account }) {
       <FormError error={logout.error} />
       {account && <AccountSummary account={account} pending={logout.pending} onLogout={endSession} />}
       {account?.role === 'OWNER' && <DisplayNameForm displayName={account.displayName} />}
+      {account?.role === 'OWNER' && account.ownerContext?.canChangePassword && <OwnerWithdrawalForm />}
     </section>
   )
 }

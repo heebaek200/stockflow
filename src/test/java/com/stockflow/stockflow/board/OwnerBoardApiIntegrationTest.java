@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.board;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -417,7 +419,7 @@ class OwnerBoardApiIntegrationTest {
     }
     private long owner(String name) {
         String email = UUID.randomUUID() + "@example.test";
-        jdbc.update("INSERT INTO owner(email, signup_method, password_hash, display_name, created_at, updated_at) VALUES (?, 'EMAIL', 'hash', ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))", email, name);
+        jdbc.update("INSERT INTO owner(id, email, signup_method, password_hash, display_name, created_at, updated_at) VALUES (?, ?, 'EMAIL', 'hash', ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))", OwnerFixture.nextId(jdbc), email, name);
         long id = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
         owners.add(id); return id;
     }

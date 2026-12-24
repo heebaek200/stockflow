@@ -188,6 +188,25 @@ export function createAuthMock(now = Date.now) {
       if (!owner) return failure('ACCESS_DENIED')
       return path.endsWith('/display-name') ? changeDisplayName(owner, body) : changePassword(owner, body)
     }
+    if (method === 'POST' && path === `${ownerPath}/me/withdrawal`) {
+      const session = accessSession(headers)
+      if (!session) return failure('UNAUTHENTICATED')
+      const owner = [...owners].find(([, candidate]) => candidate.account === session.account)
+      if (!owner) return failure('ACCESS_DENIED')
+      if (typeof body.currentPassword !== 'string' || !body.currentPassword.trim() || body.currentPassword.length > 72) {
+        return validationFailure('currentPassword', 'INVALID_VALUE', '현재 비밀번호를 입력해 주세요.')
+      }
+      if (owner[1].hash !== digest(body.currentPassword)) return failure('CURRENT_PASSWORD_INVALID')
+      if (session.account.entitlementActive) return failure('OWNER_WITHDRAWAL_ENTITLEMENT')
+      if (session.account.ownerContext.activeStoreIds.length && body.confirmStores !== true) {
+        return failure('OWNER_WITHDRAWAL_STORE_CONFIRMATION')
+      }
+      owners.delete(owner[0])
+      for (const active of sessions) {
+        if (active.account === session.account) sessions.delete(active)
+      }
+      return new Response(null, { status: 204, headers: { 'Set-Cookie': cookie('', 0) } })
+    }
     if (method === 'POST' && path === '/api/auth/refresh') {
       const session = cookieSession(headers)
       return session ? issueToken(session) : failure('UNAUTHENTICATED')

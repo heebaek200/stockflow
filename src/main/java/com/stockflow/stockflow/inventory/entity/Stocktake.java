@@ -1,6 +1,7 @@
 package com.stockflow.stockflow.inventory.entity;
 
 import com.stockflow.stockflow.account.entity.Owner;
+import com.stockflow.stockflow.account.entity.OwnerIdentity;
 import com.stockflow.stockflow.account.entity.Staff;
 import com.stockflow.stockflow.account.enums.ActorType;
 import jakarta.persistence.Column;
@@ -53,7 +54,7 @@ public class Stocktake {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "actor_owner_id")
-    private Owner actorOwner;
+    private OwnerIdentity actorOwner;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "actor_staff_id")

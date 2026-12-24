@@ -29,6 +29,12 @@ public class EntitlementAccessService {
         return state(ownerId) == EntitlementState.ACTIVE;
     }
 
+    /** 탈퇴 전에 환불되지 않은 미만료 이용권을 확인한다. */
+    @Transactional(readOnly = true)
+    public boolean hasUnexpiredEntitlement(long ownerId) {
+        return entitlements.hasUnexpiredEntitlement(ownerId);
+    }
+
     /** 유효한 이용권이 필요한 기능에서 공통으로 호출 */
     @Transactional(readOnly = true)
     public void requireActiveEntitlement(long ownerId) {

@@ -183,12 +183,12 @@ public class HandoverBoardService {
         return p.role() == AccountRole.STAFF ? staff.getReferenceById(p.accountId()) : null;
     }
 
-    private static boolean mine(AccountPrincipal p, Owner owner, Staff staff) {
+    private static boolean mine(AccountPrincipal p, OwnerIdentity owner, Staff staff) {
         return owner != null ? p.role() == AccountRole.OWNER && p.accountId() == owner.getId()
                 : p.role() == AccountRole.STAFF && p.accountId() == staff.getId();
     }
 
-    private static void own(AccountPrincipal p, Owner owner, Staff staff) {
+    private static void own(AccountPrincipal p, OwnerIdentity owner, Staff staff) {
         if (!mine(p, owner, staff)) throw new BusinessException(ErrorCode.ACCESS_DENIED);
     }
 
@@ -198,16 +198,16 @@ public class HandoverBoardService {
     }
 
     /** 삭제 권한을 확인하고 점주가 실행한 경우에만 해당 점주 참조를 반환한다. */
-    private Owner deleteActor(AccountPrincipal p, Owner owner, Staff staff) {
+    private Owner deleteActor(AccountPrincipal p, OwnerIdentity owner, Staff staff) {
         if (!canDelete(p, mine(p, owner, staff))) throw new BusinessException(ErrorCode.ACCESS_DENIED);
         return owner(p);
     }
 
-    private static AccountRole role(Owner owner) {
+    private static AccountRole role(OwnerIdentity owner) {
         return owner != null ? AccountRole.OWNER : AccountRole.STAFF;
     }
 
-    private static String name(Owner owner, Staff staff) {
+    private static String name(OwnerIdentity owner, Staff staff) {
         return owner != null ? owner.getDisplayName() : staff.getDeletedAt() != null ? "삭제된 점원" : staff.getDisplayName();
     }
 

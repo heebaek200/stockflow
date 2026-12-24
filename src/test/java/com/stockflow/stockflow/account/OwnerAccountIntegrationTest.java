@@ -17,6 +17,8 @@ import com.stockflow.stockflow.account.security.AccessTokens;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.account.security.LoginSessions;
 import com.stockflow.stockflow.account.security.RefreshCookies;
+import com.stockflow.stockflow.account.service.EmailVerification;
+import com.stockflow.stockflow.account.service.TestMailbox;
 import jakarta.servlet.http.Cookie;
 import java.util.Map;
 import java.util.UUID;
@@ -27,6 +29,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -52,6 +55,9 @@ class OwnerAccountIntegrationTest {
     @Autowired LoginSessions sessions;
     @Autowired AccessTokens tokens;
     @Autowired AuthSettings settings;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired EmailVerification verification;
+    @Autowired TestMailbox mailbox;
 
     @Test
     void savesDisplayNameForEmailAndSocialOwnersAndKeepsItAfterRejectedSave() throws Exception {
@@ -139,6 +145,111 @@ class OwnerAccountIntegrationTest {
         String staffAccess = bearer(sessions.startStaff(member.getId(), member.getAuthVersion()));
         change(PASSWORD, staffAccess, body).andExpect(status().isForbidden());
         change(DISPLAY_NAME, staffAccess, Map.of("displayName", "변경 시도")).andExpect(status().isForbidden());
+        withdraw(socialAccess, password, false).andExpect(status().isForbidden());
+        withdraw(staffAccess, password, false).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void requiresPasswordAndStoreConfirmationThenClosesAllSessionsAndAllowsIndependentSignup() throws Exception {
+        String email = email();
+        String password = UUID.randomUUID().toString();
+        long ownerId = directOwner(email, password).getId();
+        var browser = login(email, password).andExpect(status().isOk()).andReturn().getResponse();
+        var otherBrowser = login(email, password).andExpect(status().isOk()).andReturn().getResponse();
+        String access = readAccess(browser);
+        String withdrawnDisplayName = "탈퇴 전 바꾼 닉네임";
+        change(DISPLAY_NAME, access, Map.of("displayName", withdrawnDisplayName)).andExpect(status().isOk());
+        jdbc.update("""
+                INSERT INTO store (owner_id, name, created_at, updated_at)
+                VALUES (?, '탈퇴 점포', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, ownerId);
+        jdbc.update("""
+                INSERT INTO owner_post (owner_id, category, title, content, created_at, updated_at)
+                VALUES (?, 'FREE', '보존할 업무 이력', '기존 게시글', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, ownerId);
+        long postId = jdbc.queryForObject("SELECT id FROM owner_post WHERE owner_id = ?", Long.class, ownerId);
+        Staff member = staff.saveAndFlush(Staff.create(owners.getReferenceById(ownerId), UUID.randomUUID().toString(),
+                "점원", passwords.encode(password)));
+        LoginSessions.Login staffSession = sessions.startStaff(member.getId(), member.getAuthVersion());
+
+        withdraw(access, UUID.randomUUID().toString(), false).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CURRENT_PASSWORD_INVALID"));
+        withdraw(access, password, false).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OWNER_WITHDRAWAL_STORE_CONFIRMATION"));
+        mvc.perform(get(ME).header(HttpHeaders.AUTHORIZATION, access)).andExpect(status().isOk());
+        assertThat(owners.findById(ownerId)).isPresent();
+
+        var response = withdraw(access, password, true).andExpect(status().isNoContent()).andReturn().getResponse();
+        assertThat(requireCookie(response).getMaxAge()).isZero();
+        for (var previous : new MockHttpServletResponse[]{browser, otherBrowser}) {
+            mvc.perform(get(ME).header(HttpHeaders.AUTHORIZATION, readAccess(previous))).andExpect(status().isUnauthorized());
+            refresh(requireCookie(previous)).andExpect(status().isUnauthorized());
+        }
+        mvc.perform(get(ME).header(HttpHeaders.AUTHORIZATION, bearer(staffSession))).andExpect(status().isUnauthorized());
+        refresh(new Cookie(RefreshCookies.NAME, staffSession.refreshCookie())).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/staff/login").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+                Map.of("loginId", member.getLoginId(), "password", password)))).andExpect(status().isUnauthorized());
+        login(email, password).andExpect(status().isUnauthorized());
+        assertThat(owners.findById(ownerId)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM owner_identity WHERE id = ?", Integer.class, ownerId))
+                .isEqualTo(1);
+        var withdrawal = jdbc.queryForMap("SELECT * FROM owner_withdrawal WHERE owner_id = ?", ownerId);
+        assertThat(withdrawal).containsOnlyKeys("owner_id", "email", "display_name", "signup_method", "withdrawn_at")
+                .containsEntry("email", email)
+                .containsEntry("display_name", withdrawnDisplayName)
+                .containsEntry("signup_method", "EMAIL")
+                .doesNotContainEntry("withdrawn_at", null);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM store WHERE owner_id = ?", Integer.class, ownerId)).isEqualTo(1);
+
+        String proof = verification.confirm(verification.send(email), mailbox.takeCode(email).orElseThrow());
+        mvc.perform(post("/api/auth/owners/signup").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+                Map.of("email", email, "password", password, "displayName", "새 점주", "verificationToken", proof))))
+                .andExpect(status().isCreated());
+        long newOwnerId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
+        assertThat(newOwnerId).isNotEqualTo(ownerId);
+        assertThat(jdbc.queryForMap("SELECT * FROM owner_withdrawal WHERE owner_id = ?", ownerId)).isEqualTo(withdrawal);
+        String newAccess = loginAccess(email, password);
+        mvc.perform(get(ME).header(HttpHeaders.AUTHORIZATION, newAccess)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accountId").value(Math.toIntExact(newOwnerId)))
+                .andExpect(jsonPath("$.data.displayName").value("새 점주"))
+                .andExpect(jsonPath("$.data.ownerContext.activeStoreIds").isEmpty());
+        mvc.perform(get("/api/owner-posts/{id}", postId).header(HttpHeaders.AUTHORIZATION, newAccess))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.title").value("보존할 업무 이력"))
+                .andExpect(jsonPath("$.data.authorName").value("탈퇴한 점주"))
+                .andExpect(jsonPath("$.data.mine").value(false));
+        for (var previous : new MockHttpServletResponse[]{browser, otherBrowser}) {
+            mvc.perform(get(ME).header(HttpHeaders.AUTHORIZATION, readAccess(previous))).andExpect(status().isUnauthorized());
+            refresh(requireCookie(previous)).andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test
+    void blocksWithdrawalWithUnexpiredEntitlementEvenBeforeItsStartAndAllowsAfterExpiry() throws Exception {
+        String email = email();
+        String password = UUID.randomUUID().toString();
+        long ownerId = directOwner(email, password).getId();
+        String order = UUID.randomUUID().toString();
+        jdbc.update("""
+                INSERT INTO payment (owner_id, provider_code, request_key, merchant_order_id, provider_payment_id,
+                    amount, status, requested_at, approved_at)
+                VALUES (?, 'KAKAOPAY', ?, ?, ?, 9900, 'APPROVED', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, ownerId, order, order, order);
+        jdbc.update("""
+                INSERT INTO entitlement (owner_id, payment_id, acquired_at, starts_at, expires_at)
+                SELECT owner_id, id, approved_at, approved_at + INTERVAL 1 DAY, approved_at + INTERVAL 31 DAY
+                FROM payment WHERE merchant_order_id = ?
+                """, order);
+        String access = loginAccess(email, password);
+        withdraw(access, password, true).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OWNER_WITHDRAWAL_ENTITLEMENT"));
+        jdbc.update("""
+                UPDATE entitlement SET acquired_at = UTC_TIMESTAMP(6) - INTERVAL 32 DAY,
+                    starts_at = UTC_TIMESTAMP(6) - INTERVAL 31 DAY, expires_at = UTC_TIMESTAMP(6) - INTERVAL 1 DAY
+                WHERE owner_id = ?
+                """, ownerId);
+        withdraw(access, password, false).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM entitlement WHERE owner_id = ?", Integer.class, ownerId))
+                .isEqualTo(1);
     }
 
     @Test
@@ -175,6 +286,12 @@ class OwnerAccountIntegrationTest {
     private ResultActions login(String email, String password) throws Exception {
         return mvc.perform(post("/api/auth/owners/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("email", email, "password", password))));
+    }
+
+    private ResultActions withdraw(String access, String password, boolean confirmStores) throws Exception {
+        return mvc.perform(post("/api/auth/owners/me/withdrawal").header(HttpHeaders.AUTHORIZATION, access)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+                        Map.of("currentPassword", password, "confirmStores", confirmStores))));
     }
 
     private String loginAccess(String email, String password) throws Exception {

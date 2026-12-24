@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.notification;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.account.security.AccessTokens;
 import com.stockflow.stockflow.account.security.AccountRole;
@@ -351,9 +353,9 @@ class NotificationApiIntegrationTest {
     private long createOwner() {
         String email = UUID.randomUUID() + "@example.test";
         jdbc.update("""
-                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
-                VALUES (?, 'EMAIL', 'test-hash', '알림 테스트 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-                """, email);
+                INSERT INTO owner (id, email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, ?, 'EMAIL', 'test-hash', '알림 테스트 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, OwnerFixture.nextId(jdbc), email);
         long ownerId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
         owners.add(ownerId);
         return ownerId;

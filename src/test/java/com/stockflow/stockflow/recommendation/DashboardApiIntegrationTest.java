@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.recommendation;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -58,7 +60,7 @@ class DashboardApiIntegrationTest {
     void setup() {
         clock.now.set(Instant.parse("2026-11-30T14:59:59Z"));
         String email=UUID.randomUUID()+"@example.test";
-        jdbc.update("INSERT INTO owner(email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?,'EMAIL','x','통계 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",email);
+        jdbc.update("INSERT INTO owner(id, email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?, ?,'EMAIL','x','통계 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", OwnerFixture.nextId(jdbc),email);
         owner=jdbc.queryForObject("SELECT id FROM owner WHERE email=?",Long.class,email);
         store=createStore(); otherStore=createStore();
         item=createItem(store,"판매품목","EA"); grams=createItem(store,"중량품목","G"); millilitres=createItem(store,"용량품목","ML");
@@ -199,9 +201,9 @@ class DashboardApiIntegrationTest {
         mvc.perform(get(path(store)).header("Authorization",auth(principal))).andExpect(status().isOk());
         String outsiderEmail = UUID.randomUUID() + "@example.test";
         jdbc.update("""
-                INSERT INTO owner (email, signup_method, display_name, created_at, updated_at)
-                VALUES (?, 'GOOGLE', '다른 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-                """, outsiderEmail);
+                INSERT INTO owner (id, email, signup_method, display_name, created_at, updated_at)
+                VALUES (?, ?, 'GOOGLE', '다른 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, OwnerFixture.nextId(jdbc), outsiderEmail);
         long outsiderId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, outsiderEmail);
         AccountPrincipal outsider = sessions.start(outsiderId, AccountRole.OWNER).principal();
         mvc.perform(get(path(store)).header("Authorization",auth(outsider))).andExpect(status().isNotFound());

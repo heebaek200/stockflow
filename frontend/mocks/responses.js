@@ -6,6 +6,8 @@ const publicErrors = {
   OWNER_EMAIL_DUPLICATE: [409, '이미 직접 가입한 이메일입니다.'],
   INVALID_CREDENTIALS: [401, '로그인 정보를 확인해 주세요.'],
   CURRENT_PASSWORD_INVALID: [400, '현재 비밀번호를 확인해 주세요.'],
+  OWNER_WITHDRAWAL_ENTITLEMENT: [409, '만료되지 않은 이용권이 있어 탈퇴할 수 없습니다.'],
+  OWNER_WITHDRAWAL_STORE_CONFIRMATION: [409, '운영 중인 점포가 남아 있습니다. 그래도 계정을 삭제하시겠습니까?'],
   UNAUTHENTICATED: [401, '로그인이 필요합니다.'],
   ACCESS_DENIED: [403, '접근 권한이 없습니다.'],
   RESOURCE_NOT_FOUND: [404, '요청한 대상을 찾을 수 없습니다.'],

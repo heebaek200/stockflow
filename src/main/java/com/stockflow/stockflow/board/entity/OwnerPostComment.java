@@ -1,6 +1,7 @@
 package com.stockflow.stockflow.board.entity;
 
 import com.stockflow.stockflow.account.entity.Owner;
+import com.stockflow.stockflow.account.entity.OwnerIdentity;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import lombok.*;
@@ -14,7 +15,7 @@ public class OwnerPostComment {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "owner_id", nullable = false)
-    private Owner owner;
+    private OwnerIdentity owner;
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "owner_post_id", nullable = false)
     private OwnerPost post;
     @Column(nullable = false, length = 500)

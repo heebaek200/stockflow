@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.board;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 
 import static org.assertj.core.api.Assertions.*;
 import com.stockflow.stockflow._core.config.CommonSchema;
@@ -53,7 +55,7 @@ class HandoverBoardSchemaIntegrationTest {
                             jdbc.update("INSERT INTO common_schema_history VALUES(?,?,?,UTC_TIMESTAMP(6))",entry.getKey(),file,entry.getValue());
                         }
                     }
-                    jdbc.update("INSERT INTO owner(email,signup_method,password_hash,display_name,created_at,updated_at) VALUES('schema177@example.test','EMAIL','hash','스키마 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+                    jdbc.update("INSERT INTO owner(id, email,signup_method,password_hash,display_name,created_at,updated_at) VALUES(?, 'schema177@example.test','EMAIL','hash','스키마 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", OwnerFixture.nextId(jdbc));
                     jdbc.update("INSERT INTO store(owner_id,name,created_at,updated_at) VALUES(1,'점포',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
                     jdbc.update("INSERT INTO staff(owner_id,login_id,password_hash,display_name,created_at,updated_at) VALUES(1,'schema177','hash','스키마 점원',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
                     if (legacy) {

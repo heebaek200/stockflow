@@ -1,6 +1,7 @@
 package com.stockflow.stockflow.notification.entity;
 
 import com.stockflow.stockflow.account.entity.Owner;
+import com.stockflow.stockflow.account.entity.OwnerIdentity;
 import com.stockflow.stockflow.inventory.entity.Item;
 import com.stockflow.stockflow.notification.enums.NotificationType;
 import com.stockflow.stockflow.store.entity.Store;
@@ -40,7 +41,7 @@ public class Notification {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "owner_id", nullable = false)
-    private Owner owner;
+    private OwnerIdentity owner;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "store_id")

@@ -1,6 +1,7 @@
 package com.stockflow.stockflow.ordering.entity;
 
 import com.stockflow.stockflow.account.entity.Owner;
+import com.stockflow.stockflow.account.entity.OwnerIdentity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -36,7 +37,7 @@ public class Supplier {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "owner_id", nullable = false)
-    private Owner owner;
+    private OwnerIdentity owner;
 
     @Column(name = "name", nullable = false, length = 150)
     private String name;

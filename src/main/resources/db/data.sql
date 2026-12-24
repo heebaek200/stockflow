@@ -162,6 +162,9 @@ seed: BEGIN
      CROSS JOIN sample_day s
      GROUP BY p.n, p.sales, p.size_name, r.n, r.item_key, r.unit;
 
+    INSERT INTO owner_identity (id)
+    SELECT owner_id FROM sf88_account;
+
     INSERT INTO owner (id, email, signup_method, password_hash, display_name, created_at, updated_at)
     SELECT a.owner_id, a.email, 'EMAIL', a.owner_hash
          , ELT(a.owner_id - 880000, '나루', '여울', '노을', '오후', '모래', '새봄', '전포')

@@ -3,6 +3,7 @@ package com.stockflow.stockflow.billing.entity;
 import com.stockflow.stockflow._core.error.BusinessException;
 import com.stockflow.stockflow._core.error.ErrorCode;
 import com.stockflow.stockflow.account.entity.Owner;
+import com.stockflow.stockflow.account.entity.OwnerIdentity;
 import com.stockflow.stockflow.billing.enums.PaymentFailureCode;
 import com.stockflow.stockflow.billing.enums.PaymentProvider;
 import com.stockflow.stockflow.billing.enums.PaymentStatus;
@@ -49,7 +50,7 @@ public class Payment {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "owner_id", nullable = false)
-    private Owner owner;
+    private OwnerIdentity owner;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)

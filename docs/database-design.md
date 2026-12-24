@@ -4,13 +4,13 @@
 
 | 도메인 | 테이블 수 |
 |---|---:|
-| 계정·점포 | 8 |
+| 계정·점포 | 10 |
 | 품목·재고·발주 | 11 |
 | 추천·분석 | 5 |
 | 결제·이용권·알림 | 6 |
 | 점주 게시판 | 2 |
 | 점포별 인수인계 게시판 | 2 |
-| **합계** | **34** |
+| **합계** | **36** |
 
 <a id="db-환경과-스키마-관리"></a>
 
@@ -93,14 +93,16 @@
 
 ```mermaid
 erDiagram
-    owner ||--o{ staff : creates
+    owner_identity ||--o{ staff : creates
     owner ||--o| owner_social_identity : authenticates
-    owner ||--o{ store : owns
-    owner ||--o{ owner_post : writes
-    owner ||--o{ owner_post_comment : writes
+    owner_identity ||--o| owner : active_account
+    owner_identity ||--o| owner_withdrawal : archives
+    owner_identity ||--o{ store : owns
+    owner_identity ||--o{ owner_post : writes
+    owner_identity ||--o{ owner_post_comment : writes
     owner_post ||--o{ owner_post_comment : receives
     store ||--o{ handover_post : has
-    owner o|--o{ handover_post : writes
+    owner_identity o|--o{ handover_post : writes
     owner o|--o{ handover_post : deletes
     staff o|--o{ handover_post : writes
     handover_post ||--o{ handover_post_comment : receives
@@ -113,7 +115,7 @@ erDiagram
     store ||--o{ store_onboarding_step : configures
     store ||--o{ store_usage_day : closes
     store ||--o{ item : owns
-    owner ||--o{ supplier : manages
+    owner_identity ||--o{ supplier : manages
     store ||--o{ purchase_order : records
     supplier ||--o{ purchase_order : supplies
     purchase_order ||--|{ purchase_order_line : contains
@@ -131,13 +133,13 @@ erDiagram
     store ||--o{ store_season : defines
     item ||--o{ recommendation_snapshot : records
     item ||--o| turnover_setting : defines
-    owner ||--o{ payment : makes
+    owner_identity ||--o{ payment : makes
     payment_provider_code ||--o{ payment : classifies
     owner o|--o| payment : processing_approval
     owner o|--o| refund : processing_refund
     payment ||--o| entitlement : grants
     payment ||--o{ refund : may_refund
-    owner ||--o{ notification : receives
+    owner_identity ||--o{ notification : receives
     store o|--o{ notification : concerns
     item o|--o{ notification : concerns
     notification ||--o| email_delivery : dispatches
@@ -150,11 +152,15 @@ erDiagram
 - 작업자 유형은 `OWNER`, `STAFF`, `SYSTEM`이다. 점주·점원은 자기 유형의 FK만 채우며 시스템은 두 FK를 비운다.
 - 테이블별 복합 제약은 각 표 아래에, 저장 enum은 [상태 코드](#상태-코드)에 정의한다.
 
-### `owner` · 점주
+### `owner_identity` · 점주 ID
+
+`id BIGINT`는 AUTO_INCREMENT 기본 키다. 점포·점원·결제·업무 이력이 이 ID를 참조한다. 탈퇴 후에도 ID는 유지되며 같은 이메일로 재가입하면 별도로 발급한다.
+
+### `owner` · 활성 점주 계정
 
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
-| `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
+| `id` | 식별자 | `BIGINT` | 불가 | — | PK · FK `owner_identity.id` |
 | `email` | 이메일 | `VARCHAR(254)` | 불가 | — | — |
 | `signup_method` | 가입 방식 | `VARCHAR(32)` | 불가 | — | — |
 | `local_email` | 직접 가입 이메일 | `VARCHAR(254)` | 허용 | — | UQ · 생성 컬럼 |
@@ -167,6 +173,10 @@ erDiagram
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
 
 `local_email`은 직접 가입일 때 `LOWER(TRIM(email))`, 나머지는 `NULL`을 생성한다. `password_hash`는 직접 가입만 필수다. 비밀번호를 변경할 때 `auth_version`을 같은 트랜잭션에서 증가시켜 이전 버전의 세션을 무효화한다. 처리 중 참조는 이 점주 소유 건만 허용하며 둘 중 하나만 설정한다. 갱신은 [결제 처리 트랜잭션](#결제-처리-트랜잭션)을 따른다.
+
+### `owner_withdrawal` · 점주 탈퇴 이력
+
+기존 점주 ID를 PK 겸 FK(`owner_identity.id`)로 사용하고 탈퇴 당시 이메일(`email VARCHAR(254)`), 닉네임(`display_name VARCHAR(100)`), 가입 방식(`signup_method`), 탈퇴 일시(`withdrawn_at DATETIME(6)`)를 저장한다. 같은 트랜잭션으로 `owner`의 활성 계정 행을 삭제한다. 비밀번호와 비밀번호 해시는 이력에 저장하지 않는다. 같은 이메일로 재가입하면 새 ID로 `owner`에 등록되며 기존 업무 이력에는 ‘탈퇴한 점주’가 표시된다.
 
 ### `owner_social_identity` · 점주 소셜 식별자
 
@@ -185,7 +195,7 @@ erDiagram
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
-| `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner.id` |
+| `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner_identity.id` |
 | `login_id` | 로그인 ID | `VARCHAR(64)` | 불가 | — | UQ |
 | `password_hash` | 비밀번호 해시 | `VARCHAR(255)` | 불가 | — | — |
 | `auth_version` | 인증 버전 | `BIGINT` | 불가 | `0` | — |
@@ -199,7 +209,7 @@ erDiagram
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
-| `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner.id` |
+| `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner_identity.id` |
 | `name` | 이름 | `VARCHAR(100)` | 불가 | — | — |
 | `area_code` | 상권 지역 코드 | `VARCHAR(64)` | 허용 | — | — |
 | `sales_band` | 매출 구간 코드 | `VARCHAR(32)` | 허용 | — | — |
@@ -235,7 +245,7 @@ erDiagram
 | `assignment_id` | 점원 배정 | `BIGINT` | 불가 | — | FK `staff_assignment.id` |
 | `occurred_at` | 발생 시각 | `DATETIME(6)` | 불가 | — | — |
 | `actor_type` | 작업자 유형 | `VARCHAR(32)` | 불가 | — | 작업자 유형 |
-| `actor_owner_id` | 작업 점주 | `BIGINT` | 허용 | — | FK `owner.id` |
+| `actor_owner_id` | 작업 점주 | `BIGINT` | 허용 | — | FK `owner_identity.id` |
 | `actor_staff_id` | 작업 점원 | `BIGINT` | 허용 | — | FK `staff.id` |
 | `previous_permissions` | 변경 전 배정·권한 | `JSON` | 허용 | — | — |
 | `current_permissions` | 변경 후 배정·권한 | `JSON` | 불가 | — | — |
@@ -292,7 +302,7 @@ erDiagram
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
-| `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner.id` |
+| `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner_identity.id` |
 | `name` | 이름 | `VARCHAR(150)` | 불가 | — | — |
 | `contact` | 연락처 | `VARCHAR(255)` | 허용 | — | — |
 | `deleted_at` | 삭제 시각 | `DATETIME(6)` | 허용 | — | — |
@@ -335,7 +345,7 @@ erDiagram
 | `store_id` | 점포 | `BIGINT` | 불가 | — | FK `store.id` |
 | `received_at` | 실입고 시각 | `DATETIME(6)` | 불가 | — | — |
 | `actor_type` | 작업자 유형 | `VARCHAR(32)` | 불가 | — | 작업자 유형 |
-| `actor_owner_id` | 작업 점주 | `BIGINT` | 허용 | — | FK `owner.id` |
+| `actor_owner_id` | 작업 점주 | `BIGINT` | 허용 | — | FK `owner_identity.id` |
 | `actor_staff_id` | 작업 점원 | `BIGINT` | 허용 | — | FK `staff.id` |
 
 실입고 한 건마다 헤더 한 행을 생성한다.
@@ -404,7 +414,7 @@ erDiagram
 | `expected_version` | 실사 시작 버전 | `BIGINT` | 불가 | — | `≥ 0` |
 | `counted_at` | 실사 시각 | `DATETIME(6)` | 불가 | — | — |
 | `actor_type` | 작업자 유형 | `VARCHAR(32)` | 불가 | — | 작업자 유형 |
-| `actor_owner_id` | 작업 점주 | `BIGINT` | 허용 | — | FK `owner.id` |
+| `actor_owner_id` | 작업 점주 | `BIGINT` | 허용 | — | FK `owner_identity.id` |
 | `actor_staff_id` | 작업 점원 | `BIGINT` | 허용 | — | FK `staff.id` |
 
 `expected_version`이 현재 버전과 일치할 때 실사와 재고 변동을 함께 반영한다.
@@ -423,7 +433,7 @@ erDiagram
 | `business_date` | 업무일 | `DATE` | 불가 | — | — |
 | `occurred_at` | 발생 시각 | `DATETIME(6)` | 불가 | — | — |
 | `actor_type` | 작업자 유형 | `VARCHAR(32)` | 불가 | — | 작업자 유형 |
-| `actor_owner_id` | 작업 점주 | `BIGINT` | 허용 | — | FK `owner.id` |
+| `actor_owner_id` | 작업 점주 | `BIGINT` | 허용 | — | FK `owner_identity.id` |
 | `actor_staff_id` | 작업 점원 | `BIGINT` | 허용 | — | FK `staff.id` |
 | `receipt_line_id` | 실입고 상세 | `BIGINT` | 허용 | — | FK `stock_receipt_line.id` |
 | `stocktake_id` | 실사 | `BIGINT` | 허용 | — | FK `stocktake.id` |
@@ -529,7 +539,7 @@ erDiagram
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
-| `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner.id` |
+| `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner_identity.id` |
 | `provider_code` | 결제사 코드 | `VARCHAR(32)` | 불가 | — | FK `payment_provider_code.code` |
 | `request_key` | StockFlow 결제 준비 멱등 키 | `VARCHAR(100)` | 불가 | — | — |
 | `merchant_order_id` | PortOne 결제 식별자 | `VARCHAR(64)` | 불가 | — | UQ · PortOne `paymentId` |
@@ -555,7 +565,7 @@ erDiagram
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
-| `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner.id` |
+| `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner_identity.id` |
 | `payment_id` | 결제 | `BIGINT` | 불가 | — | FK `payment.id` · UQ |
 | `acquired_at` | 이용권 획득 시각 | `DATETIME(6)` | 불가 | — | — |
 | `starts_at` | 이용 시작 시각 | `DATETIME(6)` | 불가 | — | — |
@@ -601,7 +611,7 @@ erDiagram
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
-| `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner.id` |
+| `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner_identity.id` |
 | `store_id` | 점포 | `BIGINT` | 허용 | — | FK `store.id` |
 | `item_id` | 품목 | `BIGINT` | 허용 | — | FK `item.id` |
 | `type_code` | 알림 유형 | `VARCHAR(32)` | 불가 | — | — |
@@ -642,7 +652,7 @@ erDiagram
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
-| `owner_id` | 작성자 | `BIGINT` | 불가 | — | FK `owner.id` |
+| `owner_id` | 작성자 | `BIGINT` | 불가 | — | FK `owner_identity.id` |
 | `category` | 말머리 | `VARCHAR(32)` | 불가 | — | CHECK · [말머리 코드](#owner-post-category) |
 | `title` | 제목 | `VARCHAR(100)` | 불가 | — | — |
 | `content` | 본문 | `VARCHAR(5000)` | 불가 | — | — |
@@ -656,7 +666,7 @@ erDiagram
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
 | `owner_post_id` | 게시글 | `BIGINT` | 불가 | — | FK `owner_post.id` |
-| `owner_id` | 작성자 | `BIGINT` | 불가 | — | FK `owner.id` |
+| `owner_id` | 작성자 | `BIGINT` | 불가 | — | FK `owner_identity.id` |
 | `content` | 댓글 내용 | `VARCHAR(500)` | 불가 | — | — |
 | `created_at` | 작성 시각 | `DATETIME(6)` | 불가 | — | — |
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
@@ -670,7 +680,7 @@ erDiagram
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
 | `store_id` | 소속 점포 | `BIGINT` | 불가 | — | FK `store.id` |
-| `author_owner_id` | 작성 점주 | `BIGINT` | 허용 | — | FK `owner.id` |
+| `author_owner_id` | 작성 점주 | `BIGINT` | 허용 | — | FK `owner_identity.id` |
 | `author_staff_id` | 작성 점원 | `BIGINT` | 허용 | — | FK `staff.id` |
 | `category` | 말머리 | `VARCHAR(32)` | 불가 | — | CHECK · [인수인계 코드](#handover-post-category) |
 | `title` | 제목 | `VARCHAR(100)` | 불가 | — | — |
@@ -678,7 +688,7 @@ erDiagram
 | `created_at` | 작성 시각 | `DATETIME(6)` | 불가 | — | — |
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
 | `deleted_at` | 삭제 시각 | `DATETIME(6)` | 허용 | — | — |
-| `deleted_by_owner_id` | 삭제한 점주 | `BIGINT` | 허용 | — | FK `owner.id` |
+| `deleted_by_owner_id` | 삭제한 점주 | `BIGINT` | 허용 | — | FK `owner_identity.id` |
 
 ### `handover_post_comment` · 점포 인수인계 댓글
 
@@ -686,13 +696,13 @@ erDiagram
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
 | `handover_post_id` | 인수인계 글 | `BIGINT` | 불가 | — | FK `handover_post.id` |
-| `author_owner_id` | 작성 점주 | `BIGINT` | 허용 | — | FK `owner.id` |
+| `author_owner_id` | 작성 점주 | `BIGINT` | 허용 | — | FK `owner_identity.id` |
 | `author_staff_id` | 작성 점원 | `BIGINT` | 허용 | — | FK `staff.id` |
 | `content` | 댓글 내용 | `VARCHAR(500)` | 불가 | — | — |
 | `created_at` | 작성 시각 | `DATETIME(6)` | 불가 | — | — |
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
 | `deleted_at` | 삭제 시각 | `DATETIME(6)` | 허용 | — | — |
-| `deleted_by_owner_id` | 삭제한 점주 | `BIGINT` | 허용 | — | FK `owner.id` |
+| `deleted_by_owner_id` | 삭제한 점주 | `BIGINT` | 허용 | — | FK `owner_identity.id` |
 
 인수인계 두 테이블에 `CHECK ((author_owner_id IS NULL) <> (author_staff_id IS NULL))`를 적용한다. 두 테이블에 `CHECK (deleted_by_owner_id IS NULL OR deleted_at IS NOT NULL)`를 적용해 삭제 실행자가 기록된 행에 삭제 시각을 요구한다. 등록 시 글의 소속 점포와 작성자의 소유·배정을 대조한다. 댓글의 점포는 부모 글로 판별하며 점원 계정 삭제 후에도 작성자 FK를 유지한다.
 

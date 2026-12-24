@@ -1,5 +1,7 @@
 package com.stockflow.stockflow._core.config;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -508,9 +510,9 @@ class CommonSchemaVersioningTests {
 
     private static long insertOwner(JdbcTemplate jdbc, String email, String method, String name) {
         jdbc.update("""
-                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
-                VALUES (?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-                """, email, method, "EMAIL".equals(method) ? "fixture-hash" : null, name);
+                INSERT INTO owner (id, email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, OwnerFixture.nextId(jdbc), email, method, "EMAIL".equals(method) ? "fixture-hash" : null, name);
         return jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
     }
 }

@@ -376,6 +376,14 @@
 
 ---
 
+### `POST /api/auth/owners/me/withdrawal`
+
+이메일로 가입한 점주가 본인 계정을 탈퇴한다. 점주 액세스 토큰과 JSON 본문의 `currentPassword`가 필요하다. 운영 중인 점포가 남아 `409 OWNER_WITHDRAWAL_STORE_CONFIRMATION`을 받으면, 본인이 추가 확인한 뒤 `confirmStores: true`를 포함해 다시 요청한다.
+
+미만료 이용권은 `409 OWNER_WITHDRAWAL_ENTITLEMENT`, 처리 중인 결제·환불은 `409 BILLING_OPERATION_IN_PROGRESS`, 비밀번호 불일치는 `400 CURRENT_PASSWORD_INVALID`를 반환한다. 점원과 소셜 점주는 `403 ACCESS_DENIED`를 받는다. 성공 시 `204`와 갱신 쿠키를 만료시키는 `Set-Cookie`를 반환한다. 탈퇴한 계정과 소속 점원의 기존 액세스 토큰·갱신 토큰은 이후 요청에서 거절된다.
+
+---
+
 <a id="post-api-auth-refresh"></a>
 
 ### `POST /api/auth/refresh`

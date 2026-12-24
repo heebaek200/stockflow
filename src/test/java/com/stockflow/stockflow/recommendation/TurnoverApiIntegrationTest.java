@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.recommendation;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -68,7 +70,7 @@ class TurnoverApiIntegrationTest {
     @BeforeEach void setup() {
         clock.now.set(Instant.parse("2026-12-03T15:00:00Z")); // 한국은 12월 4일이다.
         String email=UUID.randomUUID()+"@example.test";
-        jdbc.update("INSERT INTO owner(email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?,'EMAIL','x','회전율 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",email);
+        jdbc.update("INSERT INTO owner(id, email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?, ?,'EMAIL','x','회전율 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", OwnerFixture.nextId(jdbc),email);
         owner=jdbc.queryForObject("SELECT id FROM owner WHERE email=?",Long.class,email);
         store=createStore(); otherStore=createStore(); item=createItem(store,"RETAIL","2026-11-30 15:00:00");
         String key=UUID.randomUUID().toString();

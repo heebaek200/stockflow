@@ -31,10 +31,17 @@ public interface OwnerPostRepository extends JpaRepository<OwnerPost, Long> {
         String getDisplayName();
     }
 
-    @Query(value = "SELECT id FROM owner WHERE display_name COLLATE utf8mb4_0900_bin = :name", nativeQuery = true)
+    @Query(value = """
+            SELECT id FROM owner WHERE display_name COLLATE utf8mb4_0900_bin = :name
+            UNION ALL
+            SELECT owner_id FROM owner_withdrawal WHERE :name COLLATE utf8mb4_0900_bin = '탈퇴한 점주'
+            """, nativeQuery = true)
     List<Long> findAuthorIds(@Param("name") String name);
 
-    @Query(value = "SELECT id, display_name AS displayName FROM owner WHERE id IN (:ids)", nativeQuery = true)
+    @Query(value = """
+            SELECT i.id, COALESCE(o.display_name, '탈퇴한 점주') AS displayName
+            FROM owner_identity i LEFT JOIN owner o ON o.id = i.id WHERE i.id IN (:ids)
+            """, nativeQuery = true)
     List<AuthorRow> findAuthors(@Param("ids") List<Long> ids);
 
     String COLUMNS = "SELECT id, owner_id AS ownerId, CAST(created_at AS CHAR) AS createdAtText, category, title";

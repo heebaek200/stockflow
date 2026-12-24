@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.ordering;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -30,7 +32,7 @@ class PurchaseApiIntegrationTest {
     @Test
     void managesOrdersWithoutStockChangesAndPreservesDeletedReferences() throws Exception {
         String email = UUID.randomUUID() + "@example.test";
-        jdbc.update("INSERT INTO owner(email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?,'EMAIL','x','점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", email);
+        jdbc.update("INSERT INTO owner(id, email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?, ?,'EMAIL','x','점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", OwnerFixture.nextId(jdbc), email);
         long owner = jdbc.queryForObject("SELECT id FROM owner WHERE email=?", Long.class, email);
         jdbc.update("INSERT INTO store(owner_id,name,created_at,updated_at) VALUES (?,'점포',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", owner);
         long store = jdbc.queryForObject("SELECT id FROM store WHERE owner_id=?", Long.class, owner);
@@ -76,7 +78,7 @@ class PurchaseApiIntegrationTest {
             assertThat(jdbc.queryForObject("SELECT ordered_on FROM purchase_order WHERE id=?",java.time.LocalDate.class,order)).isEqualTo(java.time.LocalDate.of(2026,12,8));
         } finally { jdbc.execute("ALTER TABLE purchase_order_line DROP CHECK purchase_test_failure"); }
         String otherEmail = UUID.randomUUID()+"@example.test";
-        jdbc.update("INSERT INTO owner(email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?,'EMAIL','x','다른 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", otherEmail);
+        jdbc.update("INSERT INTO owner(id, email,signup_method,password_hash,display_name,created_at,updated_at) VALUES (?, ?,'EMAIL','x','다른 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", OwnerFixture.nextId(jdbc), otherEmail);
         long otherOwner = jdbc.queryForObject("SELECT id FROM owner WHERE email=?", Long.class,otherEmail);
         jdbc.update("INSERT INTO supplier(owner_id,name,created_at,updated_at) VALUES (?,'외부 거래처',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",otherOwner);
         long otherSupplier = jdbc.queryForObject("SELECT id FROM supplier WHERE owner_id=?",Long.class,otherOwner);

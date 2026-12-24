@@ -263,6 +263,7 @@ class DemoSeedIntegrationTest {
 
     /** 마지막 결제 INSERT에서만 고유 키가 겹치도록 하여 앞서 쓴 재고까지 롤백되는지 확인한다. */
     private void verifyRollback(Statement sql) throws Exception {
+        sql.execute("INSERT INTO owner_identity (id) VALUES (1)");
         sql.execute("""
                 INSERT INTO owner (id, email, signup_method, password_hash, display_name, created_at, updated_at)
                 VALUES (1, 'other@example.test', 'EMAIL', 'unused', '기존 점주', UTC_TIMESTAMP(), UTC_TIMESTAMP())

@@ -17,7 +17,9 @@ public class OwnerAuthentication {
 
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public Long currentVersion(long id) {
-        List<Long> versions = entities.createQuery("SELECT o.authVersion FROM Owner o WHERE o.id = :id", Long.class)
+        List<Long> versions = entities.createQuery("""
+                SELECT o.authVersion FROM Owner o WHERE o.id = :id
+                """, Long.class)
                 .setParameter("id", id).getResultList();
         return versions.isEmpty() ? null : versions.getFirst();
     }

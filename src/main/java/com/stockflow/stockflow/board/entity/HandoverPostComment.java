@@ -24,7 +24,7 @@ public class HandoverPostComment {
     private HandoverPost post;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_owner_id")
-    private Owner authorOwner;
+    private OwnerIdentity authorOwner;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_staff_id")
     private Staff authorStaff;
@@ -38,7 +38,7 @@ public class HandoverPostComment {
     private LocalDateTime deletedAt;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "deleted_by_owner_id", foreignKey = @ForeignKey(name = "fk_handover_comment_deleted_by_owner"))
-    private Owner deletedByOwner;
+    private OwnerIdentity deletedByOwner;
 
     /**
      * 한 역할의 작성자를 지정해 새 원문을 생성한다.

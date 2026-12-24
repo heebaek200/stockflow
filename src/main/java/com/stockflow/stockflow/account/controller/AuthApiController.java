@@ -111,6 +111,14 @@ public class AuthApiController {
                 .header(HttpHeaders.SET_COOKIE, RefreshCookies.issue(replacement.refreshCookie()).toString()).build();
     }
 
+    /** 이메일 가입 점주가 현재 비밀번호를 확인하고 탈퇴한 뒤 갱신 쿠키를 제거한다. */
+    @PostMapping("/owners/me/withdrawal")
+    public ResponseEntity<Void> withdrawOwner(@AuthenticationPrincipal AccountPrincipal principal,
+            @Valid @RequestBody OwnerWithdrawalRequest request) {
+        accounts.withdrawOwner(principal, request.currentPassword(), request.confirmStores());
+        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, RefreshCookies.expire().toString()).build();
+    }
+
     /** 요청 출처를 확인한 뒤 브라우저의 갱신 쿠키를 새 값으로 교체한다. */
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<TokenResponse>> refresh(
@@ -180,6 +188,8 @@ public class AuthApiController {
     /** 점주 본인의 현재 비밀번호와 새 비밀번호를 담는다. */
     public record OwnerPasswordChange(@NotBlank @Size(max = 72) String currentPassword,
                                       @NotBlank @Size(max = 72) String newPassword) {}
+    /** 탈퇴에 필요한 현재 비밀번호와 운영 중인 점포에 대한 확인을 담는다. */
+    public record OwnerWithdrawalRequest(@NotBlank @Size(max = 72) String currentPassword, boolean confirmStores) {}
     /** 점주에게 발급받은 점원 로그인 ID와 비밀번호다. */
     public record StaffLogin(@NotBlank @Size(max = 64) String loginId,
                              @NotBlank @Size(max = 72) String password) {}

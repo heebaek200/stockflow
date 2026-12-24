@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.board;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -114,8 +116,9 @@ class HandoverBoardApiIntegrationTest {
             assertThat(SqlInspector.queries.get().stream().filter(sql -> sql.toLowerCase(Locale.ROOT).contains(" from store ")).count()).isOne();
             SqlInspector.queries.remove();
             System.out.println("SQL_COUNTS authors="+authors+" posts="+posts+" comments="+comments);
-            assertThat(posts).isEqualTo(3);
-            assertThat(comments).isEqualTo(4);
+            // 점주 인증 버전 조회 한 건을 포함한다. 작성자 수와 무관하게 문장 수를 유지한다.
+            assertThat(posts).isEqualTo(4);
+            assertThat(comments).isEqualTo(5);
         }
     }
     @Test
@@ -584,7 +587,7 @@ class HandoverBoardApiIntegrationTest {
     private long result(MvcResult r) throws Exception { return mapper.readTree(r.getResponse().getContentAsString()).get("data").get("id").longValue(); }
     private long owner(String name) {
         String email = UUID.randomUUID()+"@example.test";
-        jdbc.update("INSERT INTO owner(email,signup_method,password_hash,display_name,created_at,updated_at) VALUES(?,'EMAIL','hash',?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", email, name);
+        jdbc.update("INSERT INTO owner(id, email,signup_method,password_hash,display_name,created_at,updated_at) VALUES(?, ?,'EMAIL','hash',?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))", OwnerFixture.nextId(jdbc), email, name);
         long id = jdbc.queryForObject("SELECT id FROM owner WHERE email=?", Long.class, email);
         owners.add(id); return id;
     }

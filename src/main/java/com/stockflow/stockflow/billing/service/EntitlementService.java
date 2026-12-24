@@ -69,6 +69,12 @@ public class EntitlementService {
         );
     }
 
+    /** 미래에 시작하는 기간을 포함해 환불되지 않은 미만료 이용권을 확인한다. */
+    @Transactional(readOnly = true)
+    public boolean hasUnexpiredEntitlement(long ownerId) {
+        return entitlements.findLatestUnexpiredExpiresAt(ownerId, now()) != null;
+    }
+
     /** 결제 응답에 포함할 해당 결제의 이용권 기간을 조회 */
     @Transactional(readOnly = true)
     public EntitlementResponse responseFor(Payment payment) {

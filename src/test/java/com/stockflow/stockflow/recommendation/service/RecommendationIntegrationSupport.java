@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.recommendation.service;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.stockflow.stockflow.account.security.AccountPrincipal;
@@ -79,9 +81,9 @@ abstract class RecommendationIntegrationSupport {
         String key = UUID.randomUUID().toString();
         String email = key + "@example.test";
         jdbc.update("""
-                INSERT INTO owner(email,signup_method,password_hash,display_name,created_at,updated_at)
-                VALUES (?,'EMAIL','unused','추천 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
-                """, email);
+                INSERT INTO owner(id, email,signup_method,password_hash,display_name,created_at,updated_at)
+                VALUES (?, ?,'EMAIL','unused','추천 점주',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                """, OwnerFixture.nextId(jdbc), email);
         ownerId = jdbc.queryForObject("SELECT id FROM owner WHERE email=?", Long.class, email);
         storeId = createStore(key);
         otherStoreId = createStore(key + "-2");

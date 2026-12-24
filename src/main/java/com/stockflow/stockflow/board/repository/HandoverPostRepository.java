@@ -26,7 +26,7 @@ public interface HandoverPostRepository extends JpaRepository<HandoverPost, Long
             WHERE p.store_id = :storeId AND p.deleted_at IS NULL
             AND (:title IS NULL OR p.title LIKE :title ESCAPE '!')
             AND (:name IS NULL OR
-                 (CASE WHEN p.author_owner_id IS NOT NULL THEN o.display_name
+                 (CASE WHEN p.author_owner_id IS NOT NULL THEN COALESCE(o.display_name, '탈퇴한 점주')
                        WHEN s.deleted_at IS NOT NULL THEN '삭제된 점원' ELSE s.display_name END)
                  COLLATE utf8mb4_0900_bin = :name)
             """;
@@ -47,7 +47,7 @@ public interface HandoverPostRepository extends JpaRepository<HandoverPost, Long
 
     String SUMMARY = """
         SELECT p.id, p.author_owner_id AS authorOwnerId, p.author_staff_id AS authorStaffId,
-               CASE WHEN p.author_owner_id IS NOT NULL THEN o.display_name
+               CASE WHEN p.author_owner_id IS NOT NULL THEN COALESCE(o.display_name, '탈퇴한 점주')
                     WHEN s.deleted_at IS NOT NULL THEN '삭제된 점원' ELSE s.display_name END AS authorName,
                CAST(p.created_at AS CHAR) AS createdAtText, p.category, p.title
         """;

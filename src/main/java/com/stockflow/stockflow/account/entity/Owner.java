@@ -8,9 +8,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -33,12 +30,7 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "owner")
 // 결제 등에서 읽은 과거 점주 정보로 인증 버전과 비밀번호를 덮어쓰지 않는다.
 @DynamicUpdate
-public class Owner {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "id", nullable = false)
-    private Long id;
+public class Owner extends OwnerIdentity {
 
     @Column(name = "email", nullable = false, length = 254)
     private String email;
@@ -104,4 +96,5 @@ public class Owner {
         this.passwordHash = hash;
         this.authVersion = Math.incrementExact(authVersion);
     }
+
 }

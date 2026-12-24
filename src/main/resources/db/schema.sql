@@ -1,7 +1,11 @@
 -- 시연·운영의 신규 DB에는 공통 제약 SQL보다 이 스크립트를 먼저 적용한다.
 
+CREATE TABLE owner_identity (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
 CREATE TABLE owner (
-    id                 BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY
+    id                 BIGINT       NOT NULL PRIMARY KEY
   , email              VARCHAR(254) NOT NULL
   , signup_method      VARCHAR(32)  NOT NULL
   , password_hash      VARCHAR(255) NULL
@@ -11,6 +15,16 @@ CREATE TABLE owner (
   , pending_refund_id  BIGINT       NULL
   , created_at         DATETIME(6)  NOT NULL
   , updated_at         DATETIME(6)  NOT NULL
+  , CONSTRAINT fk_owner_identity FOREIGN KEY (id) REFERENCES owner_identity (id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE owner_withdrawal (
+    owner_id BIGINT NOT NULL PRIMARY KEY,
+    email VARCHAR(254) NOT NULL,
+    display_name VARCHAR(100) NOT NULL,
+    signup_method VARCHAR(32) NOT NULL,
+    withdrawn_at DATETIME(6) NOT NULL,
+    CONSTRAINT fk_owner_withdrawal_owner FOREIGN KEY (owner_id) REFERENCES owner_identity (id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 CREATE TABLE owner_social_identity (
@@ -369,10 +383,10 @@ ALTER TABLE owner_social_identity
   ADD CONSTRAINT fk_owner_social_identity_owner_id FOREIGN KEY (owner_id) REFERENCES owner (id);
 
 ALTER TABLE staff
-  ADD CONSTRAINT fk_staff_owner_id FOREIGN KEY (owner_id) REFERENCES owner (id);
+  ADD CONSTRAINT fk_staff_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id);
 
 ALTER TABLE store
-  ADD CONSTRAINT fk_store_owner_id FOREIGN KEY (owner_id) REFERENCES owner (id);
+  ADD CONSTRAINT fk_store_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id);
 
 ALTER TABLE staff_assignment
   ADD CONSTRAINT fk_staff_assignment_staff_id FOREIGN KEY (staff_id) REFERENCES staff (id);
@@ -384,7 +398,7 @@ ALTER TABLE staff_assignment_event
   ADD CONSTRAINT fk_staff_assignment_event_assignment_id FOREIGN KEY (assignment_id) REFERENCES staff_assignment (id);
 
 ALTER TABLE staff_assignment_event
-  ADD CONSTRAINT fk_staff_assignment_event_actor_owner_id FOREIGN KEY (actor_owner_id) REFERENCES owner (id);
+  ADD CONSTRAINT fk_staff_assignment_event_actor_owner_id FOREIGN KEY (actor_owner_id) REFERENCES owner_identity (id);
 
 ALTER TABLE staff_assignment_event
   ADD CONSTRAINT fk_staff_assignment_event_actor_staff_id FOREIGN KEY (actor_staff_id) REFERENCES staff (id);
@@ -399,7 +413,7 @@ ALTER TABLE item
   ADD CONSTRAINT fk_item_store_id FOREIGN KEY (store_id) REFERENCES store (id);
 
 ALTER TABLE supplier
-  ADD CONSTRAINT fk_supplier_owner_id FOREIGN KEY (owner_id) REFERENCES owner (id);
+  ADD CONSTRAINT fk_supplier_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id);
 
 ALTER TABLE purchase_order
   ADD CONSTRAINT fk_purchase_order_store_id FOREIGN KEY (store_id) REFERENCES store (id);
@@ -417,7 +431,7 @@ ALTER TABLE stock_receipt
   ADD CONSTRAINT fk_stock_receipt_store_id FOREIGN KEY (store_id) REFERENCES store (id);
 
 ALTER TABLE stock_receipt
-  ADD CONSTRAINT fk_stock_receipt_actor_owner_id FOREIGN KEY (actor_owner_id) REFERENCES owner (id);
+  ADD CONSTRAINT fk_stock_receipt_actor_owner_id FOREIGN KEY (actor_owner_id) REFERENCES owner_identity (id);
 
 ALTER TABLE stock_receipt
   ADD CONSTRAINT fk_stock_receipt_actor_staff_id FOREIGN KEY (actor_staff_id) REFERENCES staff (id);
@@ -438,7 +452,7 @@ ALTER TABLE stocktake
   ADD CONSTRAINT fk_stocktake_stock_balance_id FOREIGN KEY (stock_balance_id) REFERENCES stock_balance (id);
 
 ALTER TABLE stocktake
-  ADD CONSTRAINT fk_stocktake_actor_owner_id FOREIGN KEY (actor_owner_id) REFERENCES owner (id);
+  ADD CONSTRAINT fk_stocktake_actor_owner_id FOREIGN KEY (actor_owner_id) REFERENCES owner_identity (id);
 
 ALTER TABLE stocktake
   ADD CONSTRAINT fk_stocktake_actor_staff_id FOREIGN KEY (actor_staff_id) REFERENCES staff (id);
@@ -447,7 +461,7 @@ ALTER TABLE stock_movement
   ADD CONSTRAINT fk_stock_movement_stock_balance_id FOREIGN KEY (stock_balance_id) REFERENCES stock_balance (id);
 
 ALTER TABLE stock_movement
-  ADD CONSTRAINT fk_stock_movement_actor_owner_id FOREIGN KEY (actor_owner_id) REFERENCES owner (id);
+  ADD CONSTRAINT fk_stock_movement_actor_owner_id FOREIGN KEY (actor_owner_id) REFERENCES owner_identity (id);
 
 ALTER TABLE stock_movement
   ADD CONSTRAINT fk_stock_movement_actor_staff_id FOREIGN KEY (actor_staff_id) REFERENCES staff (id);
@@ -474,10 +488,10 @@ ALTER TABLE turnover_setting
   ADD CONSTRAINT fk_turnover_setting_item_id FOREIGN KEY (item_id) REFERENCES item (id);
 
 ALTER TABLE payment
-  ADD CONSTRAINT fk_payment_owner_id FOREIGN KEY (owner_id) REFERENCES owner (id);
+  ADD CONSTRAINT fk_payment_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id);
 
 ALTER TABLE entitlement
-  ADD CONSTRAINT fk_entitlement_owner_id FOREIGN KEY (owner_id) REFERENCES owner (id);
+  ADD CONSTRAINT fk_entitlement_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id);
 
 ALTER TABLE entitlement
   ADD CONSTRAINT fk_entitlement_payment_id FOREIGN KEY (payment_id) REFERENCES payment (id);
@@ -486,7 +500,7 @@ ALTER TABLE refund
   ADD CONSTRAINT fk_refund_payment_id FOREIGN KEY (payment_id) REFERENCES payment (id);
 
 ALTER TABLE notification
-  ADD CONSTRAINT fk_notification_owner_id FOREIGN KEY (owner_id) REFERENCES owner (id);
+  ADD CONSTRAINT fk_notification_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id);
 
 ALTER TABLE notification
   ADD CONSTRAINT fk_notification_store_id FOREIGN KEY (store_id) REFERENCES store (id);
@@ -510,7 +524,7 @@ CREATE TABLE owner_post (
     INDEX brd1 (deleted_at, created_at, id),
     INDEX brd2 (owner_id, deleted_at, created_at, id),
     INDEX brd3 (deleted_at, title),
-    CONSTRAINT fk_owner_post_owner_id FOREIGN KEY (owner_id) REFERENCES owner (id)
+    CONSTRAINT fk_owner_post_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 CREATE TABLE owner_post_comment (
@@ -522,7 +536,7 @@ CREATE TABLE owner_post_comment (
     updated_at DATETIME(6) NOT NULL,
     deleted_at DATETIME(6) NULL,
     CONSTRAINT fk_owner_post_comment_owner_post_id FOREIGN KEY (owner_post_id) REFERENCES owner_post (id),
-    CONSTRAINT fk_owner_post_comment_owner_id FOREIGN KEY (owner_id) REFERENCES owner (id)
+    CONSTRAINT fk_owner_post_comment_owner_id FOREIGN KEY (owner_id) REFERENCES owner_identity (id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 -- 기존 데이터와 마이그레이션 이력을 유지하며 인수인계 테이블을 추가한다.
@@ -539,9 +553,9 @@ CREATE TABLE handover_post (
   , deleted_at          DATETIME(6)   NULL
   , deleted_by_owner_id BIGINT        NULL
   , CONSTRAINT fk_handover_post_store FOREIGN KEY (store_id) REFERENCES store(id)
-  , CONSTRAINT fk_handover_post_owner FOREIGN KEY (author_owner_id) REFERENCES owner(id)
+  , CONSTRAINT fk_handover_post_owner FOREIGN KEY (author_owner_id) REFERENCES owner_identity(id)
   , CONSTRAINT fk_handover_post_staff FOREIGN KEY (author_staff_id) REFERENCES staff(id)
-  , CONSTRAINT fk_handover_post_deleted_by_owner FOREIGN KEY (deleted_by_owner_id) REFERENCES owner(id)
+  , CONSTRAINT fk_handover_post_deleted_by_owner FOREIGN KEY (deleted_by_owner_id) REFERENCES owner_identity(id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 CREATE TABLE handover_post_comment (
@@ -555,7 +569,7 @@ CREATE TABLE handover_post_comment (
   , deleted_at          DATETIME(6)   NULL
   , deleted_by_owner_id BIGINT        NULL
   , CONSTRAINT fk_handover_comment_post FOREIGN KEY (handover_post_id) REFERENCES handover_post(id)
-  , CONSTRAINT fk_handover_comment_owner FOREIGN KEY (author_owner_id) REFERENCES owner(id)
+  , CONSTRAINT fk_handover_comment_owner FOREIGN KEY (author_owner_id) REFERENCES owner_identity(id)
   , CONSTRAINT fk_handover_comment_staff FOREIGN KEY (author_staff_id) REFERENCES staff(id)
-  , CONSTRAINT fk_handover_comment_deleted_by_owner FOREIGN KEY (deleted_by_owner_id) REFERENCES owner(id)
+  , CONSTRAINT fk_handover_comment_deleted_by_owner FOREIGN KEY (deleted_by_owner_id) REFERENCES owner_identity(id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;

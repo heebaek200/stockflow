@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.Hibernate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
@@ -60,7 +61,11 @@ public class EmailDeliveryService {
             }
             EmailDelivery delivery = deliveryState.findForSending(notificationId)
                     .orElseThrow(() -> new IllegalStateException("이메일 발송 행이 없습니다."));
-            message = prepareMessage(delivery);
+            if (!(Hibernate.unproxy(delivery.getNotification().getOwner()) instanceof Owner owner)) {
+                deliveryState.markFailed(notificationId);
+                return;
+            }
+            message = prepareMessage(delivery, owner);
         } catch (RuntimeException failure) {
             deliveryState.markFailed(notificationId);
             log.warn("알림 이메일 발송 준비 실패: notificationId={}", notificationId);
@@ -80,9 +85,8 @@ public class EmailDeliveryService {
     }
 
     /** 저장된 재고값과 해당 알림의 점주·점포 정보로 발송할 메일을 구성한다. */
-    private MimeMessage prepareMessage(EmailDelivery delivery) {
+    private MimeMessage prepareMessage(EmailDelivery delivery, Owner owner) {
         Notification notification = delivery.getNotification();
-        Owner owner = notification.getOwner();
         Store store = notification.getStore();
         NotificationType type = notification.getTypeCode();
         String title;

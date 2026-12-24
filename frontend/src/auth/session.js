@@ -343,6 +343,30 @@ export async function changeOwnerPassword(body) {
   update(snapshot)
 }
 
+/** 탈퇴로 쿠키를 지우는 동안 다른 탭에서 로그인·갱신하지 않도록 같은 잠금을 사용한다. */
+export async function withdrawOwner(body) {
+  const generation = synchronize()?.generation
+  requireGeneration(generation)
+  await restoreSession()
+  const beforeWithdrawal = validSession()
+  await navigator.locks.request(lockName, async () => {
+    const previous = requireGeneration(generation)
+    const current = validSession() ?? beforeWithdrawal
+    if (current?.generation !== generation) throw changed()
+    const pending = { ...previous, attempt: crypto.randomUUID(), status: 'rotating' }
+    store(pending)
+    try {
+      await request('/api/auth/owners/me/withdrawal', { method: 'POST', accessToken: current.accessToken, body })
+      endLogin(generation)
+    } catch (error) {
+      if (unauthenticated(error)) endLogin(generation, 'expired', error.traceId)
+      else if (error.status >= 400 && error.status < 500) store(previous)
+      else store({ ...pending, status: 'recoverable', uncertain: true }, false, error.traceId)
+      throw error
+    }
+  })
+}
+
 /** 최초 요청과 인증 갱신 후 재시도를 같은 로그인과 업무 화면에 한정한다. */
 export async function requestWithSession(call, { signal } = {}) {
   if (signal?.aborted) throw requestAborted()

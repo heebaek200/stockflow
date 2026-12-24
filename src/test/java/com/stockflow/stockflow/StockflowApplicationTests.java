@@ -1,5 +1,7 @@
 package com.stockflow.stockflow;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -139,9 +141,9 @@ class StockflowApplicationTests {
     void ownerCanCreateFirstStoreWithoutAnEntitlement() throws Exception {
         String email = UUID.randomUUID() + "@example.test";
         jdbc.update("""
-                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
-                VALUES (?, 'EMAIL', 'test-hash', '매장 생성 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-                """, email);
+                INSERT INTO owner (id, email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, ?, 'EMAIL', 'test-hash', '매장 생성 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, OwnerFixture.nextId(jdbc), email);
         long ownerId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
         String token = tokens.issue(sessions.start(ownerId, AccountRole.OWNER).principal()).accessToken();
 
@@ -201,10 +203,10 @@ class StockflowApplicationTests {
         String ownerEmail = UUID.randomUUID() + "@example.test";
         String otherOwnerEmail = UUID.randomUUID() + "@example.test";
         jdbc.update("""
-                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
-                VALUES (?, 'EMAIL', 'test-hash', '점포 소유 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
-                       (?, 'EMAIL', 'test-hash', '다른 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-                """, ownerEmail, otherOwnerEmail);
+                INSERT INTO owner (id, email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, ?, 'EMAIL', 'test-hash', '점포 소유 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+                       (?, ?, 'EMAIL', 'test-hash', '다른 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, OwnerFixture.nextId(jdbc), ownerEmail, OwnerFixture.nextId(jdbc), otherOwnerEmail);
         long ownerId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, ownerEmail);
         long otherOwnerId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, otherOwnerEmail);
         String ownerToken = tokens.issue(sessions.start(ownerId, AccountRole.OWNER).principal()).accessToken();
@@ -335,7 +337,7 @@ class StockflowApplicationTests {
         assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).startsWith("8.4.");
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
-                """, Integer.class)).isEqualTo(34);
+                """, Integer.class)).isEqualTo(36);
         // 같은 점포·작업자의 동일 요청 키를 DB에서 한 건으로 제한한다.
         assertThat(jdbc.queryForList("""
                 SELECT COLUMN_NAME FROM information_schema.STATISTICS
@@ -353,11 +355,12 @@ class StockflowApplicationTests {
                 .containsExactly("KAKAOPAY", "TOSS_PAY", "TOSS_PAYMENTS");
         String email = UUID.randomUUID() + "@example.test";
         String insert = """
-                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
-                VALUES (?, 'EMAIL', 'test-hash', '테스트', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                INSERT INTO owner (id, email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, ?, 'EMAIL', 'test-hash', '테스트', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
                 """;
-        jdbc.update(insert, email);
-        assertThatThrownBy(() -> jdbc.update(insert, " " + email.toUpperCase(java.util.Locale.ROOT) + " "))
+        jdbc.update(insert, OwnerFixture.nextId(jdbc), email);
+        assertThatThrownBy(() -> jdbc.update(insert, OwnerFixture.nextId(jdbc),
+                " " + email.toUpperCase(java.util.Locale.ROOT) + " "))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(jdbc.queryForObject("""
                 SELECT COLLATION_NAME FROM information_schema.COLUMNS
@@ -376,9 +379,9 @@ class StockflowApplicationTests {
         String login = "staff-" + UUID.randomUUID();
         String email = UUID.randomUUID() + "@example.test";
         jdbc.update("""
-                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
-                VALUES (?, 'EMAIL', ?, '점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-                """, email, passwords.encode(PASSWORD));
+                INSERT INTO owner (id, email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, ?, 'EMAIL', ?, '점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, OwnerFixture.nextId(jdbc), email, passwords.encode(PASSWORD));
         Long owner = jdbc.queryForObject("SELECT id FROM owner WHERE local_email = ?", Long.class, email);
         jdbc.update("""
                 INSERT INTO store (owner_id, name, created_at, updated_at)
@@ -466,9 +469,9 @@ class StockflowApplicationTests {
     private long createSessionOwner() {
         String email = UUID.randomUUID() + "@example.test";
         jdbc.update("""
-                INSERT INTO owner (email, signup_method, display_name, created_at, updated_at)
-                VALUES (?, 'GOOGLE', '세션 테스트 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-                """, email);
+                INSERT INTO owner (id, email, signup_method, display_name, created_at, updated_at)
+                VALUES (?, ?, 'GOOGLE', '세션 테스트 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, OwnerFixture.nextId(jdbc), email);
         return jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
     }
 

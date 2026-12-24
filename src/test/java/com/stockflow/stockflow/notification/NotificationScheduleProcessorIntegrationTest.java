@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.notification;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -556,9 +558,9 @@ class NotificationScheduleProcessorIntegrationTest {
     private long createOwner() {
         String email = UUID.randomUUID() + "@example.test";
         jdbc.update("""
-                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
-                VALUES (?, 'EMAIL', 'test-hash', '스케줄 경합 테스트', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-                """, email);
+                INSERT INTO owner (id, email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, ?, 'EMAIL', 'test-hash', '스케줄 경합 테스트', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, OwnerFixture.nextId(jdbc), email);
         long ownerId = jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
         owners.add(ownerId);
         return ownerId;

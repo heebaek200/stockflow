@@ -32,7 +32,7 @@ public class Staff {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "owner_id", nullable = false)
-    private Owner owner;
+    private OwnerIdentity owner;
 
     @Column(name = "login_id", nullable = false, length = 64)
     private String loginId;

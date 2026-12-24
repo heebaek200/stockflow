@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.account.security.social;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -422,9 +424,9 @@ class SocialLoginIntegrationTest {
         List<Long> storeIds = new ArrayList<>();
         for (String method : List.of("EMAIL", "GOOGLE", "NAVER")) {
             jdbc.update("""
-                    INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
-                    VALUES (?, ?, ?, '범위 검증 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-                    """, email, method, method.equals("EMAIL") ? "unused-fixture-password" : null);
+                    INSERT INTO owner (id, email, signup_method, password_hash, display_name, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, '범위 검증 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                    """, OwnerFixture.nextId(jdbc), email, method, method.equals("EMAIL") ? "unused-fixture-password" : null);
             long owner = jdbc.queryForObject("SELECT id FROM owner WHERE email=? AND signup_method=?", Long.class, email, method);
             ownerIds.add(owner);
             jdbc.update("INSERT INTO store (owner_id, name, created_at, updated_at) VALUES (?, '범위 검증 점포', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))", owner);

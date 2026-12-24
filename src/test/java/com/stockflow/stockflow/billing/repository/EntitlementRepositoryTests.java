@@ -1,5 +1,7 @@
 package com.stockflow.stockflow.billing.repository;
 
+import com.stockflow.stockflow.account.OwnerFixture;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.stockflow.stockflow.billing.dto.EntitlementExpiryCandidate;
@@ -76,9 +78,9 @@ class EntitlementRepositoryTests {
     private long insertOwner(String prefix) {
         String email = prefix + "-" + UUID.randomUUID() + "@example.test";
         jdbc.update("""
-                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
-                VALUES (?, 'EMAIL', 'test-hash', '테스트 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-                """, email);
+                INSERT INTO owner (id, email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, ?, 'EMAIL', 'test-hash', '테스트 점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, OwnerFixture.nextId(jdbc), email);
         return jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
     }
 
