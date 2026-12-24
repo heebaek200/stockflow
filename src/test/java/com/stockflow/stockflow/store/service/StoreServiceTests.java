@@ -18,6 +18,7 @@ import com.stockflow.stockflow.account.security.AccountPrincipal;
 import com.stockflow.stockflow.account.security.AccountRole;
 import com.stockflow.stockflow.billing.service.EntitlementAccessService;
 import com.stockflow.stockflow.store.dto.StoreRequest;
+import com.stockflow.stockflow.store.dto.StoreResponse;
 import com.stockflow.stockflow.store.entity.Store;
 import com.stockflow.stockflow.store.enums.OnboardingStepCode;
 import com.stockflow.stockflow.store.repository.StoreOnboardingStepRepository;
@@ -112,13 +113,21 @@ class StoreServiceTests {
     void listsOnlyOwnerStoresUsingRequestedPage() {
         Store newest = store("최신 매장");
         Store older = store("이전 매장");
+        ReflectionTestUtils.setField(newest, "id", 72L);
+        ReflectionTestUtils.setField(older, "id", 71L);
+        var eligible = mock(StoreRepository.DeletionCheck.class);
+        when(eligible.getStoreId()).thenReturn(72L);
+        var blocked = mock(StoreRepository.DeletionCheck.class);
+        when(blocked.getReason()).thenReturn("품목");
+        when(stores.checkDeletion(List.of(72L, 71L))).thenReturn(List.of(blocked, eligible));
         PageRequest request = PageRequest.of(1, 2);
         Page<Store> expected = new PageImpl<>(List.of(newest, older), request, 4);
         when(stores.findAllByOwnerIdOrderByCreatedAtDescIdDesc(OWNER_ID, request)).thenReturn(expected);
 
-        Page<Store> result = service.list(ownerPrincipal(), new PaginationRequest("1", "2"));
+        Page<StoreResponse> result = service.list(ownerPrincipal(), new PaginationRequest("1", "2"));
 
-        assertThat(result.getContent()).extracting(Store::getName).containsExactly("최신 매장", "이전 매장");
+        assertThat(result.getContent()).extracting(StoreResponse::name).containsExactly("최신 매장", "이전 매장");
+        assertThat(result.getContent()).extracting(StoreResponse::deletable).containsExactly(true, false);
         assertThat(result.getTotalElements()).isEqualTo(4);
         assertThat(result.getNumber()).isEqualTo(1);
         assertThat(result.getSize()).isEqualTo(2);
@@ -155,18 +164,20 @@ class StoreServiceTests {
         when(onboardingSteps.findByStore_IdAndStepCode(storeId, OnboardingStepCode.STORE_REGISTRATION))
                 .thenReturn(Optional.empty());
 
-        Store updated = service.update(ownerPrincipal(), storeId,
+        when(stores.checkDeletion(List.of(storeId))).thenReturn(List.of(mock(StoreRepository.DeletionCheck.class)));
+        StoreResponse response = service.update(ownerPrincipal(), storeId,
                 new StoreRequest("변경 이름", "busan-haeundae", "HIGH", "LARGE"));
 
-        assertThat(updated).isSameAs(existing);
-        assertThat(updated.getName()).isEqualTo("변경 이름");
-        assertThat(updated.getAreaCode()).isEqualTo("busan-haeundae");
-        assertThat(updated.getSalesBand()).isEqualTo("HIGH");
-        assertThat(updated.getSizeBand()).isEqualTo("LARGE");
-        assertThat(updated.getOwner()).isSameAs(ownerBefore);
-        assertThat(updated.getStockAlertTime()).isEqualTo(alertTimeBefore);
-        assertThat(updated.getStockHeaderEnabled()).isEqualTo(headerAlertBefore);
-        assertThat(updated.getStockEmailEnabled()).isEqualTo(emailAlertBefore);
+        assertThat(response.deletable()).isTrue();
+        assertThat(response.name()).isEqualTo("변경 이름");
+        assertThat(existing.getName()).isEqualTo("변경 이름");
+        assertThat(existing.getAreaCode()).isEqualTo("busan-haeundae");
+        assertThat(existing.getSalesBand()).isEqualTo("HIGH");
+        assertThat(existing.getSizeBand()).isEqualTo("LARGE");
+        assertThat(existing.getOwner()).isSameAs(ownerBefore);
+        assertThat(existing.getStockAlertTime()).isEqualTo(alertTimeBefore);
+        assertThat(existing.getStockHeaderEnabled()).isEqualTo(headerAlertBefore);
+        assertThat(existing.getStockEmailEnabled()).isEqualTo(emailAlertBefore);
     }
 
     private AccountPrincipal ownerPrincipal() {

@@ -3,9 +3,11 @@ package com.stockflow.stockflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -241,6 +243,7 @@ class StockflowApplicationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items.length()").value(1))
                 .andExpect(jsonPath("$.data.items[0].id").value(secondStoreId))
+                .andExpect(jsonPath("$.data.items[0].deletable").value(true))
                 .andExpect(jsonPath("$.data.page").value(0))
                 .andExpect(jsonPath("$.data.size").value(1))
                 .andExpect(jsonPath("$.data.totalElements").value(2));
@@ -290,6 +293,215 @@ class StockflowApplicationTests {
         mvc.perform(get("/api/stores/" + secondStoreId).header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.name").value("매장 B"));
+
+        String first = "/api/stores/" + firstStoreId;
+        String second = "/api/stores/" + secondStoreId;
+        String auth = "Bearer " + ownerToken;
+        mvc.perform(get("/api/stores").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.data.items[0].deletable").value(true))
+                .andExpect(jsonPath("$.data.items[1].deletable").value(false));
+        mvc.perform(delete(second)).andExpect(status().isUnauthorized());
+        mvc.perform(delete(second).header(HttpHeaders.AUTHORIZATION, "Bearer " + staffToken))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(second).header(HttpHeaders.AUTHORIZATION, "Bearer " + otherOwnerToken))
+                .andExpect(status().isNotFound());
+        jdbc.update("UPDATE staff_assignment SET deleted_at = UTC_TIMESTAMP(6) WHERE staff_id = ?", staffId);
+        mvc.perform(get(first).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.data.deletable").value(false));
+        mvc.perform(delete(first).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("점원 배정")));
+
+        jdbc.update("UPDATE store SET stock_email_enabled = FALSE WHERE id = ?", secondStoreId);
+        mvc.perform(get(second).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.data.deletable").value(false));
+        mvc.perform(delete(second).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("재고 알림")));
+        jdbc.update("UPDATE store SET stock_email_enabled = TRUE WHERE id = ?", secondStoreId);
+        mvc.perform(get(second).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.data.deletable").value(true));
+        mvc.perform(delete(second).header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isNoContent());
+        mvc.perform(delete(second).header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM store_onboarding_step WHERE store_id = ?",
+                Integer.class, secondStoreId)).isZero();
+
+        long thirdStoreId = data(postJson("/api/stores", "{\"name\":\"매장 C\"}", ownerToken)
+                .andExpect(status().isCreated())).get("id").asLong();
+        String third = "/api/stores/" + thirdStoreId;
+        mvc.perform(put(third + "/onboarding/ALERT_SETTINGS/confirmation").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isOk());
+        mvc.perform(get(third).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.data.deletable").value(false));
+        mvc.perform(delete(third).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("첫 설정")));
+    }
+
+    @Test
+    void softDeletedItemAloneBlocksStoreDeletionAndIsPreserved() throws Exception {
+        long owner = createStoreOwner();
+        String token = tokens.issue(sessions.start(owner, AccountRole.OWNER).principal()).accessToken();
+        long id = createDeletableStore(token);
+
+        // 품목 등록 API가 함께 만드는 현재고와 첫 설정 기록이 판정에 개입하지 않도록 한다.
+        jdbc.update("""
+                INSERT INTO item (store_id, name, base_unit, item_kind, created_at, updated_at, deleted_at)
+                VALUES (?, '원두', 'G', 'INGREDIENT', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, id);
+
+        assertStoreDeletionBlocked(token, id, "품목");
+        assertThat(jdbc.queryForObject("""
+                SELECT name FROM item WHERE store_id = ? AND deleted_at IS NOT NULL
+                """, String.class, id)).isEqualTo("원두");
+    }
+
+    @Test
+    void softDeletedHandoverPostAloneBlocksStoreDeletionAndIsPreserved() throws Exception {
+        long owner = createStoreOwner();
+        String token = tokens.issue(sessions.start(owner, AccountRole.OWNER).principal()).accessToken();
+        long id = createDeletableStore(token);
+        jdbc.update("""
+                INSERT INTO handover_post (store_id, category, title, content, author_owner_id
+                                         , created_at, updated_at, deleted_at, deleted_by_owner_id)
+                VALUES (?, 'GENERAL', '마감', '마감 인수인계', ?
+                      , UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), ?)
+                """, id, owner, owner);
+
+        assertStoreDeletionBlocked(token, id, "인수인계");
+        assertThat(jdbc.queryForObject("""
+                SELECT content
+                  FROM handover_post
+                 WHERE store_id = ?
+                   AND author_owner_id = ?
+                   AND deleted_by_owner_id = ?
+                   AND deleted_at IS NOT NULL
+                """, String.class, id, owner, owner)).isEqualTo("마감 인수인계");
+    }
+
+    /** 차단 사유를 추가하기 전에 점포가 삭제 가능한지 확인한다. */
+    private long createDeletableStore(String token) throws Exception {
+        return data(postJson("/api/stores", "{\"name\":\"이력 보존점\"}", token)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.deletable").value(true))).get("id").asLong();
+    }
+
+    /** 목록·상세와 삭제 시점의 판정이 일치하고 점포와 등록 단계가 보존되는지 확인한다. */
+    private void assertStoreDeletionBlocked(String token, long id, String reason) throws Exception {
+        String auth = "Bearer " + token;
+        String path = "/api/stores/" + id;
+        mvc.perform(get("/api/stores").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].id").value(id))
+                .andExpect(jsonPath("$.data.items[0].deletable").value(false));
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deletable").value(false));
+        mvc.perform(delete(path).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString(reason)));
+        assertThat(jdbc.queryForObject("""
+                SELECT s.name
+                  FROM store s
+                  JOIN store_onboarding_step st ON st.store_id = s.id
+                 WHERE s.id = ?
+                   AND st.step_code = 'STORE_REGISTRATION'
+                   AND st.completed_at IS NOT NULL
+                """, String.class, id)).isEqualTo("이력 보존점");
+    }
+
+    @Test
+    void deletionAndOnboardingConfirmationCannotBothSucceed() throws Exception {
+        String token = tokens.issue(sessions.start(createStoreOwner(), AccountRole.OWNER).principal()).accessToken();
+        long id = data(postJson("/api/stores", "{\"name\":\"동시 요청 매장\"}", token)
+                .andExpect(status().isCreated())).get("id").asLong();
+        String path = "/api/stores/" + id;
+        String auth = "Bearer " + token;
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<Integer> removal = executor.submit(() -> {
+                start.await();
+                return mvc.perform(delete(path).header(HttpHeaders.AUTHORIZATION, auth))
+                        .andReturn().getResponse().getStatus();
+            });
+            Future<Integer> confirmation = executor.submit(() -> {
+                start.await();
+                return mvc.perform(put(path + "/onboarding/ALERT_SETTINGS/confirmation")
+                        .header(HttpHeaders.AUTHORIZATION, auth)).andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            int deleted = removal.get(10, TimeUnit.SECONDS);
+            assertThat(deleted).isIn(204, 409);
+            assertThat(confirmation.get(10, TimeUnit.SECONDS)).isEqualTo(deleted == 204 ? 404 : 200);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM store_onboarding_step WHERE store_id = ?",
+                    Integer.class, id)).isEqualTo(deleted == 204 ? 0 : 2);
+        }
+    }
+
+    @Test
+    void storeCreationAndUpdateRejectUnicodeBlankNamesAndTrimOnlyTheEdges() throws Exception {
+        long owner = createStoreOwner();
+        String token = tokens.issue(sessions.start(owner, AccountRole.OWNER).principal()).accessToken();
+        String auth = "Bearer " + token;
+        String original = "전포\u00A01호점";
+        JsonNode store = data(postJson("/api/stores", "{\"name\":\"\u2007 \u00A0" + original + "\u202F\"}", token)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.name").value(original)));
+        String path = "/api/stores/" + store.get("id").asLong();
+        for (String blank : new String[]{"\u00A0", "\u2007", "\u202F", "\uFEFF", " \u3000\u00A0 \u202F\u2007 "}) {
+            String body = "{\"name\":\"" + blank + "\"}";
+            for (var request : java.util.List.of(post("/api/stores"), put(path))) {
+                mvc.perform(request.header(HttpHeaders.AUTHORIZATION, auth)
+                                .contentType(MediaType.APPLICATION_JSON).content(body))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                        .andExpect(jsonPath("$.errors[0].field").value("name"));
+            }
+        }
+        assertThat(jdbc.queryForObject("SELECT name FROM store WHERE owner_id = ?", String.class, owner))
+                .isEqualTo(original);
+        mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, auth)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\u202F전포 2호점\u2007 \"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.name").value("전포 2호점"));
+    }
+
+    private long createStoreOwner() {
+        String email = UUID.randomUUID() + "@example.test";
+        jdbc.update("""
+                INSERT INTO owner (email, signup_method, password_hash, display_name, created_at, updated_at)
+                VALUES (?, 'EMAIL', 'test-hash', '점주', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, email);
+        return jdbc.queryForObject("SELECT id FROM owner WHERE email = ?", Long.class, email);
+    }
+
+    @Test
+    void expiredOwnerCanDeleteLastEmptyStoreWithoutLosingPaymentOrEntitlement() throws Exception {
+        String key = UUID.randomUUID().toString();
+        long owner = createStoreOwner();
+        String token = tokens.issue(sessions.start(owner, AccountRole.OWNER).principal()).accessToken();
+        JsonNode store = data(postJson("/api/stores", """
+                {"name":"  마지막 매장  ","areaCode":"SIM_BUSAN_JEONPO1"}
+                """, token).andExpect(status().isCreated()));
+        assertThat(store.get("name").asString()).isEqualTo("마지막 매장");
+        jdbc.update("""
+                INSERT INTO payment (owner_id, provider_code, request_key, merchant_order_id, amount, status, requested_at, approved_at)
+                VALUES (?, 'KAKAOPAY', ?, ?, 10000, 'APPROVED', UTC_TIMESTAMP(6) - INTERVAL 31 DAY, UTC_TIMESTAMP(6) - INTERVAL 31 DAY)
+                """, owner, key, key);
+        jdbc.update("""
+                INSERT INTO entitlement (owner_id, payment_id, acquired_at, starts_at, expires_at)
+                SELECT owner_id, id, approved_at, approved_at, approved_at + INTERVAL 30 DAY
+                  FROM payment
+                 WHERE merchant_order_id = ?
+                """, key);
+        String path = "/api/stores/" + store.get("id").asLong();
+        mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"수정\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent()).andExpect(content().string(""));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM store WHERE owner_id = ?", Integer.class, owner)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM entitlement WHERE owner_id = ?", Integer.class, owner)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment WHERE owner_id = ?", Integer.class, owner)).isOne();
     }
 
     @Test

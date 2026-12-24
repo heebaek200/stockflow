@@ -3458,7 +3458,24 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 - 점포·품목·초기 재고를 처음 저장할 때 대응 단계의 완료 시각을 기록한다. 추천·알림은 기본값 사용 또는 설정 변경 후 확인 요청을 받으면 완료한다. 같은 확인 요청은 완료 시각을 유지한다.
 - `INITIAL_STOCK` 단계는 해당 점포에서 최초 한 품목의 초기 재고 저장에 성공하면 완료한다.
 - 단계 완료 시각은 초기 재고 저장과 같은 트랜잭션에서 기록하며, 이후 추가 저장에 의해 변경되지 않는다.
-- 점포 목록은 등록 최신순이다. 상권 정보는 선택이며 체크리스트 완료 여부에 영향을 주지 않는다. 첫 결제 전 계정의 허용 범위는 접근 표의 `설정 점주`를 적용한다.
+- 점포 목록은 등록 최신순이다. 상권 정보는 선택이며 체크리스트 완료 여부에 영향을 주지 않는다. 등록·수정과 첫 설정 단계 확인 요청은 접근 표의 `설정 점주`를 적용한다.
+
+<a id="store-area-codes"></a>
+
+### 상권 선택 코드
+
+등록·수정 시 `name`은 앞뒤 공백을 제거한 뒤 비어 있으면 안 된다. 상권 세 필드는 각각 선택하며 비교 자료가 없는 조합도 허용한다. 아래 값은 화면의 선택 기준이며 기존 문자열 코드도 저장·조회할 수 있다. 수정 시 생략하거나 `null`로 보낸 상권 필드는 비운다.
+
+| 필드 | 선택 범위 | 전송 코드 |
+|---|---|---|
+| `areaCode` | 부산광역시 부산진구 전포1동 | `SIM_BUSAN_JEONPO1` |
+| `areaCode` | 그 외 전국 행정동 | 행정안전부 행정동 코드 원문 문자열 |
+| `salesBand` | 일매출 50만 원 미만 | `TIER_LOW` |
+| `salesBand` | 일매출 50만 원 이상 120만 원 미만 | `TIER_MID` |
+| `salesBand` | 일매출 120만 원 이상 | `TIER_HIGH` |
+| `sizeBand` | 10평 미만 | `SMALL_TAKEOUT` |
+| `sizeBand` | 10평 이상 25평 미만 | `MEDIUM_STANDARD` |
+| `sizeBand` | 25평 이상 | `LARGE_BAKERY` |
 
 <a id="get-api-stores"></a>
 
@@ -3491,6 +3508,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.items[].areaCode` | 문자열 | 필수 · null 허용 | 1~64자 · 상권 지역 코드 |
 | 응답 본문 | `data.items[].salesBand` | 문자열 | 필수 · null 허용 | 1~32자 · 매출 수준 구간 코드 |
 | 응답 본문 | `data.items[].sizeBand` | 문자열 | 필수 · null 허용 | 1~32자 · 점포 규모 구간 코드 |
+| 응답 본문 | `data.items[].deletable` | 불리언 | 필수 | 응답 시점에 [점포 삭제 조건](business-rules.md#store-deletion)을 충족하면 `true` |
 | 응답 본문 | `data.page` | 정수 | 필수 | 64비트 정수 · 0 이상 · 0부터 시작하는 페이지 번호 |
 | 응답 본문 | `data.size` | 정수 | 필수 | 64비트 정수 · 0 이상 · 페이지당 항목 수 |
 | 응답 본문 | `data.totalElements` | 정수 | 필수 | 64비트 정수 · 0 이상 · 조건에 해당하는 전체 건수 |
@@ -3513,7 +3531,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 
 ### `POST /api/stores`
 
-점포 기본 정보와 선택한 상권 정보를 등록한다.
+점포 기본 정보와 선택한 상권 정보를 등록한다. 같은 입력으로 다시 요청해도 별도 점포가 생성된다.
 
 기능 STR-001 · 접근 첫 결제 전이거나 유효한 이용권이 있는 소유 점주.
 
@@ -3542,6 +3560,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.areaCode` | 문자열 | 필수 · null 허용 | 1~64자 · 상권 지역 코드 |
 | 응답 본문 | `data.salesBand` | 문자열 | 필수 · null 허용 | 1~32자 · 매출 수준 구간 코드 |
 | 응답 본문 | `data.sizeBand` | 문자열 | 필수 · null 허용 | 1~32자 · 점포 규모 구간 코드 |
+| 응답 본문 | `data.deletable` | 불리언 | 필수 | 응답 시점에 [점포 삭제 조건](business-rules.md#store-deletion)을 충족하면 `true` |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -3587,6 +3606,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.areaCode` | 문자열 | 필수 · null 허용 | 1~64자 · 상권 지역 코드 |
 | 응답 본문 | `data.salesBand` | 문자열 | 필수 · null 허용 | 1~32자 · 매출 수준 구간 코드 |
 | 응답 본문 | `data.sizeBand` | 문자열 | 필수 · null 허용 | 1~32자 · 점포 규모 구간 코드 |
+| 응답 본문 | `data.deletable` | 불리언 | 필수 | 응답 시점에 [점포 삭제 조건](business-rules.md#store-deletion)을 충족하면 `true` |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -3637,6 +3657,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.areaCode` | 문자열 | 필수 · null 허용 | 1~64자 · 상권 지역 코드 |
 | 응답 본문 | `data.salesBand` | 문자열 | 필수 · null 허용 | 1~32자 · 매출 수준 구간 코드 |
 | 응답 본문 | `data.sizeBand` | 문자열 | 필수 · null 허용 | 1~32자 · 점포 규모 구간 코드 |
+| 응답 본문 | `data.deletable` | 불리언 | 필수 | 응답 시점에 [점포 삭제 조건](business-rules.md#store-deletion)을 충족하면 `true` |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -3650,6 +3671,41 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 403 | `ENTITLEMENT_REQUIRED` | 유효한 이용권이 필요한 기능을 활성 이용권 없이 요청함 |
 | 404 | `RESOURCE_NOT_FOUND` | 경로 또는 리소스가 없거나 현재 계정의 소유 범위를 벗어남 |
+| 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
+
+---
+
+<a id="delete-api-stores-storeid"></a>
+
+### `DELETE /api/stores/{storeId}`
+
+기능 [STR-001](business-rules.md#store-deletion) · 접근 소유 점주. 이용권 검사를 적용하지 않는다.
+
+#### 요청 필드
+
+| 위치 | 필드 | 타입 | 입력 조건 | 제약과 의미 |
+|---|---|---|---|---|
+| 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
+| 경로 | `storeId` | 정수 | 필수 | 64비트 양의 정수 · 대상 점포 식별자 |
+| 요청 본문 | 없음 | — | — | 본문 없이 요청한다. |
+
+#### 응답 필드
+
+| 위치 | 필드 | 타입 | 반환 조건 | 값과 의미 |
+|---|---|---|---|---|
+| 응답 상태 | 204 | 정수 | 필수 | 삭제 완료 |
+| 응답 본문 | 없음 | — | — | JSON 본문을 반환하지 않는다. |
+
+#### 실패 코드
+
+| HTTP 상태 | 공개 코드 | 발생 조건 |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | `storeId`를 정수로 해석할 수 없음 |
+| 400 | `VALIDATION_FAILED` | `storeId`가 양수가 아님 |
+| 401 | `UNAUTHENTICATED` | 인증 정보가 없거나 만료·무효임 |
+| 403 | `ACCESS_DENIED` | 점주가 아님 |
+| 404 | `RESOURCE_NOT_FOUND` | 이미 삭제됐거나 존재하지 않는 점포 또는 다른 점주의 점포 |
+| 409 | `CONFLICT` | 동시 저장을 포함해 [삭제 조건](business-rules.md#store-deletion)을 충족하지 못함. `message`에 재고 알림 기본값 불일치 또는 남아 있는 기록의 종류를 안내한다. |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
 
 ---

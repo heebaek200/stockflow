@@ -1,33 +1,57 @@
 import { useState } from 'react'
+import { getSessionSnapshot } from '../../auth/session.js'
+import { readStoreDraft, saveStoreDraft } from './storeDraft.js'
 import { routes } from '../../app/routes.js'
 import { createStore, listStores } from '../../api/storeApi.js'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
-import { StoreFields, storeFormError, validateStoreName } from './StoreFields.jsx'
+import { StoreFields, storePayload, storeFormError, validateStoreName } from './StoreFields.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { markStoreSelected } from './storeSelectionState.js'
 
 /** 첫 점포 등록 후 첫 설정으로, 추가 점포 등록 후 점포 선택으로 이동한다. */
 export function StoreCreatePage({ account }) {
+  const generation = getSessionSnapshot().generation
+  return <Registration key={`${account.accountId}:${generation}`} account={account} generation={generation} />
+}
+
+/** 입력과 요청 결과를 계정 변경 전까지 같은 탭에 보관한다. */
+function Registration({ account, generation }) {
+  const [draft, setDraft] = useState(() => readStoreDraft(account.accountId, generation))
   const [created, setCreated] = useState(false)
   const request = useRequestState()
   const error = storeFormError(request.error)
   const canCreate = account?.role === 'OWNER' && account.ownerContext?.entitlementState !== 'INACTIVE'
 
+  function remember(next) {
+    if (getSessionSnapshot().generation !== generation || getSessionSnapshot().status !== 'authenticated') return
+    saveStoreDraft(next)
+    setDraft(next)
+  }
+
+  function change({ target }) {
+    request.clearError()
+    remember({ ...draft, fields: { ...draft.fields, [target.name]: target.value } })
+  }
+
   async function submit(event) {
     event.preventDefault()
     if (!canCreate || request.pending || created) return
-    const values = new FormData(event.currentTarget)
-    const name = request.validate(() => validateStoreName(String(values.get('name') ?? '')))
+    const name = request.validate(() => validateStoreName(draft.fields.name))
     if (!name) return
-    const optional = name => String(values.get(name) ?? '').trim() || null
-    const result = await request.run(() => createStore({
-      name, areaCode: optional('areaCode'),
-      salesBand: optional('salesBand'), sizeBand: optional('sizeBand'),
-    }))
+    remember({ ...draft, uncertain: true })
+    const result = await request.run(async () => {
+      try {
+        return await createStore(storePayload(name, draft.fields))
+      } catch (failure) {
+        if (failure.status >= 400 && failure.status < 500) remember({ ...draft, uncertain: false })
+        throw failure
+      }
+    })
     if (!result) return
+    saveStoreDraft(null)
     setCreated(true)
     try {
       const page = await listStores({ page: 0, size: 100 })
@@ -47,10 +71,16 @@ export function StoreCreatePage({ account }) {
       {created && <StatusMessage kind="success">점포를 등록했습니다. 다음 화면으로 이동합니다.</StatusMessage>}
       <form className="entry-form" onSubmit={submit} noValidate>
         <p className="management-hint">점포 이름은 필수입니다. 나머지 정보는 점포 설정에서 나중에 입력할 수 있습니다.</p>
-        <StoreFields onChange={request.clearError} errors={error?.fields} disabled={!canCreate || request.pending || created} />
+        {draft.uncertain && !request.pending && !created && <StatusMessage warning>
+          등록 결과를 확인하지 못했습니다. 다시 등록하기 전에 <a className="underline" href={routes.stores}>점포 목록</a>을 확인해 주세요.
+        </StatusMessage>}
+        <StoreFields values={draft.fields} onChange={change} errors={error?.fields} disabled={!canCreate || request.pending || created} />
         <FormError error={error} />
         <div className="management-actions">
-          <a className="action action-secondary" href={routes.stores}>취소</a>
+          <Button secondary disabled={request.pending || created} onClick={() => {
+            saveStoreDraft(null)
+            window.location.assign(routes.stores)
+          }}>취소</Button>
           <Button type="submit" disabled={!canCreate || request.pending || created}>{request.pending ? '등록 중…' : '등록'}</Button>
         </div>
       </form>

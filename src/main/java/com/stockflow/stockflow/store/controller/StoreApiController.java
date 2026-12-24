@@ -25,6 +25,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -60,7 +61,7 @@ public class StoreApiController {
     public ResponseEntity<ApiResponse<StoreResponse>> create(
             @AuthenticationPrincipal AccountPrincipal principal,
             @Valid @RequestBody StoreRequest request) {
-        StoreResponse response = StoreResponse.from(stores.create(principal, request));
+        StoreResponse response = StoreResponse.from(stores.create(principal, request), true);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(HttpStatus.CREATED.value(), response));
     }
 
@@ -71,7 +72,7 @@ public class StoreApiController {
             @RequestParam(defaultValue = PaginationRequest.DEFAULT_PAGE) String page,
             @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size) {
         PaginationRequest pagination = new PaginationRequest(page, size);
-        Page<Store> result = stores.list(principal, pagination);
+        Page<StoreResponse> result = stores.list(principal, pagination);
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(), StoreListResponse.from(result)));
     }
 
@@ -82,7 +83,7 @@ public class StoreApiController {
             @PathVariable long storeId) {
         validateStoreId(storeId);
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(),
-                StoreResponse.from(stores.get(principal, storeId))));
+                stores.details(principal, storeId)));
     }
 
     /** 점주 소유 점포의 첫 설정 체크리스트와 저장된 진행 상태를 조회한다. */
@@ -115,7 +116,16 @@ public class StoreApiController {
             @Valid @RequestBody StoreRequest request) {
         validateStoreId(storeId);
         return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK.value(),
-                StoreResponse.from(stores.update(principal, storeId, request))));
+                stores.update(principal, storeId, request)));
+    }
+
+    /** 점포 등록 외에 남은 기록이 없는 소유 점포를 영구 삭제한다. */
+    @DeleteMapping("/{storeId}")
+    public ResponseEntity<Void> delete(@AuthenticationPrincipal AccountPrincipal principal,
+                                       @PathVariable long storeId) {
+        validateStoreId(storeId);
+        stores.delete(principal, storeId);
+        return ResponseEntity.noContent().build();
     }
 
     /** 소유 점주의 재고 알림 채널과 발송 시각을 조회한다. */

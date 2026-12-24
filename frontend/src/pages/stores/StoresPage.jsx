@@ -10,6 +10,7 @@ import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { ThreeStorePicker } from '../../components/three/ThreeStorePicker.jsx'
 import { toSceneStores } from '../../components/three/sceneLayout.js'
 import { StoreCard } from './StoreCard.jsx'
+import { useStoreDeletion } from './useStoreDeletion.js'
 import { markStoreSelected } from './storeSelectionState.js'
 import { openStoreSelection } from './storeSelectionNavigation.js'
 import { fetchAllPages } from '../../utils/pagination.js'
@@ -32,6 +33,8 @@ function StoreSelection({ account }) {
   const [webglAvailable, setWebglAvailable] = useState(null)
   const [focusedStoreId, setFocusedStoreId] = useState('')
   const [selectingStoreId, setSelectingStoreId] = useState('')
+  const removal = useStoreDeletion(account.accountId, account.accountId)
+  const locked = Boolean(selectingStoreId) || removal.pending
   const request = useMemo(() => createLatestRequest(fetchStores, {
     initialStatus: 'loading',
     isEmpty: stores => stores.length === 0,
@@ -50,7 +53,7 @@ function StoreSelection({ account }) {
   const updateWebglStatus = useCallback(available => setWebglAvailable(available), [])
   const focusStore = useCallback(storeId => setFocusedStoreId(String(storeId ?? '')), [])
   const openStore = useCallback(async storeId => {
-    if (selectingStoreId) return
+    if (locked) return
     const store = stores.find(candidate => String(candidate.id) === String(storeId))
     if (!store) return
     setSelectingStoreId(String(store.id))
@@ -66,7 +69,25 @@ function StoreSelection({ account }) {
     } finally {
       setSelectingStoreId('')
     }
-  }, [account, selectingStoreId, stores])
+  }, [account, locked, stores])
+
+  /** 확인한 카드만 목록에서 제거해 다른 점포의 초점과 3D 보기를 유지한다. */
+  async function removeStore(store) {
+    if (locked || !store.deletable) return
+    const removed = await removal.remove(store.id, store.name, failure => {
+      if (failure.status === 404) {
+        setSelectionError(failure)
+        setFocusedStoreId(current => current === String(store.id) ? '' : current)
+        setReloadKey(value => value + 1)
+        return
+      }
+      request.setData(stores.map(item => item.id === store.id ? { ...item, deletable: false } : item))
+    })
+    if (!removed) return
+    setSelectionError(undefined)
+    setFocusedStoreId(current => current === String(store.id) ? '' : current)
+    request.setData(stores.filter(candidate => candidate.id !== store.id))
+  }
 
   const ready = !pending && !error
   const showScene = ready && stores.length > 0 && webglAvailable !== false
@@ -96,12 +117,15 @@ function StoreSelection({ account }) {
           {webglAvailable === false && <StatusMessage warning>3D 표시를 사용할 수 없습니다. 아래 점포 카드에서 계속 진행할 수 있습니다.</StatusMessage>}
           <div className="store-choices">
             {stores.map(store => <StoreCard key={store.id} store={store} selected={focusedStoreId === String(store.id)}
-              pending={selectingStoreId === String(store.id)} locked={Boolean(selectingStoreId)}
+              pending={selectingStoreId === String(store.id)} locked={locked}
+              deleting={removal.pending && removal.targetId === store.id}
+              deletionError={removal.targetId === store.id ? removal.error : undefined}
+              onDelete={() => removeStore(store)}
               onSelect={() => focusStore(store.id)} onOpen={() => { void openStore(store.id) }} />)}
           </div>
           <div className="management-actions">
             <span className="min-w-0 flex-1 text-sm" role="status">{focusedStore ? `${focusedStore.name} 선택됨` : '열 점포를 선택해 주세요.'}</span>
-            <Button disabled={!focusedStore || Boolean(selectingStoreId)} onClick={() => void openStore(focusedStore.id)}>
+            <Button disabled={!focusedStore || locked} onClick={() => void openStore(focusedStore.id)}>
               {selectingStoreId ? '설정 확인 중…' : '선택 점포 열기'}
             </Button>
           </div>
