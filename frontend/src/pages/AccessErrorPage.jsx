@@ -55,7 +55,7 @@ function accessView(error, account) {
 
 /** 현재 화면 안에서도 공통 접근 오류 문구를 표시한다. */
 export function AccessErrorNotice({ error, account }) {
-  return <StatusMessage error>{accessView(error, account).message}</StatusMessage>
+  return <StatusMessage error traceId={error?.traceId}>{accessView(error, account).message}</StatusMessage>
 }
 
 /** 이용권 만료, 일반 권한 거절, 없는 화면을 서로 다른 안내로 표시한다. */
@@ -69,7 +69,9 @@ export function AccessErrorPage({ error, account }) {
         <Icon name={view.icon} size={26} />
       </span>
       <h1 id="access-error-title" className="page-title">{view.title}</h1>
-      <p role="alert" className="max-w-sm text-sm leading-relaxed break-keep text-muted">{view.message}</p>
+      <div className="w-full max-w-sm text-left">
+        <StatusMessage error traceId={error?.traceId}>{view.message}</StatusMessage>
+      </div>
       <a className="action action-primary mt-2 w-full sm:w-auto" href={view.href}>
         {view.link}<Icon name="arrow" size={16} />
       </a>

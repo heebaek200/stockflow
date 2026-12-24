@@ -154,7 +154,7 @@ function StoreItems({ account, storeId, onApiError, children }) {
             setEditor(undefined)
         } catch (error) {
             const message = writeAccessMessage(error)
-            if (message) setWriteDenied(message)
+            if (message) setWriteDenied({ message, traceId: error.traceId })
             throw error
         } finally {
             savingMutation.current = false
@@ -175,7 +175,7 @@ function StoreItems({ account, storeId, onApiError, children }) {
                 return true
             } catch (error) {
                 const message = writeAccessMessage(error)
-                if (message) setWriteDenied(message)
+                if (message) setWriteDenied({ message, traceId: error.traceId })
                 throw error
             } finally {
                 savingMutation.current = false
@@ -194,7 +194,7 @@ function StoreItems({ account, storeId, onApiError, children }) {
     const editing = owner && Boolean(editor)
 
     return <section className="space-y-4">
-        {writeDenied && !editing && !selection && <StatusMessage error>{writeDenied}</StatusMessage>}
+        {writeDenied && !editing && !selection && <FormError error={writeDenied} />}
         {children({ catalog, owner, canEdit, busy, createdId, onCreate: () => setEditor('create'), onSelect: selectItem })}
 
         {(selection || editing) && <ItemDialog name={item?.name} editor={editor}
@@ -205,7 +205,7 @@ function StoreItems({ account, storeId, onApiError, children }) {
                 <Button secondary onClick={() => setDetailRetry(value => value + 1)}>다시 조회</Button>
             </div>}
             {item && <div hidden={editing}>
-                {writeDenied && !editing && !remove.error && <StatusMessage error>{writeDenied}</StatusMessage>}
+                {writeDenied && !editing && !remove.error && <FormError error={writeDenied} />}
                 <ItemStockPanel key={`${selection}:${item.baseUnit}`} item={item} storeId={storeId}
                     owner={owner} canInitialize={canEdit} canRecord={!writeDenied && canRecordInventory(account, storeId)}
                     onStockChanged={catalog.updateStock} onReadError={reportItemReadError}

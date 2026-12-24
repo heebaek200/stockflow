@@ -187,19 +187,29 @@ test('늦게 도착한 버전 0은 최신 이력의 현재고를 되돌리거나
 
 test('상세 현재고 재조회 성공으로 앞서 실패한 목록 행을 복구한다', async context => {
   let stockReads = 0
+  const traceId = '00-0123456789abcdef0123456789abcdef-0123456789abcdef-02'
   await mount(context, { inventory(path) {
     if (path === itemsPath) return list()
     if (path === itemsPath + '/7') return ok(item)
     if (path.endsWith('/movements')) return rejected(500, 'INTERNAL_ERROR')
     if (path.endsWith('/stock')) {
-      return ++stockReads <= 2 ? rejected(500, 'INTERNAL_ERROR') : ok(stock(2, 8))
+      return ++stockReads <= 2
+        ? Response.json({ code: 'INTERNAL_ERROR', message: '현재고를 조회하지 못했습니다.', traceId }, { status: 500 })
+        : ok(stock(2, 8))
     }
   } })
 
-  assert.equal(rowQuantity(), '조회 실패')
+  const quantity = mountPoint.querySelector('[data-field="quantity"]')
+  assert.equal(quantity.querySelector('[role="alert"]').textContent, '조회 실패')
+  const details = quantity.querySelector('details')
+  assert.equal(details.open, false)
+  await act(async () => details.querySelector('summary').click())
+  assert.equal(details.open, true)
+  assert.equal(details.querySelector('code').textContent, traceId)
   await click('원두')
   await click('현재고 다시 조회')
   assert.equal(rowQuantity(), '8g')
+  assert.equal(quantity.querySelector('details'), null)
   assert.match(mountPoint.textContent, /현재고8g/)
 })
 

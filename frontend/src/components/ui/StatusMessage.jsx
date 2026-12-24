@@ -8,11 +8,21 @@ const tones = {
 }
 
 /** 기존 error·warning 속성을 우선하며 처리 단계와 업무 상태의 문구는 호출부가 제공한다. */
-export function StatusMessage({ error = false, warning = false, kind = 'info', children }) {
+export function StatusMessage({ error = false, warning = false, kind = 'info', traceId, children }) {
   if (!children) return null
   const tone = error ? 'error' : warning ? 'warning' : kind
-  return <p role={tone === 'error' ? 'alert' : 'status'}
-    className={`rounded-control border p-3 text-sm [overflow-wrap:anywhere] ${tones[tone]}`}>
+  const role = tone === 'error' ? 'alert' : 'status'
+  const style = `rounded-control border p-3 text-sm [overflow-wrap:anywhere] ${tones[tone]}`
+  if ((tone === 'error' || tone === 'warning') && typeof traceId === 'string' && traceId.trim()) {
+    return <div className={style}>
+      <p role={role}>{children}</p>
+      <details key={traceId} className="mt-2 text-xs">
+        <summary className="w-fit cursor-pointer font-semibold underline">문의용 상세</summary>
+        <p className="mt-1">문의 시 요청 추적 ID: <code className="whitespace-pre-wrap">{traceId}</code></p>
+      </details>
+    </div>
+  }
+  return <p role={role} className={style}>
     {tone === 'loading' && <span aria-hidden="true" className="mr-2 inline-block size-3 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin" />}
     {children}
   </p>

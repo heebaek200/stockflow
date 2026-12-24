@@ -26,12 +26,12 @@ function update(next) {
   listeners.forEach(listener => listener())
 }
 
-function synchronize(preserveSocialNotice = false) {
+function synchronize(preserveSocialNotice = false, traceId) {
   const current = metadata()
   const same = current?.generation === snapshot.generation
   if (current?.status === 'ended') {
     sessionNotice = current.endReason === 'expired' && snapshot.status !== 'anonymous'
-        ? { kind: 'expired', message: '인증이 만료되었습니다. 다시 로그인해 주세요.' }
+        ? { kind: 'expired', message: '인증이 만료되었습니다. 다시 로그인해 주세요.', traceId }
         : undefined
   }
   if (!same && !preserveSocialNotice) socialNotice = undefined
@@ -39,12 +39,13 @@ function synchronize(preserveSocialNotice = false) {
     const social = { ...current.social, owned: tabStorage.getItem(socialTabKey) === current.social.id }
     if (snapshot.status !== 'social' || JSON.stringify(snapshot.social) !== JSON.stringify(social)) {
       session = verification = undefined
-      update({ generation: current.generation, status: 'social', social })
+      update({ generation: current.generation, status: 'social', social,
+        socialExpirationTraceId: social.phase === 'expired' ? traceId : undefined })
     }
     return current
   }
   const uncertain = current?.uncertain || current?.status === 'recoverable'
-  const error = current?.status === 'recoverable' ? recoveryRequired() : undefined
+  const error = current?.status === 'recoverable' ? recoveryRequired(traceId) : undefined
   if (!same || (current?.status === 'ended' && snapshot.status !== 'anonymous')
     || (uncertain && current.status !== 'ended'
       && (snapshot.status !== 'checking' || !!snapshot.error !== !!error || snapshot.recovery !== current.attempt))) {
@@ -57,10 +58,10 @@ function synchronize(preserveSocialNotice = false) {
   return current
 }
 
-function store(current, preserveSocialNotice = false) {
+function store(current, preserveSocialNotice = false, traceId) {
   if (current) localStorage.setItem(metadataKey, JSON.stringify(current))
   else localStorage.removeItem(metadataKey)
-  synchronize(preserveSocialNotice)
+  synchronize(preserveSocialNotice, traceId)
   channel.postMessage({ kind: 'state' })
 }
 
@@ -72,8 +73,8 @@ function unauthenticated(error) {
   return error.status === 401 && error.code === 'UNAUTHENTICATED'
 }
 
-function recoveryRequired() {
-  return new ApiError(0, { code: 'AUTH_RECOVERY_REQUIRED', message: '인증 상태를 다시 확인해 주세요.' })
+function recoveryRequired(traceId) {
+  return new ApiError(0, { code: 'AUTH_RECOVERY_REQUIRED', message: '인증 상태를 다시 확인해 주세요.', traceId })
 }
 
 function requireNoSocial(current = synchronize()) {
@@ -106,10 +107,10 @@ function validSession() {
     && session.version === current.version && session.expiresAt > Date.now() ? session : undefined
 }
 
-function endLogin(generation, reason = null) {
+function endLogin(generation, reason = null, traceId) {
   const current = metadata()
   if (current?.generation !== generation) return
-  store({ ...current, status: 'ended', endReason: reason })
+  store({ ...current, status: 'ended', endReason: reason }, false, traceId)
 }
 
 /** 서버에서 비밀번호 변경을 확정한 로그인만 종료하며 다른 계정의 로그인은 보존한다. */
@@ -139,6 +140,7 @@ function verifyAccount(active) {
         const account = await request('/api/auth/me', { accessToken: active.accessToken })
         requireGeneration(generation)
         sessionNotice = undefined
+        if (socialNotice?.kind === 'uncertain') socialNotice = undefined
         update({ generation, status: 'authenticated', account })
         return
       } catch (error) {
@@ -241,10 +243,10 @@ function refresh(generation, rejectedToken, observedVersion = metadata()?.versio
       return publish(data, current)
     } catch (error) {
       if (unauthenticated(error)) {
-        endLogin(current.generation, generation ? 'expired' : null)
+        endLogin(current.generation, generation ? 'expired' : null, error.traceId)
       }
       else if (metadata()?.generation === current.generation) {
-        store({ ...current, status: 'recoverable', uncertain: true })
+        store({ ...current, status: 'recoverable', uncertain: true }, false, error.traceId)
       }
       throw error
     }
@@ -287,7 +289,7 @@ export async function signIn(role, credentials) {
       if (error.status >= 400 && error.status < 500) {
         store(previous)
         update({ ...previousSnapshot, error })
-      } else store({ ...pending, status: 'recoverable' })
+      } else store({ ...pending, status: 'recoverable' }, false, error.traceId)
       throw error
     }
   })
@@ -401,7 +403,9 @@ async function recoverSocialCookie(current, expectLogin = false) {
   } catch (error) {
     requireSocial(id)
     if (unauthenticated(error)) {
-      if (expectLogin) socialNotice = { kind: 'failed', message: '소셜 로그인 상태를 확인할 수 없습니다. Google 또는 네이버로 다시 시도해 주세요.' }
+      if (expectLogin) socialNotice = {
+        kind: 'failed', message: '소셜 로그인 상태를 확인할 수 없습니다. Google 또는 네이버로 다시 시도해 주세요.', traceId: error.traceId,
+      }
       store({ generation: current.generation, version: -1, status: 'ended' })
       return undefined
     }
@@ -413,7 +417,14 @@ async function recoverSocialCookie(current, expectLogin = false) {
 
 /** 중단·만료 또는 취소·실패 뒤 기존 쿠키를 재확인한다. 다른 탭에서도 명시적으로 복구할 수 있다. */
 export async function recoverSocial(id) {
-  const active = await navigator.locks.request(lockName, () => recoverSocialCookie(requireSocial(id)))
+  const active = await navigator.locks.request(lockName, async () => {
+    const recovered = await recoverSocialCookie(requireSocial(id))
+    if (!recovered && socialNotice?.kind === 'uncertain') {
+      socialNotice = undefined
+      update({ ...snapshot })
+    }
+    return recovered
+  })
   if (active) await verifyAccount(active)
 }
 
@@ -446,11 +457,12 @@ export async function completeSocial(id, proof) {
     } catch (error) {
       requireSocial(id)
       if (!error.status || error.status >= 500 || error.status < 400) {
-        socialNotice = { kind: 'uncertain', message: '가입 완료 응답을 확인하지 못해 로그인 상태를 확인했습니다. 로그인되지 않았다면 소셜 인증을 다시 시작해 주세요.' }
+        socialNotice = { kind: 'uncertain', traceId: error.traceId,
+          message: '가입 완료 응답을 확인하지 못해 로그인 상태를 확인했습니다. 로그인되지 않았다면 소셜 인증을 다시 시작해 주세요.' }
         return recoverSocialCookie(pending)
       }
       const phase = error.status === 401 ? 'expired' : 'email'
-      store({ ...current, social: { ...current.social, phase } })
+      store({ ...current, social: { ...current.social, phase } }, false, error.traceId)
       throw error
     }
   })

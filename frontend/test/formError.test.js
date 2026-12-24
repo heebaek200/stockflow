@@ -1,19 +1,54 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import React from 'react'
+import React, { act } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { JSDOM } from 'jsdom'
 import { createServer } from 'vite'
 import { ApiError } from '../src/api/ApiError.js'
 
-const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+const dom = new JSDOM('<div id="root"></div>', { url: 'https://localhost/stores' })
+const { window } = dom
+for (const name of ['window', 'document', 'location', 'history', 'localStorage', 'sessionStorage', 'FormData']) {
+  Object.defineProperty(globalThis, name, { configurable: true, value: name === 'window' ? window : window[name] })
+}
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {
+  userAgent: window.navigator.userAgent, locks: { request: (_name, callback) => callback() },
+} })
+globalThis.BroadcastChannel = class { addEventListener() {} postMessage() {} }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+const { createRoot } = await import('react-dom/client')
+const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 const { FormError } = await vite.ssrLoadModule('/src/components/forms/FormError.jsx')
+const { StoreCreatePage } = await vite.ssrLoadModule('/src/pages/stores/StoreCreatePage.jsx')
+const { StoreSettingsPage } = await vite.ssrLoadModule('/src/pages/stores/StoreSettingsPage.jsx')
+const { App } = await vite.ssrLoadModule('/src/app/App.jsx')
+const { markStoreSelected } = await vite.ssrLoadModule('/src/pages/stores/storeSelectionState.js')
+const { signIn } = await vite.ssrLoadModule('/src/auth/session.js')
 
-test('preserves and displays a server trace ID for support requests', () => {
-  const error = new ApiError(500, { message: '요청을 처리하지 못했습니다.', traceId: 'trace-123' })
-  const html = renderToStaticMarkup(React.createElement(FormError, { error }))
+const traceId = '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01'
+const account = { accountId: 19, role: 'OWNER', ownerContext: { entitlementState: 'ACTIVE' } }
+const target = document.querySelector('#root')
 
-  assert.equal(error.traceId, 'trace-123')
-  assert.match(html, /문의 시 요청 추적 ID: trace-123/)
+function assertSupportDetails(container, message, expectedId = traceId) {
+  const alert = [...container.querySelectorAll('[role="alert"]')].find(element => element.textContent === message)
+  assert.ok(alert, message)
+  assert.ok(!alert.textContent.includes(expectedId))
+  const details = alert.parentElement.querySelector('details')
+  assert.equal(details.open, false)
+  assert.equal(details.querySelector('summary').textContent, '문의용 상세')
+  details.querySelector('summary').click()
+  assert.equal(details.open, true)
+  assert.equal(details.querySelector('code').textContent, expectedId)
+}
+
+test('preserves the full server trace ID in collapsed support details', () => {
+  const error = new ApiError(500, { message: '요청을 처리하지 못했습니다.', traceId })
+  const template = document.createElement('template')
+  template.innerHTML = renderToStaticMarkup(React.createElement(FormError, { error }))
+  const container = document.createElement('div')
+  container.append(template.content)
+  assert.equal(error.traceId, traceId)
+  assertSupportDetails(container, error.message)
 })
 
 test('does not display a trace ID when the server did not provide one', () => {
@@ -21,7 +56,7 @@ test('does not display a trace ID when the server did not provide one', () => {
   const html = renderToStaticMarkup(React.createElement(FormError, { error }))
 
   assert.equal(error.traceId, undefined)
-  assert.doesNotMatch(html, /요청 추적 ID/)
+  assert.doesNotMatch(html, /<details|문의용 상세/)
 })
 
 test('displays the retry wait time returned by the server', () => {
@@ -31,4 +66,100 @@ test('displays the retry wait time returned by the server', () => {
   assert.match(html, /잠시 뒤 다시 시도해 주세요\. \(17초\)/)
 })
 
-test.after(async () => { await vite.close() })
+function fakeStoreApi(t, handleRequest) {
+  return t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const ok = data => Response.json({ code: 'SUCCESS', data })
+    if (url.endsWith('/login')) {
+      const payload = Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')
+      return ok({ accessToken: 'test.' + payload + '.test', expiresIn: 900 })
+    }
+    if (url === '/api/auth/me') return ok(account)
+    if (url.includes('/items?')) return ok({ items: [], totalElements: 0 })
+    if (url.endsWith('/stock-alerts')) return ok({ headerEnabled: false, emailEnabled: false, dailySendAt: '09:00' })
+    return handleRequest(url, options)
+  })
+}
+
+async function mount(t, page, props) {
+  const root = createRoot(target)
+  t.after(async () => { await act(async () => root.unmount()) })
+  await act(async () => root.render(React.createElement(page, props)))
+}
+
+for (const [page, method, endpoint] of [
+  [StoreCreatePage, 'POST', '/api/stores'],
+  [StoreSettingsPage, 'PUT', '/api/stores/21'],
+]) {
+  test(`${page.name} shows field validation, API support details, and a network error without details`, async t => {
+    const message = '점포 이름이 너무 깁니다. 이름을 줄인 뒤 다시 제출해 주세요.'
+    const fieldMessage = '점포 이름을 100자 이내로 줄여 주세요.'
+    const writes = []
+    fakeStoreApi(t, (url, options) => {
+      assert.equal(url, endpoint)
+      assert.equal(options.method, method)
+      writes.push(JSON.parse(options.body))
+      if (writes.length === 3) throw new TypeError('offline')
+      return Response.json({
+        status: 400,
+        code: 'VALIDATION_FAILED',
+        message: '입력값을 확인해 주세요.',
+        data: null,
+        errors: [{ field: 'name', code: 'OUT_OF_RANGE', message: '입력값을 확인해 주세요.' }],
+        traceId: writes.length === 1 ? traceId : null,
+      }, { status: 400 })
+    })
+    await signIn('owner', {})
+    await mount(t, page, { account, storeId: '21', store: { id: 21, name: '테스트점' } })
+    const input = target.querySelector('[name="name"]')
+    const form = input.form
+    async function submitName(name) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, name)
+        input.dispatchEvent(new window.Event('input', { bubbles: true }))
+      })
+      await act(async () => form.requestSubmit())
+    }
+
+    for (const invalidName of ['', '   ']) {
+      await submitName(invalidName)
+      assert.equal(writes.length, 0)
+      assert.equal(document.getElementById(input.getAttribute('aria-describedby'))?.textContent,
+        '공백을 제외한 점포 이름을 입력해 주세요.')
+      assert.equal(form.querySelector('details'), null)
+    }
+
+    const tooLong = '가'.repeat(101)
+    await submitName(`  ${tooLong}  `)
+    assert.equal(writes[0].name, tooLong)
+    assert.equal(document.getElementById(input.getAttribute('aria-describedby')).textContent, fieldMessage)
+    assertSupportDetails(form, message)
+
+    await submitName('나'.repeat(101))
+    assert.equal(form.querySelector('[role="alert"]').textContent, message)
+    assert.equal(form.querySelector('details'), null)
+
+    await submitName('다시 시도할 점포')
+    assert.equal(writes.length, 3)
+    assert.match(form.querySelector('[role="alert"]').textContent, /서버에 연결할 수 없습니다.*다시 시도/)
+    assert.equal(form.querySelector('details'), null)
+  })
+}
+
+test('the selected store dashboard shows page-level guidance and the server trace ID when access fails', async t => {
+  const dashboard = '/stores/21/dashboard'
+  fakeStoreApi(t, (url, options) => {
+    if (url.startsWith('/api/notifications')) return Response.json({ code: 'SUCCESS', data: { items: [], unreadCount: 0 } })
+    assert.equal(url, '/api/stores/21')
+    assert.equal(options.method, 'GET')
+    return Response.json({ code: 'ACCESS_DENIED', message: '접근할 수 없습니다.', traceId }, { status: 403 })
+  })
+  await signIn('owner', {})
+  markStoreSelected(account.accountId, 21)
+  window.history.replaceState(null, '', dashboard)
+  await mount(t, App)
+  assert.equal(window.location.pathname, dashboard)
+  assert.equal(target.querySelector('main h1').textContent, '권한 없음')
+  assertSupportDetails(target, '이 점포 또는 기능에 접근할 권한이 없습니다. 점포 배정과 계정 권한을 확인해 주세요.')
+})
+
+test.after(async () => { await vite.close(); window.close() })

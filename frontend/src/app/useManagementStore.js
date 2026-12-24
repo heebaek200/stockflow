@@ -29,6 +29,7 @@ export function useManagementStore(accountId, generation, requestedStoreId) {
   return {
     store: data && String(data.id) === storeId ? data : undefined,
     pending,
+    error,
     retry: canRetry ? request.load : undefined,
   }
 }
