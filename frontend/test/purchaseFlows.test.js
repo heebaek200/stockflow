@@ -111,6 +111,12 @@ test('수량 오류가 있는 다품목 폼은 입력을 유지하고 행을 위
   } })
   await change('supplierId', '1'); await change('orderedOn', '2026-12-14')
   await change('items[0].itemId', '2'); await click('품목 추가'); await change('items[1].itemId', '3')
+  for (const [index, row] of point.querySelectorAll('.receipt-line').entries()) {
+    assert.deepEqual([...row.querySelectorAll('label')].map(label => label.textContent), ['품목', '수량'])
+    assert.equal(row.querySelector('legend').textContent, `발주 품목 ${index + 1}`)
+    assert.equal(row.querySelector('button').textContent, `품목 ${index + 1} 제거`)
+    assert.match(row.querySelector('.line-stock').textContent, /현재고 10 g/)
+  }
   for (const value of ['0', '-1', '1.5']) {
     await change('items[0].quantity', value); await change('items[1].quantity', value); await click('발주 저장')
     for (const index of [0, 1]) {
@@ -134,6 +140,41 @@ test('발주 페이지 이동은 적용 필터를 유지하고 새 조건 적용
   assert.equal(requests.at(-1).get('page'), '1'); assert.equal(requests.at(-1).get('fromDate'), '2026-12-01')
   await change('fromDate', '2026-12-02'); await click('조회')
   assert.equal(requests.at(-1).get('page'), '0'); assert.equal(requests.at(-1).get('fromDate'), '2026-12-02')
+})
+test('조회 전용 점주가 검색한 품목만 표시해도 발주 건수와 페이지를 유지하고 전체 조회 시 해제한다', async t => {
+  const requests = []
+  const current = { ...order, items: [
+    { itemId: 2, itemName: '원두', quantity: 500, baseUnit: 'G' },
+    { itemId: 3, itemName: '쿠키', quantity: 7, baseUnit: 'EA' },
+  ] }
+  await mount(t, { orders: true, account: { ...owner, ownerContext: { entitlementState: 'INACTIVE' } },
+    handler(path, query) {
+      if (path.endsWith('/items')) return ok({ items: [{ id: 2, name: '원두' }, { id: 3, name: '쿠키' }], totalElements: 2 })
+      requests.push(query.get('itemId'))
+      return ok({ items: [current], totalElements: 41 })
+    } })
+  const toggle = point.querySelector('.entry-history input[type="checkbox"]')
+  const lines = () => [...point.querySelectorAll('.order-record li')].map(line => line.textContent)
+  assert.equal(toggle.disabled, true)
+  await change('itemId', '3')
+  assert.equal(toggle.disabled, true)
+  await click('조회')
+  assert.equal(toggle.checked, false)
+  assert.deepEqual(lines(), ['원두500g', '쿠키7개'])
+  await act(async () => toggle.click())
+  await change('itemId', '2')
+  assert.deepEqual(lines(), ['쿠키7개'])
+  await click('다음')
+  assert.deepEqual(lines(), ['쿠키7개'])
+  await act(async () => toggle.click())
+  assert.deepEqual(lines(), ['원두500g', '쿠키7개'])
+  assert.match(point.textContent, /2 페이지 · 총 41건/)
+  assert.deepEqual(requests, [null, '3', '3'])
+  await act(async () => toggle.click())
+  await change('itemId', ''); await click('조회')
+  assert.equal(toggle.disabled, true)
+  assert.equal(toggle.checked, false)
+  assert.deepEqual(lines(), ['원두500g', '쿠키7개'])
 })
 test('삭제 참조는 상세와 수정에 남고 신규 발주 선택지에서는 제외된다', async t => {
   await mount(t, { orders: true, handler(path) {
@@ -332,8 +373,14 @@ test('발주 화면은 현재 단위 대신 저장 단위를 쓰고 null 단위 
     return ok({ items: [], totalElements: 0 })
   } })
   assert.match(point.querySelector('tbody').textContent, /500g/)
+  await change('itemId', '2'); await click('조회')
+  await act(async () => point.querySelector('.entry-history input[type="checkbox"]').click())
+  assert.doesNotMatch(point.querySelector('tbody').textContent, /기존 품목/)
   await openOrder(); assert.match(scope().querySelector('ul').textContent, /500g/)
+  assert.match(scope().querySelector('ul').textContent, /기존 품목/)
   await click('발주 수정')
+  assert.equal(scope().querySelector('[name="items[0].quantity"]').labels[0].textContent, '수량 (g)')
+  assert.equal(scope().querySelector('[name="items[1].itemId"]').value, '3')
   assert.match(scope().querySelector('[name="items[0].itemId"]').selectedOptions[0].textContent, /원두 · g/)
   assert.equal(scope().querySelector('[name="items[1].quantity"]').disabled, true)
   assert.match(scope().querySelector('[name="items[1].itemId"]').textContent, /단위 확인 불가/)
