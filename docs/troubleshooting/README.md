@@ -1005,8 +1005,8 @@ MySQL의 `DATETIME(6)`에 UTC로 저장했고 DB 세션과 Hibernate JDBC의 시
 
 [후속 구현 #277](https://github.com/heebaek200/stockflow/pull/277)에서는 실입고의 요청 키 처리를 판매·소비·폐기·분실 출고로 넓혔습니다. 판매와 출고는 키를 따로 관리합니다. 소비와 폐기는 같은 출고 API를 쓰므로, 소비로 저장한 키를 폐기 요청에 쓰면 `409`로 거절합니다.
 
-- **[서버 통합 테스트](https://github.com/heebaek200/stockflow/blob/3b42c3e9bb81713d28aee1c9569f6124eb279437/src/test/java/com/stockflow/stockflow/inventory/InventoryApiIntegrationTest.java)**에서 재고 100개 중 10개를 차감하는 요청 두 건을 같은 키로 동시에 보냈습니다. 두 응답의 변동 ID는 같았고 거래 1건과 현재고 90개가 남았습니다.
-- **[화면 모의 API 테스트](https://github.com/heebaek200/stockflow/blob/3b42c3e9bb81713d28aee1c9569f6124eb279437/frontend/test/inventoryAdjustmentScreen.test.js)**에서는 응답이 끊긴 뒤 새로 읽은 재고에 이미 차감이 반영된 경우를 다뤘습니다. 다시 뺀 예상 수량과 부족 경고를 숨기고, 최초 요청으로 결과를 확인할 때까지 입력을 보존했습니다.
+- [**서버 통합 테스트**](https://github.com/heebaek200/stockflow/blob/3b42c3e9bb81713d28aee1c9569f6124eb279437/src/test/java/com/stockflow/stockflow/inventory/InventoryApiIntegrationTest.java)에서 재고 100개 중 10개를 차감하는 요청 두 건을 같은 키로 동시에 보냈습니다. 두 응답의 변동 ID는 같았고 거래 1건과 현재고 90개가 남았습니다.
+- [**화면 모의 API 테스트**](https://github.com/heebaek200/stockflow/blob/3b42c3e9bb81713d28aee1c9569f6124eb279437/frontend/test/inventoryAdjustmentScreen.test.js)에서는 응답이 끊긴 뒤 새로 읽은 재고에 이미 차감이 반영된 경우를 다뤘습니다. 다시 뺀 예상 수량과 부족 경고를 숨기고, 최초 요청으로 결과를 확인할 때까지 입력을 보존했습니다.
 
 [↑ a67286268-oss의 사례](#toc-a67286268-oss) · [전체 목차](#case-index)
 

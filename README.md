@@ -5,22 +5,26 @@
 **5인 팀 · 2026.11.30 시작**　|　2026.12.24 기준 [통합 테스트와 피드백 반영 중](#qa)　|　[12.29 MVP 완성 목표](docs/requirements.md#프로젝트-제약)<br>
 Java 21 · Spring Boot · React · MySQL · Redis · Spring AI · AWS
 
-**[▶ 48초 시연 영상 받기](docs/assets/scenarios/stockflow-demo.mp4?raw=true)** · [시연 사이트](https://stockflow-demo.duckdns.org/) · [장면별 설명](#scenarios) · [기술 사례 60건](#troubleshooting) · [아키텍처](#architecture)
+[**👥 팀원별 성과**](#people) · [**▶ 48초 영상 받기**](docs/assets/scenarios/stockflow-demo.mp4?raw=true) · [시연 사이트](https://stockflow-demo.duckdns.org/) · [장면별 설명](#scenarios) · [기술 사례 60건](#troubleshooting) · [아키텍처](#architecture)
 
 [![가상 매장 두 곳의 원두 발주 근거 비교와 컵 0개·말차 산출 불가의 차이. 선택하면 장면별 계산 근거로 이동합니다.](docs/assets/scenarios/order-guide.gif)](#order-demo)
+
+<a id="people"></a>
 
 ### 👥 팀원별 대표 성과
 
 <table>
 <tr>
-<td width="33%" valign="top"><a href="docs/contributions/heebaek200.md"><strong>heebaek200 →</strong></a><br>팀 리딩 · 무중단 배포</td>
-<td width="33%" valign="top"><a href="docs/contributions/JinwooLeeDev.md"><strong>JinwooLeeDev →</strong></a><br>인증 · 게시판 성능 최적화</td>
-<td width="34%" valign="top"><a href="docs/contributions/a67286268-oss.md"><strong>a67286268-oss →</strong></a><br>재고 정합성 · 발주 추천</td>
+<td width="50%" valign="top"><a href="docs/contributions/heebaek200.md"><strong>heebaek200 →</strong></a><br>팀 리딩 · 무중단 배포</td>
+<td width="50%" valign="top"><a href="docs/contributions/JinwooLeeDev.md"><strong>JinwooLeeDev →</strong></a><br>인증 · 게시판 성능 최적화</td>
 </tr>
 <tr>
-<td valign="top"><a href="docs/contributions/life-random.md"><strong>life-random →</strong></a><br>동시성 · 점포 접근성</td>
-<td valign="top"><a href="docs/contributions/yunah111111.md"><strong>yunah111111 →</strong></a><br>결제 · 환불 · 비동기 처리</td>
-<td valign="top"><a href="#team"><strong>담당 영역과 구현 PR →</strong></a><br>다섯 명의 성과 비교</td>
+<td width="50%" valign="top"><a href="docs/contributions/a67286268-oss.md"><strong>a67286268-oss →</strong></a><br>재고 정합성 · 발주 추천</td>
+<td width="50%" valign="top"><a href="docs/contributions/life-random.md"><strong>life-random →</strong></a><br>동시성 · 점포 접근성</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/contributions/yunah111111.md"><strong>yunah111111 →</strong></a><br>결제 · 환불 · 비동기 처리</td>
+<td width="50%" valign="top"><a href="#team"><strong>담당 영역과 구현 PR →</strong></a><br>다섯 명의 성과 비교</td>
 </tr>
 </table>
 
