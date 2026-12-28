@@ -7,6 +7,49 @@ Java 21 · Spring Boot · React · MySQL · Redis · Spring AI · AWS
 
 [**👥 팀원별 성과**](#people) · [**▶ 48초 종합 영상 받기**](docs/assets/scenarios/stockflow-demo.mp4?raw=true) · [시연 사이트](https://stockflow-demo.duckdns.org/) · [장면별 설명](#scenarios) · [기술 사례 71건](#troubleshooting) · [아키텍처](#architecture)
 
+<a id="walkthroughs"></a>
+
+<details>
+<summary><strong>🎬 실제 시연 영상 ① · 매장 운영</strong> · 3분 58초</summary>
+
+점주가 발주한 쿠키 24개 중 12개만 먼저 도착합니다. 점원이 받은 수량을 등록하고 마감 후 다음 근무자에게 인계하기까지, 하단 자막으로 **담당자와 재고 변화**를 확인할 수 있습니다.
+
+[**▶ 매장 운영 시연 받기 · 한글 자막 · 1080p MP4**](docs/assets/scenarios/stockflow-walkthrough.mp4?raw=true)
+
+[![점포 선택과 판매 순위 확인부터 두 매장의 원두 발주 추천, 쿠키 발주와 실입고, 마감 실사와 인수인계까지 이어지는 실제 조작 화면](docs/assets/scenarios/stockflow-walkthrough.gif)](docs/assets/scenarios/stockflow-walkthrough.mp4?raw=true)
+
+| 시작 | 시연 장면 |
+|---|---|
+| 00:00 | 3D 점포 선택과 대시보드 |
+| 00:18 | 신규 매장과 기존 매장의 원두 발주 추천 |
+| 00:55 | 점주가 쿠키 24개 발주 |
+| 01:25 | 점원이 먼저 도착한 12개 실입고 |
+| 01:45 | 모바일 판매·폐기·마감 실사 |
+| 02:38 | 점주의 재고 부족 알림과 변동 이력 확인 |
+| 03:02 | 마감 점원의 인수인계 글과 다음 근무자의 댓글 |
+
+</details>
+
+<details>
+<summary><strong>🎬 실제 시연 영상 ② · 업무별 기능</strong> · 1분 36초</summary>
+
+판매량 조회부터 발주서 작성, 입고 정정 권한 확인과 폐기 수량 검증까지 여섯 가지 업무를 시연합니다. **추가 발주 0개**와 **산출 불가**가 각각 어떤 상황에서 나오는지도 하단 자막으로 설명합니다.
+
+[**▶ 업무별 기능 시연 받기 · 한글 자막 · 1080p MP4**](docs/assets/scenarios/stockflow-workflow-details.mp4?raw=true)
+
+[![순판매량 조회, 발주 추천 결과와 초안 초기화, 다품목 발주 검색, 실입고 정정 권한, 폐기 수량 경고를 확인하는 실제 조작 화면](docs/assets/scenarios/stockflow-workflow-details.gif)](docs/assets/scenarios/stockflow-workflow-details.mp4?raw=true)
+
+| 시작 | 시연 장면 |
+|---|---|
+| 00:00 | 버터 쿠키 순판매량과 전년 동월 실적 확인 |
+| 00:12 | 추가 발주 0개와 산출 불가의 차이 |
+| 00:28 | 추천량을 발주서로 옮긴 뒤 수량 수정과 초안 초기화 |
+| 00:47 | 여러 품목을 함께 발주한 이력에서 우유만 조회 |
+| 01:02 | 두 점원의 실입고 정정 권한 확인 |
+| 01:18 | 재고 초과 시 저장 차단과 대량 폐기 경고 |
+
+</details>
+
 [![가상 매장 두 곳의 원두 발주 근거 비교와 컵 0개·말차 산출 불가의 차이. 선택하면 장면별 계산 근거로 이동합니다.](docs/assets/scenarios/order-guide.gif)](#order-demo)
 
 <a id="people"></a>
@@ -98,7 +141,7 @@ StockFlow는 이 질문을 둘로 나눕니다. **다음 달에 얼마나 쓸지
 
 ## 🎬 주요 기능과 사용자 시나리오
 
-[**▶ 48초 종합 영상 받기 · 1080p**](docs/assets/scenarios/stockflow-demo.mp4?raw=true) · [**🎞️ 업무별 추가 시연 6편**](#more-demos) · 로그인 없이 볼 수 있습니다.
+[**🎬 실제 시연 영상 2편**](#walkthroughs) · [**▶ 48초 종합 영상 받기 · 1080p**](docs/assets/scenarios/stockflow-demo.mp4?raw=true) · [**🎞️ 업무별 추가 시연 6편**](#more-demos) · 로그인 없이 볼 수 있습니다.
 
 아래 다섯 편의 시연을 한 영상으로 엮었습니다. 점주는 **판매 순위**와 **점포별 발주 추천량**을 확인합니다. 점원은 주문한 수량 중 실제로 도착한 만큼만 입고로 기록하고, 마감 재고와 미도착 수량을 다음 근무자에게 전합니다.
 
@@ -697,7 +740,7 @@ heebaek200이 <a href="docs/requirements.md#mvp-기능과-완료-기준">완료 
 
 [초기 계획](https://github.com/heebaek200/stockflow/issues/72)에서 2~3주 차 개발 범위를 **8개 도메인의 구현 이슈 43건**으로 나누고, 4주 차 **수동 테스트 이슈 9건**을 미리 등록했습니다. 화면과 API를 나눠 개발하고 다른 팀원이 검증하려면 **누가 무엇을 맡았고, 어떤 작업이 끝나야 다음 사람이 시작할 수 있는지** 알아야 했습니다. 담당자와 일정을 한눈에 보고 각 이슈에서 구현 PR과 리뷰 결과까지 확인할 수 있도록 [GitHub Projects](https://github.com/users/heebaek200/projects/13)를 도입했습니다.
 
-[공통 기반 구축](https://github.com/heebaek200/stockflow/milestone/1), [담당 영역 개발](https://github.com/heebaek200/stockflow/milestone/2), [통합 테스트와 피드백](https://github.com/heebaek200/stockflow/milestone/3)의 세 단계로 일정을 나눴습니다. Projects에서 관리한 **이슈 138건** 중 136건에 마일스톤을 지정했습니다. 선행 작업이 필요한 이슈 67건에는 `Blocked by`로 의존 관계 278개를 표시했습니다.
+[공통 기반 구축](https://github.com/heebaek200/stockflow/milestone/1), [담당 영역 개발](https://github.com/heebaek200/stockflow/milestone/2), [통합 테스트와 피드백](https://github.com/heebaek200/stockflow/milestone/3)의 세 단계로 일정을 나눴습니다. MVP 후속 과제인 [결제 상태 재확인](https://github.com/heebaek200/stockflow/issues/304)까지 포함해 Projects에서 관리한 **이슈 139건** 중 137건에 마일스톤을 지정했습니다. 선행 작업이 필요한 이슈 67건에는 `Blocked by`로 의존 관계 278개를 표시했습니다.
 
 통합 테스트 때는 작업 보드에서 처리 상태를, 도메인별 보드에서 관련 기능을, 일정표에서 다음 담당자의 착수 시점을 확인했습니다.
 
@@ -725,6 +768,15 @@ heebaek200이 <a href="docs/requirements.md#mvp-기능과-완료-기준">완료 
 <code>Blocked by</code>로 연결한 선행 작업의 완료 예정일과 내 작업의 시작일을 비교했습니다.<br><br>
 담당자별 목록에서 <code>Done</code>과 <code>Not Planned</code>를 제외해 남은 일의 우선순위를 확인했습니다.<br><br>
 <a href="https://github.com/users/heebaek200/projects/13/views/4">일정표 열기 ↗</a> · <a href="https://github.com/users/heebaek200/projects/13/views/3">담당자별 목록 열기 ↗</a>
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+<strong>📈 이슈 139건의 상태별 추이</strong><br><br>
+<a href="docs/assets/collaboration/project-issue-trend.png"><img src="docs/assets/collaboration/project-issue-trend.png" width="100%" alt="GitHub Projects에서 열린 이슈, 완료, 계획 제외, 중복 이슈 수의 변화를 보여 주는 누적 영역 차트"></a><br><br>
+🟢 <strong>열린 이슈 4건</strong>　🟣 <strong>완료한 이슈 128건</strong><br>
+⚪ <a href="https://github.com/heebaek200/stockflow/issues?q=is%3Aissue+is%3Aclosed+reason%3A%22not+planned%22">계획 제외 6건</a>　⚪ <a href="https://github.com/heebaek200/stockflow/issues/111">중복 이슈 1건</a><br><br>
+통합 테스트에서 <a href="#qa">QA 피드백</a>을 새 이슈로 등록했습니다. 완료 건수가 86건에서 99건으로 늘어나는 사이 열린 이슈도 15건에서 22건으로 늘었습니다.
 </td>
 </tr>
 </table>
