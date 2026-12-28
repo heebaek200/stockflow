@@ -740,7 +740,7 @@ heebaek200이 <a href="docs/requirements.md#mvp-기능과-완료-기준">완료 
 
 [초기 계획](https://github.com/heebaek200/stockflow/issues/72)에서 2~3주 차 개발 범위를 **8개 도메인의 구현 이슈 43건**으로 나누고, 4주 차 **수동 테스트 이슈 9건**을 미리 등록했습니다. 화면과 API를 나눠 개발하고 다른 팀원이 검증하려면 **누가 무엇을 맡았고, 어떤 작업이 끝나야 다음 사람이 시작할 수 있는지** 알아야 했습니다. 담당자와 일정을 한눈에 보고 각 이슈에서 구현 PR과 리뷰 결과까지 확인할 수 있도록 [GitHub Projects](https://github.com/users/heebaek200/projects/13)를 도입했습니다.
 
-[공통 기반 구축](https://github.com/heebaek200/stockflow/milestone/1), [담당 영역 개발](https://github.com/heebaek200/stockflow/milestone/2), [통합 테스트와 피드백](https://github.com/heebaek200/stockflow/milestone/3)의 세 단계로 일정을 나눴습니다. Projects에서 관리한 **이슈 138건** 중 136건에 마일스톤을 지정했습니다. 선행 작업이 필요한 이슈 67건에는 `Blocked by`로 의존 관계 278개를 표시했습니다.
+[공통 기반 구축](https://github.com/heebaek200/stockflow/milestone/1), [담당 영역 개발](https://github.com/heebaek200/stockflow/milestone/2), [통합 테스트와 피드백](https://github.com/heebaek200/stockflow/milestone/3)의 세 단계로 일정을 나눴습니다. MVP 후속 과제인 [결제 상태 재확인](https://github.com/heebaek200/stockflow/issues/304)까지 포함해 Projects에서 관리한 **이슈 139건** 중 137건에 마일스톤을 지정했습니다. 선행 작업이 필요한 이슈 67건에는 `Blocked by`로 의존 관계 278개를 표시했습니다.
 
 통합 테스트 때는 작업 보드에서 처리 상태를, 도메인별 보드에서 관련 기능을, 일정표에서 다음 담당자의 착수 시점을 확인했습니다.
 
@@ -768,6 +768,15 @@ heebaek200이 <a href="docs/requirements.md#mvp-기능과-완료-기준">완료 
 <code>Blocked by</code>로 연결한 선행 작업의 완료 예정일과 내 작업의 시작일을 비교했습니다.<br><br>
 담당자별 목록에서 <code>Done</code>과 <code>Not Planned</code>를 제외해 남은 일의 우선순위를 확인했습니다.<br><br>
 <a href="https://github.com/users/heebaek200/projects/13/views/4">일정표 열기 ↗</a> · <a href="https://github.com/users/heebaek200/projects/13/views/3">담당자별 목록 열기 ↗</a>
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+<strong>📈 이슈 139건의 상태별 추이</strong><br><br>
+<a href="docs/assets/collaboration/project-issue-trend.png"><img src="docs/assets/collaboration/project-issue-trend.png" width="100%" alt="GitHub Projects에서 열린 이슈, 완료, 계획 제외, 중복 이슈 수의 변화를 보여 주는 누적 영역 차트"></a><br><br>
+🟢 <strong>열린 이슈 4건</strong>　🟣 <strong>완료한 이슈 128건</strong><br>
+⚪ <a href="https://github.com/heebaek200/stockflow/issues?q=is%3Aissue+is%3Aclosed+reason%3A%22not+planned%22">계획 제외 6건</a>　⚪ <a href="https://github.com/heebaek200/stockflow/issues/111">중복 이슈 1건</a><br><br>
+통합 테스트에서 <a href="#qa">QA 피드백</a>을 새 이슈로 등록했습니다. 완료 건수가 86건에서 99건으로 늘어나는 사이 열린 이슈도 15건에서 22건으로 늘었습니다.
 </td>
 </tr>
 </table>
