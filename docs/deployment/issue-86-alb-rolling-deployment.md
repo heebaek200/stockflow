@@ -526,6 +526,8 @@ SH
 
 **2026-12-15 등록 결과.** A는 `stockflow-demo-app`, `ec2-rds-1`을 유지하고 `stockflow-demo-backend-sg`를 추가했다. `stockflow-demo-api-tg`에 등록된 A·B 두 대상 모두 TCP 8080에서 `Healthy`를 확인했다.
 
+<a id="alb-request-distribution"></a>
+
 ## 09. 같은 HTTPS 주소의 요청 분산 확인
 
 ALB 상태 검사와 구분하기 위해 미인증 `GET /api/auth/me?sf86=check1`을 사용한다. A·B의 기본 네트워크 인터페이스에서 [tcpdump](https://man7.org/linux/man-pages/man8/tcpdump.8.html)로 이 요청의 시작 부분과 일치하는 수신 패킷만 집계한다. 패킷 내용은 출력하거나 파일로 저장하지 않는다.
@@ -686,6 +688,8 @@ python -B deploy/demo/monitor_rollout.py
 
 **배포 전 첫 측정.** 로그인 화면과 점주 대시보드가 모두 HTTP 200을 반환했고 누적 실패는 0건이었다.
 
+<a id="alb-rollout-test"></a>
+
 ## 14. 정상 순차 배포
 
 13절의 측정을 유지한 채 [Demo deployment](https://github.com/heebaek200/stockflow/actions/workflows/demo-deploy.yml)에서 **Run workflow**를 선택한다. 브랜치는 `main`, `commit`은 12절에서 확인한 `ab7588e5268633312ddf40ff506d034e5c792c47`, `mode`는 `deploy`로 지정한다.
@@ -708,6 +712,8 @@ python -B deploy/demo/monitor_rollout.py
 | 배포 후 | 15 | 15 |
 
 최초 점주 로그인과 계정 조회, 15:24:20 세션 갱신도 각각 200이었다. 재로그인 없이 총 683건 모두 성공했고 연결 실패·타임아웃·5xx는 각각 0건이었다.
+
+<a id="alb-recovery-test"></a>
 
 ## 15. B의 ALB 상태 검사 실패와 복구
 

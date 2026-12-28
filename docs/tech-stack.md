@@ -200,7 +200,7 @@ const status = isEmpty(data) ? 'empty' : 'success'
 
 ### 🏪 점포 등록 요청의 결과를 세 가지로 나누는 이유
 
-점주가 등록을 눌렀는데 응답이 늦습니다. 여기서 화면의 대기를 취소해도 서버는 이미 점포를 저장했을 수 있습니다. [점포 등록 화면의 회귀 시험](troubleshooting/README.md#case-store-create-uncertain)에서는 HTTP 상태와 본문을 함께 바꿔 봤습니다.
+점주가 등록을 눌렀는데 응답이 늦습니다. 여기서 화면의 대기를 취소해도 서버는 이미 점포를 저장했을 수 있습니다. [점포 등록 화면의 회귀 시험](contributions/heebaek200.md#case-store-create-uncertain)에서는 HTTP 상태와 본문을 함께 바꿔 봤습니다.
 
 | 응답 예시 | 화면에서 할 일 |
 |---|---|
@@ -208,7 +208,7 @@ const status = isEmpty(data) ? 'empty' : 'success'
 | 계약에 맞는 입력 오류 | 기존 값을 남겨 잘못된 항목을 고칠 수 있게 합니다. |
 | HTML이 돌아온 408 또는 점포 ID가 없는 201 | 등록 여부를 확정할 수 없습니다. 자동 재제출을 멈추고 목록에서 확인하도록 안내합니다. |
 
-반대로 점포를 **삭제**할 때는 화면의 정보가 오래됐을 수 있습니다. 목록에서 `deletable=true`를 받았더라도 그 뒤에 점원이 배정됐다면 삭제할 수 없습니다. 서버는 [점포를 잠그고 이력을 다시 확인](troubleshooting/README.md#case-store-deletion)합니다. 이미 회수한 배정이나 논리 삭제된 품목도 이력에 포함합니다.
+반대로 점포를 **삭제**할 때는 화면의 정보가 오래됐을 수 있습니다. 목록에서 `deletable=true`를 받았더라도 그 뒤에 점원이 배정됐다면 삭제할 수 없습니다. 서버는 [점포를 잠그고 이력을 다시 확인](contributions/heebaek200.md#case-store-deletion)합니다. 이미 회수한 배정이나 논리 삭제된 품목도 이력에 포함합니다.
 
 ### 🏪 Tailwind CSS와 Three.js가 맡는 표현
 
@@ -297,7 +297,7 @@ OAuth 2.0의 인가 코드 흐름에서 브라우저는 외부 서비스로 이�
 
 **403을 받으면 토큰을 다시 받으면 될까요?** 이미 계정이 확인된 점원에게 정정 권한이 없다면 토큰을 갱신해도 거절됩니다. 화면은 해당 작업의 권한이나 이용 조건을 확인하도록 안내해야 합니다.
 
-예를 들어 품목 편집 중 이용권이 끝나면 서버가 저장을 거절합니다. 점주는 만료를 확인한 뒤 결제 화면으로 갈 수 있고, 점원은 점주에게 확인을 요청합니다. [입력 중 만료 시험](troubleshooting/README.md#case-entitlement-during-edit)에서는 입력값을 남기고 재제출을 막는지, 일반 권한 거절에도 결제를 안내하는 실수가 없는지 확인했습니다.
+예를 들어 품목 편집 중 이용권이 끝나면 서버가 저장을 거절합니다. 점주는 만료를 확인한 뒤 결제 화면으로 갈 수 있고, 점원은 점주에게 확인을 요청합니다. [입력 중 만료 시험](contributions/yunah111111.md#case-entitlement-during-edit)에서는 입력값을 남기고 재제출을 막는지, 일반 권한 거절에도 결제를 안내하는 실수가 없는지 확인했습니다.
 
 **브라우저가 시작 결과를 기억하다가 다른 서버로 이동하면 로그인 절차가 사라질까요?** 두 서버가 같은 Redis의 시작 기록을 확인합니다. 단, 기록이 만료됐거나 뒤에 시작한 다른 인증 흐름으로 교체됐다면 이전 콜백은 진행할 수 없습니다.
 
@@ -377,7 +377,7 @@ Redis의 해시(Hash)는 하나의 키 아래 여러 필드를 보관하는 자�
 | 같은 점주가 비밀번호를 변경함 | `authVersion` | 계정의 인증 버전이 올라가 이전 로그인으로는 인증할 수 없습니다. |
 | 한 탭에서 갱신 쿠키를 교체함 | `version` | 그 세션의 갱신 횟수만 늘어납니다. 같은 계정의 다른 로그인까지 무효화하지 않습니다. |
 
-[계정 번호 재사용 시험](troubleshooting/README.md#case-account-identity)에서는 예전 JWT로 업무 API에 접근하는 경로와 쿠키로 새 토큰을 받는 경로를 따로 검사했습니다. 인증을 통과한 뒤에도 [점포별 작업 권한](#security)은 다시 확인합니다.
+[계정 번호 재사용 시험](contributions/heebaek200.md#case-account-identity)에서는 예전 JWT로 업무 API에 접근하는 경로와 쿠키로 새 토큰을 받는 경로를 따로 검사했습니다. 인증을 통과한 뒤에도 [점포별 작업 권한](#security)은 다시 확인합니다.
 
 ### 🔄 두 탭에서 동시에 만료를 알아채면
 
@@ -390,7 +390,7 @@ Redis의 해시(Hash)는 하나의 키 아래 여러 필드를 보관하는 자�
 3. 같은 로그인에서 갱신하면 `version`이 늘고 다른 계정으로 로그인하면 `generation`이 바뀝니다. 로그인 세대가 바뀌면 이전 계정으로 시작한 요청을 새 계정의 권한으로 다시 보내지 않습니다.
 4. 공통 요청 함수는 `401 UNAUTHENTICATED`인 경우에 갱신을 거쳐 한 번만 재시도합니다. [화면 범위](https://github.com/heebaek200/stockflow/blob/main/frontend/src/auth/requestScope.js)가 바뀌거나 요청이 취소됐으면 재시도를 멈춥니다. 403이나 서버 장애도 이 갱신 조건에 해당하지 않습니다.
 
-[점주 비밀번호 변경](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/auth/session.js)은 예외입니다. 401을 받으면 쿠키 잠금을 먼저 풀고 인증을 복구합니다. 응답이 사라졌을 때도 ‘다시 확인’은 인증 상태만 확인합니다. 이미 비밀번호가 바뀌었다면 예전 비밀번호로 변경 요청을 반복해도 같은 결과를 얻을 수 없기 때문입니다. [두 로그인으로 확인한 결과](troubleshooting/README.md#case-owner-password-recovery)
+[점주 비밀번호 변경](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/auth/session.js)은 예외입니다. 401을 받으면 쿠키 잠금을 먼저 풀고 인증을 복구합니다. 응답이 사라졌을 때도 ‘다시 확인’은 인증 상태만 확인합니다. 이미 비밀번호가 바뀌었다면 예전 비밀번호로 변경 요청을 반복해도 같은 결과를 얻을 수 없기 때문입니다. [두 로그인으로 확인한 결과](contributions/life-random.md#case-owner-password-recovery)
 
 **Redis에서는 한 갱신 값이 한 번만 쓰이게 합니다.** 두 서버가 모두 교체 전 값을 읽었더라도 실제 변경 순간에 한 번 더 대조해야 합니다. [LoginSessions의 ROTATE](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/account/security/LoginSessions.java)는 비교와 변경을 Redis가 실행하는 Lua 스크립트 한 번으로 묶습니다. 중간에 다른 명령이 끼어들 수 없는 성질을 여기서 **원자성**이라고 합니다.
 
@@ -508,7 +508,7 @@ return ResponseEntity.status(201).body(ApiResponse.success(201, created));
 
 [이력 조회](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/inventory/repository/StockMovementRepository.java)는 취소를 제외하고 정정한 수량을 반영해 품목별로 최근 10건까지 고릅니다. [중앙값 비교](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/inventory/service/QuantityWarning.java)는 유효한 이력이 5건 이상일 때 적용합니다. 판매를 입력하는 점원에게는 [경고 여부만 전달](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/inventory/service/QuantityCheckService.java)합니다.
 
-**경고와 저장 거절은 어떻게 다를까요?** 수량이 평소보다 많아도 확인 후 저장할 수 있습니다. 하지만 확인창을 열어 둔 동안 다른 점원이 먼저 판매할 수 있습니다. [두 사람이 각각 70개를 판매한 시험](troubleshooting/README.md#case-quantity-warning)에서 뒤에 저장한 요청은 최신 재고 30개를 기준으로 거절됐습니다.
+**경고와 저장 거절은 어떻게 다를까요?** 수량이 평소보다 많아도 확인 후 저장할 수 있습니다. 하지만 확인창을 열어 둔 동안 다른 점원이 먼저 판매할 수 있습니다. [두 사람이 각각 70개를 판매한 시험](contributions/a67286268-oss.md#case-quantity-warning)에서 뒤에 저장한 요청은 최신 재고 30개를 기준으로 거절됐습니다.
 
 ### 📬 성공 응답과 문의 ID 읽기
 
@@ -761,7 +761,7 @@ SELECT id
 | 쿼리 구조 변경, 기본 인덱스 유지 | 365.80ms | 쿼리를 바꾼 효과만 먼저 확인 |
 | 변경된 쿼리와 최종 인덱스 | 46.05ms | p95는 49.70ms. 전체 건수 조회 비용도 포함 |
 
-중앙값은 관측값을 정렬했을 때 가운데 값이고 p95는 약 95%가 그 시간 이내였다는 뜻입니다. 목록 20개를 빨리 읽어도 `COUNT(*)`가 검사할 행이 많을 수 있습니다. 1000페이지에서는 `OFFSET`으로 앞의 20,000개를 건너뛰어야 합니다. 또한 인덱스가 늘면 새 글을 쓸 때 갱신해야 할 구조도 늘어납니다. [측정 결과와 실행 계획](troubleshooting/README.md#board-result)은 동시 접속 처리량이나 쓰기 비용까지 측정한 결과로 확대할 수 없습니다.
+중앙값은 관측값을 정렬했을 때 가운데 값이고 p95는 약 95%가 그 시간 이내였다는 뜻입니다. 목록 20개를 빨리 읽어도 `COUNT(*)`가 검사할 행이 많을 수 있습니다. 1000페이지에서는 `OFFSET`으로 앞의 20,000개를 건너뛰어야 합니다. 또한 인덱스가 늘면 새 글을 쓸 때 갱신해야 할 구조도 늘어납니다. [측정 결과와 실행 계획](contributions/JinwooLeeDev.md#board-result)은 동시 접속 처리량이나 쓰기 비용까지 측정한 결과로 확대할 수 없습니다.
 
 ### 🔧 새 DB와 이미 데이터가 있는 DB는 어떻게 맞출까요?
 
@@ -856,7 +856,7 @@ A점에서 B점 알림을 누르면 화면 이동과 서버의 읽음 처리가 
 2. 미열람일 때만 읽음 요청을 보냅니다. 실패했다면 미열람 수를 그대로 둡니다.
 3. 여전히 사용자가 선택한 이동이라면 점포와 화면을 바꿉니다.
 
-읽음 처리가 성공한 직후 패널을 닫았다면 이동은 멈춰도 배지에는 성공을 반영해야 합니다. 이미 패널을 다시 열어 최신 개수를 받은 경우에는 늦게 끝난 요청으로 그 숫자를 바꾸지 않습니다. [같은 점포와 다른 점포를 비교한 회귀 시험](troubleshooting/README.md#case-notification-read-switch)
+읽음 처리가 성공한 직후 패널을 닫았다면 이동은 멈춰도 배지에는 성공을 반영해야 합니다. 이미 패널을 다시 열어 최신 개수를 받은 경우에는 늦게 끝난 요청으로 그 숫자를 바꾸지 않습니다. [같은 점포와 다른 점포를 비교한 회귀 시험](contributions/yunah111111.md#case-notification-read-switch)
 
 [↑ 목차](#contents) · [다음 장 ― 09 결제와 환불 →](#payment)
 
@@ -1019,7 +1019,7 @@ BigDecimal rounded = additionalNeed.numerator().max(minimumNumerator)
 | 다시 작성해 5,000g으로 수정하고 거래처·발주일을 정해 저장 | 발주 1건을 기록합니다. 외부 거래처에 자동으로 주문하지 않습니다. | 그대로 |
 | 이후 실제 납품분을 실입고로 저장 | 도착한 수량과 입고 시각을 기록합니다. | 실제 입고량만큼 증가 |
 
-앞의 세 단계는 [Edge와 격리 DB에서 확인한 예](troubleshooting/README.md#case-recommendation-order-draft)입니다. 현재 추천량이 양수일 때만 [같은 탭의 `sessionStorage`](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/pages/purchase/recommendationTransfer.js)로 넘기고, 값을 꺼낼 때 지워 새로고침으로 같은 초안을 다시 만들지 않습니다. [이동할 때와 저장 직전의 검사](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/pages/purchase/recommendationValidation.js)는 계정·점포·품목·단위를 다시 확인합니다. 마지막 조회와 실제 저장 사이에 단위가 바뀌는 경우까지 이 화면 검사로 막을 수는 없습니다.
+앞의 세 단계는 [Edge와 격리 DB에서 확인한 예](contributions/a67286268-oss.md#case-recommendation-order-draft)입니다. 현재 추천량이 양수일 때만 [같은 탭의 `sessionStorage`](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/pages/purchase/recommendationTransfer.js)로 넘기고, 값을 꺼낼 때 지워 새로고침으로 같은 초안을 다시 만들지 않습니다. [이동할 때와 저장 직전의 검사](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/pages/purchase/recommendationValidation.js)는 계정·점포·품목·단위를 다시 확인합니다. 마지막 조회와 실제 저장 사이에 단위가 바뀌는 경우까지 이 화면 검사로 막을 수는 없습니다.
 
 [↑ 목차](#contents) · [다음 장 ― 11 AI 설명 →](#ai)
 
@@ -1087,7 +1087,7 @@ RecommendationAiResponse response = chatClient.prompt()
 
 발주 추천은 설명이 늦어도 서버가 계산한 수량을 보여 줄 수 있습니다. 게시판에서는 원문이 그 역할을 합니다. [다국어 사전 검증](https://github.com/heebaek200/stockflow/issues/141#issuecomment-8135039391)에서 합성 문장을 실제 Gemini에 23회 요청해 21회 성공했고 성공한 응답은 평균 2,497ms가 걸렸습니다.
 
-원문을 먼저 보여 주고, 번역은 별도로 받아 원문 ID에 맞춰 표시하는 방안을 검토했습니다. 이미 성공한 번역을 재사용하면 일부가 실패해도 목록 전체를 다시 보낼 필요가 없습니다. [번역 실험과 호출 한도 결정](troubleshooting/README.md#case-translation-validation)은 사전 검증 단계이며 배포된 발주 설명의 응답 시간이나 서비스 이용자의 측정값과 구분합니다.
+원문을 먼저 보여 주고, 번역은 별도로 받아 원문 ID에 맞춰 표시하는 방안을 검토했습니다. 이미 성공한 번역을 재사용하면 일부가 실패해도 목록 전체를 다시 보낼 필요가 없습니다. [번역 실험과 호출 한도 결정](contributions/JinwooLeeDev.md#case-translation-validation)은 사전 검증 단계이며 배포된 발주 설명의 응답 시간이나 서비스 이용자의 측정값과 구분합니다.
 
 [↑ 목차](#contents) · [다음 장 ― 12 Docker →](#docker)
 
