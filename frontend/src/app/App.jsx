@@ -232,6 +232,7 @@ export function App() {
   const Page = isBillingReturnPath && path === pathname ? BillingPage
     : boardRoute ? OwnerBoardPage
     : storeRoute ? storePages[storeRoute.screen] ?? NotFoundPage : pages[path] ?? NotFoundPage
+  const confirmedHandoverDenial = storeRoute?.screen === 'handover' && auth.error?.code === 'ACCESS_DENIED'
   const checking = auth.status === 'checking' || (protectedPath && auth.status !== 'authenticated')
     || (isStoreBusinessPath && auth.account?.role === 'STAFF'
       && (staffAccountCheck?.routeKey !== staffRouteKey || staffAccountCheck.status === 'loading'))
@@ -265,7 +266,7 @@ export function App() {
         {auth.notice.message}
       </StatusMessage>}
       {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>
-        {checking && <><StatusMessage>{isStoreBusinessPath && auth.account?.role === 'STAFF' ? '최신 이용권 및 점원 권한을 확인하는 중입니다.' : '계정 정보를 확인하는 중입니다.'}</StatusMessage><FormError error={auth.error} />
+        {checking && <>{!confirmedHandoverDenial && <StatusMessage>{isStoreBusinessPath && auth.account?.role === 'STAFF' ? '최신 이용권 및 점원 권한을 확인하는 중입니다.' : '계정 정보를 확인하는 중입니다.'}</StatusMessage>}<FormError error={auth.error} />
           {auth.error && <Button onClick={() => { void restoreSession().catch(() => {}) }}>다시 확인</Button>}</>}
         <div hidden={checking} inert={checking ? true : undefined}>
           {!checking && Page !== LoginPage && <FormError error={auth.error} />}
