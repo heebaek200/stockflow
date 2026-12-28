@@ -130,6 +130,38 @@ test('사용 중 저장 거절 뒤 최신 계정을 조회해 실제 만료 사�
   assert.ok(state.calls.filter(([path]) => path === '/api/auth/me').length >= 2)
 })
 
+test('소비량 참조 기간 1~6일은 사전 경고를 보이고 유효 설정으로 저장·재조회되며 7일에는 경고를 숨긴다', async t => {
+  let saved = { ...initial }
+  await mount(t, { route: (url, options) => {
+    if (url.endsWith('/reorder-settings')) {
+      if (options.method === 'PUT') saved = JSON.parse(options.body)
+      return ok(saved)
+    }
+  } })
+  await fill('추천 설정 품목', '1')
+  const editor = () => target.querySelector('[aria-label="품목 추천 기준 편집"]')
+  assert.match(editor().textContent, /매장 이력 추천에는 실입고 10회 이상과 참조 기간 내 소비 관측일 7일 이상이 필요합니다\./)
+  assert.doesNotMatch(editor().textContent, /이 기간으로는 매장 이력을 사용할 수 없습니다/)
+
+  await fill('소비량 참조 기간', '1')
+  assert.match(editor().textContent, /이 기간으로는 매장 이력을 사용할 수 없습니다\. 비교 가능한 상권 자료가 있어야 추천을 받을 수 있습니다\./)
+  await fill('소비량 참조 기간', '6')
+  assert.match(editor().textContent, /이 기간으로는 매장 이력을 사용할 수 없습니다\. 비교 가능한 상권 자료가 있어야 추천을 받을 수 있습니다\./)
+  await click('추천 설정 저장')
+  assert.equal(saved.lookbackDays, 6)
+  assert.equal(field('소비량 참조 기간').value, '6')
+
+  await fill('추천 설정 품목', '2')
+  await fill('추천 설정 품목', '1')
+  assert.equal(field('소비량 참조 기간').value, '6')
+  assert.match(editor().textContent, /이 기간으로는 매장 이력을 사용할 수 없습니다/)
+
+  await fill('소비량 참조 기간', '7')
+  assert.doesNotMatch(editor().textContent, /이 기간으로는 매장 이력을 사용할 수 없습니다/)
+  await click('추천 설정 저장')
+  assert.equal(saved.lookbackDays, 7)
+})
+
 for (const error of [false, true]) test(`추천 저장 ${error ? '실패' : '성공'} 전 품목 왕복 전환을 이벤트에서도 막고 완료 후 해제한다`, async t => {
   let release, saved
   await mount(t, { route: (url, options) => {

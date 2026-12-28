@@ -77,6 +77,8 @@ function ReorderEditor({ storeId, item, control, onMissingItem }) {
   const r = useSettingsResource(signal => getReorderSettings(storeId, item.id, { signal }), `${storeId}:${item.id}`)
   const editable = control.canEdit && !r.denied
   const unit = unitLabels[item.baseUnit] ?? item.baseUnit
+  const lookbackDays = r.data?.lookbackDays === '' ? null : Number(r.data?.lookbackDays)
+  const storeHistoryUnavailable = Number.isInteger(lookbackDays) && lookbackDays >= 1 && lookbackDays <= 6
   useEffect(() => {
     const failure = r.loadError?.code === 'RESOURCE_NOT_FOUND' ? r.loadError : r.error?.code === 'RESOURCE_NOT_FOUND' ? r.error : null
     if (failure) onMissingItem?.(item.id, { section: 'reorder', itemName: item.name,
@@ -93,7 +95,13 @@ function ReorderEditor({ storeId, item, control, onMissingItem }) {
       <fieldset disabled={!editable || control.pending} className="min-w-0 space-y-4">
         <div className="settings-tools">{cafeTemplates.map(template => <Button key={template.name} secondary onClick={() => { if (editable && !control.isBusy()) r.change(applyCafeTemplate(r.data, template)) }}>{template.name} 기본값 적용</Button>)}</div>
         <div className="management-fields reorder-fields">
-          {days.map(([name, label, min, required]) => <TextField key={name} label={label} type="number" name={name} min={min} max={32767} step={1} required={required} value={r.data[name] ?? ''} onChange={change} error={r.error?.fields?.[name]} />)}
+          {days.map(([name, label, min, required]) => name === 'lookbackDays'
+            ? <div key={name} className="grid gap-1">
+              <TextField label={label} type="number" name={name} min={min} max={32767} step={1} required={required} value={r.data[name] ?? ''} onChange={change} error={r.error?.fields?.[name]} />
+              <p className="management-hint">매장 이력 추천에는 실입고 10회 이상과 참조 기간 내 소비 관측일 7일 이상이 필요합니다.</p>
+              {storeHistoryUnavailable && <StatusMessage warning>이 기간으로는 매장 이력을 사용할 수 없습니다. 비교 가능한 상권 자료가 있어야 추천을 받을 수 있습니다.</StatusMessage>}
+            </div>
+            : <TextField key={name} label={label} type="number" name={name} min={min} max={32767} step={1} required={required} value={r.data[name] ?? ''} onChange={change} error={r.error?.fields?.[name]} />)}
           <SettingSelect label="예상 소모량 평균 기준" name="forecastBasis" value={r.data.forecastBasis} onChange={change} error={r.error?.fields?.forecastBasis}
             options={[["DAILY_AVERAGE", '일평균'], ["MONTHLY_AVERAGE", '월평균']]} />
           <SettingSelect label="안전재고 기준" name="safetyStockBasis" value={r.data.safetyStockBasis} onChange={change} error={r.error?.fields?.safetyStockBasis}
