@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js'
 import { createLatestRequest } from './createLatestRequest.js'
 import { DEFAULT_PAGE_SIZE, pageInfo, pageNumber } from '../utils/pagination.js'
 
@@ -6,7 +7,7 @@ export function createPageRequest(fetchPage, { enabled = true, keepPreviousDataO
   return createLatestRequest(async ({
     page = 0, size = DEFAULT_PAGE_SIZE, filters, newest = false, signal: callerSignal,
   }, requestSignal) => {
-    if (!Number.isInteger(size) || size < 1 || size > 100) throw new RangeError('페이지 크기는 1~100이어야 합니다.')
+    if (!Number.isInteger(size) || size < 1 || size > 100) throw new RangeError(t("createpagerequest.pageSizeMustBeBetween1And100"))
     const signal = callerSignal ? AbortSignal.any([requestSignal, callerSignal]) : requestSignal
     async function read(target) {
       signal.throwIfAborted()
@@ -21,7 +22,7 @@ export function createPageRequest(fetchPage, { enabled = true, keepPreviousDataO
       const corrected = await read(lastPage)
       // 조회 중에 다시 삭제되면 오류로 표시하고 다음 재시도에서 최신 범위를 확인한다.
       if (corrected.items.length === 0 && corrected.page > pageInfo(corrected).lastPage) {
-        throw new Error('목록이 변경되었습니다. 다시 조회해 주세요.')
+        throw new Error(t("createpagerequest.theListHasChangedPleaseReloadIt"))
       }
       return corrected
     }

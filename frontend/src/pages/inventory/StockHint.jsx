@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import {useEffect, useMemo, useState, useSyncExternalStore} from 'react'
 import {getItemStock} from '../../api/inventoryApi.js'
 import {createLatestRequest} from '../../async/createLatestRequest.js'
@@ -25,9 +26,9 @@ export function StockHint({storeId, itemId, onReadError, refreshToken}) {
 
     if (state.error) return <div className="grid justify-items-start gap-2">
         <FormError error={state.error}/>
-        <Button secondary onClick={() => setRevision(current => current + 1)}>현재고 다시 조회</Button>
+        <Button secondary onClick={() => setRevision(current => current + 1)}>{t("entrylayout.reloadCurrentStock")}</Button>
     </div>
-    if (state.pending || !state.data) return <StatusMessage kind="loading">현재고를 불러오는 중입니다.</StatusMessage>
+    if (state.pending || !state.data) return <StatusMessage kind="loading">{t("stockhint.loadingCurrentStock")}</StatusMessage>
 
-    return <p>현재고 <strong>{formatAmount(state.data.quantity, ' ' + unitLabels[state.data.unit])}</strong></p>
+    return <p>{t("adjustmentform.currentStock") + " "}<strong>{formatAmount(state.data.quantity, ' ' + unitLabels[state.data.unit])}</strong></p>
 }

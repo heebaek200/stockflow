@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { useState } from 'react'
 import { ApiError } from '../../api/ApiError.js'
 import { createOwner } from '../../api/authApi.js'
@@ -7,8 +8,8 @@ function validatePassword(password) {
   if ([...password].length < 8 || new TextEncoder().encode(password).length > 72) {
     throw new ApiError(400, {
       code: 'VALIDATION_FAILED',
-      message: '입력값을 확인해 주세요.',
-      errors: [{ field: 'password', message: '비밀번호는 8자 이상, UTF-8로 72바이트 이하여야 합니다.' }],
+      message: t("inventoryentry.pleaseCheckTheInputValues"), messageKey: "inventoryentry.pleaseCheckTheInputValues",
+      errors: [{ field: 'password', message: t("usesignup.passwordMustBeAtLeast8CharactersAndAt"), messageKey: "usesignup.passwordMustBeAtLeast8CharactersAndAt" }],
     })
   }
 }

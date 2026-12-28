@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { useEffect, useRef } from 'react'
 import { getScenePositions } from './sceneLayout.js'
 import './threeStorePicker.css'
@@ -59,8 +60,8 @@ export function ThreeStorePicker({
         canvas.tabIndex = selectable ? 0 : -1
         canvas.setAttribute('role', selectable ? 'group' : 'img')
         canvas.setAttribute('aria-label', selectable
-          ? '3D 점포 선택. Tab으로 장면에 들어가고 화살표로 모델을 이동합니다.'
-          : `${stores[0].name} 배정 점포의 3D 표시`)
+          ? t("threestorepicker.threeDimensionalStoreSelectionPressTabToEnterTheScene")
+          : t("threestorepicker.threeDimensionalDisplayOfAssignedStore", { v0: stores[0].name }))
         if (selectable) {
           canvas.setAttribute('aria-describedby', 'store-keyboard-help')
           canvas.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Home End Enter Space')
@@ -211,7 +212,7 @@ export function ThreeStorePicker({
           focusRings.forEach((ring, storeId) => { ring.visible = storeId === store.id })
           focusLabel.textContent = store.name
           focusLabel.hidden = false
-          canvas.setAttribute('aria-label', `3D 점포 초점: ${store.name}, 점포 ID ${store.id}. 방향키로 이동하고 Enter 또는 Space로 엽니다.`)
+          canvas.setAttribute('aria-label', t("threestorepicker.threeDimensionalStoreFocusStoreIdMoveWithArrowKeys", { v0: store.name, v1: store.id }))
           onFocusStore?.(store.id, '3d')
           if (followCamera) {
             const target = storeGroups.get(store.id).getWorldPosition(new THREE.Vector3())
@@ -225,9 +226,9 @@ export function ThreeStorePicker({
         function leaveScene() {
           const focusedStore = stores[focusIndex]
           if (focusedStore) {
-            canvas.setAttribute('aria-label', `선택된 점포: ${focusedStore.name}, 점포 ID ${focusedStore.id}. 다시 초점을 두고 Enter 또는 Space로 엽니다.`)
+            canvas.setAttribute('aria-label', t("threestorepicker.selectedStoreStoreIdFocusAgainAndOpenWith", { v0: focusedStore.name, v1: focusedStore.id }))
           } else {
-            canvas.setAttribute('aria-label', '3D 점포 선택. Tab으로 장면에 들어가고 화살표로 모델을 이동합니다.')
+            canvas.setAttribute('aria-label', t("threestorepicker.threeDimensionalStoreSelectionPressTabToEnterTheScene"))
           }
           desiredCameraPosition.copy(overviewCameraPosition)
           desiredLookTarget.copy(overviewLookTarget)

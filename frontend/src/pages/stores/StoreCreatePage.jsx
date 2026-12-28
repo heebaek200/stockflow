@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { useState } from 'react'
 import { routes } from '../../app/routes.js'
 import { createStore, listStores } from '../../api/storeApi.js'
@@ -38,17 +39,17 @@ export function StoreCreatePage({ account }) {
   }
 
   return <section className="management-page">
-    <h1 className="page-title">점포 등록</h1>
-    <EntryCard heading="기본 정보" icon="store">
-      {!canCreate && <StatusMessage>점포 등록에는 점주 권한과 설정 가능한 이용권 상태가 필요합니다.</StatusMessage>}
-      {created && <StatusMessage kind="success">점포를 등록했습니다. 다음 화면으로 이동합니다.</StatusMessage>}
+    <h1 className="page-title">{t("staffcreateform.registerStore")}</h1>
+    <EntryCard heading={t("storecreatepage.basicInformation")} icon="store">
+      {!canCreate && <StatusMessage>{t("storecreatepage.storeRegistrationRequiresOwnerPermissionsAndAnEligibleSubscription")}</StatusMessage>}
+      {created && <StatusMessage kind="success">{t("storecreatepage.storeRegisteredMovingToTheNextPage")}</StatusMessage>}
       <form className="entry-form" onSubmit={submit}>
-        <p className="management-hint">점포 이름은 필수입니다. 나머지 정보는 점포 설정에서 나중에 입력할 수 있습니다.</p>
+        <p className="management-hint">{t("storecreatepage.storeNameIsRequiredOtherDetailsCanBeEntered")}</p>
         <StoreFields errors={request.error?.fields} disabled={!canCreate || request.pending || created} />
         <FormError error={request.error} />
         <div className="management-actions">
-          <a className="action action-secondary" href={routes.stores}>취소</a>
-          <Button type="submit" disabled={!canCreate || request.pending || created}>{request.pending ? '등록 중…' : '등록'}</Button>
+          <a className="action action-secondary" href={routes.stores}>{t("dialogs.cancel")}</a>
+          <Button type="submit" disabled={!canCreate || request.pending || created}>{request.pending ? t("storecreatepage.registering") : t("purchasepages.register")}</Button>
         </div>
       </form>
     </EntryCard>

@@ -43,9 +43,28 @@ logging:
     org.springframework.security.oauth2.client: WARN
     org.springframework.web.client: WARN
     org.springframework.web.servlet.DispatcherServlet: INFO
+    org.springframework.ai: WARN
+    com.openai: WARN
+    okhttp3: WARN
   pattern:
     level: "%5p [traceId=%X{traceId:-}]"
 stockflow:
+  translation:
+    enabled: ${TRANSLATION_ENABLED:false}
+    policy-version: ${TRANSLATION_POLICY_VERSION:}
+    approval-file: ${TRANSLATION_APPROVAL_FILE:}
+    max-batch-items: ${TRANSLATION_MAX_BATCH_ITEMS:}
+    max-attempts: ${TRANSLATION_MAX_ATTEMPTS:}
+    retry-backoff: ${TRANSLATION_RETRY_BACKOFF:}
+    lease-duration: ${TRANSLATION_LEASE_DURATION:}
+    workers: ${TRANSLATION_WORKERS:}
+    project-id: ${GEMINI_PROJECT_ID:}
+    schedule:
+      recovery-cron: ${TRANSLATION_RECOVERY_CRON:}
+      cleanup-cron: ${TRANSLATION_CLEANUP_CRON:}
+      recovery-batch-size: ${TRANSLATION_RECOVERY_BATCH_SIZE:}
+      cleanup-batch-size: ${TRANSLATION_CLEANUP_BATCH_SIZE:}
+      cleanup-lease-duration: ${TRANSLATION_CLEANUP_LEASE_DURATION:}
   auth:
     origin: ${APP_ORIGIN}
     signing-key: ${JWT_SIGNING_KEY_BASE64}
@@ -69,3 +88,15 @@ stockflow:
     model: ${GEMINI_MODEL:}
     # 외부 응답 지연으로 추천 API가 장시간 대기하는 것을 방지한다.
     timeout: ${AI_TIMEOUT:10s}
+    budget:
+      # 서버 A·B와 다른 API 키도 같은 프로젝트 ID를 사용한다.
+      project-id: ${GEMINI_PROJECT_ID:}
+      project-rpm: ${AI_PROJECT_RPM:15}
+      project-rpd: ${AI_PROJECT_RPD:500}
+      project-input-tpm: ${AI_PROJECT_INPUT_TPM:250000}
+      translation-rpm: ${AI_TRANSLATION_RPM:10}
+      translation-rpd: ${AI_TRANSLATION_RPD:400}
+      translation-input-tpm: ${AI_TRANSLATION_INPUT_TPM:200000}
+      recommendation-rpm: ${AI_RECOMMENDATION_RPM:5}
+      recommendation-rpd: ${AI_RECOMMENDATION_RPD:100}
+      recommendation-input-tpm: ${AI_RECOMMENDATION_INPUT_TPM:50000}

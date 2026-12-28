@@ -42,6 +42,18 @@ class RecommendationAiClientTest {
     void disabledClientSkipsExplanation() {
         assertThat(client(null).explain(1L, request)).isNull();
     }
+    @Test
+    void exposesOnlyValidatedEffectiveCompositionForSnapshotStorage() {
+        var generated=client(reply(VALID)).explainWithParts(1L,request);
+        assertThat(generated.parts()).containsExactly(
+                com.stockflow.stockflow.recommendation.enums.RecommendationExplanationPart.RESULT,
+                com.stockflow.stockflow.recommendation.enums.RecommendationExplanationPart.SOURCE,
+                com.stockflow.stockflow.recommendation.enums.RecommendationExplanationPart.DEMAND,
+                com.stockflow.stockflow.recommendation.enums.RecommendationExplanationPart.AVAILABLE_STOCK,
+                com.stockflow.stockflow.recommendation.enums.RecommendationExplanationPart.SAFETY_STOCK,
+                com.stockflow.stockflow.recommendation.enums.RecommendationExplanationPart.ORDER_RULE);
+        assertThat(client(reply(VALID.replace("24","25"))).explainWithParts(1L,request)).isNull();
+    }
 
     @Test
     void suppliesMissingOrderRuleForPositiveQuantity() {

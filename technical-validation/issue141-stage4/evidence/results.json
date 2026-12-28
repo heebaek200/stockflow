@@ -1,0 +1,108 @@
+{
+  "stage": 4,
+  "cases": [
+    {
+      "mode": "mysql",
+      "name": "A·B 동시 4요청의 공급자 1회 및 완료 재사용",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "mode": "mysql",
+      "name": "en·ja 결과 분리 및 각각 재사용",
+      "passed": true,
+      "mockCalls": 2
+    },
+    {
+      "mode": "mysql",
+      "name": "번역 중 원문 수정 시 이전 결과 폐기",
+      "passed": true,
+      "mockCalls": 2
+    },
+    {
+      "mode": "mysql",
+      "name": "번역 중 원문 삭제 시 이전 결과 폐기",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "mode": "mysql",
+      "name": "임대 만료 후 새 소유자의 저장과 이전 소유자 지연 저장 차단",
+      "passed": true,
+      "mockCalls": 2
+    },
+    {
+      "mode": "mysql",
+      "name": "외부 호출 대기 중 동일 작업·원문 잠금 즉시 획득 및 열린 트랜잭션 없음",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "mode": "mysql",
+      "name": "호출 이후 서버 강제 종료와 임대 만료 복구: 공급자 2회 가능",
+      "passed": true,
+      "mockCalls": 2
+    },
+    {
+      "mode": "hybrid",
+      "name": "A·B 동시 4요청의 공급자 1회 및 완료 재사용",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "mode": "hybrid",
+      "name": "en·ja 결과 분리 및 각각 재사용",
+      "passed": true,
+      "mockCalls": 2
+    },
+    {
+      "mode": "hybrid",
+      "name": "번역 중 원문 수정 시 이전 결과 폐기",
+      "passed": true,
+      "mockCalls": 2
+    },
+    {
+      "mode": "hybrid",
+      "name": "번역 중 원문 삭제 시 이전 결과 폐기",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "mode": "hybrid",
+      "name": "임대 만료 후 새 소유자의 저장과 이전 소유자 지연 저장 차단",
+      "passed": true,
+      "mockCalls": 2
+    },
+    {
+      "mode": "hybrid",
+      "name": "외부 호출 대기 중 동일 작업·원문 잠금 즉시 획득 및 열린 트랜잭션 없음",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "mode": "hybrid",
+      "name": "호출 이후 서버 강제 종료와 임대 만료 복구: 공급자 2회 가능",
+      "passed": true,
+      "mockCalls": 2
+    },
+    {
+      "mode": "hybrid",
+      "name": "Redis 잠금만 먼저 만료되어도 MySQL 임대가 중복 호출 차단",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "mode": "both",
+      "name": "Redis 장애 중 진행 작업 보존·신규 hybrid 차단·MySQL 방식 지속 및 복구",
+      "passed": true,
+      "mockCalls": 3
+    }
+  ],
+  "passed": 16,
+  "failed": 0,
+  "mockProviderCalls": 26,
+  "realGeminiCalls": 0,
+  "node": "v24.22.1",
+  "serverProcessesStarted": 4,
+  "loadTest": false
+}

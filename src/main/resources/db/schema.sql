@@ -6,6 +6,7 @@ CREATE TABLE owner (
   , signup_method      VARCHAR(32)  NOT NULL
   , password_hash      VARCHAR(255) NULL
   , display_name       VARCHAR(100) NOT NULL
+  , preferred_language VARCHAR(5)   NOT NULL DEFAULT 'ko'
   , pending_payment_id BIGINT       NULL
   , pending_refund_id  BIGINT       NULL
   , created_at         DATETIME(6)  NOT NULL
@@ -29,6 +30,7 @@ CREATE TABLE staff (
   , password_hash VARCHAR(255) NOT NULL
   , auth_version  BIGINT       NOT NULL DEFAULT 0
   , display_name  VARCHAR(100) NOT NULL
+  , preferred_language VARCHAR(5) NOT NULL DEFAULT 'ko'
   , deleted_at    DATETIME(6)  NULL
   , created_at    DATETIME(6)  NOT NULL
   , updated_at    DATETIME(6)  NOT NULL
@@ -94,6 +96,7 @@ CREATE TABLE store_usage_day (
 
 CREATE TABLE item (
     id                      BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY
+  , translation_source_version BIGINT    NOT NULL DEFAULT 1
   , store_id                BIGINT       NOT NULL
   , name                    VARCHAR(150) NOT NULL
   , base_unit               VARCHAR(32)  NOT NULL
@@ -480,6 +483,7 @@ ALTER TABLE email_delivery
 
 CREATE TABLE owner_post (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    translation_source_version BIGINT NOT NULL DEFAULT 1,
     owner_id BIGINT NOT NULL,
     category VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
     title VARCHAR(100) NOT NULL,
@@ -496,6 +500,7 @@ CREATE TABLE owner_post (
 
 CREATE TABLE owner_post_comment (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    translation_source_version BIGINT NOT NULL DEFAULT 1,
     owner_post_id BIGINT NOT NULL,
     owner_id BIGINT NOT NULL,
     content VARCHAR(500) NOT NULL,
@@ -509,6 +514,7 @@ CREATE TABLE owner_post_comment (
 -- 기존 데이터와 마이그레이션 이력을 유지하며 인수인계 테이블을 추가한다.
 CREATE TABLE handover_post (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    translation_source_version BIGINT NOT NULL DEFAULT 1,
     store_id BIGINT NOT NULL,
     author_owner_id BIGINT NULL,
     author_staff_id BIGINT NULL,
@@ -525,6 +531,7 @@ CREATE TABLE handover_post (
 
 CREATE TABLE handover_post_comment (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    translation_source_version BIGINT NOT NULL DEFAULT 1,
     handover_post_id BIGINT NOT NULL,
     author_owner_id BIGINT NULL,
     author_staff_id BIGINT NULL,
@@ -536,3 +543,37 @@ CREATE TABLE handover_post_comment (
     CONSTRAINT fk_handover_comment_owner FOREIGN KEY (author_owner_id) REFERENCES owner(id),
     CONSTRAINT fk_handover_comment_staff FOREIGN KEY (author_staff_id) REFERENCES staff(id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE translation_entry (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    resource_type VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
+    resource_id BIGINT NOT NULL,
+    field_name VARCHAR(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
+    source_version BIGINT NOT NULL,
+    target_language VARCHAR(5) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
+    policy_version VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
+    requested_by_type VARCHAR(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
+    requested_by_id BIGINT NOT NULL,
+    status VARCHAR(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
+    translated_text TEXT NULL,
+    lease_owner VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NULL,
+    fence BIGINT NOT NULL DEFAULT 0,
+    lease_until DATETIME(6) NULL,
+    attempt_count INT NOT NULL DEFAULT 0,
+    next_attempt_at DATETIME(6) NULL,
+    failure_code VARCHAR(64) NULL,
+    invalidated_at DATETIME(6) NULL,
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    CONSTRAINT uq_translation_source UNIQUE(resource_type,resource_id,field_name,source_version,target_language,policy_version),
+    INDEX idx_translation_retry(status,next_attempt_at,lease_until),
+    INDEX idx_translation_invalidated(invalidated_at,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE translation_cleanup_lease (
+    job_key VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL PRIMARY KEY,
+    lease_owner VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NULL,
+    fence BIGINT NOT NULL DEFAULT 0,
+    lease_until DATETIME(6) NULL,
+    last_completed_at DATETIME(6) NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

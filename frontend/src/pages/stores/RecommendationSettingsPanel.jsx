@@ -1,3 +1,5 @@
+import { t } from '../../i18n/index.js'
+import { TranslatedItemName } from '../../i18n/TranslatedText.jsx'
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { unitLabels } from '../items/itemDisplay.js'
 import { useEffect, useState } from 'react'
@@ -13,13 +15,13 @@ import { applyCafeTemplate, cafeTemplates, canEditOperations, canEditReorder, de
 /** 조회 실패와 저장 실패를 분리해 편집 중인 입력을 보존한다. */
 export function ResourceStatus({ resource: r }) {
   return <>
-    {r.loadError && <><FormError error={r.loadError} /><Button secondary onClick={r.retry}>다시 불러오기</Button></>}
-    {r.status === 'loading' && <StatusMessage kind="loading">설정을 불러오는 중입니다.</StatusMessage>}
-    {r.status === 'empty' && <StatusMessage>표시할 설정 정보가 없습니다.</StatusMessage>}
-    {r.refreshing && <StatusMessage kind="loading">품목 목록을 갱신하는 중입니다. 현재 편집 내용은 유지됩니다.</StatusMessage>}
+    {r.loadError && <><FormError error={r.loadError} /><Button secondary onClick={r.retry}>{t("recommendationsettingspanel.reloadData")}</Button></>}
+    {r.status === 'loading' && <StatusMessage kind="loading">{t("recommendationsettingspanel.loadingSettings")}</StatusMessage>}
+    {r.status === 'empty' && <StatusMessage>{t("recommendationsettingspanel.noSettingsToDisplay")}</StatusMessage>}
+    {r.refreshing && <StatusMessage kind="loading">{t("recommendationsettingspanel.refreshingItemsCurrentEditsArePreserved")}</StatusMessage>}
     {r.error !== r.loadError && <FormError error={r.error} />}
-    {r.denied && <StatusMessage error>{r.denied} 입력값은 유지됩니다.</StatusMessage>}
-    {r.saved && <StatusMessage kind="success">저장했습니다.</StatusMessage>}
+    {r.denied && <StatusMessage error>{r.denied}{" " + t("recommendationsettingspanel.inputValuesArePreserved")}</StatusMessage>}
+    {r.saved && <StatusMessage kind="success">{t("recommendationsettingspanel.saved")}</StatusMessage>}
   </>
 }
 
@@ -40,17 +42,16 @@ function RecommendationSettings({ storeId, account, itemCatalog: items }) {
   const entitlement = account.ownerContext?.entitlementState
   const control = useSettingsWriteControl(canEditReorder(entitlement))
   return <>
-    <EntryCard heading="품목 추천 설정" icon="spark" id="reorder-settings" aria-label="품목 추천 설정"
-      tools={<a className="management-link ml-auto" href={`/stores/${storeId}/onboarding`}>첫 설정으로 돌아가기</a>}>
-      <p className="management-hint">설정하지 않은 품목은 28일간의 일평균을 기준으로 7일분을 추천합니다. 안전재고 비율은 40%, 최소 주문 수량과 발주 단위는 각각 1입니다.</p>
+    <EntryCard heading={t("recommendationsettingspanel.itemRecommendationSettings")} icon="spark" id="reorder-settings" aria-label={t("recommendationsettingspanel.itemRecommendationSettings")}
+      tools={<a className="management-link ml-auto" href={`/stores/${storeId}/onboarding`}>{t("recommendationsettingspanel.backToInitialSetup")}</a>}>
+      <p className="management-hint">{t("recommendationsettingspanel.unsetItemsUseA28DayDailyAverageTo")}</p>
       <ResourceStatus resource={items} />
-      {items.missingNotices?.reorder && <StatusMessage error>{items.missingNotices.reorder.itemName} 품목의 추천 설정 {items.missingNotices.reorder.action}에 실패했습니다. {items.missingNotices.reorder.message}</StatusMessage>}
-      {control.expired && <StatusMessage error>이용권이 만료되어 추천·시즌 설정을 조회만 할 수 있습니다.</StatusMessage>}
-      {items.data?.length === 0 && <p>등록된 품목이 없습니다. <a className="underline" href={`/stores/${storeId}/items`}>품목 등록하기</a></p>}
-      {items.data?.length > 0 && <label className="grid min-w-0 gap-1 text-sm font-semibold">추천 설정 품목
-        <select className="field" value={item ? selected : ''} disabled={control.pending}
+      {items.missingNotices?.reorder && <StatusMessage error>{items.missingNotices.reorder.itemName}{" " + t("recommendationsettingspanel.itemRecommendationSettingsContext880") + " "}{items.missingNotices.reorder.action}{t("recommendationsettingspanel.failed") + " "}{items.missingNotices.reorder.message}</StatusMessage>}
+      {control.expired && <StatusMessage error>{t("recommendationsettingspanel.subscriptionExpiredRecommendationAndSeasonSettingsAreReadOnly")}</StatusMessage>}
+      {items.data?.length === 0 && <p>{t("recommendationspage.noItemsRegistered") + " "}<a className="underline" href={`/stores/${storeId}/items`}>{t("purchaseforms.registerItem")}</a></p>}
+      {items.data?.length > 0 && <label className="grid min-w-0 gap-1 text-sm font-semibold">{t("recommendationsettingspanel.recommendationSettingsItem")}<select className="field" value={item ? selected : ''} disabled={control.pending}
           onChange={event => { if (!control.isBusy()) setSelected(event.target.value) }}>
-          <option value="">품목을 선택해 주세요</option>
+          <option value="">{t("stocktakespage.selectAnItem")}</option>
           {items.data.map(row => <option key={row.id} value={row.id}>{row.name} · {unitLabels[row.baseUnit] ?? row.baseUnit}</option>)}
         </select></label>}
       {item && <ReorderEditor key={item.id} storeId={storeId} item={item} control={control} onMissingItem={items.refreshMissing} />}
@@ -66,29 +67,29 @@ function ReorderEditor({ storeId, item, control, onMissingItem }) {
   useEffect(() => {
     const failure = r.loadError?.code === 'RESOURCE_NOT_FOUND' ? r.loadError : r.error?.code === 'RESOURCE_NOT_FOUND' ? r.error : null
     if (failure) onMissingItem?.(item.id, { section: 'reorder', itemName: item.name,
-      action: failure === r.loadError ? '조회' : '저장', message: failure.message })
+      action: failure === r.loadError ? t("entryhistory.load") : t("entrylayout.save"), message: failure.message })
   }, [r.loadError, r.error, item.id, item.name, onMissingItem])
   function change(event) { if (editable && !control.isBusy()) r.change({ ...r.data, [event.target.name]: event.target.value }) }
-  const days = [['lookbackDays', '소비량 참조 기간 (일)', 1, true], ['coverageDays', '커버 기간 (일)', 1, true],
-    ['leadTimeDays', '납품 소요 기간 (일)', 0, r.data?.safetyStockBasis === 'LEAD_TIME_CONSUMPTION_PERCENT'], ['shelfLifeDays', '유통기한 (일)', 1, false]]
-  return <form aria-label="품목 추천 기준 편집" className="entry-form" onSubmit={event => { event.preventDefault(); if (editable) void r.save(() => saveReorderSettings(storeId, item.id, reorderBody(r.data)), control) }}>
+  const days = [['lookbackDays', t("recommendationsettingspanel.consumptionLookbackDays"), 1, true], ['coverageDays', t("recommendationsettingspanel.coverageDays"), 1, true],
+    ['leadTimeDays', t("recommendationsettingspanel.leadTimeDays"), 0, r.data?.safetyStockBasis === 'LEAD_TIME_CONSUMPTION_PERCENT'], ['shelfLifeDays', t("recommendationsettingspanel.shelfLifeDays"), 1, false]]
+  return <form aria-label={t("recommendationsettingspanel.editItemRecommendationRules")} className="entry-form" onSubmit={event => { event.preventDefault(); if (editable) void r.save(() => saveReorderSettings(storeId, item.id, reorderBody(r.data)), control) }}>
     <ResourceStatus resource={r} />
-    {!editable && <StatusMessage>이용권이 만료되어 품목 추천 설정을 조회만 할 수 있습니다.</StatusMessage>}
+    {!editable && <StatusMessage>{t("recommendationsettingspanel.subscriptionExpiredItemRecommendationSettingsAreReadOnly")}</StatusMessage>}
     {r.data && <>
-      <p className="management-hint">{item.name} · 기준 단위 <strong>{unit}</strong>로 수량을 입력하세요.</p>
+      <p className="management-hint"><TranslatedItemName item={item} />{" " + t("recommendationsettingspanel.baseUnit") + " "}<strong>{unit}</strong>{t("recommendationsettingspanel.enterQuantitiesInThisUnit")}</p>
       <fieldset disabled={!editable || control.pending} className="min-w-0 space-y-4">
-        <div className="settings-tools">{cafeTemplates.map(template => <Button key={template.name} secondary onClick={() => { if (editable && !control.isBusy()) r.change(applyCafeTemplate(r.data, template)) }}>{template.name} 기본값 적용</Button>)}</div>
+        <div className="settings-tools">{cafeTemplates.map(template => <Button key={template.name} secondary onClick={() => { if (editable && !control.isBusy()) r.change(applyCafeTemplate(r.data, template)) }}>{template.name}{" " + t("recommendationsettingspanel.applyDefaults")}</Button>)}</div>
         <div className="management-fields reorder-fields">
           {days.map(([name, label, min, required]) => <TextField key={name} label={label} type="number" name={name} min={min} max={32767} step={1} required={required} value={r.data[name] ?? ''} onChange={change} error={r.error?.fields?.[name]} />)}
-          <SettingSelect label="예상 소모량 평균 기준" name="forecastBasis" value={r.data.forecastBasis} onChange={change} error={r.error?.fields?.forecastBasis}
-            options={[["DAILY_AVERAGE", '일평균'], ["MONTHLY_AVERAGE", '월평균']]} />
-          <SettingSelect label="안전재고 기준" name="safetyStockBasis" value={r.data.safetyStockBasis} onChange={change} error={r.error?.fields?.safetyStockBasis}
-            options={[["DAILY_CONSUMPTION_PERCENT", '일평균 예상 소모량'], ["LEAD_TIME_CONSUMPTION_PERCENT", '납품 소요 기간 예상 소모량']]} />
-          <TextField label="안전재고 비율 (0~1, 25%는 0.25)" type="number" name="safetyStockRate" required min={0} max={1} step="0.0001" value={r.data.safetyStockRate} onChange={change} error={r.error?.fields?.safetyStockRate} />
-          {['minimumOrderQuantity', 'orderMultiple'].map((name, index) => <TextField key={name} label={`${index ? '발주 단위' : '최소 주문 수량'} (${unit})`} type="text" inputMode="numeric" pattern="[0-9]+" required name={name} value={r.data[name]} onChange={change} error={r.error?.fields?.[name]} />)}
+          <SettingSelect label={t("recommendationresult.consumptionAverageBasis")} name="forecastBasis" value={r.data.forecastBasis} onChange={change} error={r.error?.fields?.forecastBasis}
+            options={[["DAILY_AVERAGE", t("recommendationresult.dailyAverage")], ["MONTHLY_AVERAGE", t("recommendationresult.monthlyAverage")]]} />
+          <SettingSelect label={t("recommendationresult.safetyStockBasis")} name="safetyStockBasis" value={r.data.safetyStockBasis} onChange={change} error={r.error?.fields?.safetyStockBasis}
+            options={[["DAILY_CONSUMPTION_PERCENT", t("recommendationresult.expectedDailyAverageConsumption")], ["LEAD_TIME_CONSUMPTION_PERCENT", t("recommendationresult.expectedLeadTimeConsumption")]]} />
+          <TextField label={t("recommendationsettingspanel.safetyStockRatio0125Is025")} type="number" name="safetyStockRate" required min={0} max={1} step="0.0001" value={r.data.safetyStockRate} onChange={change} error={r.error?.fields?.safetyStockRate} />
+          {['minimumOrderQuantity', 'orderMultiple'].map((name, index) => <TextField key={name} label={`${index ? t("recommendationresult.orderMultiple") : t("recommendationresult.minimumOrderQuantity")} (${unit})`} type="text" inputMode="numeric" pattern="[0-9]+" required name={name} value={r.data[name]} onChange={change} error={r.error?.fields?.[name]} />)}
         </div>
       </fieldset>
-      {editable && <div className="management-actions"><Button type="submit" disabled={control.pending}>추천 설정 저장</Button></div>}
+      {editable && <div className="management-actions"><Button type="submit" disabled={control.pending}>{t("recommendationsettingspanel.saveRecommendationSettings")}</Button></div>}
     </>}
   </form>
 }
@@ -102,29 +103,29 @@ function SeasonEditor({ storeId, entitlement, control }) {
   const editable = canEditOperations(entitlement) && control.canEdit && !r.denied
   function rows(seasons) { if (editable && !control.isBusy()) r.change({ seasons }) }
   function change(index, name, value) { rows(r.data.seasons.map((row, i) => i === index ? { ...row, [name]: name === 'name' ? value : value === '' ? '' : Number(value) } : row)) }
-  return <EntryCard heading="시즌 설정" aria-label="시즌 설정" id="season-settings" icon="calendar">
-    <p className="management-hint">저장하면 시즌 목록 전체가 바뀝니다. 시작일과 종료일을 포함해 기간이 겹치지 않게 입력하세요. 연말을 넘는 기간과 2월 29일도 사용할 수 있습니다.</p>
+  return <EntryCard heading={t("recommendationsettingspanel.seasonSettings")} aria-label={t("recommendationsettingspanel.seasonSettings")} id="season-settings" icon="calendar">
+    <p className="management-hint">{t("recommendationsettingspanel.savingReplacesAllSeasonsEnterNonoverlappingInclusiveDatesPeriods")}</p>
     <ResourceStatus resource={r} />
-    {!editable && <StatusMessage>시즌 변경에는 유효한 이용권이 필요합니다. 첫 결제 전과 이용권 만료 시에는 조회만 할 수 있습니다.</StatusMessage>}
-    {r.data && <form className="entry-form" aria-label="시즌 편집" onSubmit={event => { event.preventDefault(); if (editable) void r.save(() => saveSeasons(storeId, r.data.seasons), control) }}>
-      {!r.data.seasons.length && <StatusMessage>저장된 시즌이 없어 봄 3~5월 · 여름 6~8월 · 가을 9~11월 · 겨울 12~2월 기본 시즌을 사용합니다.</StatusMessage>}
+    {!editable && <StatusMessage>{t("recommendationsettingspanel.seasonChangesRequireAValidSubscriptionBeforeFirstPayment")}</StatusMessage>}
+    {r.data && <form className="entry-form" aria-label={t("recommendationsettingspanel.editSeasons")} onSubmit={event => { event.preventDefault(); if (editable) void r.save(() => saveSeasons(storeId, r.data.seasons), control) }}>
+      {!r.data.seasons.length && <StatusMessage>{t("recommendationsettingspanel.noSavedSeasonsDefaultsSpringMarchMaySummerJune")}</StatusMessage>}
       <fieldset disabled={!editable || control.pending} className="min-w-0 space-y-4">
         {r.data.seasons.map((row, index) => <div key={index} className="season-row">
-          <h3 className="font-semibold">시즌 {index + 1}</h3>
+          <h3 className="font-semibold">{t("recommendationsettingspanel.season") + " "}{index + 1}</h3>
           <div className="season-fields">
-            <TextField label={`시즌 ${index + 1} 이름`} value={row.name} required maxLength={50} onChange={event => change(index, 'name', event.target.value)} error={r.error?.fields?.[`seasons[${index}].name`]} />
-            {['startMonth', 'startDay', 'endMonth', 'endDay'].map((name, i) => <TextField key={name} label={`시즌 ${index + 1} ${['시작 월', '시작 일', '종료 월', '종료 일'][i]}`} type="number" required min={1} max={name.endsWith('Month') ? 12 : 31} step={1} value={row[name]} onChange={event => change(index, name, event.target.value)} error={r.error?.fields?.[`seasons[${index}].${name}`]} />)}
+            <TextField label={t("recommendationsettingspanel.seasonName", { v0: index + 1 })} value={row.name} required maxLength={50} onChange={event => change(index, 'name', event.target.value)} error={r.error?.fields?.[`seasons[${index}].name`]} />
+            {['startMonth', 'startDay', 'endMonth', 'endDay'].map((name, i) => <TextField key={name} label={t("recommendationsettingspanel.seasonContext902", { v0: index + 1, v1: [t("ordertrend.startMonth"), t("recommendationsettingspanel.startDay"), t("ordertrend.endMonth"), t("recommendationsettingspanel.endDay")][i] })} type="number" required min={1} max={name.endsWith('Month') ? 12 : 31} step={1} value={row[name]} onChange={event => change(index, name, event.target.value)} error={r.error?.fields?.[`seasons[${index}].${name}`]} />)}
           </div>
           {r.error?.fields?.[`seasons[${index}]`] && <StatusMessage error>{r.error.fields[`seasons[${index}]`]}</StatusMessage>}
-          <Button secondary onClick={() => rows(r.data.seasons.filter((_, i) => i !== index))}>시즌 {index + 1} 삭제</Button>
+          <Button secondary onClick={() => rows(r.data.seasons.filter((_, i) => i !== index))}>{t("recommendationsettingspanel.season") + " "}{index + 1}{" " + t("ownerboardpage.delete")}</Button>
         </div>)}
         <div className="settings-tools">
-          <Button secondary onClick={() => rows([...r.data.seasons, { name: '', startMonth: 1, startDay: 1, endMonth: 1, endDay: 1 }])}>시즌 추가</Button>
-          <Button secondary onClick={() => rows(defaultSeasons.map(row => ({ ...row })))}>기본 시즌 목록 불러오기</Button>
-          <Button secondary onClick={() => rows([])}>기본 시즌 사용</Button>
+          <Button secondary onClick={() => rows([...r.data.seasons, { name: '', startMonth: 1, startDay: 1, endMonth: 1, endDay: 1 }])}>{t("recommendationsettingspanel.addSeason")}</Button>
+          <Button secondary onClick={() => rows(defaultSeasons.map(row => ({ ...row })))}>{t("recommendationsettingspanel.loadDefaultSeasons")}</Button>
+          <Button secondary onClick={() => rows([])}>{t("recommendationsettingspanel.useDefaultSeasons")}</Button>
         </div>
       </fieldset>
-      {editable && <div className="management-actions"><Button type="submit" disabled={control.pending}>시즌 전체 저장</Button></div>}
+      {editable && <div className="management-actions"><Button type="submit" disabled={control.pending}>{t("recommendationsettingspanel.saveAllSeasons")}</Button></div>}
     </form>}
   </EntryCard>
 }

@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { startSocial } from '../../auth/session.js'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { Button } from '../ui/Button.jsx'
@@ -7,9 +8,9 @@ import { FormError } from './FormError.jsx'
 export function SocialButtons({ disabled = false, onStart = startSocial }) {
   const action = useRequestState()
   return <div className="space-y-3">
-    <div className="social-buttons" role="group" aria-label="점주 소셜 인증">
-      <Button secondary disabled={disabled || action.pending} onClick={() => action.run(() => onStart('google'))}>Google 로그인</Button>
-      <Button secondary disabled={disabled || action.pending} onClick={() => action.run(() => onStart('naver'))}>네이버 로그인</Button>
+    <div className="social-buttons" role="group" aria-label={t("socialbuttons.ownerSocialAuthentication")}>
+      <Button secondary disabled={disabled || action.pending} onClick={() => action.run(() => onStart('google'))}>{t("socialbuttons.signInWithGoogle")}</Button>
+      <Button secondary disabled={disabled || action.pending} onClick={() => action.run(() => onStart('naver'))}>{t("socialbuttons.signInWithNaver")}</Button>
     </div>
     <FormError error={action.error} />
   </div>

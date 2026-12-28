@@ -1,0 +1,10 @@
+﻿{
+    "workload":  "소수의 직접 기능 검증, 반복 최적화 측정·부하 시험 아님",
+    "redisVersion":  "redis_version:7.4.12",
+    "realGeminiCalls":  0,
+    "priorEvidenceFilesCompared":  64,
+    "priorEvidenceChanged":  0,
+    "mockHttpCalls":  32,
+    "businessTrackedChanges":  0,
+    "paidApiCalls":  0
+}

@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { ApiError } from '../../api/ApiError.js'
 
 const initial = {
@@ -9,7 +10,7 @@ const initial = {
 
 /** 계정 폼의 검증·중복 제출·오류·입력 보존을 관리한다. 입력은 메모리에만 둔다. */
 export function createStaffAccountForm({ mode, storeIds = [], submit, onChanged,
-  postprocessErrorMessage = '변경은 저장되었지만 후속 처리를 완료하지 못했습니다. 다시 확인해 주세요.',
+  postprocessErrorMessage = t("staffaccountform.changesSavedButFollowUpProcessingFailedPleaseCheck"),
 }) {
   let state = { values: { ...initial[mode] }, pending: false, success: false }
   const listeners = new Set()
@@ -18,19 +19,19 @@ export function createStaffAccountForm({ mode, storeIds = [], submit, onChanged,
     const values = state.values, errors = []
     const field = (name, message) => errors.push({ field: name, message })
     for (const [name, value] of Object.entries(values)) {
-      if (typeof value === 'string' && !value.trim()) field(name, '필수 입력값입니다.')
+      if (typeof value === 'string' && !value.trim()) field(name, t("recommendationrequest.thisFieldIsRequired"))
     }
     if (mode === 'create') {
-      if (!storeIds.some(id => String(id) === values.storeId)) field('storeId', '소유 점포를 선택해 주세요.')
-      if ([...values.loginId].length > 64) field('loginId', '로그인 ID는 64자 이하여야 합니다.')
-      if ([...values.displayName].length > 100) field('displayName', '이름은 100자 이하여야 합니다.')
+      if (!storeIds.some(id => String(id) === values.storeId)) field('storeId', t("staffaccountform.selectAStoreYouOwn"))
+      if ([...values.loginId].length > 64) field('loginId', t("staffaccountform.loginIdMustNotExceed64Characters"))
+      if ([...values.displayName].length > 100) field('displayName', t("staffaccountform.nameMustNotExceed100Characters"))
     }
     const passwordField = mode === 'create' ? 'password' : 'newPassword'
     const password = values[passwordField]
     if (password !== undefined && ([...password].length < 8 || new TextEncoder().encode(password).length > 72)) {
-      field(passwordField, '비밀번호는 8자 이상, UTF-8로 72바이트 이하여야 합니다.')
+      field(passwordField, t("usesignup.passwordMustBeAtLeast8CharactersAndAt"))
     }
-    if (errors.length) throw new ApiError(400, { code: 'VALIDATION_FAILED', message: '입력값을 확인해 주세요.', errors })
+    if (errors.length) throw new ApiError(400, { code: 'VALIDATION_FAILED', message: t("inventoryentry.pleaseCheckTheInputValues"), messageKey: "inventoryentry.pleaseCheckTheInputValues", errors })
   }
   return {
     getSnapshot: () => state,

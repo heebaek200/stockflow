@@ -2,6 +2,7 @@ package com.stockflow.stockflow.recommendation.service;
 
 import com.openai.errors.OpenAIIoException;
 import com.openai.errors.OpenAIServiceException;
+import com.stockflow.stockflow._core.ai.AiBudgetDenied;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.util.HashMap;
@@ -48,6 +49,7 @@ final class RecommendationAiGuard {
         SERVER_ERROR,
         CONNECTION_ERROR,
         OTHER_ERROR,
+        SHARED_BUDGET_LIMIT,
         STORE_LIMIT,
         GLOBAL_LIMIT,
         CIRCUIT_OPEN
@@ -188,6 +190,12 @@ final class RecommendationAiGuard {
             return;
         }
 
+        // 공유 예산은 공급자 상태와 무관하다. 복구 시도도 실제 전송 전 거절이면 되돌린다.
+        if (outcome == Outcome.SHARED_BUDGET_LIMIT) {
+            if (state == State.HALF_OPEN) state = State.OPEN;
+            return;
+        }
+
         // 복구 확인은 검증된 정상 설명이 반환된 경우에만 성공한다.
         if (state == State.HALF_OPEN) {
             if (outcome == Outcome.SUCCESS) {
@@ -246,6 +254,10 @@ final class RecommendationAiGuard {
 
         // 예외 원인이 중첩된 경우에도 무한 순회를 방지한다.
         for (int depth = 0; cause != null && depth < 16; depth++) {
+
+            if (cause instanceof AiBudgetDenied) {
+                return Outcome.SHARED_BUDGET_LIMIT;
+            }
 
             // 일반적인 소켓 및 HTTP 요청의 제한 시간 초과를 검사한다.
             // OpenAI SDK 내부에서 발생하는 InterruptedIOException도

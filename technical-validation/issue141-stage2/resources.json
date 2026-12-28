@@ -1,0 +1,54 @@
+{
+  "ko": {
+    "translation": {
+      "title": "언어 설정 기술 검증", "draft": "확인 메모", "filter": "조회 조건", "next": "다음 페이지", "page": "{{page}} 페이지", "detail": "화면 상태", "check": "입력 상태 유지", "save": "저장", "onlyKo": "한국어 대체 문구",
+      "validation": { "failed": "입력값을 확인해 주세요.", "minimum": "수량은 {{min}} 이상이어야 합니다.", "maximum": "수량은 {{max}} 이하여야 합니다.", "koOnly": "한국어에만 있는 오류 문구" },
+      "mail": {
+        "verification": { "subject": "가입 이메일 확인", "body": "확인 코드: {{code}}" },
+        "shortage": { "subject": "재고 부족 알림", "body": "점주: {{displayName}} · 가입 방식: {{signupMethod}} · 계정: {{accountId}} · 점포: {{storeName}} · 점포 ID: {{storeId}} · 수량: {{quantity}} {{unit}} · 날짜: {{date}}" },
+        "excess": { "subject": "재고 과잉 알림", "body": "점주: {{displayName}} · 가입 방식: {{signupMethod}} · 계정: {{accountId}} · 점포: {{storeName}} · 점포 ID: {{storeId}} · 수량: {{quantity}} {{unit}} · 날짜: {{date}}" },
+        "expiry": { "subject": "이용권 만료 예정 알림", "body": "점주: {{displayName}} · 가입 방식: {{signupMethod}} · 계정: {{accountId}} · 점포: {{storeName}} · 점포 ID: {{storeId}} · 만료일: {{date}}" }
+      },
+      "recommendation": { "result": "권장 추가 발주량은 {{quantity}} {{unit}}입니다.", "zero": "현재 추가 발주가 필요하지 않습니다.", "source": "출처: {{sourceType}}", "demand": "커버 기간 {{coverageDays}}일의 예상 소비량은 {{consumption}} {{unit}}입니다.", "available": "입고일 시작 예상 가용재고는 {{available}} {{unit}}입니다.", "safety": "안전재고는 {{safety}} {{unit}}입니다.", "order": "최소 주문량 {{minimum}} {{unit}}, 발주 단위 {{multiple}} {{unit}}를 적용했습니다.", "PRE_RECEIPT_SHORTAGE": "예정 입고일 전 재고 부족 위험", "EXPIRY_RISK": "유통기한 내 소비 초과 위험", "AREA_ESTIMATE": "상권 참고량 기반 추정" }
+    }
+  },
+  "en": {
+    "translation": {
+      "title": "Language settings validation", "draft": "Check memo", "filter": "Query filter", "next": "Next page", "page": "Page {{page}}", "detail": "Screen state", "check": "Keep input state", "save": "Save",
+      "validation": { "failed": "Please check your input.", "minimum": "Quantity must be at least {{min}}.", "maximum": "Quantity must be at most {{max}}." },
+      "mail": {
+        "verification": { "subject": "Verify your signup email", "body": "Verification code: {{code}}" },
+        "shortage": { "subject": "Low stock alert", "body": "Owner: {{displayName}} · Signup: {{signupMethod}} · Account: {{accountId}} · Store: {{storeName}} · Store ID: {{storeId}} · Quantity: {{quantity}} {{unit}} · Date: {{date}}" },
+        "excess": { "subject": "Excess stock alert", "body": "Owner: {{displayName}} · Signup: {{signupMethod}} · Account: {{accountId}} · Store: {{storeName}} · Store ID: {{storeId}} · Quantity: {{quantity}} {{unit}} · Date: {{date}}" },
+        "expiry": { "subject": "Entitlement expiry reminder", "body": "Owner: {{displayName}} · Signup: {{signupMethod}} · Account: {{accountId}} · Store: {{storeName}} · Store ID: {{storeId}} · Expires: {{date}}" }
+      },
+      "recommendation": { "result": "The recommended additional order quantity is {{quantity}} {{unit}}.", "zero": "No additional order is needed.", "source": "Source: {{sourceType}}", "demand": "Expected consumption for {{coverageDays}} days is {{consumption}} {{unit}}.", "available": "Expected available stock on receipt is {{available}} {{unit}}.", "safety": "Safety stock is {{safety}} {{unit}}.", "order": "Minimum {{minimum}} {{unit}}, order multiple {{multiple}} {{unit}}.", "PRE_RECEIPT_SHORTAGE": "Stock shortage risk before receipt", "EXPIRY_RISK": "Expiry waste risk", "AREA_ESTIMATE": "Area reference estimate" }
+    }
+  },
+  "ja": {
+    "translation": {
+      "title": "言語設定の技術検証", "draft": "確認メモ", "filter": "検索条件", "next": "次のページ", "page": "{{page}}ページ", "detail": "画面の状態", "check": "入力状態を維持", "save": "保存",
+      "validation": { "failed": "入力内容を確認してください。", "minimum": "数量は{{min}}以上にしてください。", "maximum": "数量は{{max}}以下にしてください。" },
+      "mail": {
+        "verification": { "subject": "登録メールの確認", "body": "確認コード: {{code}}" },
+        "shortage": { "subject": "在庫不足のお知らせ", "body": "店主: {{displayName}} · 登録方法: {{signupMethod}} · アカウント: {{accountId}} · 店舗: {{storeName}} · 店舗ID: {{storeId}} · 数量: {{quantity}} {{unit}} · 日付: {{date}}" },
+        "excess": { "subject": "在庫過剰のお知らせ", "body": "店主: {{displayName}} · 登録方法: {{signupMethod}} · アカウント: {{accountId}} · 店舗: {{storeName}} · 店舗ID: {{storeId}} · 数量: {{quantity}} {{unit}} · 日付: {{date}}" },
+        "expiry": { "subject": "利用期間終了のお知らせ", "body": "店主: {{displayName}} · 登録方法: {{signupMethod}} · アカウント: {{accountId}} · 店舗: {{storeName}} · 店舗ID: {{storeId}} · 終了日: {{date}}" }
+      },
+      "recommendation": { "result": "追加発注の推奨数量は{{quantity}} {{unit}}です。", "zero": "追加発注は不要です。", "source": "出典: {{sourceType}}", "demand": "{{coverageDays}}日間の予想消費量は{{consumption}} {{unit}}です。", "available": "入荷時の予想利用可能在庫は{{available}} {{unit}}です。", "safety": "安全在庫は{{safety}} {{unit}}です。", "order": "最低注文量{{minimum}} {{unit}}、発注単位{{multiple}} {{unit}}。", "PRE_RECEIPT_SHORTAGE": "入荷前の在庫不足リスク", "EXPIRY_RISK": "期限内消費超過リスク", "AREA_ESTIMATE": "商圏参考値による推定" }
+    }
+  },
+  "zh-CN": {
+    "translation": {
+      "title": "语言设置技术验证", "draft": "确认备注", "filter": "查询条件", "next": "下一页", "page": "第{{page}}页", "detail": "页面状态", "check": "保留输入状态", "save": "保存",
+      "validation": { "failed": "请检查输入内容。", "minimum": "数量必须至少为{{min}}。", "maximum": "数量不得超过{{max}}。" },
+      "mail": {
+        "verification": { "subject": "验证注册邮箱", "body": "验证码: {{code}}" },
+        "shortage": { "subject": "库存不足提醒", "body": "店主: {{displayName}} · 注册方式: {{signupMethod}} · 账号: {{accountId}} · 门店: {{storeName}} · 门店ID: {{storeId}} · 数量: {{quantity}} {{unit}} · 日期: {{date}}" },
+        "excess": { "subject": "库存过剩提醒", "body": "店主: {{displayName}} · 注册方式: {{signupMethod}} · 账号: {{accountId}} · 门店: {{storeName}} · 门店ID: {{storeId}} · 数量: {{quantity}} {{unit}} · 日期: {{date}}" },
+        "expiry": { "subject": "使用期限到期提醒", "body": "店主: {{displayName}} · 注册方式: {{signupMethod}} · 账号: {{accountId}} · 门店: {{storeName}} · 门店ID: {{storeId}} · 到期日: {{date}}" }
+      },
+      "recommendation": { "result": "建议追加订购数量为{{quantity}} {{unit}}。", "zero": "当前无需追加订购。", "source": "来源: {{sourceType}}", "demand": "{{coverageDays}}天的预计消耗量为{{consumption}} {{unit}}。", "available": "到货时预计可用库存为{{available}} {{unit}}。", "safety": "安全库存为{{safety}} {{unit}}。", "order": "最低订购量{{minimum}} {{unit}}，订购倍数{{multiple}} {{unit}}。", "PRE_RECEIPT_SHORTAGE": "到货前库存不足风险", "EXPIRY_RISK": "保质期内消耗不足风险", "AREA_ESTIMATE": "商圈参考值估算" }
+    }
+  }
+}

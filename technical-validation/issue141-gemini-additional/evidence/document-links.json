@@ -1,0 +1,94 @@
+{
+  "checkedAt": "2026-12-22T06:46:52.634Z",
+  "scope": "?? ??? ?? ?? ? ??? ?? ??",
+  "checkedLinks": 14,
+  "passed": true,
+  "links": [
+    {
+      "source": "docs/requirements.md",
+      "target": "docs/business-rules.md",
+      "anchor": "multilingual-policy",
+      "valid": true
+    },
+    {
+      "source": "docs/requirements.md",
+      "target": "docs/business-rules.md",
+      "anchor": "recommendation-language",
+      "valid": true
+    },
+    {
+      "source": "docs/requirements.md",
+      "target": "docs/api-design.md",
+      "anchor": "multilingual-api",
+      "valid": true
+    },
+    {
+      "source": "docs/business-rules.md",
+      "target": "docs/convention.md",
+      "anchor": "multilingual-convention",
+      "valid": true
+    },
+    {
+      "source": "docs/business-rules.md",
+      "target": "docs/database-design.md",
+      "anchor": "translation-storage",
+      "valid": true
+    },
+    {
+      "source": "docs/database-design.md",
+      "target": "docs/business-rules.md",
+      "anchor": "multilingual-policy",
+      "valid": true
+    },
+    {
+      "source": "docs/database-design.md",
+      "target": "docs/business-rules.md",
+      "anchor": "recommendation-language",
+      "valid": true
+    },
+    {
+      "source": "docs/api-design.md",
+      "target": "docs/business-rules.md",
+      "anchor": "multilingual-policy",
+      "valid": true
+    },
+    {
+      "source": "docs/api-design.md",
+      "target": "docs/business-rules.md",
+      "anchor": "multilingual-policy",
+      "valid": true
+    },
+    {
+      "source": "docs/api-design.md",
+      "target": "docs/database-design.md",
+      "anchor": "translation-storage",
+      "valid": true
+    },
+    {
+      "source": "docs/screen-design.md",
+      "target": "docs/business-rules.md",
+      "anchor": "multilingual-policy",
+      "valid": true
+    },
+    {
+      "source": "docs/screen-design.md",
+      "target": "docs/api-design.md",
+      "anchor": "multilingual-api",
+      "valid": true
+    },
+    {
+      "source": "docs/convention.md",
+      "target": "docs/business-rules.md",
+      "anchor": "multilingual-policy",
+      "valid": true
+    },
+    {
+      "source": "docs/convention.md",
+      "target": "docs/business-rules.md",
+      "anchor": "recommendation-language",
+      "valid": true
+    }
+  ],
+  "testsExecuted": 0,
+  "providerCalls": 0
+}

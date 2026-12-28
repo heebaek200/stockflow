@@ -26,6 +26,7 @@ import tools.jackson.databind.JsonNode;
 public class RecommendationApiController {
 
     private final RecommendationFacade recommendationFacade;
+    private final com.stockflow.stockflow.recommendation.service.RecommendationPresentation presentation;
 
     /**
      * 예정 입고일을 기준으로 발주 추천을 실행한다.
@@ -35,7 +36,7 @@ public class RecommendationApiController {
     public ResponseEntity<ApiResponse<RecommendationResponse>> recommend(
             @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable long storeId,
-            @RequestBody JsonNode body) {
+            @RequestBody JsonNode body,@org.springframework.web.bind.annotation.RequestParam(required=false) String language) {
 
         // 점포 ID는 API 계약에 따라 양의 64비트 정수만 허용한다.
         RequestParameter.requirePositiveId("storeId", storeId, "양의 점포 ID를 입력해 주세요.");
@@ -44,6 +45,7 @@ public class RecommendationApiController {
         // JSON 입력 타입과 날짜 형식, 실제 존재하는 날짜인지 확인한다.
         RecommendationRequest request =
                 RecommendationRequest.parse(body);
+        String selected=presentation.language(principal,language);
 
         // 인증된 점주의 권한과 이용권을 검사하고 추천을 실행한다.
         // 수량 계산과 스냅샷 저장은 서비스의 트랜잭션에서 처리한다.
@@ -56,6 +58,6 @@ public class RecommendationApiController {
 
         // 실제 HTTP 상태와 공통 응답 본문의 상태를 동일하게 맞춘다.
         return ResponseEntity.status(status)
-                .body(ApiResponse.success(status, result));
+                .body(ApiResponse.success(status, presentation.localize(result,selected)));
     }
 }

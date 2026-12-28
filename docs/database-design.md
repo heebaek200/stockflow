@@ -10,7 +10,10 @@
 | 결제·이용권·알림 | 6 |
 | 점주 게시판 | 2 |
 | 점포별 인수인계 게시판 | 2 |
-| **합계** | **33** |
+| 공통 다국어 | 2 |
+| **합계** | **35** |
+
+위 수는 #141의 설계 반영 후 목표 구조다. 다국어 테이블과 컬럼은 아직 업무 DB에 적용하지 않았다.
 
 <a id="db-환경과-스키마-관리"></a>
 
@@ -138,6 +141,16 @@ erDiagram
     store o|--o{ notification : concerns
     item o|--o{ notification : concerns
     notification ||--o| email_delivery : dispatches
+    translation_entry {
+        BIGINT id PK
+        VARCHAR resource_type
+        BIGINT resource_id
+        BIGINT source_version
+        VARCHAR target_language
+    }
+    translation_cleanup_lease {
+        VARCHAR job_key PK
+    }
 ```
 
 ## 컬럼과 제약
@@ -157,6 +170,7 @@ erDiagram
 | `local_email` | 직접 가입 이메일 | `VARCHAR(254)` | 허용 | — | UQ · 생성 컬럼 |
 | `password_hash` | 비밀번호 해시 | `VARCHAR(255)` | 허용 | — | — |
 | `display_name` | 표시 이름 | `VARCHAR(100)` | 불가 | — | — |
+| `preferred_language` | 선호 언어 | `VARCHAR(5)` | 불가 | `ko` | `ko/en/ja/zh-CN`만 허용 |
 | `pending_payment_id` | 결제 준비·결과 확인 중인 결제 | `BIGINT` | 허용 | — | FK `payment.id` |
 | `pending_refund_id` | 처리 중인 환불 | `BIGINT` | 허용 | — | FK `refund.id` |
 | `created_at` | 생성 시각 | `DATETIME(6)` | 불가 | — | — |
@@ -186,6 +200,7 @@ erDiagram
 | `password_hash` | 비밀번호 해시 | `VARCHAR(255)` | 불가 | — | — |
 | `auth_version` | 인증 버전 | `BIGINT` | 불가 | `0` | — |
 | `display_name` | 표시 이름 | `VARCHAR(100)` | 불가 | — | — |
+| `preferred_language` | 선호 언어 | `VARCHAR(5)` | 불가 | `ko` | `ko/en/ja/zh-CN`만 허용 |
 | `deleted_at` | 삭제 시각 | `DATETIME(6)` | 허용 | — | — |
 | `created_at` | 생성 시각 | `DATETIME(6)` | 불가 | — | — |
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
@@ -466,7 +481,7 @@ erDiagram
 | `result_details` | 산정 결과 상세 | `JSON` | 불가 | — | — |
 | `ai_explanation` | AI 설명 | `TEXT` | 허용 | — | — |
 
-산정 수량이 있는 결과만 저장한다. 입력 JSON에는 `unit`과 [추천 API 계산 근거 필드](api-design.md#post-api-stores-storeid-recommendations)를 보존한다. 결과 JSON에는 `dayTypeDemands`, `warnings`, `explanation`을 저장한다. AI 설명만 이후에 채울 수 있다.
+산정 수량이 있는 결과만 저장한다. 입력 JSON에는 `unit`과 [추천 API 계산 근거 필드](api-design.md#post-api-stores-storeid-recommendations)를 보존한다. 결과 JSON에는 `dayTypeDemands`, `warnings`, `explanation`을 저장한다. AI 설명과 그 구성 메타데이터만 이후에 채울 수 있다. 다국어 확장은 [번역 저장 계약](#translation-storage)을 따른다.
 
 ### `turnover_setting` · 회전율 설정
 
@@ -699,6 +714,53 @@ erDiagram
 | <a id="handover-post-category"></a>`handover_post.category` | `GENERAL` 일반, `INVENTORY` 재고, `FACILITY` 시설, `CUSTOMER_SERVICE` 고객 응대 |
 
 공통 enum은 [코드 컨벤션](convention.md)을 따른다. 저장 코드와 공개 API 값에는 순번을 사용하지 않는다.
+
+<a id="translation-storage"></a>
+
+## 다국어 저장 계약
+
+업무 정책은 [다국어 지원](business-rules.md#multilingual-policy)을 따른다. 기존 계정에는 `preferred_language=ko`를 채운 뒤 NOT NULL·허용값 제약을 적용한다. API 코드와 동일한 대소문자를 검증한다.
+
+### 원문 버전과 승인 출처
+
+- `owner_post`, `owner_post_comment`, `handover_post`, `handover_post_comment`, `item`에 `translation_source_version BIGINT NOT NULL DEFAULT 1`을 둔다. 해당 번역 대상 필드가 바뀌면 원문 저장과 같은 트랜잭션에서 단조 증가시킨다. 수정 시각만으로 버전을 판별하지 않는다.
+- 원문 변경·삭제와 같은 트랜잭션에서 해당 범위의 기존 번역을 무효화한다. 게시글 삭제는 하위 댓글을 포함한다. 조회·저장 시 원문 버전·삭제 상태를 다시 검사하여 정리 전이나 경합 중에도 과거 결과를 차단한다.
+- 승인된 합성·시연 원문의 식별자·버전·허용 필드·내용 지문을 서버 관리 승인 목록으로 관리한다. 클라이언트 입력이나 단순 개인정보 패턴 검사만으로 전송 승인을 만들지 않는다. 업무 테이블에 사용자가 수정할 수 있는 승인 플래그를 두지 않는다.
+
+### `translation_entry` · 번역 작업과 결과
+
+| 컬럼 | SQL 타입·NULL·기본값 | 계약 |
+|---|---|---|
+| `id` | `BIGINT` · 불가 · 자동 증가 | PK |
+| `resource_type`, `resource_id` | `VARCHAR(32)`, `BIGINT` · 불가 | 점주 글/댓글, 인수인계 글/댓글, 품목 구분과 원본 ID |
+| `field_name` | `VARCHAR(16)` · 불가 | 원본 유형별 허용 필드만 |
+| `source_version` | `BIGINT` · 불가 | 처리한 원문 버전 |
+| `target_language` | `VARCHAR(5)` · 불가 | 외국어 지원 코드 |
+| `policy_version` | `VARCHAR(32)` · 불가 | 전송·검증 규칙 버전. 변경 시 이전 결과와 구분 |
+| `requested_by_type`, `requested_by_id` | `VARCHAR(16)`, `BIGINT` · 불가 | 선점 요청 계정의 `OWNER/STAFF`와 ID. 인증 토큰은 저장하지 않음 |
+| `status` | `VARCHAR(16)` · 불가 | `PENDING/PROCESSING/COMPLETED/FAILED/INVALID` |
+| `translated_text` | `TEXT` · 허용 | 완료·검증된 결과만 저장. 원문은 복제 저장하지 않음 |
+| `lease_owner` | `VARCHAR(64)` · 허용 | 작업 실행별 소유 토큰 |
+| `fence` | `BIGINT` · 불가 · `0` | 재선점 시 증가하는 저장 권한 세대 |
+| `lease_until` | `DATETIME(6)` · 허용 | MySQL 시각 기준 임대 만료 |
+| `attempt_count` | `INT` · 불가 · `0` | 외부 시도 횟수 |
+| `next_attempt_at` | `DATETIME(6)` · 허용 | 제한된 재시도 가능 시각 |
+| `failure_code` | `VARCHAR(64)` · 허용 | 허용된 내부 분류 코드. 공급자 원문 오류 저장 금지 |
+| `invalidated_at` | `DATETIME(6)` · 허용 | 무효화 시각·정리 기한 기준 |
+| `created_at`, `updated_at` | `DATETIME(6)` · 불가 | 생성·변경 시각 |
+
+- `UNIQUE(resource_type, resource_id, field_name, source_version, target_language, policy_version)`. 원본 유형·언어·필드·상태는 허용값을 제약한다. 다형 원본 ID는 FK를 가장하지 않고 서비스에서 유형별 원본과 점포·부모를 검증한다.
+- 선점은 고유 키와 조건부 UPDATE로 수행한다. 외부 전송 전과 결과 저장 전에 요청 계정의 현재 원본 읽기 권한을 재검사한다. 저장은 현재 `lease_owner/fence`, 미만료 임대, 원문의 현재 버전·미삭제 조건을 함께 만족해야 한다. 원문 행의 짧은 잠금과 작업 갱신을 같은 저장 트랜잭션에서 처리하여 수정·삭제와의 경합을 직렬화한다. 외부 호출은 선점 커밋 후 트랜잭션 밖에서 실행한다.
+- Redis 키는 이 고유 작업 범위를 포함하고 소유 토큰을 대조하여 해제한다. Redis 소유권만으로 MySQL 저장 권한을 인정하지 않는다.
+- 재처리 조회는 `(status, next_attempt_at, lease_until)`, 정리는 `(invalidated_at, id)` 인덱스를 사용한다. 결과 조회는 고유 키를 사용하되 원본 접근 검사와 현재 버전 검사를 생략하지 않는다.
+
+### `translation_cleanup_lease` · 분산 정리 선점
+
+`job_key VARCHAR(64)` PK, `lease_owner VARCHAR(64)` NULL, `fence BIGINT NOT NULL DEFAULT 0`, `lease_until DATETIME(6)` NULL, `last_completed_at DATETIME(6)` NULL을 둔다. 기존 Spring 스케줄러에서 고정 작업 키를 조건부 선점하고, 만료 시 다른 서버가 복구한다. 소유자·세대·미만료 조건을 검사하는 짧은 트랜잭션마다 무효 번역을 제한된 묶음으로 삭제한다. 삭제 완료 전 실행 완료로 기록하지 않는다. 정리 주기·기한은 업무 규칙을 참조하며 실패를 감지해 기한 내 복구한다.
+
+### 추천 설명 메타데이터
+
+신규 `recommendation_snapshot.result_details`에 `explanationParts`(허용된 구성 코드의 순서 배열), `explanationTemplateVersion`(문자열)을 함께 저장한다. 서버가 검증한 기본 구성 또는 AI 구성만 저장하며 실패·미완료 상태에서 임의의 AI 구성을 만들지 않는다. 계산 근거·수량·단위·출처·경고는 기존 컬럼과 `calculation_input/result_details`를 그대로 참조한다. `explanation`과 `ai_explanation`의 기존 원문은 보존한다. 이력이 참조하는 템플릿 버전의 수명과 대체 표시는 [추천 설명 정책](business-rules.md#recommendation-language)을 따른다. 구성 메타데이터 없는 과거 JSON은 마이그레이션으로 채우지 않는다.
 
 ## 우선 검증할 조회
 

@@ -12,14 +12,14 @@ public final class HandoverResponse {
     }
 
     public record Summary(long id, String authorName, AccountRole authorRole, boolean mine,
-                          OffsetDateTime createdAt, String category, String title) {
+                          OffsetDateTime createdAt, String category, String title,long translationSourceVersion) {
     }
 
     public record Post(long id, String authorName, AccountRole authorRole, boolean mine,
-                       OffsetDateTime createdAt, String category, String title, String content) {
+                       OffsetDateTime createdAt, String category, String title, String content,long translationSourceVersion) {
     }
 
     public record Comment(long id, String authorName, AccountRole authorRole, boolean mine,
-                          OffsetDateTime createdAt, String content) {
+                          OffsetDateTime createdAt, String content,long translationSourceVersion) {
     }
 }

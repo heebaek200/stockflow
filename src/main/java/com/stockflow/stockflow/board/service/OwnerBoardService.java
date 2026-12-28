@@ -7,6 +7,8 @@ import com.stockflow.stockflow.account.security.*;
 import com.stockflow.stockflow.board.dto.*;
 import com.stockflow.stockflow.board.entity.*;
 import com.stockflow.stockflow.board.repository.*;
+import com.stockflow.stockflow.translation.service.TranslationInvalidation;
+import static com.stockflow.stockflow.translation.entity.TranslationResourceType.*;
 import java.util.Map;
 import java.time.*;
 import java.util.List;
@@ -23,10 +25,12 @@ public class OwnerBoardService {
     private final OwnerPostCommentRepository comments;
     private final OwnerRepository owners;
     private final Clock clock;
+    private final TranslationInvalidation translations;
 
     public OwnerBoardService(OwnerPostRepository posts, OwnerPostCommentRepository comments,
-                             OwnerRepository owners, Clock clock) {
+                             OwnerRepository owners, Clock clock, TranslationInvalidation translations) {
         this.posts = posts; this.comments = comments; this.owners = owners; this.clock = clock;
+        this.translations=translations;
     }
     public static long requireOwner(AccountPrincipal principal) {
         if (principal == null) throw new BusinessException(ErrorCode.UNAUTHENTICATED);
@@ -59,7 +63,7 @@ public class OwnerBoardService {
         Map<Long, String> names = posts.findAuthors(authorIds).stream().collect(Collectors.toMap(
                 OwnerPostRepository.AuthorRow::getId, OwnerPostRepository.AuthorRow::getDisplayName));
         List<BoardResponse.Summary> items = rows.stream().map(p -> new BoardResponse.Summary(p.getId(), names.get(p.getOwnerId()),
-                p.getOwnerId() == owner, p.getCreatedAt().atOffset(ZoneOffset.UTC), p.getCategory(), p.getTitle())).toList();
+                p.getOwnerId() == owner, p.getCreatedAt().atOffset(ZoneOffset.UTC), p.getCategory(), p.getTitle(),p.getTranslationSourceVersion())).toList();
         return new BoardResponse.Page<>(items, page.page(), page.size(), count);
     }
     public BoardResponse.Post detail(AccountPrincipal principal, long id) {
@@ -77,7 +81,9 @@ public class OwnerBoardService {
         long owner = requireOwner(principal);
         OwnerPost post = active(id, true);
         own(post.getOwner().getId(), owner);
+        long version=post.getTranslationSourceVersion();
         post.edit(body.category(), body.title(), body.content(), now());
+        if (post.getTranslationSourceVersion()!=version) translations.invalidate(OWNER_POST,id);
         return postResponse(post, owner);
     }
     @Transactional
@@ -88,6 +94,7 @@ public class OwnerBoardService {
         LocalDateTime now = now();
         post.delete(now);
         comments.deleteChildren(id, now);
+        translations.invalidatePost(OWNER_POST,id);
     }
     public BoardResponse.Page<BoardResponse.Comment> comments(AccountPrincipal principal, long id, PaginationRequest page) {
         long owner = requireOwner(principal);
@@ -110,7 +117,9 @@ public class OwnerBoardService {
         active(id, true);
         OwnerPostComment comment = comment(id, commentId);
         own(comment.getOwner().getId(), owner);
+        long version=comment.getTranslationSourceVersion();
         comment.edit(body.content(), now());
+        if (comment.getTranslationSourceVersion()!=version) translations.invalidate(OWNER_COMMENT,commentId);
         return commentResponse(comment, owner);
     }
     @Transactional
@@ -120,6 +129,7 @@ public class OwnerBoardService {
         OwnerPostComment comment = comment(id, commentId);
         own(comment.getOwner().getId(), owner);
         comment.delete(now());
+        translations.invalidate(OWNER_COMMENT,commentId);
     }
     private OwnerPost active(long id, boolean lock) {
         BoardRequest.id(id, "postId");
@@ -139,11 +149,11 @@ public class OwnerBoardService {
     private LocalDateTime now() { return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC); }
     private static BoardResponse.Post postResponse(OwnerPost p, long owner) {
         return new BoardResponse.Post(p.getId(), p.getOwner().getDisplayName(), p.getOwner().getId() == owner,
-                p.getCreatedAt().atOffset(ZoneOffset.UTC), p.getCategory(), p.getTitle(), p.getContent());
+                p.getCreatedAt().atOffset(ZoneOffset.UTC), p.getCategory(), p.getTitle(), p.getContent(),p.getTranslationSourceVersion());
     }
     private static BoardResponse.Comment commentResponse(OwnerPostComment c, long owner) {
         return new BoardResponse.Comment(c.getId(), c.getOwner().getDisplayName(), c.getOwner().getId() == owner,
-                c.getCreatedAt().atOffset(ZoneOffset.UTC), c.getContent());
+                c.getCreatedAt().atOffset(ZoneOffset.UTC), c.getContent(),c.getTranslationSourceVersion());
     }
 }
 

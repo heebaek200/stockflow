@@ -1,0 +1,68 @@
+{
+  "datasetId": "issue141-stage1-synthetic-v1",
+  "policyComment": "https://github.com/heebaek200/stockflow/issues/141#issuecomment-7935592851",
+  "scope": "LOCAL_MOCK_ONLY",
+  "approvalBasis": "이번 1단계 작업 지시가 허용한 합성 검증 자료. 실제 Gemini 전송 및 운영 데이터 승인이 아님.",
+  "approvals": [
+    {
+      "id": "owner-post-a",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "fingerprint": "2d61ab4027e8098a25cd1c404c15a72a514b3c5fe5a66140dda2c2e0ec48fb8c"
+    },
+    {
+      "id": "owner-post-b",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "fingerprint": "145915742e7c0ff9f4da0ec4bf9ecead547fdccf909d09387b4f6cc8d8fec2e0"
+    },
+    {
+      "id": "owner-comment-a",
+      "fields": [
+        "content"
+      ],
+      "fingerprint": "c6c94e6296c9a071db7e7ad2ce007c89430479e3bbc9629d784da0ea0ea728cc"
+    },
+    {
+      "id": "handover-post-a",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "fingerprint": "bbe2d0043c540c69c1c7d642089ae54dfbbf0df0299c12bc9fa35ac1bdeba067"
+    },
+    {
+      "id": "handover-post-b",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "fingerprint": "56e3746092abe1cb920817c621b8159464e68b4b255d7e1d7ddcf79343edeecf"
+    },
+    {
+      "id": "handover-comment-a",
+      "fields": [
+        "content"
+      ],
+      "fingerprint": "1ecf7b9448aa9a3f3fa027cdc0ac1c5fc99f1330bd3ef33518e4f95e0f90b3b6"
+    },
+    {
+      "id": "item-a",
+      "fields": [
+        "name"
+      ],
+      "fingerprint": "9fd4539c53be75573cdd5ba7889d3fe1607786aae23805e2f2c59531a0b31170"
+    },
+    {
+      "id": "item-b",
+      "fields": [
+        "name"
+      ],
+      "fingerprint": "268d79373e53c2fa137ae28a18ce33a802c89f89b6a71bfbf19afc55b5d45e42"
+    }
+  ]
+}

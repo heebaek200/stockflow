@@ -1,7 +1,9 @@
-export const kindLabels = { RETAIL: '판매 품목', INGREDIENT: '원재료' }
-export const unitLabels = { EA: '개', G: 'g', ML: 'mL' }
-export const stockLabels = { normal: '정상', low: '부족', high: '과잉' }
-const number = new Intl.NumberFormat('ko-KR')
+import { localizedNumberFormat } from "../../i18n/format.js"
+import { catalog, fixed } from '../../i18n/catalog.js'
+export const kindLabels = catalog({ RETAIL: fixed("itemdisplay.retailItem"), INGREDIENT: fixed("itemdisplay.ingredient") })
+export const unitLabels = catalog({ EA: fixed("comments.units"), G: 'g', ML: 'mL' })
+export const stockLabels = catalog({ normal: fixed("itemdisplay.normal"), low: fixed("itemdisplay.low"), high: fixed("itemdisplay.excess") })
+const number = localizedNumberFormat()
 
 /** 서버가 보낸 64비트 정수를 표시할 때에도 반올림하지 않는다. */
 export function formatAmount(value, unit) {

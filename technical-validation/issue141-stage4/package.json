@@ -1,0 +1,7 @@
+{
+  "name": "stockflow-141-stage4-concurrency",
+  "private": true,
+  "type": "module",
+  "scripts": { "verify": "node verify.mjs" },
+  "dependencies": { "mysql2": "3.27.0", "redis": "6.4.0" }
+}

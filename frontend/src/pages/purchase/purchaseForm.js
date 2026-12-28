@@ -1,9 +1,10 @@
+import { t } from '../../i18n/index.js'
 import { ApiError } from '../../api/ApiError.js'
 
 const maxLong = 9223372036854775807n
 export const canChangePurchase = account => account?.role === 'OWNER' && account?.ownerContext?.entitlementState === 'ACTIVE'
 export function invalid(fields) {
-  throw new ApiError(400, { code: 'VALIDATION_FAILED', message: '입력값을 확인해 주세요.',
+  throw new ApiError(400, { code: 'VALIDATION_FAILED', message: t("inventoryentry.pleaseCheckTheInputValues"), messageKey: "inventoryentry.pleaseCheckTheInputValues",
     errors: Object.entries(fields).map(([field, message]) => ({ field, message })) })
 }
 function positive(value) {
@@ -16,8 +17,8 @@ export function validDate(value) {
 export function validateSupplier(values) {
   const name = values.name.trim(), contact = values.contact.trim() || null
   const errors = {}
-  if (!name || name.length > 150) errors.name = '이름을 1~150자로 입력해 주세요.'
-  if (contact?.length > 255) errors.contact = '연락처를 255자 이내로 입력해 주세요.'
+  if (!name || name.length > 150) errors.name = t("purchaseform.enterANameOf1To150Characters")
+  if (contact?.length > 255) errors.contact = t("purchaseform.contactDetailsMustNotExceed255Characters")
   if (Object.keys(errors).length) invalid(errors)
   return { name, contact }
 }
@@ -28,17 +29,17 @@ export function referenceOptions(active, previous = []) {
 }
 export function validateOrder(values, suppliers, items, previousOrder) {
   const errors = {}, seen = new Set()
-  if (!validDate(values.orderedOn)) errors.orderedOn = '올바른 발주일을 입력해 주세요.'
-  if (!positive(values.supplierId) || !suppliers.some(row => String(row.id) === values.supplierId)) errors.supplierId = '선택 가능한 거래처를 확인해 주세요.'
-  if (!values.items.length) errors.items = '품목을 한 개 이상 추가해 주세요.'
+  if (!validDate(values.orderedOn)) errors.orderedOn = t("purchaseform.enterAValidOrderDate")
+  if (!positive(values.supplierId) || !suppliers.some(row => String(row.id) === values.supplierId)) errors.supplierId = t("purchaseform.checkTheAvailableSuppliers")
+  if (!values.items.length) errors.items = t("purchaseform.addAtLeastOneItem")
   values.items.forEach((row, index) => {
-    if (!positive(row.itemId) || !items.some(item => String(item.id) === row.itemId)) errors[`items[${index}].itemId`] = '선택 가능한 품목을 확인해 주세요.'
-    else if (seen.has(row.itemId)) errors[`items[${index}].itemId`] = '같은 품목을 중복 선택할 수 없습니다.'
+    if (!positive(row.itemId) || !items.some(item => String(item.id) === row.itemId)) errors[`items[${index}].itemId`] = t("purchaseform.checkAvailableItems")
+    else if (seen.has(row.itemId)) errors[`items[${index}].itemId`] = t("purchaseform.theSameItemCannotBeSelectedTwice")
     seen.add(row.itemId)
-    if (!positive(row.quantity)) errors[`items[${index}].quantity`] = '수량은 1~9223372036854775807의 정수로 입력해 주세요.'
+    if (!positive(row.quantity)) errors[`items[${index}].quantity`] = t("purchaseform.enterAnIntegerQuantityFrom1To9223372036854775807")
     const previous = previousOrder?.items.find(item => String(item.itemId) === row.itemId)
     if (previous && previous.baseUnit == null && String(previous.quantity) !== row.quantity)
-      errors[`items[${index}].quantity`] = '저장 단위를 확인할 수 없는 상세의 수량은 변경할 수 없습니다.'
+      errors[`items[${index}].quantity`] = t("purchaseform.quantityCannotBeChangedWhenTheSavedUnitIs")
   })
   if (Object.keys(errors).length) invalid(errors)
   return { supplierId: BigInt(values.supplierId).toString(), orderedOn: values.orderedOn,

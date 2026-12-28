@@ -1,0 +1,7 @@
+{
+  "name": "stockflow-141-stage6-faults",
+  "private": true,
+  "type": "module",
+  "dependencies": { "redis": "6.4.0" },
+  "scripts": { "verify": "node verify.mjs" }
+}

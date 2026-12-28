@@ -1,0 +1,7 @@
+{
+  "name": "stockflow-141-stage1-boundary",
+  "private": true,
+  "type": "module",
+  "scripts": { "verify": "node verify.mjs" },
+  "engines": { "node": "22.15.0" }
+}

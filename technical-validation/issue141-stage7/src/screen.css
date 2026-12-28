@@ -1,0 +1,6 @@
+.stage7{max-width:56rem;margin:auto;min-width:0;overflow-wrap:anywhere;padding:1rem}
+.stage7 .controls{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.stage7 .controls>label{min-width:6rem;flex:1}
+.stage7 article,.stage7 section{min-width:0}
+.stage7 pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.stage7 small{display:block;color:var(--color-text-muted)}

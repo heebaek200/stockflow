@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createItem, deleteItem, getItem, listItems, updateItem } from '../../api/inventoryApi.js'
 import { FormError } from '../../components/forms/FormError.jsx'
@@ -19,9 +20,9 @@ export function ItemsPage(props) {
     return <ItemWorkspace {...props}>
         {({ catalog, owner, canEdit, busy, createdId, onCreate, onSelect }) => <>
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="page-title">품목·재고</h1>
-                {canEdit && <Button className="item-create" aria-label="품목 등록" aria-haspopup="dialog"
-                    disabled={busy || !catalog.items} onClick={onCreate}>품목 등록</Button>}
+                <h1 className="page-title">{t("layoutnavigation.itemsAndStock")}</h1>
+                {canEdit && <Button className="item-create" aria-label={t("itemdialog.addItem")} aria-haspopup="dialog"
+                    disabled={busy || !catalog.items} onClick={onCreate}>{t("itemdialog.addItem")}</Button>}
             </div>
             <ItemList key={createdId} catalog={catalog} owner={owner} onSelect={onSelect} initialState={low && !createdId ? 'low' : ''} />
         </>}
@@ -164,7 +165,7 @@ function StoreItems({ account, storeId, onApiError, children }) {
 
     async function removeItem() {
         if (savingMutation.current || !canDelete) return
-        if (!await confirmDelete('품목 삭제', '이 품목을 활성 목록에서 삭제하시겠습니까?')) return
+        if (!await confirmDelete(t("itemspage.deleteItem"), t("itemspage.removeThisItemFromTheActiveList"))) return
         if (savingMutation.current) return
 
         // 삭제 응답은 204라 데이터가 없다. 성공 여부는 요청이 완료됐는지로 구분한다.
@@ -199,10 +200,10 @@ function StoreItems({ account, storeId, onApiError, children }) {
 
         {(selection || editing) && <ItemDialog name={item?.name} editor={editor}
             busy={busy} onClose={closeDialog}>
-            {selection && !item && !itemDetail.error && <StatusMessage kind="loading">품목 정보를 불러오는 중입니다.</StatusMessage>}
+            {selection && !item && !itemDetail.error && <StatusMessage kind="loading">{t("itemspage.loadingItemInformation")}</StatusMessage>}
             {itemDetail.error && <div className="space-y-3">
                 <FormError error={itemDetail.error} />
-                <Button secondary onClick={() => setDetailRetry(value => value + 1)}>다시 조회</Button>
+                <Button secondary onClick={() => setDetailRetry(value => value + 1)}>{t("boardcontrols.reload")}</Button>
             </div>}
             {item && <div hidden={editing}>
                 {writeDenied && !editing && !remove.error && <StatusMessage error>{writeDenied}</StatusMessage>}
@@ -215,7 +216,7 @@ function StoreItems({ account, storeId, onApiError, children }) {
             </div>}
             {editing && <ItemEditorForm inDialog item={editor === 'edit' ? item : undefined}
                 disabled={!canEdit} onSave={saveItem}
-                disabledMessage={entitlement === 'INACTIVE' ? '이용권이 만료되어 저장할 수 없습니다.' : undefined}
+                disabledMessage={entitlement === 'INACTIVE' ? t("itemspage.cannotSaveBecauseTheSubscriptionExpired") : undefined}
                 onCancel={editor === 'edit' ? () => setEditor(undefined) : closeDialog} />}
         </ItemDialog>}
     </section>

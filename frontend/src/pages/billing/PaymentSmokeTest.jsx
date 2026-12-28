@@ -1,3 +1,5 @@
+import { localizedDateTimeFormat } from "../../i18n/format.js"
+import { t } from '../../i18n/index.js'
 import { useState } from 'react'
 import * as PortOne from '@portone/browser-sdk/v2'
 import {
@@ -10,10 +12,10 @@ import {
 
 function formatDateTime(value) {
     if (!value) {
-        return '없음'
+        return t("billingpanels.none")
     }
 
-    return new Intl.DateTimeFormat('ko-KR', {
+    return localizedDateTimeFormat({
         timeZone: 'Asia/Seoul',
         year: 'numeric',
         month: '2-digit',
@@ -38,11 +40,11 @@ function getValidityDays(entitlement) {
 
 function getProviderName(provider) {
     if (provider === 'KAKAOPAY') {
-        return '카카오페이'
+        return t("billingpanels.kakaopay")
     }
 
     if (provider === 'TOSS_PAY') {
-        return '토스페이'
+        return t("billingpanels.tossPay")
     }
 
     return provider
@@ -55,7 +57,7 @@ export function PaymentSmokeTest() {
     const [selectedPayment, setSelectedPayment] = useState(null)
 
     async function pay(provider) {
-        setMessage('결제를 준비하고 있습니다.')
+        setMessage(t("billingpage.preparingPayment"))
         setSelectedPayment(null)
 
         try {
@@ -74,10 +76,10 @@ export function PaymentSmokeTest() {
 
             const confirmed = await confirmPaymentResult(prepared.paymentId, action)
 
-            setMessage(`결제 결과: ${confirmed.status}`)
+            setMessage(t("paymentsmoketest.paymentResult", { v0: confirmed.status }))
             await loadPayments(false)
         } catch (error) {
-            setMessage(error.message || '결제 결과를 확인하지 못했습니다.')
+            setMessage(error.message || t("paymentsmoketest.unableToVerifyPaymentResults"))
         }
     }
 
@@ -91,11 +93,11 @@ export function PaymentSmokeTest() {
 
             if (showMessage) {
                 setMessage(
-                    `결제 내역 ${paymentResult.totalElements}건을 불러왔습니다.`
+                    t("paymentsmoketest.loadedPaymentRecords", { v0: paymentResult.totalElements })
                 )
             }
         } catch (error) {
-            setMessage(error.message || '내역을 불러오지 못했습니다.')
+            setMessage(error.message || t("paymentsmoketest.unableToLoadRecords"))
         }
     }
 
@@ -104,9 +106,9 @@ export function PaymentSmokeTest() {
             const result = await getPayment(paymentId)
 
             setSelectedPayment(result)
-            setMessage(`결제 ${paymentId} 상세를 불러왔습니다.`)
+            setMessage(t("paymentsmoketest.loadedPaymentDetails", { v0: paymentId }))
         } catch (error) {
-            setMessage(error.message || '결제 상세를 불러오지 못했습니다.')
+            setMessage(error.message || t("paymentsmoketest.unableToLoadPaymentDetails"))
         }
     }
 
@@ -120,65 +122,53 @@ export function PaymentSmokeTest() {
 
     return (
         <section>
-            <h1>결제 및 이용권 기간 시험</h1>
+            <h1>{t("paymentsmoketest.paymentAndSubscriptionPeriodTest")}</h1>
 
-            <button type="button" onClick={() => pay('KAKAOPAY')}>
-                카카오페이 테스트
-            </button>
+            <button type="button" onClick={() => pay('KAKAOPAY')}>{t("paymentsmoketest.kakaopayTest")}</button>
 
-            <button type="button" onClick={() => pay('TOSS_PAY')}>
-                토스페이 테스트
-            </button>
+            <button type="button" onClick={() => pay('TOSS_PAY')}>{t("paymentsmoketest.tossPayTest")}</button>
 
-            <button type="button" onClick={() => loadPayments()}>
-                결제와 이용권 새로고침
-            </button>
+            <button type="button" onClick={() => loadPayments()}>{t("paymentsmoketest.refreshPaymentsAndSubscription")}</button>
 
             <p>{message}</p>
 
-            <h2>현재 이용권</h2>
+            <h2>{t("billingpanels.currentSubscription")}</h2>
 
             {currentEntitlement ? (
-                <p>
-                    상태: {currentEntitlement.state}
-                    {' / '}
-                    최종 만료: {formatDateTime(currentEntitlement.finalExpiresAt)}
+                <p>{t("paymentsmoketest.status") + " "}{currentEntitlement.state}
+                    {' / '}{t("paymentsmoketest.finalExpiry") + " "}{formatDateTime(currentEntitlement.finalExpiresAt)}
                 </p>
             ) : (
-                <p>새로고침을 눌러 현재 이용권을 확인해 주세요.</p>
+                <p>{t("paymentsmoketest.refreshToCheckYourCurrentSubscription")}</p>
             )}
 
-            <h2>결제 내역</h2>
+            <h2>{t("billingpanels.paymentHistory")}</h2>
 
             {payments.length === 0 ? (
-                <p>결제 내역이 없습니다.</p>
+                <p>{t("billingpanels.noPaymentHistory")}</p>
             ) : (
                 <ul>
                     {payments.map((payment) => (
-                        <li key={payment.paymentId}>
-                            결제 #{payment.paymentId}
+                        <li key={payment.paymentId}>{t("paymentsmoketest.payment")}{payment.paymentId}
                             {' / '}
                             {getProviderName(payment.provider)}
                             {' / '}
-                            {payment.amount?.toLocaleString()}원
-                            {' / 상태: '}
+                            {payment.amount?.toLocaleString()}{t("paymentsmoketest.krw")}{" " + t("paymentsmoketest.statusContext269") + " "}
                             {payment.status}
                             {' '}
                             <button
                                 type="button"
                                 onClick={() => loadPaymentDetail(payment.paymentId)}
-                            >
-                                상세 보기
-                            </button>
+                            >{t("billingpanels.viewDetails")}</button>
                         </li>
                     ))}
                 </ul>
             )}
 
-            <h2>이용권 기간 비교</h2>
+            <h2>{t("paymentsmoketest.compareSubscriptionPeriods")}</h2>
 
             {entitlementPayments.length === 0 ? (
-                <p>승인된 결제에 연결된 이용권이 아직 없습니다.</p>
+                <p>{t("paymentsmoketest.noSubscriptionIsLinkedToTheApprovedPaymentYet")}</p>
             ) : (
                 <ol>
                     {entitlementPayments.map((payment, index) => {
@@ -187,24 +177,17 @@ export function PaymentSmokeTest() {
                         return (
                             <li key={payment.paymentId}>
                                 <p>
-                                    {index + 1}번째 구매
-                                    {' / '}
+                                    {index + 1}{t("paymentsmoketest.purchaseNumber")}{' / '}
                                     {getProviderName(payment.provider)}
-                                    {' / '}
-                                    결제 #{payment.paymentId}
+                                    {' / '}{t("paymentsmoketest.payment")}{payment.paymentId}
                                 </p>
-                                <p>
-                                    획득 시각: {formatDateTime(entitlement.acquiredAt)}
+                                <p>{t("paymentsmoketest.acquired") + " "}{formatDateTime(entitlement.acquiredAt)}
                                 </p>
-                                <p>
-                                    이용 시작: {formatDateTime(entitlement.startsAt)}
+                                <p>{t("paymentsmoketest.starts") + " "}{formatDateTime(entitlement.startsAt)}
                                 </p>
-                                <p>
-                                    이용 만료: {formatDateTime(entitlement.expiresAt)}
+                                <p>{t("paymentsmoketest.expires") + " "}{formatDateTime(entitlement.expiresAt)}
                                 </p>
-                                <p>
-                                    이용 기간: {getValidityDays(entitlement)}일
-                                </p>
+                                <p>{t("paymentsmoketest.duration") + " "}{getValidityDays(entitlement)}{t("paymentsmoketest.days")}</p>
                             </li>
                         )
                     })}
@@ -213,29 +196,25 @@ export function PaymentSmokeTest() {
 
             {selectedPayment && (
                 <section>
-                    <h2>선택한 결제 상세</h2>
-                    <p>결제 번호: {selectedPayment.paymentId}</p>
-                    <p>결제사: {getProviderName(selectedPayment.provider)}</p>
-                    <p>금액: {selectedPayment.amount?.toLocaleString()}원</p>
-                    <p>결제 상태: {selectedPayment.status}</p>
+                    <h2>{t("paymentsmoketest.selectedPaymentDetails")}</h2>
+                    <p>{t("paymentsmoketest.paymentNumber") + " "}{selectedPayment.paymentId}</p>
+                    <p>{t("paymentsmoketest.provider") + " "}{getProviderName(selectedPayment.provider)}</p>
+                    <p>{t("paymentsmoketest.amount") + " "}{selectedPayment.amount?.toLocaleString()}{t("paymentsmoketest.krw")}</p>
+                    <p>{t("paymentsmoketest.paymentStatus") + " "}{selectedPayment.status}</p>
 
                     {selectedPayment.entitlement ? (
                         <>
-                            <p>
-                                이용 시작:{' '}
+                            <p>{t("paymentsmoketest.starts")}{' '}
                                 {formatDateTime(selectedPayment.entitlement.startsAt)}
                             </p>
-                            <p>
-                                이용 만료:{' '}
+                            <p>{t("paymentsmoketest.expires")}{' '}
                                 {formatDateTime(selectedPayment.entitlement.expiresAt)}
                             </p>
-                            <p>
-                                이용 기간:{' '}
-                                {getValidityDays(selectedPayment.entitlement)}일
-                            </p>
+                            <p>{t("paymentsmoketest.duration")}{' '}
+                                {getValidityDays(selectedPayment.entitlement)}{t("paymentsmoketest.days")}</p>
                         </>
                     ) : (
-                        <p>이 결제에는 아직 이용권이 연결되지 않았습니다.</p>
+                        <p>{t("paymentsmoketest.noSubscriptionIsLinkedToThisPaymentYet")}</p>
                     )}
                 </section>
             )}

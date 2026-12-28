@@ -1,0 +1,41 @@
+{
+  "stage": 3,
+  "cases": [
+    {
+      "name": "게시글 제목·본문: 개별 2회·배치 1회",
+      "passed": true,
+      "mockCalls": 3
+    },
+    {
+      "name": "현재 댓글 페이지: 개별 5회·배치 1회",
+      "passed": true,
+      "mockCalls": 6
+    },
+    {
+      "name": "목록 제목 20건: 개별 20회·배치 1회",
+      "passed": true,
+      "mockCalls": 21
+    },
+    {
+      "name": "동일 버전·언어 재조회 추가 호출 0회 및 다른 언어·버전 분리",
+      "passed": true,
+      "mockCalls": 3
+    },
+    {
+      "name": "배치 누락은 성공 항목을 유지하고 누락 1건만 재처리",
+      "passed": true,
+      "mockCalls": 2
+    },
+    {
+      "name": "A·B 공용 제한 대역과 추천용 예약 한도 기본 동작",
+      "passed": true,
+      "mockCalls": 0
+    }
+  ],
+  "passed": 6,
+  "failed": 0,
+  "realGeminiCalls": 0,
+  "paidApiCalls": 0,
+  "loadTestPerformed": false,
+  "limitation": "합성 자료·루프백 HTTP·메모리 캐시/공유 카운터 대역. 실제 번역 품질·토큰·지연 및 Redis 원자성은 입증하지 않음."
+}

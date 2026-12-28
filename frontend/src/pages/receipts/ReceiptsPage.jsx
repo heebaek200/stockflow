@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
 import {getItemStock, listItems} from '../../api/inventoryApi.js'
 import {createLatestRequest} from '../../async/createLatestRequest.js'
@@ -169,14 +170,14 @@ export function ReceiptsPage({account, storeId, onApiError}) {
 
     async function correctLine(receiptId, lineId, body) {
         const result = await correctReceiptLine(storeId, receiptId, lineId, body)
-        await refreshAfterMutation(receiptId, result, '입고 수량 정정 후 현재고를 갱신했습니다.')
+        await refreshAfterMutation(receiptId, result, t("receiptspage.currentStockUpdatedAfterReceiptQuantityCorrection"))
         return {quantity: body.quantity}
     }
 
     async function cancelWholeReceipt(receiptId, body) {
         const result = await cancelReceipt(storeId, receiptId, body)
-        setRecentRevisionReason({receiptId: String(receiptId), action: '입고 전체 취소', reason: body.reason})
-        await refreshAfterMutation(receiptId, result, '입고 취소 후 현재고를 갱신했습니다.')
+        setRecentRevisionReason({receiptId: String(receiptId), action: t("receipthistory.cancelEntireReceipt"), reason: body.reason})
+        await refreshAfterMutation(receiptId, result, t("receiptspage.currentStockUpdatedAfterReceiptCancellation"))
     }
 
     function search(filters) {
@@ -253,13 +254,13 @@ export function ReceiptsPage({account, storeId, onApiError}) {
     async function submitAttempt({key, body}) {
         const created = await createReceipt(storeId, body, key)
         if (created?.id == null || !Array.isArray(created.stocks)) {
-            throw new Error('입고 저장 응답을 확인할 수 없습니다.')
+            throw new Error(t("receiptspage.unableToVerifyReceiptSaveResponse"))
         }
 
         sessionStorage.removeItem(attemptStorageKey)
         setCreatedStocks(created.stocks)
         setStockRefreshToken(value => value + 1)
-        setStockMessage('실입고를 저장했습니다.')
+        setStockMessage(t("receiptspage.goodsReceiptSaved"))
         selectReceipt(created.id)
         list.refresh(0)
     }
@@ -284,17 +285,17 @@ export function ReceiptsPage({account, storeId, onApiError}) {
         stocks={mutationStocks} onCorrectLine={correctLine} onCancelReceipt={cancelWholeReceipt}
         onRefreshDetail={refreshReceiptDetail} recentRevisionReason={recentRevisionReason} />
 
-    return <EntryLayout title="실입고" history={history}>
-        <EntryCard title="실입고" icon="incoming">
-            {catalog.loading && <StatusMessage kind="loading">활성 품목을 불러오는 중입니다.</StatusMessage>}
+    return <EntryLayout title={t("layoutnavigation.goodsReceipts")} history={history}>
+        <EntryCard title={t("layoutnavigation.goodsReceipts")} icon="incoming">
+            {catalog.loading && <StatusMessage kind="loading">{t("receiptspage.loadingActiveItems")}</StatusMessage>}
             {catalog.error && <>
                 <FormError error={catalog.error} />
-                <Button secondary onClick={() => setCatalogRetry(current => current + 1)}>품목 다시 조회</Button>
+                <Button secondary onClick={() => setCatalogRetry(current => current + 1)}>{t("receiptspage.reloadItems")}</Button>
             </>}
-            {unknownSave && <section className="grid gap-3" aria-label="실입고 저장 결과 확인">
-                <StatusMessage warning>저장 결과를 확인할 수 없습니다. 같은 요청으로 저장 결과를 다시 확인해 주세요.</StatusMessage>
+            {unknownSave && <section className="grid gap-3" aria-label={t("receiptspage.verifyGoodsReceiptSaveResult")}>
+                <StatusMessage warning>{t("receiptspage.unableToVerifySaveResultsRecheckUsingTheSame")}</StatusMessage>
                 <Button secondary disabled={!showCreateForm || unknownSave.checking} onClick={checkUnknownSave}>
-                    {unknownSave.checking ? '저장 결과 확인 중…' : '같은 요청 다시 확인'}
+                    {unknownSave.checking ? t("receiptspage.checkingSaveResult") : t("receiptspage.recheckSameRequest")}
                 </Button>
                 <FormError error={unknownSave.error} />
             </section>}
@@ -303,16 +304,16 @@ export function ReceiptsPage({account, storeId, onApiError}) {
                 retryError={retryError} onClearRetryError={() => setRetryError(undefined)}
                 outcomeUnknown={Boolean(unknownSave)} initialBody={unknownSave?.body} />}
             {!canCreate && account?.role === 'OWNER' && (
-                <StatusMessage>입고를 등록하려면 유효한 이용권이 필요합니다. 기존 이력은 조회할 수 있습니다.</StatusMessage>
+                <StatusMessage>{t("receiptspage.recordingReceiptsRequiresAValidSubscriptionExistingRecordsRemain")}</StatusMessage>
             )}
         </EntryCard>
-        {createdStocks && <section className="panel gap-2" aria-label="현재고">
+        {createdStocks && <section className="panel gap-2" aria-label={t("adjustmentform.currentStock")}>
             {stockMessage && <StatusMessage kind="success">{stockMessage}</StatusMessage>}
-            <h2 className="font-bold">처리 후 현재고</h2>
+            <h2 className="font-bold">{t("receiptspage.stockAfterProcessing")}</h2>
             <ul className="space-y-1 text-sm">
                 {createdStocks.map(stock => (
                     <li key={stock.itemId} className="flex flex-wrap justify-between gap-2 rounded-control bg-canvas px-3 py-2">
-                        <span>{itemById.get(String(stock.itemId))?.name ?? `품목 #${stock.itemId}`}</span>
+                        <span>{itemById.get(String(stock.itemId))?.name ?? t("receiptspage.item", { v0: stock.itemId })}</span>
                         <strong>{formatAmount(stock.quantity, ' ' + unitLabels[stock.unit])}</strong>
                     </li>
                 ))}

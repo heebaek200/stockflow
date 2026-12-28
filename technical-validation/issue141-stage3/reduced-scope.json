@@ -1,0 +1,15 @@
+{
+  "supersedes": "call-plan.json의 96회 실제 호출 계획은 폐기. 이전 파일은 이력으로만 보존.",
+  "realCallsCurrentlyAllowed": 0,
+  "mockOnly": ["개별·배치 호출 수", "동일 버전·언어 재사용", "배치 누락 항목만 재처리", "공유 한도와 추천 예약 한도의 기본 대역 검증"],
+  "excluded": ["반복 비용 최적화 측정", "부하 시험", "실제 Redis 분산·장애 시험", "다음 단계"],
+  "futurePilotProposal": {
+    "requiresSeparateApproval": true,
+    "maximumCalls": 3,
+    "description": "승인된 소수 합성 항목을 묶어 en·ja·zh-CN 각 1회. 자동 재시도 없음.",
+    "measure": ["번역 의미와 상품명·숫자·단위·날짜 보존", "실제 Spring AI 구조화 응답", "공급자 입력·출력 토큰", "응답 시간"],
+    "preconditions": ["키 사용 권한", "현재 Free Tier·공유 프로젝트 한도", "실제 전송용 합성 자료 승인", "Spring AI 로컬 전송 경계 확인"],
+    "paidApiAllowed": false,
+    "actualUserDataAllowed": false
+  }
+}

@@ -147,3 +147,13 @@
     .app-dialog .action { flex: 1; }
   }
 }
+/* 번역문은 원문과 같은 흐름에서 줄바꿈하며 기존 업무 화면 폭을 유지한다. */
+.translated-text { overflow-wrap: anywhere; white-space: pre-wrap; }
+.translation-supplement { display: block; color: var(--color-muted); font-size: .75rem; }
+.translation-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-inline-start: .4rem; font-size: .7rem; font-weight: 400; }
+.translation-controls button, .translation-check { color: var(--color-accent); text-decoration: underline; min-height: 2rem; }
+.language-selector { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; max-width: 14rem; }
+.language-selector select { width: auto; max-width: 7rem; padding: .3rem; font-size: .75rem; }
+.translation-check { max-width: 7rem; font-size: .65rem; line-height: 1.2; }
+.language-save-error { position: absolute; top: 100%; inset-inline-end: 0; z-index: 60; width: min(22rem, 90vw); padding: .5rem; background: var(--color-canvas); border: 1px solid var(--color-danger); border-radius: .5rem; }
+@media (max-width: 640px) { .language-selector { max-width: 6.5rem; } .language-selector select { max-width: 6rem; } .translation-check { max-width: 6rem; } }

@@ -117,6 +117,19 @@ public class AccountService {
         };
     }
 
+    /** 대상 ID를 입력으로 받지 않고 인증된 본인의 선호 언어만 저장한다. */
+    @Transactional
+    public String changePreferredLanguage(AccountPrincipal principal, String language) {
+        if (principal == null) throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+        String accepted = PreferredLanguages.require(language);
+        int changed = switch (principal.role()) {
+            case OWNER -> owners.updatePreferredLanguage(principal.accountId(), accepted);
+            case STAFF -> staff.updatePreferredLanguage(principal.accountId(), accepted);
+        };
+        if (changed == 0) throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+        return accepted;
+    }
+
     private CurrentAccount ownerContext(long ownerId) {
         Owner owner = owners.findById(ownerId).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED));
         List<Long> storeIds = entities.createQuery("""
@@ -131,7 +144,8 @@ public class AccountService {
                 .getResultList().isEmpty();
         EntitlementState entitlement = entitlement(ownerId);
         return new CurrentAccount(ownerId, AccountRole.OWNER, owner.getDisplayName(),
-                entitlement == EntitlementState.ACTIVE, new OwnerContext(complete, storeIds, entitlement), null);
+                entitlement == EntitlementState.ACTIVE, new OwnerContext(complete, storeIds, entitlement), null,
+                owner.getPreferredLanguage());
     }
 
     private CurrentAccount staffContext(long staffId) {
@@ -152,7 +166,7 @@ public class AccountService {
         boolean active = entitlement(ownerId) == EntitlementState.ACTIVE;
         return new CurrentAccount(staffId, AccountRole.STAFF, member.getDisplayName(), active, null,
                 new StaffContext(store.getId(), active ? store.getName() : null,
-                        assignment.getCanViewDashboard(), assignment.getCanCorrectReceipt()));
+                        assignment.getCanViewDashboard(), assignment.getCanCorrectReceipt()), member.getPreferredLanguage());
     }
 
     private EntitlementState entitlement(long ownerId) {

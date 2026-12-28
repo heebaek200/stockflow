@@ -1,0 +1,4 @@
+<configuration>
+    <!-- SDK 예외·HTTP 본문·헤더가 의도치 않게 콘솔에 기록되지 않게 한다. -->
+    <root level="OFF"/>
+</configuration>

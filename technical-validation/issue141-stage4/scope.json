@@ -1,0 +1,17 @@
+{
+  "stage": 4,
+  "policyComment": "https://github.com/heebaek200/stockflow/issues/141#issuecomment-7935592851",
+  "environment": "독립 MySQL 8.4 stage4 DB, Redis 7.4, 별도 Node 서버 프로세스 A·B, 루프백 모의 공급자",
+  "reproduction": "powershell -NoProfile -ExecutionPolicy Bypass -File technical-validation/issue141-stage4/run.ps1",
+  "realGeminiAllowed": false,
+  "businessDatabaseUsed": false,
+  "recommendation": "MySQL 고유 키·조건부 선점·임대·fence를 저장 정합성의 최종 기준으로 유지하고 Redis 선점을 보조 중복 차단에 사용. Redis 장애 시 신규 외부 요청은 중단.",
+  "limitations": [
+    "실제 Spring 애플리케이션에 통합하지 않은 최소 Node 프로세스 검증이다.",
+    "밀리초 임대는 재현용이며 운영 TTL·재시도·갱신 정책을 확정하지 않는다.",
+    "임대 갱신·자동 재시도·대규모 부하·장기 장애·MySQL 장애·인증인가는 실행하지 않았다.",
+    "강제 종료 지점은 공급자가 요청을 받은 후 응답 전에 해당한다. 공급자 성공 직후 DB 저장 전 구간도 정확히 한 번을 보장할 수 없지만 별도 장애 주입은 하지 않았다.",
+    "외부 호출 중 작업·원문 잠금 획득과 innodb_trx를 검사했다. 모든 운영 쿼리의 장기 잠금을 입증하지 않는다.",
+    "실제 개인정보·본문을 사용하지 않고 합성 리소스 식별자와 모의 결과만 사용했다."
+  ]
+}

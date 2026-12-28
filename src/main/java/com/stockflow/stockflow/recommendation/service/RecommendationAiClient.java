@@ -125,6 +125,12 @@ class RecommendationAiClient {
      * 점포 ID는 서버 내부의 호출 제한에만 사용한다.
      */
     String explain(long storeId, RecommendationAiRequest request) {
+        var result=explainWithParts(storeId,request);
+        return result==null ? null : result.text();
+    }
+
+    record Explanation(String text,java.util.List<com.stockflow.stockflow.recommendation.enums.RecommendationExplanationPart> parts) {}
+    Explanation explainWithParts(long storeId,RecommendationAiRequest request) {
 
         // AI가 비활성화된 환경에서는 호출 제한을 사용하지 않는다.
         ChatClient chatClient = chatClients.getIfAvailable();
@@ -134,7 +140,8 @@ class RecommendationAiClient {
         }
 
         // 점포별 호출 제한과 외부 장애 상태를 확인한 뒤 실행한다.
-        return guard.execute(storeId, () -> {
+        var parts=new java.util.concurrent.atomic.AtomicReference<java.util.List<com.stockflow.stockflow.recommendation.enums.RecommendationExplanationPart>>();
+        String text=guard.execute(storeId, () -> {
 
             // 점포 ID와 인증 정보는 외부 모델에 전달하지 않는다.
             String input = objectMapper.writeValueAsString(request);
@@ -148,7 +155,10 @@ class RecommendationAiClient {
                     .entity(OUTPUT_CONVERTER);
 
             // 서버 확정값을 검증하고 허용된 설명 문장만 생성한다.
-            return renderer.render(request, response);
+            String rendered=renderer.render(request, response);
+            if(rendered!=null) parts.set(renderer.parts(request,response));
+            return rendered;
         });
+        return text==null ? null : new Explanation(text,parts.get());
     }
 }

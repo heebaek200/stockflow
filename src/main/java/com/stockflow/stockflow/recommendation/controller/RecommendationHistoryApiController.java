@@ -33,6 +33,7 @@ public class RecommendationHistoryApiController {
 
     private final RecommendationHistoryService historyService;
     private final OrderTrendService orderTrendService;
+    private final com.stockflow.stockflow.recommendation.service.RecommendationPresentation presentation;
 
     /** 추천 이력과 실제 발주 추세의 품목 검색 선택지를 조회한다. */
     @GetMapping("/recommendations/items")
@@ -63,11 +64,12 @@ public class RecommendationHistoryApiController {
             @RequestParam(defaultValue = PaginationRequest.DEFAULT_SIZE) String size,
             @RequestParam(required = false) String fromDate,
             @RequestParam(required = false) String toDate,
-            @RequestParam(required = false) Long itemId) {
+            @RequestParam(required = false) Long itemId,@RequestParam(required=false) String language) {
 
         // 점포 ID와 공통 페이지 허용 범위를 검사한다.
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
         PaginationRequest pagination = new PaginationRequest(page, size);
+        String selected=presentation.language(principal,language);
 
         // 품목 필터를 지정한 경우에만 양수 ID를 검사한다.
         if (itemId != null) {
@@ -83,7 +85,8 @@ public class RecommendationHistoryApiController {
                 itemId,
                 pagination);
 
-        return ApiResponse.success(200, result);
+        return ApiResponse.success(200, new RecommendationHistoryResponse(result.items().stream().map(entry->presentation.localize(entry,selected)).toList(),
+                result.page(),result.size(),result.totalElements()));
     }
 
     /** 추천 산정 당시 저장된 계산 근거와 설명을 상세 조회한다. */
@@ -91,17 +94,18 @@ public class RecommendationHistoryApiController {
     public ApiResponse<Entry> detail(
             @AuthenticationPrincipal AccountPrincipal principal,
             @PathVariable long storeId,
-            @PathVariable long recommendationId) {
+            @PathVariable long recommendationId,@RequestParam(required=false) String language) {
 
         // 점포 ID와 추천 ID는 양의 64비트 정수만 허용한다.
         requireRange("storeId", storeId, 1, Long.MAX_VALUE);
         requireRange("recommendationId", recommendationId, 1, Long.MAX_VALUE);
+        String selected=presentation.language(principal,language);
 
         // 점포 소유권과 추천 이력의 소속 여부는 서비스에서 확인한다.
         Entry result = historyService.detail(
                 principal, storeId, recommendationId);
 
-        return ApiResponse.success(200, result);
+        return ApiResponse.success(200, presentation.localize(result,selected));
     }
 
     /** 선택한 품목의 한국 업무 월별 실제 발주량을 조회한다. */

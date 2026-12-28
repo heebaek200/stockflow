@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
 import { cafeTemplates } from './recommendationSettingsState.js'
@@ -23,7 +24,7 @@ export function StoreOnboardingConfirmationButton({ account, step, action, onCon
   if (step.completedAt || !canConfirmOnboardingSettings(account) || !confirmableSteps.has(step.code)) return null
   const confirmation = onboardingConfirmationButtonState(action, step.code)
   return <Button secondary disabled={confirmation.disabled} onClick={() => void onConfirm(step.code)}>
-    {confirmation.confirming ? '확인 중…' : '설정 확인 완료'}
+    {confirmation.confirming ? t("storeonboardingguidepage.checking") : t("storeonboardingguidepage.setupVerified")}
   </Button>
 }
 
@@ -72,62 +73,62 @@ export function StoreOnboardingGuidePage({ account, storeId }) {
   const expired = entitlementState === 'INACTIVE'
   return <section className="management-page">
     <header className="management-title">
-      <h1 className="page-title">첫 설정</h1>
-      {ready && <a className="management-link" href={routes.storeDashboard(storeId)}>대시보드로 이동<Icon name="right" size={16} /></a>}
+      <h1 className="page-title">{t("storeonboardingguidepage.initialSetup")}</h1>
+      {ready && <a className="management-link" href={routes.storeDashboard(storeId)}>{t("storeonboardingguidepage.goToDashboard")}<Icon name="right" size={16} /></a>}
     </header>
     {(entitlementState === 'NOT_PURCHASED' || expired) && <div className="onboarding-notice">
       <div>
-        <h2 className="font-bold">{expired ? '이용권이 만료되어 설정 변경이 제한됩니다' : '설정을 마치고 운영을 시작하세요'}</h2>
-        <p className="management-hint">{expired ? '이용권을 재결제한 후 첫 설정을 변경할 수 있습니다.'
-          : '첫 결제 전에는 점포 설정과 결제를 이용할 수 있습니다. 운영 기록과 새 추천은 이용권 결제 후 사용할 수 있습니다.'}</p>
+        <h2 className="font-bold">{expired ? t("storeonboardingguidepage.subscriptionExpiredSettingChangesAreRestricted") : t("storeonboardingguidepage.finishSetupToStartOperations")}</h2>
+        <p className="management-hint">{expired ? t("storeonboardingguidepage.renewTheSubscriptionToChangeInitialSetup")
+          : t("storeonboardingguidepage.beforeFirstPaymentStoreSetupAndPaymentAreAvailable")}</p>
       </div>
-      <a className="action action-primary" href={routes.billing}>{expired ? '이용권 재결제' : '이용권 결제'}</a>
+      <a className="action action-primary" href={routes.billing}>{expired ? t("storeonboardingguidepage.renewSubscription") : t("billingpage.subscriptionPayment")}</a>
     </div>}
 
     <div className="onboarding-grid">
-      <EntryCard heading="시작 체크리스트" icon="checklist" tools={ready && <span className="management-count">{completedCount}/{steps.length} 완료</span>}>
-        {loading && <StatusMessage kind="loading">설정 진행 상태를 불러오는 중입니다.</StatusMessage>}
+      <EntryCard heading={t("storeonboardingguidepage.gettingStartedChecklist")} icon="checklist" tools={ready && <span className="management-count">{completedCount}/{steps.length}{" " + t("storeonboardingguidepage.completed")}</span>}>
+        {loading && <StatusMessage kind="loading">{t("storeonboardingguidepage.loadingSetupProgress")}</StatusMessage>}
         {!loading && loadError && <>
           <FormError error={loadError} />
-          <p className="management-hint">완료 상태를 확인하지 못했습니다. 기존 설정은 그대로 보존됩니다.</p>
-          <Button secondary onClick={() => setReloadKey(value => value + 1)}>다시 불러오기</Button>
+          <p className="management-hint">{t("storeonboardingguidepage.unableToVerifyCompletionExistingSettingsRemainUnchanged")}</p>
+          <Button secondary onClick={() => setReloadKey(value => value + 1)}>{t("recommendationsettingspanel.reloadData")}</Button>
         </>}
         {ready && <>
-          <progress aria-label="첫 설정 진행률" max={steps.length} value={completedCount} />
+          <progress aria-label={t("storeonboardingguidepage.initialSetupProgress")} max={steps.length} value={completedCount} />
           <ol className="setup-steps">
             {steps.map((step, index) => {
               const complete = Boolean(step.completedAt)
               return <li key={step.code}>
-                <span className="step-symbol" data-complete={complete} aria-label={complete ? '완료' : `${index + 1}단계`}>
+                <span className="step-symbol" data-complete={complete} aria-label={complete ? t("storeonboardingguidepage.completed") : t("storeonboardingguidepage.step", { v0: index + 1 })}>
                   {complete ? <Icon name="check" /> : index + 1}
                 </span>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-bold">{step.title}</h3>
-                    <span className={complete ? 'text-xs text-accent' : 'text-xs text-muted'} role="status">{complete ? '완료' : '입력 필요'}</span>
+                    <span className={complete ? 'text-xs text-accent' : 'text-xs text-muted'} role="status">{complete ? t("storeonboardingguidepage.completed") : t("storeonboardingguidepage.inputRequired")}</span>
                   </div>
                   <p className="management-hint">{step.description}</p>
                   {action.errorCode === step.code && action.error && <FormError error={action.error} />}
                 </div>
                 {!complete && <div className="step-tools">
-                  <a className="management-link" href={step.href(storeId)}>설정 열기<Icon name="right" size={15} /></a>
+                  <a className="management-link" href={step.href(storeId)}>{t("storeonboardingguidepage.openSettings")}<Icon name="right" size={15} /></a>
                   <StoreOnboardingConfirmationButton account={account} step={step} action={action} onConfirm={confirm} />
                 </div>}
               </li>
             })}
           </ol>
-          {completedCount === steps.length && <StatusMessage kind="success">첫 설정을 모두 완료했습니다. 점포 대시보드에서 운영 현황을 확인할 수 있습니다.</StatusMessage>}
+          {completedCount === steps.length && <StatusMessage kind="success">{t("storeonboardingguidepage.allInitialSetupCompletedViewOperationsOnTheStore")}</StatusMessage>}
         </>}
       </EntryCard>
-      <EntryCard heading="카페 운영 템플릿" icon="coffee">
-        <p className="management-hint">점포 설정에서 품목별 보관 유형에 맞는 발주 추천 기본값을 적용하고 조정할 수 있습니다.</p>
+      <EntryCard heading={t("storeonboardingguidepage.cafeOperationsTemplate")} icon="coffee">
+        <p className="management-hint">{t("storeonboardingguidepage.applyAndAdjustRecommendationDefaultsForEachItemS")}</p>
         <ul className="template-list">
           {cafeTemplates.map(row => <li key={row.name}>
             <strong>{row.name}</strong>
-            <span>{row.lookbackDays}일 참조 · {row.coverageDays}일 커버 · 안전재고 {Math.round(row.safetyStockRate * 100)}%</span>
+            <span>{row.lookbackDays}{t("storeonboardingguidepage.dayLookback") + " "}{row.coverageDays}{t("storeonboardingguidepage.dayCoverageSafetyStock") + " "}{Math.round(row.safetyStockRate * 100)}%</span>
           </li>)}
         </ul>
-        <a className="action action-secondary" href={routes.storeSettings(storeId) + '#reorder-settings'}>품목 추천 설정<Icon name="right" size={16} /></a>
+        <a className="action action-secondary" href={routes.storeSettings(storeId) + '#reorder-settings'}>{t("recommendationsettingspanel.itemRecommendationSettings")}<Icon name="right" size={16} /></a>
       </EntryCard>
     </div>
   </section>

@@ -1,0 +1,148 @@
+{
+  "stage": 6,
+  "cases": [
+    {
+      "name": "응답 지연이 제한 이내이면 정상 처리",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "timeout: 최대 2회 후 원문 유지·업무 입력 저장 독립",
+      "passed": true,
+      "mockCalls": 2
+    },
+    {
+      "name": "429: 최대 2회 후 원문 유지·업무 입력 저장 독립",
+      "passed": true,
+      "mockCalls": 2
+    },
+    {
+      "name": "503: 최대 2회 후 원문 유지·업무 입력 저장 독립",
+      "passed": true,
+      "mockCalls": 2
+    },
+    {
+      "name": "network: 최대 2회 후 원문 유지·업무 입력 저장 독립",
+      "passed": true,
+      "mockCalls": 2
+    },
+    {
+      "name": "지나치게 긴 Retry-After는 재시도하지 않음",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "재시도 비대상 400은 1회 후 원문",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "일시 장애 후 백오프·정상 복구",
+      "passed": true,
+      "mockCalls": 2
+    },
+    {
+      "name": "반복 장애 차단·대기 뒤 복구 확인",
+      "passed": true,
+      "mockCalls": 5
+    },
+    {
+      "name": "bad-json: 유효하지 않은 응답은 재시도 없이 원문",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "empty: 유효하지 않은 응답은 재시도 없이 원문",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "blank: 유효하지 않은 응답은 재시도 없이 원문",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "missing: 유효하지 않은 응답은 재시도 없이 원문",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "duplicate-field: 유효하지 않은 응답은 재시도 없이 원문",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "duplicate-item: 유효하지 않은 응답은 재시도 없이 원문",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "unknown: 유효하지 않은 응답은 재시도 없이 원문",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "number: 유효하지 않은 응답은 재시도 없이 원문",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "unit: 유효하지 않은 응답은 재시도 없이 원문",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "date: 유효하지 않은 응답은 재시도 없이 원문",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "product: 유효하지 않은 응답은 재시도 없이 원문",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "HTML·스크립트 문자열은 React 일반 텍스트로 표시",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "인젝션 형태 입력은 user 데이터로만 전달하고 도구 필드는 거절",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "실제 Redis 독립 연결 A·B 공유 상한·추천 예약량 보호",
+      "passed": true,
+      "mockCalls": 0
+    },
+    {
+      "name": "공유 일일 상한은 창이 갱신돼도 추가 호출 차단",
+      "passed": true,
+      "mockCalls": 0
+    },
+    {
+      "name": "재시도도 공유 호출량에 포함하고 소진 후 공급자 전송 차단",
+      "passed": true,
+      "mockCalls": 1
+    },
+    {
+      "name": "Redis 제어 연결 불가 시 새 외부 요청 차단",
+      "passed": true,
+      "mockCalls": 0
+    },
+    {
+      "name": "감사 증빙에는 결과 코드·시도 횟수만 기록",
+      "passed": true,
+      "mockCalls": 0
+    }
+  ],
+  "passed": 27,
+  "failed": 0,
+  "mockHttpCalls": 32,
+  "realGeminiCalls": 0,
+  "paidApiCalls": 0,
+  "actualTranslationQualityMeasured": false,
+  "loadTest": false,
+  "node": "v24.22.1"
+}

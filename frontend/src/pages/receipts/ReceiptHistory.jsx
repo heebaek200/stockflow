@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { useEffect, useState } from 'react'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { Button } from '../../components/ui/Button.jsx'
@@ -23,11 +24,11 @@ export function ReceiptHistory({ items, page, listing, detail, selectedId, onSea
     }, [listing.result, detail.result])
 
     const receiptIds = new Map(items.map(item => [String(item.id), item.name]))
-    for (const id of seenItemIds) if (!receiptIds.has(id)) receiptIds.set(id, '품목 #' + id)
+    for (const id of seenItemIds) if (!receiptIds.has(id)) receiptIds.set(id, t("adjustmentform.item") + id)
 
     return <>
-        <EntryHistory title="실입고" page={page} listing={listing} receiptIds={receiptIds} onPage={onPageChange}
-            onSearch={onSearch} onRetry={onRetry} columns={['수량', '구분']} empty="조건에 맞는 입고 기록이 없습니다.">
+        <EntryHistory title={t("layoutnavigation.goodsReceipts")} page={page} listing={listing} receiptIds={receiptIds} onPage={onPageChange}
+            onSearch={onSearch} onRetry={onRetry} columns={[t("issuehistory.quantity"), t("issuehistory.type")]} empty={t("receipthistory.noReceiptRecordsMatchTheCriteria")}>
             {listing.result?.items.map(receipt => {
                 // 검색 결과에도 입고의 모든 행이 포함된다. 수량과 단위는 조회에 사용한 품목에 맞춘다.
                 const line = listing.filteredItemId
@@ -39,7 +40,7 @@ export function ReceiptHistory({ items, page, listing, detail, selectedId, onSea
                     extra={receipt.items.length - 1} selected={String(receipt.id) === String(selectedId)}
                     onSelect={() => onSelect(receipt.id)}>
                     <td>{formatAmount(line?.effectiveQuantity, item?.baseUnit ?? '')}</td>
-                    <td>{receipt.cancelled ? <StatusBadge kind="warning">취소됨</StatusBadge> : '입고'}</td>
+                    <td>{receipt.cancelled ? <StatusBadge kind="warning">{t("salehistory.canceled")}</StatusBadge> : t("movementhistory.receipt")}</td>
                 </EntryRow>
             })}
         </EntryHistory>
@@ -55,35 +56,35 @@ function ReceiptDetail({ detail, itemById, onClose, onRetry, canCorrect, canCanc
     onCancelReceipt, onRefreshDetail, recentRevisionReason }) {
     const [busy, setBusy] = useState(false)
     const receipt = detail.result
-    const itemName = id => itemById.get(String(id))?.name ?? '품목 #' + id
-    return <DetailDialog title="실입고 상세" onClose={onClose} busy={busy} fallbackSelector=".entry-filters summary">
-        {detail.loading && <StatusMessage kind="loading">실입고 상세를 불러오는 중입니다.</StatusMessage>}
+    const itemName = id => itemById.get(String(id))?.name ?? t("adjustmentform.item") + id
+    return <DetailDialog title={t("receipthistory.goodsReceiptDetails")} onClose={onClose} busy={busy} fallbackSelector=".entry-filters summary">
+        {detail.loading && <StatusMessage kind="loading">{t("receipthistory.loadingGoodsReceiptDetails")}</StatusMessage>}
         {detail.error && <div className="grid gap-3"><FormError error={detail.error} />
-            <Button secondary onClick={onRetry}>상세 다시 조회</Button></div>}
+            <Button secondary onClick={onRetry}>{t("salehistory.reloadDetails")}</Button></div>}
         {receipt && <fieldset className="entry-detail" disabled={busy}>
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <EntryTime value={receipt.receivedAt} />
-                <StatusBadge kind={receipt.cancelled ? 'warning' : 'success'}>{receipt.cancelled ? '취소됨' : '입고'}</StatusBadge>
+                <StatusBadge kind={receipt.cancelled ? 'warning' : 'success'}>{receipt.cancelled ? t("salehistory.canceled") : t("movementhistory.receipt")}</StatusBadge>
             </div>
             {receipt.items.map(line => {
                 const unit = itemById.get(String(line.itemId))?.baseUnit ?? ''
                 return <div className="grid min-w-0 gap-2" key={line.lineId}>
                     <strong>{itemName(line.itemId)}</strong>
                     <dl className="entry-facts">
-                        <div><dt>최초 수량</dt><dd>{formatAmount(line.quantity, unit)}</dd></div>
-                        <div><dt>유효 수량</dt><dd>{formatAmount(line.effectiveQuantity, unit)}</dd></div>
+                        <div><dt>{t("salehistory.originalQuantity")}</dt><dd>{formatAmount(line.quantity, unit)}</dd></div>
+                        <div><dt>{t("salehistory.effectiveQuantity")}</dt><dd>{formatAmount(line.effectiveQuantity, unit)}</dd></div>
                     </dl>
-                    {!receipt.cancelled && canCorrect && <AdjustmentForm summary={'수량 정정 · ' + itemName(line.itemId)}
-                        title="정정 내용 입력" submitLabel="수량 정정 저장" initialQuantity={line.effectiveQuantity}
+                    {!receipt.cancelled && canCorrect && <AdjustmentForm summary={t("receipthistory.quantityCorrection") + " " + itemName(line.itemId)}
+                        title={t("receipthistory.enterCorrectionDetails")} submitLabel={t("receipthistory.saveQuantityCorrection")} initialQuantity={line.effectiveQuantity}
                         unit={unitLabels[unit]} onSubmit={body => onCorrectLine(receipt.id, line.lineId, body)}
                         onRefresh={() => onRefreshDetail(receipt.id)} onBusyChange={setBusy} />}
                 </div>
             })}
-            <RevisionResult title="입고 전체 취소" stocks={stocks} itemById={itemById}
+            <RevisionResult title={t("receipthistory.cancelEntireReceipt")} stocks={stocks} itemById={itemById}
                 reason={receipt.cancelled && recentRevisionReason?.receiptId === String(receipt.id)
                     ? recentRevisionReason.reason : undefined} />
-            {!receipt.cancelled && canCancel && <AdjustmentForm summary="입고 전체 취소" title="취소 사유 입력"
-                submitLabel="입고 취소" warning="이 입고의 유효 수량 전체를 취소합니다. 사유를 입력해 주세요."
+            {!receipt.cancelled && canCancel && <AdjustmentForm summary={t("receipthistory.cancelEntireReceipt")} title={t("receipthistory.enterCancellationReason")}
+                submitLabel={t("receipthistory.cancelReceipt")} warning={t("receipthistory.cancelAllEffectiveQuantitiesInThisReceiptEnterA")}
                 onSubmit={body => onCancelReceipt(receipt.id, body)}
                 onRefresh={() => onRefreshDetail(receipt.id)} onBusyChange={setBusy} />}
         </fieldset>}

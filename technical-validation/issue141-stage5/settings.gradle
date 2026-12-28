@@ -1,0 +1,3 @@
+rootProject.name = 'issue141-stage5-security'
+include 'stockflow'
+project(':stockflow').projectDir = file('../..')

@@ -104,8 +104,10 @@ public class SecurityConfiguration {
             }
             try {
                 AccountPrincipal principal = tokens.parse(authorization.substring(7));
-                boolean automatic = "GET".equals(request.getMethod())
-                        && apiPath(request).equals("/api/notifications");
+                String path=apiPath(request);
+                boolean automatic = ("GET".equals(request.getMethod())
+                        && (path.equals("/api/notifications") || path.matches("/api/translations/[^/]+")))
+                        || ("POST".equals(request.getMethod()) && path.equals("/api/translations"));
                 if (!sessions.isActive(principal, !automatic)) {
                     write(response, mapper, ErrorCode.UNAUTHENTICATED);
                     return;

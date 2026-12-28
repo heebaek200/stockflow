@@ -1,0 +1,18 @@
+{
+  "stdoutStderrLeakCount": 0,
+  "canaryCategories": [
+    "source",
+    "translation",
+    "personal",
+    "contact",
+    "email",
+    "auth",
+    "cookie",
+    "requestId",
+    "apiKey",
+    "provider"
+  ],
+  "rawSensitiveOutputPreserved": false,
+  "childExitCode": 0,
+  "timedOut": false
+}

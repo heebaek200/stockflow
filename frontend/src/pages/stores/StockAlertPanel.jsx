@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { getStockAlertSettings, updateStockAlertSettings } from '../../api/storeApi.js'
@@ -66,35 +67,35 @@ export function StockAlertPanel({ storeId, entitlement }) {
   }
 
   return (
-    <EntryCard heading="재고 알림" id="stock-alerts" icon="alert" aria-label="재고 알림">
+    <EntryCard heading={t("stockalertpanel.stockNotifications")} id="stock-alerts" icon="alert" aria-label={t("stockalertpanel.stockNotifications")}>
       {loadError ? (
         ['ACCESS_DENIED', 'RESOURCE_NOT_FOUND'].includes(loadError.code)
           ? <AccessErrorPage error={loadError} account={{ role: 'OWNER' }} />
           : <>
               <FormError error={loadError} />
-              <Button secondary onClick={() => setRetry(value => value + 1)}>다시 시도</Button>
+              <Button secondary onClick={() => setRetry(value => value + 1)}>{t("headernotifications.tryAgain")}</Button>
             </>
       ) : !fields ? (
-        <StatusMessage kind="loading">재고 알림 설정을 불러오는 중입니다.</StatusMessage>
+        <StatusMessage kind="loading">{t("stockalertpanel.loadingStockNotificationSettings")}</StatusMessage>
       ) : (
         <form onSubmit={submit} className="entry-form">
           <fieldset disabled={!canEdit || save.pending} className="entry-form">
             <fieldset>
-              <legend className="mb-1 font-semibold">재고 부족·과잉 알림 받기</legend>
+              <legend className="mb-1 font-semibold">{t("stockalertpanel.receiveLowOrExcessStockNotifications")}</legend>
               <div className="management-options">
-                <label><input type="checkbox" name="headerEnabled" checked={fields.headerEnabled} onChange={change} />헤더</label>
-                <label><input type="checkbox" name="emailEnabled" checked={fields.emailEnabled} onChange={change} />이메일</label>
+                <label><input type="checkbox" name="headerEnabled" checked={fields.headerEnabled} onChange={change} />{t("stockalertpanel.header")}</label>
+                <label><input type="checkbox" name="emailEnabled" checked={fields.emailEnabled} onChange={change} />{t("emailverificationfields.email")}</label>
               </div>
             </fieldset>
-            <TextField label="일일 발송 시각 (한국 시간)" type="time" name="dailySendAt" required
+            <TextField label={t("stockalertpanel.dailyDeliveryTimeKorea")} type="time" name="dailySendAt" required
                        value={fields.dailySendAt} onChange={change} error={save.error?.fields?.dailySendAt} />
           </fieldset>
           {writeDenied && <StatusMessage error>{writeDenied}</StatusMessage>}
           {!writeDenied && <FormError error={save.error} />}
-          {!canEdit && !writeDenied && <StatusMessage>현재 이용권 상태에서는 재고 알림 설정을 조회만 할 수 있습니다.</StatusMessage>}
-          {saved && <StatusMessage kind="success">재고 알림 설정을 저장했습니다.</StatusMessage>}
+          {!canEdit && !writeDenied && <StatusMessage>{t("stockalertpanel.stockNotificationSettingsAreReadOnlyWithTheCurrent")}</StatusMessage>}
+          {saved && <StatusMessage kind="success">{t("stockalertpanel.stockNotificationSettingsSaved")}</StatusMessage>}
           {canEdit && <div className="management-actions"><Button type="submit" disabled={save.pending}>
-            {save.pending ? '저장 중…' : '알림 설정 저장'}
+            {save.pending ? t("ownerboardpage.saving") : t("stockalertpanel.saveNotificationSettings")}
           </Button></div>}
         </form>
       )}

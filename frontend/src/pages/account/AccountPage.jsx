@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { signOut } from '../../auth/session.js'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
@@ -15,7 +16,7 @@ export function AccountPage({ account }) {
 
   return (
     <section className="management-page">
-      <h1 className="page-title">내 계정</h1>
+      <h1 className="page-title">{t("layoutnavigation.myAccount")}</h1>
       <FormError error={logout.error} />
       {account && <AccountSummary account={account} pending={logout.pending} onLogout={endSession} />}
     </section>

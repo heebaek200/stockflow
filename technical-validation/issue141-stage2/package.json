@@ -1,0 +1,23 @@
+{
+  "name": "stockflow-141-stage2-compatibility",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.22.1" },
+  "scripts": {
+    "build": "vite build",
+    "verify:core": "node verify-core.mjs",
+    "verify:browser": "node verify-browser.mjs"
+  },
+  "dependencies": {
+    "i18next": "27.2.16",
+    "react-i18next": "18.0.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "node": "24.22.1",
+    "vite": "8.4.1",
+    "@vitejs/plugin-react": "6.3.1",
+    "@tailwindcss/vite": "4.3.5"
+  }
+}

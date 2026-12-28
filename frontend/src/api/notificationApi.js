@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js'
 import { requestWithSession } from '../auth/session.js'
 import { ApiError } from './ApiError.js'
 import { request } from './http.js'
@@ -29,7 +30,7 @@ function validItem(item) {
 }
 
 function validRead(data) {
-    if (!integer(data?.unreadCount)) throw new ApiError(200, { message: '알림 응답을 확인할 수 없습니다.' })
+    if (!integer(data?.unreadCount)) throw new ApiError(200, { message: t("notificationapi.unableToVerifyTheNotificationResponse"), messageKey: "notificationapi.unableToVerifyTheNotificationResponse" })
     return data
 }
 
@@ -45,14 +46,14 @@ export async function listNotifications({ page = 0, size = DEFAULT_PAGE_SIZE, si
     if (!integer(data.page) || BigInt(data.page) !== BigInt(page) || !integer(data.size, 1n, 100n)
         || BigInt(data.size) !== BigInt(size) || !integer(data.totalElements)
         || !Array.isArray(data.items) || !data.items.every(validItem)) {
-        throw new ApiError(200, { message: '알림 목록 응답을 확인할 수 없습니다.' })
+        throw new ApiError(200, { message: t("notificationapi.unableToVerifyTheNotificationListResponse"), messageKey: "notificationapi.unableToVerifyTheNotificationListResponse" })
     }
     return data
 }
 
 /** 알림 한 건을 읽음 처리하고 남은 전체 미열람 건수를 반환한다. */
 export async function markNotificationRead(notificationId) {
-    if (!integer(notificationId, 1n)) throw new ApiError(400, { message: '알림을 확인할 수 없습니다.' })
+    if (!integer(notificationId, 1n)) throw new ApiError(400, { message: t("notificationapi.unableToVerifyTheNotification"), messageKey: "notificationapi.unableToVerifyTheNotification" })
     return validRead(await requestNotifications(`/${encodeURIComponent(notificationId)}/read`, 'PATCH'))
 }
 

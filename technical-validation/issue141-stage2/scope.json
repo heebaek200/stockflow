@@ -1,0 +1,23 @@
+{
+  "stage": 2,
+  "policyComment": "https://github.com/heebaek200/stockflow/issues/141#issuecomment-7935592851",
+  "scope": "대표 React 화면과 Java 템플릿·직렬화의 기술적 가능성 검증",
+  "realAccountApiImplemented": false,
+  "businessDatabaseUsed": false,
+  "geminiCalls": 0,
+  "reproduction": [
+    "검증 디렉터리에서 npm ci로 독립 의존성 설치",
+    "저장소 루트에서 gradlew.bat -p technical-validation/issue141-stage2/backend run",
+    "검증 디렉터리의 node_modules/node/bin/node.exe verify-core.mjs",
+    "같은 Node 실행 파일로 node_modules/vite/bin/vite.js build",
+    "같은 Node 실행 파일로 verify-browser.mjs"
+  ],
+  "limitations": [
+    "계정은 메모리 대역이다. 실제 preferred_language 마이그레이션·인증·기기 간 동기화는 구현하지 않았다.",
+    "이메일은 SimpleMailMessage 객체 생성까지 검증했으며 SMTP는 호출하지 않았다.",
+    "추천 템플릿은 저장 구조의 가능성을 검증한 별도 코드이며 기존 Renderer를 수정하지 않았다.",
+    "다국어 문구는 검증용이며 전문 번역 검수를 완료한 운영 문구가 아니다.",
+    "전체 화면·모바일 레이아웃 검증 및 3시간 미활동 만료는 후속 단계 대상이다.",
+    "전체 브라우저 실행의 오류 DOM 검색 실패는 수정 후 --errors-only로 해당 항목만 재검증했다."
+  ]
+}

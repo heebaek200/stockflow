@@ -42,6 +42,9 @@ public class Item {
 
     @Column(name = "name", nullable = false, length = 150)
     private String name;
+    @org.hibernate.annotations.ColumnDefault("1")
+    @Column(name = "translation_source_version", nullable = false)
+    private long translationSourceVersion = 1;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
@@ -85,6 +88,9 @@ public class Item {
     /** 서비스에서 재고 이력을 확인한 뒤 품목 기본 정보와 경고 기준을 변경한다. */
     public void updateDetails(String name, InventoryUnit baseUnit, ItemKind itemKind,
                               Long price, Long shortage, Long overstock) {
+        if (this.name != null && !java.util.Objects.equals(this.name,name)) {
+            translationSourceVersion = Math.incrementExact(translationSourceVersion);
+        }
         this.name = name;
         this.baseUnit = baseUnit;
         this.itemKind = itemKind;

@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { getDashboard } from '../../api/dashboardApi.js'
 import { FormError } from '../../components/forms/FormError.jsx'
@@ -37,29 +38,29 @@ function MonthPicker({ fromMonth, toMonth, onApply, error, recent }) {
   function apply(event) {
     event.preventDefault()
     if (!draft.fromMonth || !draft.toMonth || draft.fromMonth > draft.toMonth) {
-      setValidation('시작 월과 종료 월을 함께 입력하고 시작 월을 종료 월 이전으로 지정해 주세요.')
+      setValidation(t("storedashboardpage.enterBothStartAndEndMonthsWithTheStart"))
       return
     }
     onApply(draft)
     setDraft(undefined)
   }
   return <>
-    <Button secondary aria-haspopup="dialog" aria-label={`월별 운영 조회, ${recent ? '최근 6개월, ' : ''}${label}`}
+    <Button secondary aria-haspopup="dialog" aria-label={t("storedashboardpage.monthlyOperationsQuery", { v0: recent ? t("storedashboardpage.last6Months") + " " : '', v1: label })}
       onClick={() => { setValidation(''); setDraft({ fromMonth, toMonth }) }}>
       <Icon name="calendar" size={16} />{label}<Icon name="down" size={14} />
     </Button>
-    {draft && <DetailDialog title="월별 운영 조회" onClose={() => setDraft(undefined)}>
+    {draft && <DetailDialog title={t("storedashboardpage.queryMonthlyOperations")} onClose={() => setDraft(undefined)}>
       <form onSubmit={apply} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          {['fromMonth', 'toMonth'].map((name, index) => <TextField key={name} label={index ? '종료 월' : '시작 월'}
+          {['fromMonth', 'toMonth'].map((name, index) => <TextField key={name} label={index ? t("ordertrend.endMonth") : t("ordertrend.startMonth")}
             type="month" min="1000-01" max="9999-12" required value={draft[name]} error={error?.fields?.[name]}
             onChange={event => { setValidation(''); setDraft({ ...draft, [name]: event.target.value }) }} />)}
         </div>
-        <p className="text-sm text-muted">매출·판매 품목 수와 순위는 종료 월을 기준으로 합니다. 재고와 회전율은 현재 기준입니다.</p>
+        <p className="text-sm text-muted">{t("storedashboardpage.revenueItemCountsAndSalesRankingsUseTheEnd")}</p>
         {validation && <StatusMessage error>{validation}</StatusMessage>}
         <div className="flex justify-end gap-2">
-          <Button secondary onClick={() => { onApply({}); setDraft(undefined) }}>최근 6개월</Button>
-          <Button type="submit">조회</Button>
+          <Button secondary onClick={() => { onApply({}); setDraft(undefined) }}>{t("storedashboardpage.last6MonthsContext939")}</Button>
+          <Button type="submit">{t("entryhistory.load")}</Button>
         </div>
       </form>
     </DetailDialog>}
@@ -99,17 +100,17 @@ function Dashboard({ account, storeId, store, onApiError }) {
     {({ catalog, onSelect }) => <>
       <div className="dashboard-toolbar">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="page-title">{store?.name && <span className="sr-only">{store.name} </span>}점포 대시보드</h1>
-          {toMonth === recent.toMonth && <span className="stock-badge">{Number(toMonth.slice(-2))}월 집계 중</span>}
+          <h1 className="page-title">{store?.name && <span className="sr-only">{store.name} </span>}{t("storedashboardpage.storeDashboard")}</h1>
+          {toMonth === recent.toMonth && <span className="stock-badge">{Number(toMonth.slice(-2))}{t("storedashboardpage.monthAggregating")}</span>}
         </div>
         <div className="dashboard-tools">
           <MonthPicker fromMonth={fromMonth} toMonth={toMonth} recent={!range.fromMonth} error={current.error} onApply={setRange} />
           <UsageClosurePanel account={account} storeId={storeId} store={store} />
         </div>
       </div>
-      {current.pending && <StatusMessage kind="loading">월별 통계를 불러오는 중입니다.</StatusMessage>}
+      {current.pending && <StatusMessage kind="loading">{t("storedashboardpage.loadingMonthlyStatistics")}</StatusMessage>}
       {current.error && <div className="panel"><FormError error={current.error} />
-        <Button secondary onClick={current.retry}>다시 시도</Button></div>}
+        <Button secondary onClick={current.retry}>{t("headernotifications.tryAgain")}</Button></div>}
       <DashboardContent storeId={storeId} catalog={catalog} onSelect={onSelect} report={report}
         months={months} comparison={comparison} endMonth={toMonth} currentMonth={recent.toMonth} />
     </>}

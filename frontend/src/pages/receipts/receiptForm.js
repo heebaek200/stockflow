@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import {ApiError} from '../../api/ApiError.js'
 
 const maxLong = 9_223_372_036_854_775_807n
@@ -8,22 +9,22 @@ export function validateReceiptForm({receivedAt, items}) {
     const localTime = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d$/.exec(receivedAt)
 
     if (!localTime || !isCalendarDate(localTime[1])) {
-        errors.push({field: 'receivedAt', message: '유효한 입고 시각을 한국 시간으로 입력해 주세요.'})
+        errors.push({field: 'receivedAt', message: t("receiptform.enterAValidReceiptTimeInKoreaTime"), messageKey: "receiptform.enterAValidReceiptTimeInKoreaTime"})
     }
     if (items.length === 0) {
-        errors.push({field: 'items', message: '입고 품목을 한 개 이상 입력해 주세요.'})
+        errors.push({field: 'items', message: t("receiptform.enterAtLeastOneReceiptItem"), messageKey: "receiptform.enterAtLeastOneReceiptItem"})
     }
 
     const selected = new Set()
     const lines = items.map(({itemId, quantity}, index) => {
         // 서버와 같은 배열 인덱스를 사용해 오류를 해당 입력 줄에 연결한다.
         const field = `items[${index}]`
-        const id = positiveInteger(itemId, `${field}.itemId`, '품목을 선택해 주세요.', errors)
-        const amount = positiveInteger(quantity, `${field}.quantity`, '수량은 양의 64비트 정수로 입력해 주세요.', errors)
+        const id = positiveInteger(itemId, `${field}.itemId`, t("receiptform.pleaseSelectAnItem"), errors)
+        const amount = positiveInteger(quantity, `${field}.quantity`, t("inventoryentry.enterAPositive64BitIntegerQuantity"), errors)
 
         if (id !== null) {
             if (selected.has(id)) {
-                errors.push({field: `${field}.itemId`, message: '같은 품목은 한 번만 선택해 주세요.'})
+                errors.push({field: `${field}.itemId`, message: t("receiptform.selectEachItemOnlyOnce"), messageKey: "receiptform.selectEachItemOnlyOnce"})
             }
             selected.add(id)
         }
@@ -43,15 +44,15 @@ export function validateReceiptFilters({fromDate = '', toDate = '', itemId = ''}
     const validFrom = !fromDate || isCalendarDate(fromDate)
     const validTo = !toDate || isCalendarDate(toDate)
 
-    if (!validFrom) errors.push({field: 'fromDate', message: '유효한 시작일을 입력해 주세요.'})
-    if (!validTo) errors.push({field: 'toDate', message: '유효한 종료일을 입력해 주세요.'})
+    if (!validFrom) errors.push({field: 'fromDate', message: t("receiptform.enterAValidStartDate"), messageKey: "receiptform.enterAValidStartDate"})
+    if (!validTo) errors.push({field: 'toDate', message: t("receiptform.enterAValidEndDate"), messageKey: "receiptform.enterAValidEndDate"})
 
     // 두 날짜가 유효한 경우에만 YYYY-MM-DD 문자열 순서로 기간을 비교한다.
     if (validFrom && validTo && fromDate && toDate && fromDate > toDate) {
-        errors.push({field: 'toDate', message: '종료일은 시작일보다 빠를 수 없습니다.'})
+        errors.push({field: 'toDate', message: t("receiptform.theEndDateCannotBeBeforeTheStartDate"), messageKey: "receiptform.theEndDateCannotBeBeforeTheStartDate"})
     }
 
-    const id = itemId === '' ? null : positiveInteger(itemId, 'itemId', '품목을 다시 선택해 주세요.', errors)
+    const id = itemId === '' ? null : positiveInteger(itemId, 'itemId', t("receiptform.selectTheItemAgain"), errors)
     requireValidFields(errors)
 
     return {
@@ -87,7 +88,7 @@ function requireValidFields(errors) {
     if (errors.length) {
         throw new ApiError(400, {
             code: 'VALIDATION_FAILED',
-            message: '입력값을 확인해 주세요.',
+            message: t("inventoryentry.pleaseCheckTheInputValues"), messageKey: "inventoryentry.pleaseCheckTheInputValues",
             errors,
         })
     }

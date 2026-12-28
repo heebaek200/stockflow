@@ -1,0 +1,12 @@
+﻿{
+    "checkedAt":  "2026-12-22T07:04:51.5260279+00:00",
+    "protectedFileCount":  528,
+    "protectedFilesUnchanged":  true,
+    "priorArtifactCount":  113,
+    "priorArtifactsUnchanged":  true,
+    "realGeminiCalls":  0,
+    "paidApiCalls":  0,
+    "build":  "Java 21 / Spring AI 2.0.3 / classes 성공",
+    "localChecksPassed":  36,
+    "localChecksFailed":  0
+}

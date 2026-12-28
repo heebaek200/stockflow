@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { completeSocial } from '../../auth/session.js'
 import { useEmailVerification } from '../../hooks/useEmailVerification.js'
 import { EmailVerificationFields } from '../../components/forms/EmailVerificationFields.jsx'
@@ -16,15 +17,15 @@ export function SocialEmailForm({ id, disabled }) {
     return verification.submit(proof => completeSocial(id, proof))
   }
   return <form className="panel" onSubmit={submit}>
-    <h2 className="text-xl font-semibold">가입 이메일 확인</h2>
-    <StatusMessage>이메일을 확인하면 소셜 가입을 마칩니다. 새로고침하거나 이메일을 수정하면 다시 확인해야 합니다.</StatusMessage>
+    <h2 className="text-xl font-semibold">{t("socialemailform.verifySignupEmail")}</h2>
+    <StatusMessage>{t("socialemailform.verifyEmailToFinishSocialSignupRefreshingOrEditing")}</StatusMessage>
     <fieldset disabled={disabled || pending} className="grid gap-5">
       <EmailVerificationFields verification={verification} />
-      {step === 'details' && <StatusMessage kind="success">이메일을 확인했습니다.</StatusMessage>}
+      {step === 'details' && <StatusMessage kind="success">{t("socialemailform.emailVerified")}</StatusMessage>}
       <FormError error={error} />
       <div className="flex flex-wrap gap-3">
-        <Button type="submit">{step === 'email' ? '확인 코드 받기' : step === 'code' ? '코드 확인' : '소셜 가입 완료'}</Button>
-        {step === 'code' && <Button secondary onClick={sendCode}>다시 보내기</Button>}
+        <Button type="submit">{step === 'email' ? t("socialemailform.getVerificationCode") : step === 'code' ? t("socialemailform.verifyCode") : t("socialemailform.finishSocialSignup")}</Button>
+        {step === 'code' && <Button secondary onClick={sendCode}>{t("socialemailform.resend")}</Button>}
       </div>
     </fieldset>
   </form>

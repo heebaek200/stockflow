@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { ApiError } from '../../api/ApiError.js'
 import { koreaBusinessDate } from '../stores/recommendationSettingsState.js'
 
@@ -20,14 +21,14 @@ export function createRecommendationRequest(storeId, send) {
       if (disposed || snapshot.pending || snapshot.fields.itemId !== itemId) return
       generation++
       publish({ ...snapshot, fields: { ...snapshot.fields, itemId: '' }, data: null, error: null,
-        notice: '선택한 품목을 더 이상 사용할 수 없습니다. 다른 품목을 선택해 주세요.' })
+        notice: t("recommendationrequest.theSelectedItemIsNoLongerAvailableChooseAnother") })
     },
     async run() {
       if (disposed || snapshot.pending || snapshot.denied) return
       const fields = { ...snapshot.fields }
-      const errors = Object.entries(fields).filter(([, value]) => !value).map(([field]) => ({ field, message: '필수 입력값입니다.' }))
+      const errors = Object.entries(fields).filter(([, value]) => !value).map(([field]) => ({ field, message: t("recommendationrequest.thisFieldIsRequired") }))
       if (errors.length) {
-        publish({ ...snapshot, data: null, error: new ApiError(400, { code: 'VALIDATION_FAILED', message: '품목과 예정 입고일을 입력해 주세요.', errors }) })
+        publish({ ...snapshot, data: null, error: new ApiError(400, { code: 'VALIDATION_FAILED', message: t("recommendationrequest.enterAnItemAndPlannedReceiptDate"), messageKey: "recommendationrequest.enterAnItemAndPlannedReceiptDate", errors }) })
         return
       }
       const current = ++generation

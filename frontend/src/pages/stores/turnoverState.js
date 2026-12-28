@@ -1,15 +1,16 @@
+import { catalog, fixed } from '../../i18n/catalog.js'
 import { createLatestRequest } from '../../async/createLatestRequest.js'
 
-export const unavailableMessages = {
-  NO_CLOSING_STOCK_DATA: '조회 기간에 평균을 계산할 수 있는 마감 재고가 없습니다.',
-  ZERO_AVERAGE_CLOSING_STOCK: '평균 재고가 0이어서 회전율을 계산할 수 없습니다.',
-  DIVISION_BY_ZERO: '사용자 수식에서 0으로 나누는 항목이 있습니다.',
-}
-export const templates = {
-  NET_SALES: '순판매량 ÷ 일마감 평균 재고',
-  CONSUMPTION_ISSUES: '소비 출고량 ÷ 일마감 평균 재고',
-  CUSTOM: '직접 입력',
-}
+export const unavailableMessages = catalog({
+  NO_CLOSING_STOCK_DATA: fixed("turnoverstate.noClosingStockDataIsAvailableToCalculateAn"),
+  ZERO_AVERAGE_CLOSING_STOCK: fixed("turnoverstate.averageStockIsZeroSoTurnoverCannotBeCalculated"),
+  DIVISION_BY_ZERO: fixed("turnoverstate.theCustomFormulaContainsDivisionByZero"),
+})
+export const templates = catalog({
+  NET_SALES: fixed("turnoverstate.netSalesAverageClosingStock"),
+  CONSUMPTION_ISSUES: fixed("turnoverstate.consumptionIssuesAverageClosingStock"),
+  CUSTOM: fixed("turnoverstate.customInput"),
+})
 export function initialTurnoverRange(now = new Date()) {
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
   return { fromDate: `${today.slice(0, 7)}-01`, toDate: today }

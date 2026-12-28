@@ -1,10 +1,11 @@
+import { t } from '../../i18n/index.js'
 import { Button } from './Button.jsx'
 import { pageInfo } from '../../utils/pagination.js'
 
 /** 같은 이동 범위를 사용하면서 화면에 맞는 버튼과 현재 페이지 문구를 표시한다. */
 export function Pagination({
   result, page = result?.page, onPage, label, className, disabled, always = false,
-  previousLabel = '이전', nextLabel = '다음', renderPage,
+  previousLabel = t("pagination.previous"), nextLabel = t("pagination.next"), renderPage,
   container: Container = 'nav', control: Control = Button,
 }) {
   const info = result && pageInfo({ ...result, page })

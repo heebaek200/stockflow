@@ -11,6 +11,8 @@ import com.stockflow.stockflow.store.repository.StoreRepository;
 import com.stockflow.stockflow.board.dto.*;
 import com.stockflow.stockflow.board.entity.*;
 import com.stockflow.stockflow.board.repository.*;
+import com.stockflow.stockflow.translation.service.TranslationInvalidation;
+import static com.stockflow.stockflow.translation.entity.TranslationResourceType.*;
 
 import java.time.*;
 import java.util.List;
@@ -32,10 +34,11 @@ public class HandoverBoardService {
     private final StoreRepository stores;
     private final StoreAuthorization authorization;
     private final Clock clock;
+    private final TranslationInvalidation translations;
 
     public HandoverBoardService(HandoverPostRepository posts, HandoverPostCommentRepository comments,
                                 OwnerRepository owners, StaffRepository staff, StoreRepository stores,
-                                StoreAuthorization authorization, Clock clock) {
+                                StoreAuthorization authorization, Clock clock, TranslationInvalidation translations) {
         this.posts = posts;
         this.comments = comments;
         this.owners = owners;
@@ -43,6 +46,7 @@ public class HandoverBoardService {
         this.stores = stores;
         this.authorization = authorization;
         this.clock = clock;
+        this.translations=translations;
     }
 
     /**
@@ -73,7 +77,7 @@ public class HandoverBoardService {
                             ? p.role() == AccountRole.OWNER && p.accountId() == row.getAuthorOwnerId()
                             : p.role() == AccountRole.STAFF && p.accountId() == row.getAuthorStaffId(),
                         LocalDateTime.parse(row.getCreatedAtText().replace(' ', 'T')).atOffset(ZoneOffset.UTC),
-                        row.getCategory(), row.getTitle())).toList();
+                        row.getCategory(), row.getTitle(),row.getTranslationSourceVersion())).toList();
         return new BoardResponse.Page<>(items, page.page(), page.size(), count);
     }
 
@@ -98,7 +102,9 @@ public class HandoverBoardService {
         HandoverRequest.Post body = input.get();
         HandoverPost post = active(storeId, id, true);
         own(p, post.getAuthorOwner(), post.getAuthorStaff());
+        long version=post.getTranslationSourceVersion();
         post.edit(body.category(), body.title(), body.content(), now());
+        if (post.getTranslationSourceVersion()!=version) translations.invalidate(HANDOVER_POST,id);
         return postResponse(post, p);
     }
 
@@ -111,6 +117,7 @@ public class HandoverBoardService {
         LocalDateTime time = now();
         post.delete(time);
         comments.deleteChildren(id, time);
+        translations.invalidatePost(HANDOVER_POST,id);
     }
 
     /** 인가 후 페이지를 검사하고 점포 내 부모 글을 확인한다. 같은 트랜잭션에서 건수와 작성자를 포함한 댓글 페이지를 조회한다. */
@@ -144,7 +151,9 @@ public class HandoverBoardService {
         active(storeId, id, true);
         HandoverPostComment comment = comment(id, commentId);
         own(p, comment.getAuthorOwner(), comment.getAuthorStaff());
+        long version=comment.getTranslationSourceVersion();
         comment.edit(body.content(), now());
+        if (comment.getTranslationSourceVersion()!=version) translations.invalidate(HANDOVER_COMMENT,commentId);
         return commentResponse(comment, p);
     }
 
@@ -156,6 +165,7 @@ public class HandoverBoardService {
         HandoverPostComment comment = comment(id, commentId);
         own(p, comment.getAuthorOwner(), comment.getAuthorStaff());
         comment.delete(now());
+        translations.invalidate(HANDOVER_COMMENT,commentId);
     }
 
     private HandoverPost active(long storeId, long id, boolean lock) {
@@ -204,12 +214,12 @@ public class HandoverBoardService {
     private static HandoverResponse.Post postResponse(HandoverPost post, AccountPrincipal p) {
         return new HandoverResponse.Post(post.getId(), name(post.getAuthorOwner(), post.getAuthorStaff()),
                 role(post.getAuthorOwner()), mine(p, post.getAuthorOwner(), post.getAuthorStaff()),
-                post.getCreatedAt().atOffset(ZoneOffset.UTC), post.getCategory(), post.getTitle(), post.getContent());
+                post.getCreatedAt().atOffset(ZoneOffset.UTC), post.getCategory(), post.getTitle(), post.getContent(),post.getTranslationSourceVersion());
     }
 
     private static HandoverResponse.Comment commentResponse(HandoverPostComment comment, AccountPrincipal p) {
         return new HandoverResponse.Comment(comment.getId(), name(comment.getAuthorOwner(), comment.getAuthorStaff()),
                 role(comment.getAuthorOwner()), mine(p, comment.getAuthorOwner(), comment.getAuthorStaff()),
-                comment.getCreatedAt().atOffset(ZoneOffset.UTC), comment.getContent());
+                comment.getCreatedAt().atOffset(ZoneOffset.UTC), comment.getContent(),comment.getTranslationSourceVersion());
     }
 }

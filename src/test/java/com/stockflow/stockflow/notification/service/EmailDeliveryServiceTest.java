@@ -173,6 +173,7 @@ class EmailDeliveryServiceTest {
         when(owner.getEmail()).thenReturn("owner@example.test");
         when(owner.getDisplayName()).thenReturn("테스트 점주");
         when(owner.getSignupMethod()).thenReturn(SignupMethod.EMAIL);
+        when(owner.getPreferredLanguage()).thenReturn("ko");
         when(store.getName()).thenReturn("테스트 매장");
         when(notification.getTypeCode()).thenReturn(NotificationType.STOCK_SHORTAGE);
         when(notification.getOwner()).thenReturn(owner);
@@ -189,6 +190,7 @@ class EmailDeliveryServiceTest {
         when(owner.getEmail()).thenReturn("owner@example.test");
         when(owner.getDisplayName()).thenReturn("테스트 점주");
         when(owner.getSignupMethod()).thenReturn(SignupMethod.GOOGLE);
+        when(owner.getPreferredLanguage()).thenReturn("ko");
         when(notification.getTypeCode()).thenReturn(NotificationType.ENTITLEMENT_EXPIRY);
         when(notification.getEventKey()).thenReturn("entitlement:expires:20261221T090000000000:days:7");
         when(notification.getOwner()).thenReturn(owner);

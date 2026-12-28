@@ -1,0 +1,91 @@
+{
+  "stage": 7,
+  "cases": [
+    {
+      "name": "desktop: 4언어 긴 문구·원문 전환·가로 넘침 없음",
+      "passed": true
+    },
+    {
+      "name": "desktop: 대기·실패·언어 전환에도 입력·필터·페이지 유지",
+      "passed": true
+    },
+    {
+      "name": "desktop: language 전환 후 지연 응답 및 완료 캐시 비노출",
+      "passed": true
+    },
+    {
+      "name": "desktop: account 전환 후 지연 응답 및 완료 캐시 비노출",
+      "passed": true
+    },
+    {
+      "name": "desktop: store 전환 후 지연 응답 및 완료 캐시 비노출",
+      "passed": true
+    },
+    {
+      "name": "desktop: 게시판 원문 검색·페이지 처리와 검색 안내",
+      "passed": false,
+      "failureType": "AssertionError"
+    },
+    {
+      "name": "desktop: 품목 원문 검색·정렬·중복·저장과 번역명 보조 표시",
+      "passed": true
+    },
+    {
+      "name": "desktop: 기존 추천 이력 전체 불변",
+      "passed": true
+    },
+    {
+      "name": "mobile: 4언어 긴 문구·원문 전환·가로 넘침 없음",
+      "passed": true
+    },
+    {
+      "name": "mobile: 대기·실패·언어 전환에도 입력·필터·페이지 유지",
+      "passed": true
+    },
+    {
+      "name": "mobile: language 전환 후 지연 응답 및 완료 캐시 비노출",
+      "passed": true
+    },
+    {
+      "name": "mobile: account 전환 후 지연 응답 및 완료 캐시 비노출",
+      "passed": true
+    },
+    {
+      "name": "mobile: store 전환 후 지연 응답 및 완료 캐시 비노출",
+      "passed": true
+    },
+    {
+      "name": "mobile: 게시판 원문 검색·페이지 처리와 검색 안내",
+      "passed": false,
+      "failureType": "AssertionError"
+    },
+    {
+      "name": "mobile: 품목 원문 검색·정렬·중복·저장과 번역명 보조 표시",
+      "passed": true
+    },
+    {
+      "name": "mobile: 기존 추천 이력 전체 불변",
+      "passed": true
+    },
+    {
+      "name": "대표 화면 브라우저 오류 및 업무·외부 API 요청 없음",
+      "passed": true
+    }
+  ],
+  "passed": 15,
+  "failed": 2,
+  "screenshots": [
+    "evidence/desktop-ko.png",
+    "evidence/desktop-en.png",
+    "evidence/desktop-ja.png",
+    "evidence/desktop-zh-CN.png",
+    "evidence/mobile-ko.png",
+    "evidence/mobile-en.png",
+    "evidence/mobile-ja.png",
+    "evidence/mobile-zh-CN.png"
+  ],
+  "browserErrors": 0,
+  "externalOrBusinessRequests": 0,
+  "geminiCalls": 0,
+  "actualAccountApiImplemented": false
+}

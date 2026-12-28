@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 
@@ -5,10 +6,10 @@ import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 export function SignupDetails({ errors }) {
   return (
     <>
-      <StatusMessage kind="success">이메일을 확인했습니다.</StatusMessage>
-      <TextField label="점주 이름" name="displayName" autoComplete="name" required maxLength={100}
+      <StatusMessage kind="success">{t("socialemailform.emailVerified")}</StatusMessage>
+      <TextField label={t("signupdetails.ownerName")} name="displayName" autoComplete="name" required maxLength={100}
         error={errors.displayName} />
-      <TextField label="비밀번호" type="password" name="password" autoComplete="new-password" required
+      <TextField label={t("loginform.password")} type="password" name="password" autoComplete="new-password" required
         error={errors.password} />
     </>
   )

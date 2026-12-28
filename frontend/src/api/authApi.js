@@ -1,10 +1,11 @@
 import { request } from './http.js'
+import { currentLanguage } from '../i18n/index.js'
 
 const ownerAuth = '/api/auth/owners'
 
 /** 가입 폼에 입력한 이메일 주소로 확인 코드 발송을 요청한다. */
 export function sendVerification(email) {
-  return request(`${ownerAuth}/email-verifications`, { method: 'POST', body: { email } })
+  return request(`${ownerAuth}/email-verifications`, { method: 'POST', body: { email, language: currentLanguage() } })
 }
 
 /** 이메일로 받은 확인 코드를 제출해 일회용 가입 확인 토큰을 받는다. */

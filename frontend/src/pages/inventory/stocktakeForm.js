@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { ApiError } from '../../api/ApiError.js'
 
 const maxLong = 9_223_372_036_854_775_807n
@@ -8,15 +9,15 @@ export function validateStocktakeQuantity(value) {
     const errors = []
 
     if (!text) {
-        errors.push({ field: 'countedQuantity', message: '실물 수량을 입력해 주세요.' })
+        errors.push({ field: 'countedQuantity', message: t("stocktakeform.enterThePhysicalCount"), messageKey: "stocktakeform.enterThePhysicalCount" })
     } else if (!/^\d+$/.test(text) || BigInt(text) > maxLong) {
-        errors.push({ field: 'countedQuantity', message: '0 이상인 64비트 정수를 입력해 주세요.' })
+        errors.push({ field: 'countedQuantity', message: t("stocktakeform.enterANonnegative64BitInteger"), messageKey: "stocktakeform.enterANonnegative64BitInteger" })
     }
 
     if (errors.length) {
         throw new ApiError(400, {
             code: 'VALIDATION_FAILED',
-            message: '입력값을 확인해 주세요.',
+            message: t("inventoryentry.pleaseCheckTheInputValues"), messageKey: "inventoryentry.pleaseCheckTheInputValues",
             errors,
         })
     }

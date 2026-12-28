@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createInitialStock, getItemStock, listItemMovements } from '../../api/inventoryApi.js'
 import { createLatestRequest } from '../../async/createLatestRequest.js'
@@ -15,19 +16,19 @@ import { MovementHistory } from './MovementHistory.jsx'
 
 /** 수량이 0이거나 기준이 없을 때에도 두 상태를 분명히 구분한다. */
 function Overview({ item, stock, owner }) {
-    const limit = value => value == null ? '미설정' : formatAmount(value, item.baseUnit)
+    const limit = value => value == null ? t("itemstockpanel.notSet") : formatAmount(value, item.baseUnit)
     return <div className="item-overview">
         <div className="flex flex-wrap items-center gap-2 font-semibold">
-            <span className="text-sm text-muted">현재고</span>
+            <span className="text-sm text-muted">{t("adjustmentform.currentStock")}</span>
             <strong className="mr-auto text-2xl font-extrabold tracking-tight">{formatAmount(stock?.quantity, stock?.unit)}</strong>
             <StockBadge state={stockState(item, stock)} />
         </div>
         <dl>
-            <div><dt>유형</dt><dd>{kindLabels[item.itemKind]}</dd></div>
-            <div><dt>기본 판매 단가</dt><dd>{formatAmount(item.defaultSaleUnitPrice, '원')}</dd></div>
+            <div><dt>{t("itemlist.type")}</dt><dd>{kindLabels[item.itemKind]}</dd></div>
+            <div><dt>{t("itemstockpanel.defaultSalesUnitPrice")}</dt><dd>{formatAmount(item.defaultSaleUnitPrice, t("paymentsmoketest.krw"))}</dd></div>
             {owner && <>
-                <div><dt>부족 기준</dt><dd>{limit(item.shortageThreshold)}</dd></div>
-                <div><dt>과잉 기준</dt><dd>{limit(item.overstockThreshold)}</dd></div>
+                <div><dt>{t("itemlist.lowThreshold")}</dt><dd>{limit(item.shortageThreshold)}</dd></div>
+                <div><dt>{t("itemlist.excessThreshold")}</dt><dd>{limit(item.overstockThreshold)}</dd></div>
             </>}
         </dl>
     </div>
@@ -149,19 +150,19 @@ export function ItemStockPanel({ storeId, item, owner, canInitialize, canRecord,
         <Overview item={item} stock={stock} owner={owner} />
         {stockError && <div className="mt-2 space-y-2">
             <FormError error={stockError} />
-            <Button secondary onClick={() => setRefresh(current => current + 1)}>현재고 다시 조회</Button>
+            <Button secondary onClick={() => setRefresh(current => current + 1)}>{t("entrylayout.reloadCurrentStock")}</Button>
         </div>}
-        {!stock && !stockError && <StatusMessage kind="loading">현재고를 불러오는 중입니다.</StatusMessage>}
-        {saved && <StatusMessage kind="success">초기 재고를 기록했습니다.</StatusMessage>}
+        {!stock && !stockError && <StatusMessage kind="loading">{t("stockhint.loadingCurrentStock")}</StatusMessage>}
+        {saved && <StatusMessage kind="success">{t("itemstockpanel.openingStockRecorded")}</StatusMessage>}
         {canSetInitial && initialForm && <form className="mt-4 grid gap-3" onSubmit={submit}>
-            <TextField label={`초기 재고 수량 (${unitLabels[stock.unit] ?? stock.unit})`} name="quantity"
+            <TextField label={t("itemstockpanel.openingStockQuantity", { v0: unitLabels[stock.unit] ?? stock.unit })} name="quantity"
                 type="text" inputMode="numeric" pattern="[0-9]+" required disabled={busy}
                 value={quantity} error={save.error?.fields?.quantity} autoFocus
                 onChange={event => { setQuantity(event.target.value); save.clearError() }} />
-            <p className="text-sm text-muted">0도 저장할 수 있습니다. 첫 기록 이후에는 실사로 수량을 조정합니다.</p>
+            <p className="text-sm text-muted">{t("itemstockpanel.zeroIsAllowedAfterTheFirstRecordAdjustQuantities")}</p>
             <div className="flex flex-wrap justify-end gap-2">
-                <Button secondary disabled={busy} onClick={() => { setInitialForm(false); save.clearError() }}>취소</Button>
-                <Button type="submit" disabled={busy || loading}>{save.pending ? '저장 중…' : '초기 재고 저장'}</Button>
+                <Button secondary disabled={busy} onClick={() => { setInitialForm(false); save.clearError() }}>{t("dialogs.cancel")}</Button>
+                <Button type="submit" disabled={busy || loading}>{save.pending ? t("ownerboardpage.saving") : t("itemstockpanel.saveOpeningStock")}</Button>
             </div>
         </form>}
         <FormError error={save.error} />
@@ -170,14 +171,12 @@ export function ItemStockPanel({ storeId, item, owner, canInitialize, canRecord,
             disabled={busy} onRefresh={() => setCursor({ version: history?.version ?? 0 })} />
         {!(canSetInitial && initialForm) && (onEdit || onDelete || canRecord) && <div className="item-actions">
             {onDelete && <button className="header-icon mr-auto text-danger" type="button"
-                aria-label="품목 삭제" title="품목 삭제" disabled={busy} onClick={onDelete}><Icon name="trash" /></button>}
-            {onEdit && <Button secondary disabled={busy} onClick={onEdit}><Icon name="edit" size={16} />품목 수정</Button>}
+                aria-label={t("itemspage.deleteItem")} title={t("itemspage.deleteItem")} disabled={busy} onClick={onDelete}><Icon name="trash" /></button>}
+            {onEdit && <Button secondary disabled={busy} onClick={onEdit}><Icon name="edit" size={16} />{t("itemdialog.editItem")}</Button>}
             {canSetInitial ? <Button disabled={busy || loading} onClick={() => setInitialForm(true)}>
-                <Icon name="plus" size={16} />초기 재고 입력
-            </Button> : canRecord && (!owner || initialized) && !busy && <a className="action action-primary"
+                <Icon name="plus" size={16} />{t("itemstockpanel.enterOpeningStock")}</Button> : canRecord && (!owner || initialized) && !busy && <a className="action action-primary"
                 href={`/stores/${encodeURIComponent(storeId)}/stocktakes?itemId=${encodeURIComponent(itemId)}`}>
-                <Icon name="list" size={16} />실사 입력
-            </a>}
+                <Icon name="list" size={16} />{t("itemstockpanel.enterStocktake")}</a>}
         </div>}
     </>
 }

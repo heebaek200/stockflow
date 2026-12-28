@@ -1,0 +1,48 @@
+plugins { id 'java'; id 'application'; id 'io.spring.dependency-management' version '1.1.7' }
+repositories { mavenCentral() }
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+// 업무 프로젝트와 동일하게 Boot 관리 버전을 우선 적용한다.
+dependencyManagement { imports { mavenBom 'org.springframework.boot:spring-boot-dependencies:4.1.1' } }
+dependencies {
+    implementation platform('org.springframework.boot:spring-boot-dependencies:4.1.1')
+    implementation platform('org.springframework.ai:spring-ai-bom:2.0.3')
+    implementation 'org.springframework.ai:spring-ai-client-chat'
+    implementation 'org.springframework.ai:spring-ai-openai'
+    runtimeOnly 'ch.qos.logback:logback-classic'
+}
+application { mainClass = 'validation141.Runner' }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.register('localCheck', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'validation141.LocalCheck'
+    workingDir = projectDir.parentFile
+}
+tasks.named('run') { workingDir = projectDir.parentFile }
+
+tasks.register('focusedCheck', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'validation141.FocusedCheck'
+    workingDir = projectDir.parentFile
+}
+
+tasks.register('diagnose', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'validation141.Diagnostic'
+    workingDir = projectDir.parentFile
+}
+
+tasks.register('schemaCheck', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'validation141.SchemaCheck'
+    workingDir = projectDir.parentFile
+}
+
+tasks.register('structuredSingleCheck', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'validation141.StructuredSingleCheck'
+    workingDir = projectDir.parentFile
+}
+tasks.withType(JavaExec).configureEach {
+    jvmArgs '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8',
+            '-Dsun.stdout.encoding=UTF-8', '-Dsun.stderr.encoding=UTF-8'
+}

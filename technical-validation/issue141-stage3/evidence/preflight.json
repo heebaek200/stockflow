@@ -1,0 +1,30 @@
+{
+  "stage": 3,
+  "status": "BLOCKED_BEFORE_PROVIDER_CALL",
+  "checkedOn": "2026-12-22",
+  "credentialInspection": "환경변수 및 로컬 .env의 지정 키 존재 여부만 확인. 값은 출력하거나 보존하지 않음.",
+  "geminiKeyConfiguredInCheckedLocations": false,
+  "modelConfiguredInCheckedLocations": false,
+  "keyUsagePermissionConfirmed": false,
+  "liveProjectFreeTierConfirmed": false,
+  "liveProjectRemainingQuotaConfirmed": false,
+  "realTransmissionDatasetApprovalConfirmed": false,
+  "existingDatasetScope": "LOCAL_MOCK_ONLY",
+  "historicalQuota": {
+    "source": "docs/deployment/issue-115-demo-ai-explanation.md",
+    "checkedOn": "2026-12-17",
+    "tier": "Free Tier",
+    "rpm": 15,
+    "inputTpm": 250000,
+    "rpd": 500,
+    "currentAuthorizationEvidence": false
+  },
+  "realProviderCalls": 0,
+  "paidApiCalls": 0,
+  "mockTestsExecutedThisAttempt": 0,
+  "translationQualityMeasured": false,
+  "tokenUsageMeasured": false,
+  "responseLatencyMeasured": false,
+  "businessDatabaseUsed": false,
+  "nextAction": "관리 담당자의 현재 요금 등급·모델·공유 사용량·키 사용 권한 및 실제 전송용 합성 자료 범위 확인 후 로컬 Spring AI 경계 검증부터 진행"
+}

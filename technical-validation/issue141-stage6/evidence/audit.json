@@ -1,0 +1,176 @@
+[
+  [
+    {
+      "outcome": "SUCCESS",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "TRANSPORT_FAILED",
+      "attempt": 1
+    },
+    {
+      "outcome": "TRANSPORT_FAILED",
+      "attempt": 2
+    }
+  ],
+  [
+    {
+      "outcome": "HTTP_429",
+      "attempt": 1
+    },
+    {
+      "outcome": "HTTP_429",
+      "attempt": 2
+    }
+  ],
+  [
+    {
+      "outcome": "HTTP_503",
+      "attempt": 1
+    },
+    {
+      "outcome": "HTTP_503",
+      "attempt": 2
+    }
+  ],
+  [
+    {
+      "outcome": "TRANSPORT_FAILED",
+      "attempt": 1
+    },
+    {
+      "outcome": "TRANSPORT_FAILED",
+      "attempt": 2
+    }
+  ],
+  [
+    {
+      "outcome": "HTTP_429",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "HTTP_400",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "HTTP_503",
+      "attempt": 1
+    },
+    {
+      "outcome": "SUCCESS",
+      "attempt": 2
+    }
+  ],
+  [
+    {
+      "outcome": "HTTP_503",
+      "attempt": 1
+    },
+    {
+      "outcome": "HTTP_503",
+      "attempt": 2
+    },
+    {
+      "outcome": "HTTP_503",
+      "attempt": 1
+    },
+    {
+      "outcome": "HTTP_503",
+      "attempt": 2
+    },
+    {
+      "outcome": "SUCCESS",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "INVALID_RESPONSE",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "INVALID_RESPONSE",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "INVALID_RESPONSE",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "INVALID_RESPONSE",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "INVALID_RESPONSE",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "INVALID_RESPONSE",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "INVALID_RESPONSE",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "INVALID_RESPONSE",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "INVALID_RESPONSE",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "INVALID_RESPONSE",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "INVALID_RESPONSE",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "SUCCESS",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "SUCCESS",
+      "attempt": 1
+    }
+  ],
+  [
+    {
+      "outcome": "HTTP_503",
+      "attempt": 1
+    }
+  ]
+]

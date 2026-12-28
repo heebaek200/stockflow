@@ -1,0 +1,210 @@
+﻿[
+    {
+        "hash":  "D7F36ADD4110AC4F7C081D85893945B6D6458F18BB5EE5F3F85487A87658A3CB",
+        "path":  "technical-validation\\issue141-stage1\\boundary.mjs"
+    },
+    {
+        "hash":  "D68937525CAB021973BA3C993EA83DE4F533B0A21C4C0E10F7C06C7CFC503AC6",
+        "path":  "technical-validation\\issue141-stage1\\canaries.mjs"
+    },
+    {
+        "hash":  "540CB25DF18BCE3D2D55963AD2BCC118CAE246BB98EB8CD1E2F483F8DD53BC5D",
+        "path":  "technical-validation\\issue141-stage1\\compose.yaml"
+    },
+    {
+        "hash":  "0C02A49A4677FA1229B8FE8161F37E6CABD1F6B7BAD4B6E46B3151F8FBD7F3D1",
+        "path":  "technical-validation\\issue141-stage1\\package.json"
+    },
+    {
+        "hash":  "2F28BCBF977E8F8044B048773016DB528B0E8DFE87EC99B34420032D3B73F116",
+        "path":  "technical-validation\\issue141-stage1\\run.ps1"
+    },
+    {
+        "hash":  "D7AD3825FFD0801EF739C945EF86FD09B04A0685D7C0FBF019E811BF1A7BA2BB",
+        "path":  "technical-validation\\issue141-stage1\\scope.json"
+    },
+    {
+        "hash":  "CB1B7737D8E97E1B0DAEB46352884BCB6067A4AC786628D302A4F1B54A83DEB3",
+        "path":  "technical-validation\\issue141-stage1\\verify.mjs"
+    },
+    {
+        "hash":  "82195FC036BA640D5794A463522CF44B6D68AE08F3D59CB182D1F9C21C9FB317",
+        "path":  "technical-validation\\issue141-stage1\\worker.mjs"
+    },
+    {
+        "hash":  "6363E2A8A5CE0199F393167ACB8CDD00889FD569EE22AB3E57B6B93FB0497D46",
+        "path":  "technical-validation\\issue141-stage1\\evidence\\artifact-hashes.json"
+    },
+    {
+        "hash":  "4CF0E9D7138C698C6FB95DC32799434015F04855F07996B33163BCD338250CA8",
+        "path":  "technical-validation\\issue141-stage1\\evidence\\audit.ndjson"
+    },
+    {
+        "hash":  "CE6C792D928B734539ED7E2E7C572D47642B4A4DAAFDBDEB13A68E8332724266",
+        "path":  "technical-validation\\issue141-stage1\\evidence\\environment.json"
+    },
+    {
+        "hash":  "6D5964A16658CC9DB544F1455780132F12AD03999E64A6856D8DF4479BE402A7",
+        "path":  "technical-validation\\issue141-stage1\\evidence\\log-scan.json"
+    },
+    {
+        "hash":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "path":  "technical-validation\\issue141-stage1\\evidence\\process-stderr.txt"
+    },
+    {
+        "hash":  "D92ABDE2D3A132892FF7619F4AD7E6EC65B74D0FF36B246E1EA552715DAEF993",
+        "path":  "technical-validation\\issue141-stage1\\evidence\\process-stdout.txt"
+    },
+    {
+        "hash":  "4BA8C1D6DB8F78611E03744FA50C2F0BFA5EF0F03C59FFCBFB26C6784DE7B43E",
+        "path":  "technical-validation\\issue141-stage1\\evidence\\results.json"
+    },
+    {
+        "hash":  "F1A919233E36B80F12137194D0D1780F491A66ACB95E18C75D2B35C3E1F77A0F",
+        "path":  "technical-validation\\issue141-stage1\\fixtures\\approved-manifest.json"
+    },
+    {
+        "hash":  "7062A8AB91ABEDC30447836D141D76B4396D2C47784E2AA3BA67B0F9E0890F53",
+        "path":  "technical-validation\\issue141-stage1\\fixtures\\dataset.json"
+    },
+    {
+        "hash":  "A3F14213EE531CAE83B097454F3B4F99B95E0EC79FD851A3BAFCD5217FA45078",
+        "path":  "technical-validation\\issue141-stage2\\.gitignore"
+    },
+    {
+        "hash":  "DE23E0C78A7C93A07FC38D02581904454E366834CB0B53E6CBC3F9701140D59F",
+        "path":  "technical-validation\\issue141-stage2\\index.html"
+    },
+    {
+        "hash":  "12584E3319D8D82C84EDD6BFD3DC534866A41620B6705C355C02E87B0A0BBCEA",
+        "path":  "technical-validation\\issue141-stage2\\mock-api.mjs"
+    },
+    {
+        "hash":  "CDE42A61A9B6EE57F90FB7438F856CB73C87BEB0B515BDC6B35C82E5C4DE9518",
+        "path":  "technical-validation\\issue141-stage2\\package-lock.json"
+    },
+    {
+        "hash":  "E498298800D2F41E72A423D7DB9743475082AA72D7075F44989B7C9322AC3603",
+        "path":  "technical-validation\\issue141-stage2\\package.json"
+    },
+    {
+        "hash":  "FFF7E88594B6243FA362FC05A70F6F70E43F994FE270D30BF45902C8025A67FC",
+        "path":  "technical-validation\\issue141-stage2\\resources.json"
+    },
+    {
+        "hash":  "E338A6E511E39C8123544A661C2C3C5CEE7EF3C5D09ABDEE9A066BF415C8D046",
+        "path":  "technical-validation\\issue141-stage2\\scope.json"
+    },
+    {
+        "hash":  "75F4BFE5BCF6553408A63D2995E910932CA08E97DAC9594CF7A5FBAA150B30F5",
+        "path":  "technical-validation\\issue141-stage2\\verify-browser.mjs"
+    },
+    {
+        "hash":  "75C0DBD32C66BC1B3A4BB60EB53ED2CC44F408E9573DEB3BF016369BEFFDBCA9",
+        "path":  "technical-validation\\issue141-stage2\\verify-core.mjs"
+    },
+    {
+        "hash":  "78AB282B0AFCCD53FEAFDC1FF8160C3219EB689BF815BBE2E5B12FB9B13B0419",
+        "path":  "technical-validation\\issue141-stage2\\vite.config.mjs"
+    },
+    {
+        "hash":  "A6E8A866B185352FF754EF512C3E6C2F8A6F026D3B08FA316AA8C2890E8E1650",
+        "path":  "technical-validation\\issue141-stage2\\backend\\build.gradle"
+    },
+    {
+        "hash":  "2295008CE61C8B02AA8E31E4183482BD6D9F9C0C107CD8B12E858197B52015A7",
+        "path":  "technical-validation\\issue141-stage2\\backend\\settings.gradle"
+    },
+    {
+        "hash":  "A85824E259A0231A51A84162E77AB8CA6D2C19E2A5735572B7F97592019EDD97",
+        "path":  "technical-validation\\issue141-stage2\\backend\\src\\stage2\\TemplateCompatibility.java"
+    },
+    {
+        "hash":  "9946A8BD98AE26BD36D5D7CEF147925BF1265131FEE6D6DB90BD8B1A56B5178E",
+        "path":  "technical-validation\\issue141-stage2\\evidence\\backend-process.txt"
+    },
+    {
+        "hash":  "572E406DEBF85C8BC0CF591365D3994C88C29EFE40BAA4C3E2556B50101EE69E",
+        "path":  "technical-validation\\issue141-stage2\\evidence\\backend-results.json"
+    },
+    {
+        "hash":  "46A52EB085110D78F808663A294031C752385512E22DAFA4E4217C51DB86123C",
+        "path":  "technical-validation\\issue141-stage2\\evidence\\browser-errors-process.txt"
+    },
+    {
+        "hash":  "B9164F7B475C4B08FE8FCE9FF36897DAF36C50FB6F19BE1CE6C661751C6446F6",
+        "path":  "technical-validation\\issue141-stage2\\evidence\\browser-errors-results.json"
+    },
+    {
+        "hash":  "773FFEF03ED057055C940AD39B0DB489BC7E9DD1823D5E65F58CC54F9E1728AA",
+        "path":  "technical-validation\\issue141-stage2\\evidence\\browser-process.txt"
+    },
+    {
+        "hash":  "5783C6080DE21C2E4067B2566D8760795FC7A9BA22964F13BD18112CE471FE07",
+        "path":  "technical-validation\\issue141-stage2\\evidence\\browser-results.json"
+    },
+    {
+        "hash":  "415FF0211992774E73E3CE4CCF8735C4B016512A28C0A20AA8110990D61550C6",
+        "path":  "technical-validation\\issue141-stage2\\evidence\\build-output.txt"
+    },
+    {
+        "hash":  "FB64EC92F9FBAC0636AECF3B59F56F537541FD95A7DC99EF8E2356319F43A211",
+        "path":  "technical-validation\\issue141-stage2\\evidence\\core-results.json"
+    },
+    {
+        "hash":  "390296017D5DFBBC8E9CA64BEF7D59E5150057F239FCFB913FD6FC99123AD416",
+        "path":  "technical-validation\\issue141-stage2\\evidence\\install-output.txt"
+    },
+    {
+        "hash":  "561FC97C67DED6E686846FE0370C7324EF4515712BA09190D0A0FA7865520B40",
+        "path":  "technical-validation\\issue141-stage2\\evidence\\preservation.json"
+    },
+    {
+        "hash":  "4D9C13601DFD6C463B9893CC69CA863AFC11F2184A265C521EBBB8AF7CC96F86",
+        "path":  "technical-validation\\issue141-stage2\\evidence\\representative-screen.png"
+    },
+    {
+        "hash":  "D26E7C41B0E8961A9FA0AD6767E1FF7EB513445DD82190F3AA546F9BEA8FEC22",
+        "path":  "technical-validation\\issue141-stage2\\evidence\\stage1-before.json"
+    },
+    {
+        "hash":  "76BB39E1207E35BA70EF5AE3AAE919925A51F076037136E0951EC587AC5880B0",
+        "path":  "technical-validation\\issue141-stage2\\evidence\\wire-fixtures.json"
+    },
+    {
+        "hash":  "1D015C66E9FD03C3B95CD0D7FA24623CE647CD103D9067C7E91B04F1D126E87C",
+        "path":  "technical-validation\\issue141-stage2\\src\\compatibleRequest.mjs"
+    },
+    {
+        "hash":  "EFA9BAD25A73B8F759B96EEE2F75386BEDE9D266D6E2DAC2FAC9DFF8AB75A7F3",
+        "path":  "technical-validation\\issue141-stage2\\src\\language.mjs"
+    },
+    {
+        "hash":  "90A84C3B4B2E156DF3617A45233663FCE3289F2C55BD6568983B9EB7C8578F4C",
+        "path":  "technical-validation\\issue141-stage2\\src\\main.jsx"
+    },
+    {
+        "hash":  "339B8268449ED42E15D151437BFD54D7A2ABCDE06E7A3077410610AE06F5E71E",
+        "path":  "technical-validation\\issue141-stage3\\call-plan.json"
+    },
+    {
+        "hash":  "C1BF4176884EBA64F64E04D7E3AFEFCD32AD3A70A7D665D57F1FD77FAF01EE15",
+        "path":  "technical-validation\\issue141-stage3\\reduced-scope.json"
+    },
+    {
+        "hash":  "0352DE0F446CC47E126653B304971649EED81D7E05BB9BB2749354D13FC3388C",
+        "path":  "technical-validation\\issue141-stage3\\verify-mock.mjs"
+    },
+    {
+        "hash":  "53DC1FD9B872F94644E2C99F0189C23DC7E18D03CEA9C31733133A756C275238",
+        "path":  "technical-validation\\issue141-stage3\\evidence\\mock-results.json"
+    },
+    {
+        "hash":  "F6044CE12839CF43F126BE2F8CA328249D16D6AC14F4F52D066244F45760E476",
+        "path":  "technical-validation\\issue141-stage3\\evidence\\preflight.json"
+    },
+    {
+        "hash":  "FD87E7FB11B4884388A425718055E087994462020DE12C8043B19CA8C742DF75",
+        "path":  "technical-validation\\issue141-stage3\\evidence\\prior-stage-hashes.json"
+    }
+]

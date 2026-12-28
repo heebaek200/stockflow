@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js'
 import { ApiError } from '../api/ApiError.js'
 import { confirmVerification, sendVerification } from '../api/authApi.js'
 
@@ -50,7 +51,7 @@ export function createEmailVerification() {
       const { email, verificationToken, proofExpiresAt } = state
       return run(async () => {
         if (!verificationToken || proofExpiresAt <= Date.now()) {
-          throw new ApiError(400, { code: 'EMAIL_VERIFICATION_INVALID', message: '이메일을 다시 확인해 주세요.' })
+          throw new ApiError(400, { code: 'EMAIL_VERIFICATION_INVALID', message: t("emailverification.pleaseVerifyYourEmailAgain"), messageKey: "emailverification.pleaseVerifyYourEmailAgain" })
         }
         await action({ email, verificationToken })
       }, true)

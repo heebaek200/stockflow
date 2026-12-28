@@ -1,0 +1,30 @@
+{
+  "status": "승인 전 제안이며 실행 설정이 아님",
+  "sourceLanguage": "ko",
+  "targetLanguages": ["en", "ja", "zh-CN"],
+  "datasetApprovalRequired": true,
+  "comparisonsPerLanguage": [
+    { "case": "단건 제목·본문 개별", "calls": 2 },
+    { "case": "단건 제목·본문 묶음", "calls": 1 },
+    { "case": "현재 댓글 페이지 합성 5건 개별", "calls": 5 },
+    { "case": "현재 댓글 페이지 합성 5건 묶음", "calls": 1 },
+    { "case": "목록에 표시되는 합성 제목 20건 개별", "calls": 20 },
+    { "case": "목록 합성 제목 20건 묶음", "calls": 1 }
+  ],
+  "baselineCallsPerLanguage": 30,
+  "baselineCallsAllLanguages": 90,
+  "additionalManualRetryBudget": 6,
+  "proposedHardMaximum": 96,
+  "initialPilotMaximum": 6,
+  "pilotIncludedInTotal": true,
+  "pilot": "언어별 제목·본문 개별 2회, 총 6회. 이후 호출은 결과·실제 잔여 한도 확인 및 승인 후 진행.",
+  "proposedRpm": 3,
+  "proposedMinimumIntervalSeconds": 20,
+  "concurrency": 1,
+  "automaticRetries": 0,
+  "projectQuotaReservation": "추천 AI를 포함한 실제 공유 사용량과 현재 RPM·TPM·RPD를 확인한 후 예약량 확정. 과거 한도만으로 진행하지 않음.",
+  "tokenBudget": "사전 토큰 예산 및 출력 토큰 상한을 모델·프로젝트 제한 확인 후 확정. usage 누락은 0으로 간주하지 않음.",
+  "stopConditions": ["429 또는 결제 요구", "출처 미승인", "민감정보 혼입", "로그 노출", "공유 한도 불명", "토큰 예산 초과", "초기 파일럿 평가 미완료"],
+  "mockOnlyBeforeRealCalls": ["실제 Spring AI의 로컬 HTTP 대역 호출과 전송 필드·로그 검사", "누락·중복·잘못된 필드 응답 검증", "부분 실패 항목만 재처리", "저장 결과 재사용 시 외부 호출 0회"],
+  "cost": "무료 사용 자격·무료 한도 내 실제 과금과 유료 전환 가정의 토큰 단가 환산을 분리. 현재는 어느 비용도 실측·확정하지 않음."
+}

@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { useId, useLayoutEffect, useRef } from 'react'
 import { Icon } from './Icon.jsx'
 import { ThemeToggle } from './ThemeToggle.jsx'
@@ -30,7 +31,7 @@ export function DetailDialog({ title, icon, busy = false, onClose, focusSelector
                 {icon}<span>{title}</span>
             </h2>
             <ThemeToggle />
-            <button className="header-icon" type="button" aria-label="닫기" disabled={busy} onClick={onClose}>
+            <button className="header-icon" type="button" aria-label={t("detaildialog.close")} disabled={busy} onClick={onClose}>
                 <Icon name="close" size={20} />
             </button>
         </div>

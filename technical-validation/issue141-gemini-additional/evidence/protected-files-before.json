@@ -1,0 +1,2114 @@
+﻿[
+    {
+        "path":  "build.gradle",
+        "sha256":  "745FEEA1BEDAD0667BEB30D8B67DDD524A215827520CC8CE7C5A7EF4667384B7"
+    },
+    {
+        "path":  "docs/api-design.md",
+        "sha256":  "5A4B8B7BE4ACDE113B93AF3C3DCD0EF1F112AB91684363F0C7651162176500C9"
+    },
+    {
+        "path":  "docs/business-rules.md",
+        "sha256":  "83C2D6946C85F636F2036323125ED7BB6EC0709FD04751824D1038358CDC6C58"
+    },
+    {
+        "path":  "docs/class-diagram.md",
+        "sha256":  "97B4B08A7DDF6BEBC646FBA9D6590D30FE8914338AC6AAC28AD3A41D4B471DA2"
+    },
+    {
+        "path":  "docs/convention.md",
+        "sha256":  "EF516381D1AD14B7037C4539EF8B0DA0F20AD120464D0C4BE8D94007C0580EFC"
+    },
+    {
+        "path":  "docs/database-design.md",
+        "sha256":  "A8697120B0AA3D8E9ED7CA57F5056FB681FCFDCF42E8C2039DC3953BE7E33BA1"
+    },
+    {
+        "path":  "docs/decision-log.md",
+        "sha256":  "A1C76F80E56BB03E5B79E5453711CB1118C5EFF16ED7FB7C666F7BACEF35B9FF"
+    },
+    {
+        "path":  "docs/deployment/aws-demo-operations.md",
+        "sha256":  "0C9B8926E3687CF4A75ECAD7B44F7D2B518F9154BBF9010DF5009141D7C102F1"
+    },
+    {
+        "path":  "docs/deployment/db-schema-operations.md",
+        "sha256":  "FD2EC3DE41D683AA8C8BDB6DA22179D42E4FDF16D3C3F80B1ABB384730EC13B9"
+    },
+    {
+        "path":  "docs/deployment/issue-114-demo-pg-testing.md",
+        "sha256":  "6DDA82867493945D7C0586905C4B1A07623865909094951D2EC106A206FD8F7C"
+    },
+    {
+        "path":  "docs/deployment/issue-115-demo-ai-explanation.md",
+        "sha256":  "2BD927ACA7C08D8A138984409A54621CB2C3A92F10CD12BF55A29E9C28EA217C"
+    },
+    {
+        "path":  "docs/deployment/issue-130-demo-db-access-setup.md",
+        "sha256":  "A3031055BE33C3FF194E63674F7DEA75F0E72954E81B0D8360657E728700A2AD"
+    },
+    {
+        "path":  "docs/deployment/issue-130-password-delivery.md",
+        "sha256":  "1E9D90E3C30AC7031AF3AF00257FFBE3F2E665536AAEEE26FF91D5E562642E61"
+    },
+    {
+        "path":  "docs/deployment/issue-130-ssh-key-registration.md",
+        "sha256":  "4DB9FEE5F7DAE634D9ECD0903329B1030DCAB8754A8F75C143CE1A8E272FBE85"
+    },
+    {
+        "path":  "docs/deployment/issue-83-aws-demo-first-deploy.md",
+        "sha256":  "8D72B76E9A589DDA65E5A750D61586D6947BBD5907F1C44C201CDEC3CF2F0107"
+    },
+    {
+        "path":  "docs/deployment/issue-84-aws-demo-cicd.md",
+        "sha256":  "641B92F78AE18031578C1E6A098566B232BB203E6DFB13E5D3D8BB79688797BD"
+    },
+    {
+        "path":  "docs/deployment/issue-85-aws-two-app-servers.md",
+        "sha256":  "C095A9686F904FF3920CA76A4BA15AE9B42BC41B4608A7D896379BEAF912D82D"
+    },
+    {
+        "path":  "docs/deployment/issue-86-alb-rolling-deployment.md",
+        "sha256":  "CE7F4549DF1A6FEF1CD83BCE8F5158CC951A633A6DE85172BE350F62823F7CC6"
+    },
+    {
+        "path":  "docs/deployment/issue-88-demo-seed.md",
+        "sha256":  "10E2ADD11929FE56FE837BE233CBC68B96BC48AD5DE9CB1EF2BA4D2576762C6D"
+    },
+    {
+        "path":  "docs/deployment/issue-89-demo-email-social-login.md",
+        "sha256":  "F04983FDB4A7451BBF6860518C4D5E6CFABE75A0CDEB4B8D626C076C737A19D0"
+    },
+    {
+        "path":  "docs/deployment/issue-89-duckdns-team-notice.md",
+        "sha256":  "C88D2EB503736485AD7574F2140F008DB34C096DD37A0467D52C0FF2C73909FD"
+    },
+    {
+        "path":  "docs/design/wireframes/billing.html",
+        "sha256":  "69DA3944D2AAE5F99B238ED67F301905C3D4B05198A05FDF518D1903346A30DA"
+    },
+    {
+        "path":  "docs/design/wireframes/dashboard.html",
+        "sha256":  "C49A8B7818B60FD649967295644F81B1307D9BA28BAC84E53C13081B79CBE68F"
+    },
+    {
+        "path":  "docs/design/wireframes/errors.html",
+        "sha256":  "1D970DAC9C6BE9BDA8F18BCB98A25D0C02506B5C77D65BB4B94CDF9A2857F3FD"
+    },
+    {
+        "path":  "docs/design/wireframes/handover-board-detail.html",
+        "sha256":  "B3D8D3B995B6A61043AF92EFE264ED0AE0ACF272D526E4A978796876E2895580"
+    },
+    {
+        "path":  "docs/design/wireframes/handover-board-form.html",
+        "sha256":  "7C66CDC475FC2153A0E82A9AC98EF4C9512FF24D284CE356FC6D6BA8E1BA9C42"
+    },
+    {
+        "path":  "docs/design/wireframes/handover-board.html",
+        "sha256":  "15D88252A98062DDDDC42F85D78E6CEAB7C5607968688C0C3F0ADC4A5C7C5923"
+    },
+    {
+        "path":  "docs/design/wireframes/handover-board.js",
+        "sha256":  "825FF0786BD43C43A6DD35C4E9D597A0E5DE1157A540B377EE24C97595390626"
+    },
+    {
+        "path":  "docs/design/wireframes/issues.html",
+        "sha256":  "B5764E8F2F85A10C5878413C383346E2942B379A782FE53969E466E3FF19F04A"
+    },
+    {
+        "path":  "docs/design/wireframes/items.html",
+        "sha256":  "732D173687BF7D5F08393211499375311E8633154137D905C492CEB19FAB6A4A"
+    },
+    {
+        "path":  "docs/design/wireframes/login.html",
+        "sha256":  "A7777B36B6340A4CA4DAD7B2DC2C3A594364CD66BDB8DF0DA1D353EFF602DA37"
+    },
+    {
+        "path":  "docs/design/wireframes/notifications.html",
+        "sha256":  "AEEE1C96F8F7F10370D02D4B33EBB2B6EADFA778FB916AF689045F5199FA4954"
+    },
+    {
+        "path":  "docs/design/wireframes/onboarding.html",
+        "sha256":  "899B945106E98B184BD7D9911FE23D5B08A986E83E16A255A0218DA55B455A13"
+    },
+    {
+        "path":  "docs/design/wireframes/orders.html",
+        "sha256":  "A1BA7B98A7579B15CA6AA93313837637900EA9C264BC0E9C31797870AE6B42F5"
+    },
+    {
+        "path":  "docs/design/wireframes/owner-board-detail.html",
+        "sha256":  "E7478E33F84C61019C68A2F9043AD282A28CCB1122ADC5B8587C1AF301DD64FD"
+    },
+    {
+        "path":  "docs/design/wireframes/owner-board-form.html",
+        "sha256":  "152BA5333E1A0DB6A23DAA347FEC301CD238AB60A873CB18EB6FF942D66A8896"
+    },
+    {
+        "path":  "docs/design/wireframes/owner-board.html",
+        "sha256":  "620FEF76A0E34F5D226B275201A1CC83B626BC65062C5A41CA0FB84A478C8144"
+    },
+    {
+        "path":  "docs/design/wireframes/receipts.html",
+        "sha256":  "613C847A1C3AE189A0230CDE8C8C4FE1663A6432BE4DF18FB4F6F90A53BDA492"
+    },
+    {
+        "path":  "docs/design/wireframes/recommendation-history.html",
+        "sha256":  "BB74F06C0D3981D43A9B109EA022EE037C3270614F23979500C323DE4A0E6DFE"
+    },
+    {
+        "path":  "docs/design/wireframes/recommendations.html",
+        "sha256":  "866CC20BF0B7CD28E89C48BD6D98AF320E1341547CD833A10AA0E51877E0FED9"
+    },
+    {
+        "path":  "docs/design/wireframes/sales.html",
+        "sha256":  "4A29255D2C5FC14FB93F5A35F38820EA66B2A8B0C1216EE031F875F114D91E05"
+    },
+    {
+        "path":  "docs/design/wireframes/settings.html",
+        "sha256":  "5A5297AB305725DF9806437FCCA029AD0A71472CAD25011F4D412E4B475AF42D"
+    },
+    {
+        "path":  "docs/design/wireframes/signup.html",
+        "sha256":  "08A4B62BCD76AB9106643E62087908DE0C5E53A344F9BD56DE4BC7363855BC28"
+    },
+    {
+        "path":  "docs/design/wireframes/staff-password.html",
+        "sha256":  "866DD6EAAD895F2BFB21B5423F0BF5390F1D02D96BDE8C422E0EB8B754580FBE"
+    },
+    {
+        "path":  "docs/design/wireframes/staff.html",
+        "sha256":  "6AAB0356A0B7960D870816881B116CE6E846E548B084EB26A573A22DB0472C53"
+    },
+    {
+        "path":  "docs/design/wireframes/stocktakes.html",
+        "sha256":  "A903B2D086B69F7448810C257698FD750E0B6F8365CDD8107622378E1E35134E"
+    },
+    {
+        "path":  "docs/design/wireframes/stores.html",
+        "sha256":  "34EB84EA13DC73B5CB1E5171DC39F1D15947D2CDF11654E09529904314DBE8CD"
+    },
+    {
+        "path":  "docs/design/wireframes/suppliers.html",
+        "sha256":  "402D69B8ADECD290FA96E18903EA379138A1D1426A320CBD3C62EB6E6EAA86E3"
+    },
+    {
+        "path":  "docs/design/wireframes/wireframe.css",
+        "sha256":  "55EA64AA27D2E39F7E27811B9E66DACC1996106C930C4E200A01AE338D0DC5EB"
+    },
+    {
+        "path":  "docs/design/wireframes/work.html",
+        "sha256":  "B0F3C0EAF6DE30493E52122EF5B37CCB63AB745A296601CD28A58AC926A494A7"
+    },
+    {
+        "path":  "docs/index.md",
+        "sha256":  "0511BF8293532B6A1247F5E4E3EAC41710B9514A366DCEF3396040C1FA4695D0"
+    },
+    {
+        "path":  "docs/qa/README.md",
+        "sha256":  "D1B7A1ED16F77E4EE1FE9B0BC5D8FB9EA11E38AE8529458F2BF3A6D0FD2361A0"
+    },
+    {
+        "path":  "docs/qa/account.md",
+        "sha256":  "ED303E0241498B0563FE47DF2758CEC7D4ACDB2EE428AAE2D3B357F1C49D1B01"
+    },
+    {
+        "path":  "docs/qa/analytics.md",
+        "sha256":  "B9A84C3F7F67FDB721DC5DC83EA7905C8105D04BD47C97C64B25616105479E99"
+    },
+    {
+        "path":  "docs/qa/backend-integration-tests.md",
+        "sha256":  "D1CBE93A2B741E8D0FBCB4B5B4226C140B180E209701379C606FF71D2EBB757D"
+    },
+    {
+        "path":  "docs/qa/billing.md",
+        "sha256":  "0485F6E95EBDAF596CCA08530BE68CA540EA68F76D299083983974AAD63D1E5A"
+    },
+    {
+        "path":  "docs/qa/board-performance.md",
+        "sha256":  "E9C39182774C3248E9C90743849C9010B93178822DE07E5398107894572BCEF9"
+    },
+    {
+        "path":  "docs/qa/evidence/frontend/issue-140/billing-1440.png",
+        "sha256":  "0DA74336B061DA1D7FA2932676314A3456FB8E0E8430495CA9166E9821065A21"
+    },
+    {
+        "path":  "docs/qa/evidence/frontend/issue-140/billing-390.png",
+        "sha256":  "9482F099C067D200BA394CC8646C963099EBBE2AB329CCA9F7DAA17BBC874062"
+    },
+    {
+        "path":  "docs/qa/evidence/frontend/issue-140/board-1440.png",
+        "sha256":  "DD25C155459B72FD9CC6CF70235244BACE31AB6C6F705E23749B71DB676E9BCF"
+    },
+    {
+        "path":  "docs/qa/evidence/frontend/issue-140/board-390.png",
+        "sha256":  "6F983D0FE6A35DB2B2CB53A494ADC5283C929C2464D77A812604DCFF5B46374D"
+    },
+    {
+        "path":  "docs/qa/evidence/frontend/issue-140/dashboard-1440.png",
+        "sha256":  "D4655914758EE0EB899205BA927855E5C2C18CD7657402DB13D094B8977D223B"
+    },
+    {
+        "path":  "docs/qa/evidence/frontend/issue-140/dashboard-390.png",
+        "sha256":  "26A9325D170120BBB1065E71177E180ACC64853AC2EBAF07009F1CC3062D750D"
+    },
+    {
+        "path":  "docs/qa/evidence/frontend/issue-140/items-1440.png",
+        "sha256":  "CF1572D0E7F2FD3D4647E75ACE400690BD738BF47A7B058CD9092066A82A9A9C"
+    },
+    {
+        "path":  "docs/qa/evidence/frontend/issue-140/items-390.png",
+        "sha256":  "144841845BE329D2AC08870552BBBE0C6418306CF135BA490E8883BA82C01F13"
+    },
+    {
+        "path":  "docs/qa/evidence/frontend/issue-140/orders-1440.png",
+        "sha256":  "25AB27463FB07A6B1208A59B99CF5EBC2C2680A91E503AA088166B61993C578A"
+    },
+    {
+        "path":  "docs/qa/evidence/frontend/issue-140/orders-390.png",
+        "sha256":  "C5C40A994221E56770C61EF0A22347E67362BDB3DBA0F8501026D28F81DBB0B1"
+    },
+    {
+        "path":  "docs/qa/evidence/frontend/issue-140/sales-1440.png",
+        "sha256":  "05A928C1F51FDE5E97777BD265D6C14D6FA1560D657BB7AC411C3B2F844E8927"
+    },
+    {
+        "path":  "docs/qa/evidence/frontend/issue-140/sales-390.png",
+        "sha256":  "E619C0F14B52DAE0F1D26A83D1DD4A5478C422D0540168B0241EACD4B370B0B1"
+    },
+    {
+        "path":  "docs/qa/infrastructure.md",
+        "sha256":  "35E70B24261910DBDDAADE2C6F8D6AEA95C85EC2D5AEE4989E65A6F9F775753D"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-114/step-01-portone-schema-state.png",
+        "sha256":  "475A0B502B55A0C801F07B3314F287AE060B37D69B7B77A44E8E07CBD1F1AF85"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-114/step-03-rds-snapshot-available.png",
+        "sha256":  "4E35B440A89BA02BF0FD678F2108CBD587E380C30A7CC4512E3FB86E30D07542"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-114/step-13-portone-contract-verified.png",
+        "sha256":  "BF2020CA70D443A6EC0AD25D8DCC84344690B0DD0B3F3E266D48AF321FD1C7A6"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-114/step-17-kakaopay-checkout-error.png",
+        "sha256":  "F21081743DDF81A11066A44111DF313F6A7F82646183C6D1A0E56A926D95E9A9"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-114/step-17-kakaopay-failed-no-entitlement.png",
+        "sha256":  "C1AB0C937B688EB5F29335C3855615B6DB03BAF3E3C2DCC9056454C47879F4AD"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-114/step-17-kakaopay-qr-ready.png",
+        "sha256":  "CC1210433363AF307EADF6C9EEC6BFA0D9F10693C89DF6A39B7E2E3D80F0BB5B"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-114/step-18-kakaopay-approved-entitlement.png",
+        "sha256":  "B01C364CB665D134F2E4997469A29A2C670A3F8A8A15700A6B1BAA1ABE3EF523"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-114/step-19-kakaopay-refund-entitlement.png",
+        "sha256":  "D6820144C8A716E01C4D6DE2E7C0268E2F1EA47FE7CE585124FEF81970B61256"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-114/step-21-tosspay-approved-entitlement.png",
+        "sha256":  "4C0BFB072D0FE2C209410DEFA858EA268B37A2B6847AFBB7B0022C9450C78406"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-114/step-22-tosspay-refund-entitlement.png",
+        "sha256":  "51B12679ADEB9AA5F1038C27BA3908CE8B5B84EE43EF5CD9D763015F2C1E5703"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/06-private-ecr.png",
+        "sha256":  "8D206B649FEBD22C7AFFEB3AF50689E288075736A3114A01DF627E9772F1140E"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/09-build.png",
+        "sha256":  "EBBAB4771A763E74C633B3DF88180368F8A52CD34A19AC10B0D3EB6CD40B1091"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/14-rds-tls.png",
+        "sha256":  "3F9B6223F1BA7A041CE21550F1199529B8A03E57E25098BCBA66FA3472E39056"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/15-rds-schema.png",
+        "sha256":  "C5D1939F01D8BBD00FD833239E3D736C7C90C6E487275C1E51698DD471659882"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/16-jar-contents.png",
+        "sha256":  "8380AA58D540E22A03B31FC43DAB5690AE07841450434E4919A3465662DB98A0"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/19-rds-snapshot.png",
+        "sha256":  "CE46A872AF3CF08A5774523FE729E86F4713D2651C9BC33C24D051E67C88FD4B"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/20-portone-expand-verify.png",
+        "sha256":  "694BAC1792ADE23A8D7B9CA4ACCD671C97FDE0D8439BBAF5EA16158655A6A195"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/21-redis.png",
+        "sha256":  "9B6DCB28AADA4988942AA5F5979B9CB388F357A4698E96A062DF0796F9532E5B"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/23-rds-app-user.png",
+        "sha256":  "2712C1A73CC0D881F262300059A1CE4B5A23DE27860B8D39D7E529DB1D39E69F"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/25-ecr-push.png",
+        "sha256":  "965F3CE05C7AEC7BD7D60617A4DBDE6C5F4CA1CE6EE37FFB191AE4CB493E9E49"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/26-backend-start.png",
+        "sha256":  "6FE621339610F47FC025013F7F539F2068CEB6B5AE699977CDAE2C6DA5C82E87"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/27-backend-runtime.png",
+        "sha256":  "6F6EB3344E72068F368EA5EA77A03B7D41FEE747E933231459D8D8E401BC0336"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/28-frontend-upload.png",
+        "sha256":  "5B7A5728AC2E369D5E1196F8BB35C7FCAA14B225BC7E04BE5684DCCD5F143B0C"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/29-nginx-routing.png",
+        "sha256":  "FEBED9C5E81B0C3D29110CED663A7F11256D27C5D03289608AED490F83D8D5EC"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/30-acme-webroot.png",
+        "sha256":  "6DCED1667CE291BBF7BFB074AA76C6C7B2651343506EC3A2281CF0BD94D93F5F"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/31-ip-certificate.png",
+        "sha256":  "55868A318C6EDD5BD98F1A1F5C5477CD8B624AE6BD85915640D985CA96CABEE9"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/32-https.png",
+        "sha256":  "82E8047AC54D2786853608E4F7C4495D30B3394844245FEE6BFB01AF93BCFC90"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/32-login-ui.png",
+        "sha256":  "4C75C73B42074469E45C1D4E55E780C8C99C5AD4B6EC2C1E4DE35E99F1AC0781"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/33-cert-renewal.png",
+        "sha256":  "32E97D6A724158A2CE91C4D55FD983642DEB91C7E1BAEBDBA723178D764F3AFC"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/34-external-ports.png",
+        "sha256":  "13AD7CAF3C84318DC1F499F25CEAD928F057E7150E3CF443A81D0482B389A74D"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/35-rds-ingress.png",
+        "sha256":  "927E914F615BA5F8043C6888C324E4654FFE7D5DADEFE759FCD91AB4CBB01AEF"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-83/evidence/35-rds-private.png",
+        "sha256":  "DAD7ADAB67D8C75DEEE27D26D8A5E5BA4C46C8BCAC3E8C4102E6F22B00558D1E"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-84/step-01-foundation-ci-main.png",
+        "sha256":  "E6E1814D763FE3C1EE391154EF9F62672D7087A5D4727E3822D07E870D954EE6"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-84/step-02-existing-backend-image.png",
+        "sha256":  "7825EEAC29935C021ECDB798EFEEE6FE6BD2635E1538853B045032A8AEC8B6B9"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-84/step-03-ssm-managed-node.png",
+        "sha256":  "E34B93880C33A743205ACFDE2BEB92EE78841538B4047D33DFA5219F8328F963"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-84/step-03b-iam-console-unavailable.png",
+        "sha256":  "8301713B108B0ACFC5BB1198AB2AE564A220E897302C7E0CDF73C132A500DC70"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-84/step-03e-ssm-role-policies.png",
+        "sha256":  "E6E43C65B461845FFDC32A94CDD76721FF5CFBB397000B77A0B7247A881B7286"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-84/step-03f-ssm-node-online.png",
+        "sha256":  "354411AADE57AB12848E51CDEC980DB7679F5AACE9224C386FB65D8877E82C0F"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-84/step-04-ssm-run-command.png",
+        "sha256":  "A496CC9EE40457A1286BD8C2EAA9880A506009490BB8BB397B562CE910A7B4D7"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-84/step-04a-ssm-run-command-output.png",
+        "sha256":  "0CD379CA3446D2CF03ECF83566B1F7CA585E4DA7AE212E6D068F8D5822E38E33"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-84/step-09-github-actions-secrets.png",
+        "sha256":  "91E57C468CB309066E32BA0D5A7FB07776EA3E7DC949EE572F4F286A44B9C6FC"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-84/step-12-demo-https-baseline.png",
+        "sha256":  "5EE2F7625E7E6579B78934C4864078F3A9727C16CB604F01EED3136CB91F0FB9"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-84/step-13-rds-snapshot-before-v004.png",
+        "sha256":  "5E5BC8FB58543448BB9C12C33029055977BEF9C52ACA24E7DA14FE2F3D81F7C9"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-84/step-14-v004-applied.png",
+        "sha256":  "9822D461CC7276A34A8AE4A27848091EFDC2E269CCA98E23341698AAB84AB0D6"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-84/step-15-test-rollback-summary.png",
+        "sha256":  "50A9B1D80BA86F102E064D4364183843B8E04916079561E506F9E32115693122"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-89/step-05a-smtp-mail-received.png",
+        "sha256":  "0E6FF195292CC0E9594D7D1592034DB2374F57C4B1B3DCDB9A14FBF2ECF2EC38"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-89/step-06-owner-login.png",
+        "sha256":  "B0A199B3F6DA1E3FDB411D4AD864D8AE0257CDF38327C96896406770EBCA91BB"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-89/step-15-google-callback-saved.png",
+        "sha256":  "0374D340CE409A8C6DCE3AEACB2CB7CC1AD0B45ADA001A9E8E7817F3591D6A5F"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-89/step-16-duckdns-a-record.png",
+        "sha256":  "019FF90EA83517E721AEEE3A89C70F5EB237265BA9D0046AC943068AC286A433"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-89/step-22a-google-login-completed.png",
+        "sha256":  "9C179282C526206AD4735DBA54FC9B148C6529975E12EED96AA98F25AD86AA7B"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-89/step-22b-naver-login-completed.png",
+        "sha256":  "6820967D1CFD06166CFF3F9D9FC5903E8F037759735742CD8538974D221F2065"
+    },
+    {
+        "path":  "docs/qa/infrastructure/issue-89/step-26-duckdns-email-signup-completed.png",
+        "sha256":  "87E03F15E481013CED58159DDD218D7259DF1A0675A1F45BFA557FD344BB540A"
+    },
+    {
+        "path":  "docs/qa/inventory.md",
+        "sha256":  "D0B4F88DC7FAFCF1ABE7C95DF5A88EA0727D7B5D2DE62BEEB4C39B44516E1AA9"
+    },
+    {
+        "path":  "docs/qa/notification.md",
+        "sha256":  "6602C1F7EBDD45B4DB1D31696CFD5D602AF19075A6373147A51538FC13E2431C"
+    },
+    {
+        "path":  "docs/qa/purchase.md",
+        "sha256":  "E9664BC00C2F273AD3110C4C8CDD2C59F4A9424520E814EC162B2A15790DBE99"
+    },
+    {
+        "path":  "docs/qa/recommendation.md",
+        "sha256":  "4E025CD595A22F0EDCA6355264CE9C641BB977B31DF3CC9F672BD774016308C2"
+    },
+    {
+        "path":  "docs/qa/store.md",
+        "sha256":  "76DFEDBDE134D546C960C3C53BE70E5852AD0739EF7A956D36C88EB410169D5F"
+    },
+    {
+        "path":  "docs/requirements.md",
+        "sha256":  "DD2A59993490B3E8C8B3D21C679DF2F802DE8AB35988F42C2AC5F6CB8517EBE6"
+    },
+    {
+        "path":  "docs/screen-design.md",
+        "sha256":  "95CA52E2B6ED3310F175155915A3E162E8E897F86A1BB21924A20C448132585B"
+    },
+    {
+        "path":  "docs/technical-validation/backend-ci-db-connection-pool.md",
+        "sha256":  "FAC18437E95AD91EF193D7C953B5A75A09CE2FD4EB7851C12CE56FDC19CB1684"
+    },
+    {
+        "path":  "docs/technical-validation/demo-area-demand-data.md",
+        "sha256":  "DE82789251ACDF39ACD26C3ACEAF892DF1CA11CFCE52C685393CCC76341252DE"
+    },
+    {
+        "path":  "docs/technical-validation/payment-sandbox.md",
+        "sha256":  "6B57385CDED661A0F0849F368A633E3499B416BD2A8878B73B645D2EC4EE1968"
+    },
+    {
+        "path":  "docs/technical-validation/redis-jwt.md",
+        "sha256":  "828891CC419092A88A1FDCDF4A54F6F727F14DA9AB9F3EA8A4A709A1FCE35CC9"
+    },
+    {
+        "path":  "docs/technical-validation/reorder-formula.md",
+        "sha256":  "3ED26FC4B0FE63500DC9D59BC6A0669598FE8B03D79D0D9DB7EC2376CF8094B6"
+    },
+    {
+        "path":  "docs/technical-validation/spring-ai-recommendation.md",
+        "sha256":  "88CDE737045D52E0D10ED7647295C52186392CD1C2EFEA084FDAA283FD66EDC2"
+    },
+    {
+        "path":  "docs/technical-validation/threejs-store-selection.md",
+        "sha256":  "5F5ADBB752BEBD6FDC7A5221F3CA0EA84A1E230AB79B740F26BEEF85D0B862C9"
+    },
+    {
+        "path":  "docs/troubleshooting/README.md",
+        "sha256":  "4CF8F05FDC99BF507E4AAD6E47EDCB37EF9C6B81D3D2F5325E123B121AD0BD50"
+    },
+    {
+        "path":  "docs/troubleshooting/evidence/after-comparison.md",
+        "sha256":  "35EC2DE2B67A9DF148A12EA6EF46CC6C31F8E2E195A8C48AA554BD9CB04E1DC9"
+    },
+    {
+        "path":  "docs/troubleshooting/evidence/after-plans.csv",
+        "sha256":  "C0DA02EF37D73C42E811779936C0AD009483FA6B218E655B134E03C2CF135A82"
+    },
+    {
+        "path":  "docs/troubleshooting/evidence/before-comparison.md",
+        "sha256":  "0D2BC997416F382FC56DD6AF538A0FCE1FA1A22CFCDC897EC6D2D1B915A1F70F"
+    },
+    {
+        "path":  "docs/troubleshooting/evidence/before-plans.csv",
+        "sha256":  "7A495073D601D1ADD6CBCAA68F054E239DAD4AD69E74CCE7165F29DEC98F7AB5"
+    },
+    {
+        "path":  "docs/troubleshooting/evidence/calls.csv",
+        "sha256":  "DC5B296B2836B4431AE7582B0F9C91B323CDCD142F39E0E1AB0175F63D6CD481"
+    },
+    {
+        "path":  "docs/troubleshooting/evidence/environment.json",
+        "sha256":  "91C8FDDD09E8D362DC937F0F1ED770BDC9F0B8FDC3FECA294513495C47A3C406"
+    },
+    {
+        "path":  "docs/troubleshooting/evidence/queries.json",
+        "sha256":  "389A71B9FBEF151E075E78D7D27E6DC4FA79D9C72A53F2A5385027DE0D89868A"
+    },
+    {
+        "path":  "docs/troubleshooting/evidence/samples.csv",
+        "sha256":  "FC7999FC09BC12FB9F6AAE62F4B10FAB1D2F39ED4AD2D7A726E13D02E61A6B3E"
+    },
+    {
+        "path":  "docs/troubleshooting/evidence/utc.json",
+        "sha256":  "CDEDBD4DAF712FB7EF59720AFF28DE847DFC1BAAFB6E7C330ADC47A351CE90CB"
+    },
+    {
+        "path":  "docs/troubleshooting/evidence/variability.csv",
+        "sha256":  "98B79198CFB1122AE92109B82310886400A9D1E3CC01C4F6D5FD69E78F606193"
+    },
+    {
+        "path":  "docs/troubleshooting/issue175-regression.md",
+        "sha256":  "C328DEE0B502E470CC4605BBB961E00008AA2151663C1E119E68578E36239BCE"
+    },
+    {
+        "path":  "docs/troubleshooting/issue175-result.md",
+        "sha256":  "D64072F4F67920F4DD5CA67DFE4C344CB738FFE1D4307FD5B2A3592B7F2D5CE4"
+    },
+    {
+        "path":  "docs/troubleshooting/issue175-utc.md",
+        "sha256":  "9806429112B2149CDEC5F7DD7E0D65B063F3762B8392EFEC959232AEBA6D9CD1"
+    },
+    {
+        "path":  "docs/troubleshooting/reproduce.md",
+        "sha256":  "F2CCEA4CC32C3B4606199D98C1646C2B715C96E60C15F605C5A09FCD61105C6B"
+    },
+    {
+        "path":  "settings.gradle",
+        "sha256":  "6F3FF4D119902EECADAD274E007A40B740B98E0E420E13AF921276E34886ED0C"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/StockflowApplication.java",
+        "sha256":  "C6BF2E662E0420AACCB1C4812B204DC6428B3AD8637583A9A7CE44B43E0903EE"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/config/AuthSettings.java",
+        "sha256":  "33A1D5583DF8A46B6DA5F06AB754A49943BDA4A9A8721C19322F491925D47E38"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/config/CommonSchema.java",
+        "sha256":  "821363429720FD0DFDB8544B88FA1733E243AF1FF586841BEC91DFE46758862D"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/config/DemoReadinessController.java",
+        "sha256":  "8CC6D466C5CD4925A88A32493BDC1BF7A55CC1F4CEC8BDE4BC9062F58106AB35"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/config/FoundationConfiguration.java",
+        "sha256":  "66270BEE62BF0F5B8E16C55DF19F089C9D4B368FA8031D06130390A2F934C80E"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/config/PortOneSchema.java",
+        "sha256":  "0EF36AABA67B369E8663DFAF323F285F31533B5ED4E9D32D9D9B7BF1FF5CDD7A"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/config/SchedulingConfiguration.java",
+        "sha256":  "49AB1F34CE543506A4F08B2EB579792625D5E0BBB0114BA3EC4DBA9A27C0422A"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/config/SecurityConfiguration.java",
+        "sha256":  "27C7135DC1F1CBE30CD8DBAB4B5F6EAC7C9C75E4E49F52D74F37CF187A40F215"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/config/SocialClientSettings.java",
+        "sha256":  "3B7C4142407A93D13CB9A96167BA41319310B2F6F710A636CB1AED620BAF65B6"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/config/TraceIdFilter.java",
+        "sha256":  "F6640F738BB2D167AF3AE5CA8B48ABC52A632A1735DCD0146EA4889E684CFAB4"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/error/ApiExceptionHandler.java",
+        "sha256":  "9A05C141AC6307246DC8BF86393AF39DED0F41926F4B29657382162210BB1023"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/error/ApiResponse.java",
+        "sha256":  "1792DF6F0173E69DF7A435A29DC596478B44936ECCDCDF2B771F7C74DD41530C"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/error/BusinessException.java",
+        "sha256":  "11D7D636FEF6EE7B837D5BAFF6F944E359D2DF788388D573C19CE1D7ED39D888"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/error/ErrorCode.java",
+        "sha256":  "0E656E83D41776D423766EA830108DBA40A1A6477CBD84D2474850E7A313E830"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/error/FieldErrorCode.java",
+        "sha256":  "4B58960251240CCC46FF29E552217EFB1AECF8E3CF144C3FA1C3053C63ACF6EE"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/error/InvalidFieldException.java",
+        "sha256":  "B4A078E8A48C06F30E35ED0A451055BA411272A92A5C7801E72F525CA1E5922E"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/pagination/PaginationRequest.java",
+        "sha256":  "DB3DE54D025DFA7A98767BF7E1C2ADAFEB74CAF094988597444A6AB21E553E97"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/validation/JsonInput.java",
+        "sha256":  "FAF3BB723763F6A366BDB3DB390DE9CA97F44835F916116FC166A509231622D1"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/_core/validation/RequestParameter.java",
+        "sha256":  "ED5C701137E354698C476E9E0BF3B41A83D6E11B5BA83E71198F5B9D4F2BDE08"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/controller/AuthApiController.java",
+        "sha256":  "06B9CA3F1AD3B092DEF2EEC5B7660EA986AC893CB2FFF88B98EB44E944A882F9"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/controller/SocialAuthApiController.java",
+        "sha256":  "D926E164F59D6E0AF753E9A6495CA8EAC866A7FA5FD316E116A19F3F75E0D7FC"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/controller/StaffApiController.java",
+        "sha256":  "5FC34B2759976D80B8E00D6492BD41D98214968831F9691D927FC8BE86E97718"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/dto/CurrentAccount.java",
+        "sha256":  "E1D92F9B6D4058EF64281141AEE44F5087037C2AF62C91C03C8CA0B58697038F"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/dto/StaffRequests.java",
+        "sha256":  "3BFCF0FCC9EE6DBFB6130906376053204289EF712FCC878EEFBB6DB6D8574381"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/dto/TokenResponse.java",
+        "sha256":  "EC6FEC8113924FD4033A23D9ED29CFF892BFC8C011DAE8EC0E1B164FB4B326F7"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/entity/Owner.java",
+        "sha256":  "577940455ED2A073DB6D3F2C0251415B469CCE67D8876C68CE5CFE14B2C5CE05"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/entity/OwnerSocialIdentity.java",
+        "sha256":  "8D2A2C48D93FC9D7E9DACCC03A4C8863FB866ECA4D58A67676760D213736C5B9"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/entity/Staff.java",
+        "sha256":  "328E665C17A1C82A058F3AB607B5A0997D30C2624018C555A2B7C0A65B43D24A"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/entity/StaffAssignment.java",
+        "sha256":  "084021479BFD96D9B04B5F7810C42D1094D63EB1F2C2A30C05298778D5CA58BE"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/entity/StaffAssignmentEvent.java",
+        "sha256":  "44134852B11C0D9A67040DCF19297741769155461F36C22E4E5CE07A8B5DC71B"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/enums/ActorType.java",
+        "sha256":  "084A02907EA2916761B314F61BFE0A86E6284A7C78A9FD5F9B15BADC37A7474D"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/enums/SignupMethod.java",
+        "sha256":  "3CD0E0B9502CA9F7E6F7BA5A6C65EC78A213FAE3C375C714F329F1B91DFBCCF9"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/enums/SocialProvider.java",
+        "sha256":  "5863338F75EE31E99BE59C71B083ACDBA00C605C960E587462F74B3EF2E27FAB"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/repository/OwnerRepository.java",
+        "sha256":  "8FAC708E5D8451AF8CC20434D535319E7209954545FF376CDE538B6869FCA029"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/repository/OwnerSocialIdentityRepository.java",
+        "sha256":  "F54463C3C53ADD931B0B533C4D950EFCA8F4FC46B8C9686824177BF64F6CF213"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/repository/StaffAssignmentEventRepository.java",
+        "sha256":  "C128AD4716D666796F9EB6466C35F5D390CE5F9C70B35F4FC9D06FA78A52A754"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/repository/StaffAssignmentRepository.java",
+        "sha256":  "A33101E67CA62B78EEDDA49FCACE9CB5D0EAAD5F5FFC3FD97AC8AF93685B0F77"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/repository/StaffRepository.java",
+        "sha256":  "8ACF8D3D0F9234B1BEA445D236319B04AEA981508A01DFFFCD187426946DEAE6"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/security/AccessTokens.java",
+        "sha256":  "ADEAC06A73113FFEE49CF424BABF0212DACF5F74AB1C14D0424A65FD48DAAE58"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/security/AccountPrincipal.java",
+        "sha256":  "798526CBB8F372BDC92B9E155C5555AEDD357AC7462C222CD9AB0296A169CE7B"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/security/AccountRole.java",
+        "sha256":  "2ADD5E9423020F7CB6D90C15E3E660D7A90DFAD1BB56CF414ADD598537C0BA13"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/security/LoginSessions.java",
+        "sha256":  "626798D83680A3215FD75FDD809EDEFB016C3E16C3D9580AC46A1213A37DA690"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/security/RefreshCookies.java",
+        "sha256":  "D0F911991F9E5CE23B1C66BB1AE17381E79671ED89906D5A3F2DE544ADB505D8"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/security/StaffAuthentication.java",
+        "sha256":  "98A6000CE0A29C72FB2B93908B33BAC7B630E08B33F2FAB0DC53841724954F3F"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/security/social/SocialAuthorizationRequests.java",
+        "sha256":  "DF2CA612C5F95A02031447B51DEAEC6E24B3F0A9E64769B0994E82404381951A"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/security/social/SocialCookies.java",
+        "sha256":  "CC1FB05CEAF46B60A673D3F20FDC5C1A3147B6CE8E7C90FB14ED0244F6604615"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/security/social/SocialFlows.java",
+        "sha256":  "3F779E726CFB9338F4373D784B57A5DB2AFB022698A1447863650915DD494E43"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/security/social/SocialLoginConfiguration.java",
+        "sha256":  "6EFF9B2783D39F587F80D1F2C70017EC382D296454272A51E766D2583503D4FC"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/security/social/SocialLoginHandlers.java",
+        "sha256":  "31BF599FC88B20C9458BEADB4DDA2529427FAEE9549DBB0236F867170DFAB012"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/security/social/SocialProfile.java",
+        "sha256":  "C1C30C2C463DE62068EE59F0C39F376533DFCF55BA25D1398856C74A6B2706CC"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/security/social/SocialSafetyFilter.java",
+        "sha256":  "90753E79525971D61319BD20172C43820CD6CDDFDCE15BB162B335EDC388CE49"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/service/AccountService.java",
+        "sha256":  "F2160CEDE22143D292F463860BD17481E3BF38E6AA6135857EDEAC823E751F2C"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/service/EmailVerification.java",
+        "sha256":  "A9BD4FD23AC91F291410BDA6A4A69D8E9EA9208661A4C355965462CD6A8A0A53"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/service/SmtpVerificationMail.java",
+        "sha256":  "D34F78F3E010A42D2445EA5EEE1236861F9B9FEF0DC26399A1356614D9BE4C3C"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/service/SocialAccounts.java",
+        "sha256":  "2238AEBC73CAB034DD9955EE482405C88B0E3167AE3FBFB9DE0B53A66CC72505"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/service/StaffEntitlementAccess.java",
+        "sha256":  "57C94123F615C06C3A9BF645DD96791E2D8DC4C5DB437E06E77BF896E987049C"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/service/StaffEntitlementAccessAdapter.java",
+        "sha256":  "3DB487E8F38FB0424A7F45AC9DFBCB56345BBB3D284846BF41147BB7A140D9E5"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/service/StaffService.java",
+        "sha256":  "B7EC51125506DB200C7B3A46A53A2DEA1C44BA0BED6185797E5726F6D7AC6137"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/service/StoreAuthorization.java",
+        "sha256":  "8932C609D6A753FCB087D3487C89AF464D37DA91407C4CF11A053148BC10AAF8"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/service/TestMailbox.java",
+        "sha256":  "0D22279F7859EF2F3E9BE5591794BF283A186B9625D85F3CB2DB20D2C3F7D16D"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/account/service/VerificationMail.java",
+        "sha256":  "BCBD5B9C53DC71DFD111D82AE7707147E9DE35B2093B7F889402AE4001B18D8C"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/client/KakaoPayChannel.java",
+        "sha256":  "FDCB9544A510F3BAA3867365A86333BF613A235BD0B9BA383EE55AB14A5C9FAF"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/client/PaymentProviderChannel.java",
+        "sha256":  "23899F46DB9CAF9F60E8C51701DCA6C7D7A86D16353F9D8A976ADDB771D5A8B8"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/client/PortOnePaymentClient.java",
+        "sha256":  "AF318B983A24C69A62AC0A75A17068DB07199D362BCF833E143A34413E35DE0D"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/client/TossPayChannel.java",
+        "sha256":  "C39EEB81097DB4589704C069D74CB5AFA38CC651186E3347666743F4773D34AA"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/client/dto/PortOneCancellationResponse.java",
+        "sha256":  "50115D89820B22B103F2C0C616B8D65464D3B2BBC6BA8873D0441924E7CF33D0"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/client/dto/PortOnePaymentResponse.java",
+        "sha256":  "75D32F9B1AD5032C836657DCC7D84F6017F136C6216B5629C7BC459BA0ED1645"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/config/BillingRestClientConfig.java",
+        "sha256":  "DACCDEA645FF46F25E8A7B5F599B6889AE4A1C90F1D26F9AB9FBF4169E2207A3"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/controller/EntitlementController.java",
+        "sha256":  "3FE777769CC5B0E8437CFD137477E510275192339A6F9E452B0AE3D0C5545022"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/controller/PaymentController.java",
+        "sha256":  "CCF538E001091D230965F9D03F4BB9055C2C5893DA6D11D7618C5F44AC040791"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/domain/EntitlementPeriod.java",
+        "sha256":  "BAC1B6BE8C809DCD0C20886233474D15E28D9BF18D143862C81D29FE1FAAF327"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/dto/CurrentEntitlementResponse.java",
+        "sha256":  "C333E060CFFCC7DFDBB04656C8551CD0051B0E86015F1E28024E8E203795EE52"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/dto/EntitlementExpiryCandidate.java",
+        "sha256":  "E50E9F267E6404ECF9E5CF8A9A7C03902C2050CCA0D2D0F07777C076FF7C075D"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/dto/EntitlementResponse.java",
+        "sha256":  "7658E6C5BEE2E2BB26EEC7C4D00992E8083C14D29BF3DA6D283BE60A067C9D3E"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/dto/PaymentListResponse.java",
+        "sha256":  "862FE22DE966782C1070BDB085D8DE08E6867F1886BCFEE5AC9CAAD831EA5227"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/dto/PaymentPrepareRequest.java",
+        "sha256":  "BAF384318B55ADA93458ED9F4F5407CFF80A0E25C337F91813415CEC2615923B"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/dto/PaymentPrepareResponse.java",
+        "sha256":  "4B22D06461F3E01E4F294386641A42D2D85C20BC3A8F6C61E765860364B45031"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/dto/PaymentResponse.java",
+        "sha256":  "A254BA7A38975A1050AB6DCBDA659D07F73529567A21C29949D42950D6D2516C"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/dto/RefundResponse.java",
+        "sha256":  "77EC6C5B6CE3867A678ADB70D0E6F4C4B58D917B92532DFB6DF214C1086BB2C4"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/entity/Entitlement.java",
+        "sha256":  "E637A2E6A1E70C8EA73858DDF3469D135A408119FA545AA10330263B37899580"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/entity/Payment.java",
+        "sha256":  "9D2244EE72227E31EC1B2E7914D11F3A3D3DDF4767710ED8F83AFC59442A3588"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/entity/Refund.java",
+        "sha256":  "175797B8C06F60716754B6E87EFE33FCD3FCE3FC903EE6FED2DD1093BEEEFBAF"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/enums/EntitlementState.java",
+        "sha256":  "4FD95CAF8F758ACBC15FB14AD1539E91C740168FCEBAF94B45E0A6BD3E51996B"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/enums/PaymentFailureCode.java",
+        "sha256":  "85F40C4B31B5C2E5C233A4D9FB02972EC21692626EE132E62CEDB6C8A9E9F8C5"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/enums/PaymentProvider.java",
+        "sha256":  "890F998A428227298DE2A718CCA2118277D8B5945F7B3B9C28E713D538737120"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/enums/PaymentStatus.java",
+        "sha256":  "7BAE3320D38E49E41DCFA3B717AF77191B65CB0B83B1A03D708025AE29C43EA3"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/enums/RefundStatus.java",
+        "sha256":  "3B90A3A2570153FF73843371ABE9E4AEDD91C7151558BCFFCB0DE2E468A64021"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/repository/BillingOwnerOperations.java",
+        "sha256":  "F152C110EF373BED6530F77188C87BCDD9334A14656E100167CF260B2F7B3588"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/repository/EntitlementRepository.java",
+        "sha256":  "412E7A5F975AF00C03810B30B541956702EC2CED9E07D2D221EFA13DDB6B1EC5"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/repository/PaymentRepository.java",
+        "sha256":  "6F4B84DA55962D976A0BA667E0991B1584439847A129B9AB36FB428174906A71"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/repository/RefundRepository.java",
+        "sha256":  "E3AE6ADD1FD5735F544B77CD1FBBC00E5E426FBF292D67EEC1F1B6D5CC34B6A1"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/service/EntitlementAccessService.java",
+        "sha256":  "8C499B47313C9BD9F80B8D81CBD7BC2ACBF0BB368C631937E2629EC444D36F07"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/service/EntitlementService.java",
+        "sha256":  "3659AEEA3D699344C3EF74219D6F636805CDFABF8AA74138DE3ABF1624BEB4EA"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/service/PaymentApprovalPersistenceException.java",
+        "sha256":  "8BDC535CDF6E83F3E01A4E85E67724D6D38D8DCC33BFC285BBBCE7B844894D89"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/service/PaymentService.java",
+        "sha256":  "65DAB1E8ECC6B93BBE634BF928C368032C917BE7146D4437D933C9B7187AFE9A"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/billing/service/PaymentTransactions.java",
+        "sha256":  "9E5F6EF05A7BFEE361018762CCB2E630FCDBD033EB9198AA9755D70DFF3F38D5"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/controller/HandoverBoardApiController.java",
+        "sha256":  "AAD2304906715D6954F845498B7BC7DE9EA3DE7D649F4383F489F8E92314FE95"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/controller/OwnerBoardApiController.java",
+        "sha256":  "7E2B867C0DFE4033310030097D951D36967E724A748B04F028FC719D848103E6"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/dto/BoardRequest.java",
+        "sha256":  "BA35C7F9F600108E008B53CF1B566FB3784A3B108EE13A967AB636BA3837F3C2"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/dto/BoardResponse.java",
+        "sha256":  "882CE57501EDC244FDA22E1EF5FFD0CA787CF3B27B9F33F61EF8E453202F530B"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/dto/HandoverRequest.java",
+        "sha256":  "447143E93ED170E1D365F7FE50598C1DC8CBF6707F35D1CE9A8B952ADBDD2752"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/dto/HandoverResponse.java",
+        "sha256":  "8AE819009C3B4261F3A8D53155106DB887184E55E2FFC377F08634C8B933847C"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/entity/HandoverPost.java",
+        "sha256":  "9E40E7723650C54B978270E3D51F394D00B76C85C50DA3334CDE4DC3429FF1EC"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/entity/HandoverPostComment.java",
+        "sha256":  "45AB767930269E451248C119AE99CE12C417F4EB6B92F3DC7A0582A68BA310A9"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/entity/OwnerPost.java",
+        "sha256":  "BE77A33CC471BDD08D1B40DE52BD976BDC0DFB9DE19721EF77CC28EA3AD76F5D"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/entity/OwnerPostComment.java",
+        "sha256":  "9D4FC155FBD5D6ACF5D9C67BA56C86073CDC84FC5ACC801A4DE156D5355CF462"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/repository/HandoverPostCommentRepository.java",
+        "sha256":  "7CC65A592B71717A3E3A4FF7590B96650077DBF378DC0E4BF1B8AA44EF32DCCF"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/repository/HandoverPostRepository.java",
+        "sha256":  "9244CC1AC71699379EB6EAFD92559B3782F4BC29D1F6F9B9840329C6343953F6"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/repository/OwnerPostCommentRepository.java",
+        "sha256":  "AD391AD082E55E0BA14295B5E186FE4347B143E1F2A51399D935E78F87FFE5D7"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/repository/OwnerPostRepository.java",
+        "sha256":  "CCA486DCB16B1E4D929303317B709B5B4116C1196C974F4E6C262942BF8BFCDB"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/service/HandoverBoardService.java",
+        "sha256":  "DE973CF0DF88DF72ED2B5C5E11F636BEDAF6B5AB7B1DCE0688840DEC7C717CF7"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/board/service/OwnerBoardService.java",
+        "sha256":  "EABD93E728FA65835C316F3C5837238D5D5E6BC21D0F75E5CDB49F591DC37314"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/controller/InventoryApiController.java",
+        "sha256":  "2A34FE01C523971CDF18E1753255EC5F028C34DF7FBCE300C28A13201CF68E80"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/controller/StockDeductionApiController.java",
+        "sha256":  "AD8D53C5C30C4AFEE99C7C6769253B8C0017541064EF1165BF7E841133558A68"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/controller/StockReceiptApiController.java",
+        "sha256":  "043FAA8E7D2E88C167ED9A03D0B955A145BE6A9ED6EF21FE8D9D26462BF16103"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/controller/StockRevisionApiController.java",
+        "sha256":  "DCF0F9398B696D58B9660C5D716F4C69864F047A865522ED8AA622EF904A64C9"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/controller/StocktakeApiController.java",
+        "sha256":  "151FF991EBD40749EF94F2EEC13DAAD06F66CFF2CFFE538AE3AC5B9B76304895"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/controller/StoreUsageDayApiController.java",
+        "sha256":  "D8F3C6AE81E5739C98796B7A7A644DE682B8B82AC9161A0E0443C7D3A0E977EA"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/dto/InventoryRequest.java",
+        "sha256":  "FF0F373A70A85F06B0E29EE0343E488A7D3B7B80DF67071D9139E4224473D6A8"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/dto/InventoryResponse.java",
+        "sha256":  "2B61890DB791DF53ED14AAAA00B01C79850F76862A0068D8CEFC7AB034E764C4"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/dto/StockDeductionRequest.java",
+        "sha256":  "41D780DC6383D94DD790C4747EE423A159C7CA3902FDC8B42E9D98A3AFBD174D"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/dto/StockDeductionResponse.java",
+        "sha256":  "7CD425B9D6AB80FE242EBF10C8BBF875CA60558C7DB9666AC744F2544B734B1E"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/dto/StockReceiptRequest.java",
+        "sha256":  "3CC97D430E07267AB1C260650E94D7B86283519D485CD91EF616C8DC77B3C266"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/dto/StockReceiptResponse.java",
+        "sha256":  "87423C2B749DF13C03604EFACD3C775F40CAF3B001E1948FC8C68A6331A85830"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/dto/StockRevisionRequest.java",
+        "sha256":  "074AB7DE2834C7C66B7801CE00E536CEEC1DD203300FCFC5E2386A0C90995DDF"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/dto/StockRevisionResponse.java",
+        "sha256":  "8377DC19B2F16E03AC30E927934AA07D29CD19B8352A91B07DB4CB32C725C0F4"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/dto/StocktakeRequest.java",
+        "sha256":  "855FE8F24B4F493D7865E87883CB10BE4439F8652348081CCABE633BEB753DBC"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/dto/StocktakeResponse.java",
+        "sha256":  "153B02C9BB415E415DFE8891B328EBF62DADF1C20AA22E30CCFB30F5B28BDF4D"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/entity/Item.java",
+        "sha256":  "B8372D4AF2E0938299CEB748EE97092D42A49DE9C541B0978B8EEFBFD5AB2079"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/entity/StockBalance.java",
+        "sha256":  "DB358A34296551497227E76236800330F2F889BE7A4FA1664631A3E577634AC7"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/entity/StockMovement.java",
+        "sha256":  "E6B5081B0D50D14DB5FADB25C50CAC8CFB61CD7F8FADE09AB971E1F7F3DEC952"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/entity/StockReceipt.java",
+        "sha256":  "596C7E329719753D5D0E6814B7EE8A18199F4165D59044F3CCC3955BA04A5591"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/entity/StockReceiptAttempt.java",
+        "sha256":  "FD32971C4C929C5D8650E099BD3413CFF93ED0F94B28A888315F3858791E9BD0"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/entity/StockReceiptLine.java",
+        "sha256":  "543D0779B2E8AC38621F9A90D7DDA516FD4E005702FFA379AF0492D68DBDDAD3"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/entity/Stocktake.java",
+        "sha256":  "A19BE57A00487D3F3679214DB4846F1A53B2D82D0078DDC3A025799B480EB7CD"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/entity/StoreUsageDay.java",
+        "sha256":  "D409FE4CABFA2D8987CA354F830EB7789399A888F3D7C33321430FC70C491E01"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/enums/BusinessDayType.java",
+        "sha256":  "C4E6E1445C6A0B3F7FD1231DDF319D7D8D653CF1D4218497BE1A3C6AE2B3DBD3"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/enums/InventoryUnit.java",
+        "sha256":  "059F71AF2A8E41AB7D7F5BA633B35DA8B4658B1771412488D7A27E24A2C57738"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/enums/ItemKind.java",
+        "sha256":  "E6411799025DA758AB19EE13522F16DD4FAE85FD24633969BE9DEC08B6F08C2C"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/enums/MovementType.java",
+        "sha256":  "66528C23E8B24FBB611102DB581DC06A05FB032D4A2457C7843C7A2657972271"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/repository/ItemRepository.java",
+        "sha256":  "CD0943AFF30E2CCBFB5F53E667941BB7EADC1E66F559DCA22B2D8857E6D93875"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/repository/StockBalanceRepository.java",
+        "sha256":  "2624682ABCDCC1F65D57E02EB08ED2A848D1860F709DB55BB31E4201EF74A098"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/repository/StockMovementRepository.java",
+        "sha256":  "3D5ABD4D8BEE5E07BF28678C6838714AE37D759D157DD8EE61EC73C7CFF2AE25"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/repository/StockReceiptAttemptRepository.java",
+        "sha256":  "17EED94167080F157623B819F8F65721503D59618261F38569757A60E3B9BB18"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/repository/StockReceiptLineRepository.java",
+        "sha256":  "3A0953754DA2E21D0F11EAEB2ED06A8ECBEE3F9C2E20942F29A8144A8E13F798"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/repository/StockReceiptRepository.java",
+        "sha256":  "ECD3A397DCCDFDFC569B7ABF35A516C37B358D8B00F936DE5F11BAB1B8DCDE5A"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/repository/StocktakeRepository.java",
+        "sha256":  "E7333213D9AE0EFA64D5F01CE31236B9F2000FF4F4093D0A12CCCD5350A2D3E6"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/repository/StoreUsageDayRepository.java",
+        "sha256":  "C55CE0FB1E140D2D2E1D85F31DDFD3850ED2727A4C813F9105AF94AA4EB1E3D4"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/service/InventoryQueryService.java",
+        "sha256":  "AE3DD5DA5580FEF4729AF215D1752B4216D2576918AC066B6C8683CE4F32B55F"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/service/InventoryService.java",
+        "sha256":  "FC91D72CAAFFEA981BEA98AF771EDC51BA677754E6F9F2E80D74FF7721055458"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/service/StockAlertState.java",
+        "sha256":  "C12885AE6AC52EE3CEF8BDEF3DAD46477D597A3263A22F5F7BE20C081F8BF7FF"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/service/StockChangeService.java",
+        "sha256":  "F81FA9B1A4C55153D010CDFFCEA6D3676BBB2B484BE125483D0E3B9495C84E8D"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/service/StockDeductionService.java",
+        "sha256":  "6046870DF9AEDB24568EF3A0BA9FF358B22B2C571EE617173F43662DDFC65FC5"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/service/StockReceiptService.java",
+        "sha256":  "3E6DC9D23EF7C29FF52AEC33F4A9545D8DB30AAC2193585AFA362204885919A0"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/service/StockRevisionService.java",
+        "sha256":  "3CF2ABAE7187BD906D7DCEA59AB87FC6C5EC8373FAA349952C47C7BEEC84D976"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/service/StocktakeService.java",
+        "sha256":  "8625498F59ED5306C9E96422AAB56DB449FA0E6CC2EB70570B0238B91E96C81F"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/inventory/service/StoreUsageDayService.java",
+        "sha256":  "1DDC5BCD7A5754FCD146DA0CDB7CCB4864A65A570BD577E7D46088F5474B15F3"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/controller/NotificationApiController.java",
+        "sha256":  "E218A11C99CFF11322E8AF8D9B76D1DDF5456157560C45754C3628C80BC7C203"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/dto/NotificationResponse.java",
+        "sha256":  "44EBF6F25B36A190A9ECDB98F7D2AB30DF45C5142737AF3FE39FC683CE9D74FA"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/dto/StockAlertCandidate.java",
+        "sha256":  "3E00C200073665C4FDF1F3D3023D283F6F8C04CA899FA951C961C33CB4318BB7"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/entity/EmailDelivery.java",
+        "sha256":  "15D85E086388579E9A729846B58F682DA92901F4C43B7948B0EFE765BFC5D203"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/entity/Notification.java",
+        "sha256":  "7901244D86AAE91D9584946FE82A2DD1DD5590D8AB0BE1102B3F052CD27D3F77"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/enums/EmailDeliveryStatus.java",
+        "sha256":  "5A225EE7683F104CA506FE93726B0FAE78EB498E0C69FA5F007440A09136FF25"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/enums/NotificationType.java",
+        "sha256":  "B731114D59C30DB77A0AFAA2C64AE7AEE8B9DEE5659305F947ED126AAD7D9332"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/event/NotificationEmailRequested.java",
+        "sha256":  "32A529B11494A9B15F6C98C43410505FC56C9183CAB04910A97A7B1ABF16838B"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/repository/EmailDeliveryRepository.java",
+        "sha256":  "BE435CA1C188FD203B739EA7DEC23AFBBE1B4A863642D06B1F95980CAD7D233A"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/repository/NotificationRepository.java",
+        "sha256":  "788AE1661D2C44420DC795C0FD60723C775235F783D37276F1D67DEC0B8C21DA"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/service/EmailDeliveryService.java",
+        "sha256":  "4005A9B168F11BACE6B24DBDD0BDE183522871F59529152E49A2CEF2126902B5"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/service/EmailDeliveryStateService.java",
+        "sha256":  "F7661799F5215A994A762143C21E8007344A7CC45265B7951408C717B3E9E0F9"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/service/EntitlementExpiryProcessor.java",
+        "sha256":  "2CC184DEA36F39D1AABDFCF7A0F726A368A97AE9920D19F40A136286D470B63B"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/service/EntitlementExpiryScheduleService.java",
+        "sha256":  "8CA2E0340AEB85DEE543EA06B2C23D86A03972E885F1C2AFE51976C90A316DE5"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/service/NotificationCreationService.java",
+        "sha256":  "7848D88EF2D81055608E7A68BCB3A2B5AA784DB60C6F710B047C72739F9DFAA8"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/service/NotificationEmailListener.java",
+        "sha256":  "1EAE06A9603A008C0CC2BA3BE377056C4198BE0D22B9437009E0DDC67C17DDFD"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/service/NotificationService.java",
+        "sha256":  "E43AC1595C20F78D2E5C92B4B06B0B66EF6C88A2B1A660C274C606EBFE4292DE"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/service/PendingEmailDeliveryScheduler.java",
+        "sha256":  "228CB6893AB60507CFE1121177510D5D26A7E1DBD6F2FCACDAC1E94D922485CB"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/service/StockAlertProcessor.java",
+        "sha256":  "7B3BEDEC6DB4CD2CBEB69A951A1ADE0C86AD58137D577537EEEAF378F49507F6"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/notification/service/StockAlertScheduleService.java",
+        "sha256":  "8CEE59FAA0207E4B82AD682DC262AF9B98A9663548552A4667497F041347ECAA"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/ordering/controller/PurchaseApiController.java",
+        "sha256":  "A657AA94B14A9EB1AF503A4AA2910766B5BD129440576EF931CF51DDCBCDE2AC"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/ordering/dto/PurchaseRequest.java",
+        "sha256":  "E064D48196517022E0B93B86E48D6043A0A0531A87F97B907E4CCF18C7141478"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/ordering/entity/PurchaseOrder.java",
+        "sha256":  "775A248D3B4544A7111BEE44ED26600BF3DFFBCC7D6B9BF834A335D5E2E4A4CC"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/ordering/entity/PurchaseOrderLine.java",
+        "sha256":  "03B3F3D33D5C45B427551FAA44DF944302AB220F7590F44333A74207F9173D58"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/ordering/entity/Supplier.java",
+        "sha256":  "A5D37AD6927DF711A1D53EAB24F184CC75203635BBF3D2074D6B68A21299C774"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/ordering/repository/PurchaseOrderLineRepository.java",
+        "sha256":  "BCA802A5DA75E4A8075251A65AA19C92CC4FF7E3A84E70E748AA6D3ECFD9CF71"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/ordering/repository/PurchaseOrderRepository.java",
+        "sha256":  "07197AB271B9564663B28B539E958E8D428598AE33E93B25AAC9C4AEFE648E69"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/ordering/repository/SupplierRepository.java",
+        "sha256":  "92CDA3AC8CB3B439DF3615F1B283A7962F5D90497FF18CD67463B958138FDCD5"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/ordering/service/PurchaseService.java",
+        "sha256":  "D22BCD0803B0B254274BD30302A11D65DAB504D42A77DC5E203603D5F51346D1"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/ordering/service/PurchaseValidation.java",
+        "sha256":  "D7DE6C7669490DFCEB37B168E9A557B5D13C2D2EF92CF211ECCB0DCF5E7374D4"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/config/RecommendationAiConfig.java",
+        "sha256":  "A601BF30F1FF4E4AE0E546A44140D18A945E8A8037958675C868EED13BE20D4F"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/controller/DashboardApiController.java",
+        "sha256":  "9029ABF6A44E395D580D49790F3C7052E81370DEF61C86765D96C343EF8DA65B"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/controller/ItemReorderSettingApiController.java",
+        "sha256":  "B46FA99373B3502EC0CE95FF72EE36766BDE0816C39438B4769A7E5431C4C2B8"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/controller/RecommendationApiController.java",
+        "sha256":  "60861D1CC97B0CE290E34AE73E9B7BE6FBE14DD500E2B180CB7F7D2F6B55F615"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/controller/RecommendationHistoryApiController.java",
+        "sha256":  "73B680CC95718F2A0DEFA1FF71371213D17CB919EBA349A6D6103EB0762F44CB"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/controller/StoreSeasonApiController.java",
+        "sha256":  "1484B5D3034038EE77A6C42CC1F3B73BCE3044FD0B68FE3347F1500311679DD9"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/controller/TurnoverApiController.java",
+        "sha256":  "2D808494164D715F6326D5F4DF214A774E0A8190BB59BF22280BAAD120AF80DC"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/dto/DashboardResponse.java",
+        "sha256":  "4FD44A2ED07317FFF0F09CAEE2A6B5620BAEAA7A1252AB22D57B15BA9CC04B35"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/dto/OrderTrendResponse.java",
+        "sha256":  "4C96F670172E657D4297618AB4FD9A3A6E9114C609BAB97EA8EB5E416FE77398"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/dto/RecommendationAiRequest.java",
+        "sha256":  "82683C0ABFE89A6A92A15BCA13EE38D50BD21840870EEF83517C06DB35F256C9"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/dto/RecommendationAiResponse.java",
+        "sha256":  "DF7C234E8837B75AAF67A03F74393DCC1B7538A1AD61AC37D88C4DC2BC27E303"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/dto/RecommendationHistoryResponse.java",
+        "sha256":  "6E2192A21031C250DF3E3B25A78FC59A585B2C9017038FEC52A1755524A39C1F"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/dto/RecommendationRequest.java",
+        "sha256":  "FDC3AD4DC5568D7EBBDB8FA7DCDFA10A1A77773D30E542A9A79853DB037A6A9B"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/dto/RecommendationResponse.java",
+        "sha256":  "9FF7CF0F27CF1B920342BE962A44B27D8BCAFC1048E4E9BC21A2098386ACA07E"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/dto/TurnoverResponse.java",
+        "sha256":  "7060D9C7C4FB5F3A111C537EC044A05BBA671B377FEB2DA3558D745701AD3E48"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/dto/TurnoverSettingsRequest.java",
+        "sha256":  "587D2B3C6594347FFF69FA1D383342182A3A6528AFE0F7AAF9B8881B80CCDC93"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/entity/AreaUsageReference.java",
+        "sha256":  "4CC4BB8B25C9FF3A00256E02F34F3F7FD987F6C9E2D5725C728DA6C534617FC1"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/entity/ItemReorderSetting.java",
+        "sha256":  "E88D91EEC66BE3205F79C7F47CC88F14999F0A992A548E202C29684593FC41E6"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/entity/RecommendationSnapshot.java",
+        "sha256":  "7ABAFF955A56C8734AD3036CFC143CC981911A50481EB3064118761F368DB110"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/entity/StoreSeason.java",
+        "sha256":  "D609DA10354F669D40C6D0507FC755504DFBBC0FA57C5DE224510167C07E3B28"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/entity/TurnoverSetting.java",
+        "sha256":  "DE8D8B98FEA869A9BAB404C53485DE229D31F8C0603B2FFFE39E8BA6A995C978"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/enums/ForecastBasis.java",
+        "sha256":  "59607F2E520A8ACDA9195A8A6077980B252A126A74EF1DEED8C8479AAC4B4AA9"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/enums/RecommendationDataSource.java",
+        "sha256":  "5BB03BDA9ED27F7AC604F94AE499E5358816D219EA8737F620B3D9CD64AFB870"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/enums/RecommendationExplanationPart.java",
+        "sha256":  "555F899E61565EB1BDA4C0A3CB9532F301BF4CF178C0BDCE3892D224FC49A621"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/enums/RecommendationSource.java",
+        "sha256":  "0FDADDCF8233BDD109ACFDB22B68B8D999268F608CDBCACE4D26CCB2D4BE84B8"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/enums/RecommendationWarning.java",
+        "sha256":  "4049262650763D62DFBDDEE24D9D2B9435DFB44325EE466E253C7F057054360E"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/enums/SafetyStockBasis.java",
+        "sha256":  "C1452F6B213B641F8AC636FE3E9D46DAC70DA835D2196C55D1576B13161E9F98"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/enums/TurnoverTemplate.java",
+        "sha256":  "2BFEA0F7A696C67146222E490086F2CDBA404A64A3FD584BEC41CBC7D6521C76"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/repository/AreaUsageReferenceRepository.java",
+        "sha256":  "49AE51EE36F48E881D9D6526F40697684EED7295749CDDCE4CDBC5EBF0D441AA"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/repository/ItemReorderSettingRepository.java",
+        "sha256":  "54407D17904DCABAE7D7A9102EDD6598990E341BFB66E359D958D84D3771F9F1"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/repository/RecommendationSnapshotRepository.java",
+        "sha256":  "DBB0AAB221581AED9E6DC7978AEC51C114F017E1C0179DDFB96BDF24D37F217F"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/repository/StoreSeasonRepository.java",
+        "sha256":  "58FB86EE149B2D871BC7A048DF997752B5A7610F8E32174858803B5F8445CD71"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/repository/TurnoverSettingRepository.java",
+        "sha256":  "1BB2D152289CC55EF7CC0B459A56D61AD12EBCE5DE5E5D76CEEF29F7FD32C22A"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/DashboardService.java",
+        "sha256":  "C94C5783198AFEDD34AD67D46C6654B4AB0D3031954825D1E802EAA6282E8CF5"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/ItemReorderSettingService.java",
+        "sha256":  "DB80F969F12C5575F7B43DF78ABCBD53542D383AE61FF1DDD3F00868B4947EE1"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/MonthRange.java",
+        "sha256":  "89A169A9C63CCD32EFD5B1340F466EDEAD7CB055142DF7D9C3BA7C830A1DF30E"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/OrderTrendService.java",
+        "sha256":  "8E61F93EBA0ADCD0F1AE9685DFE4C9937DED98F4220AA77B0201343FB533A74C"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationAiClient.java",
+        "sha256":  "DA5A9F70C201677C7D87D1943D61D158DBD7D7FB1370FF813557C1043D4F0F8C"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationAiExplanationRenderer.java",
+        "sha256":  "BD95766518DB477BF4CBA75826E5BD1B25301CBF5A2D0C9C44DE58200E7714B2"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationAiGuard.java",
+        "sha256":  "A84F4973F31A36D8ECE691A2111BEC84A170FD2B918843DB93B1CEEE8E438470"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationAiValidator.java",
+        "sha256":  "8E4A56A22AFFAD64F4777738576F4AF3D6661671F1D23C3F543E689B8BADBFDF"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationAreaLookup.java",
+        "sha256":  "F92F9F308B4F0D868F54464919B4635F6D71336283E0F1B0D1E4F9411727FD95"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationCalculationBasis.java",
+        "sha256":  "297AF84752202B177C64B51A0FBF376B07528F38B3623CEA50CA74C5461BB038"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationCalendar.java",
+        "sha256":  "DCB2DE8D1A342DA0211DA4373D03692E21C5BF8D855824C8BA3D9FE5756FC8F1"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationDailyDemand.java",
+        "sha256":  "A6E524E7995A0AED804C180252EAD6F204ED23247EB5133E8767AA1CE78FD10C"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationDemandPeriods.java",
+        "sha256":  "EB374B3286E86B2F6701A0B1C143E4A18D1E5301ABB4FFA2003BEB52AFA2C214"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationExecutionService.java",
+        "sha256":  "54FC872E8EDEA9AF9F2927DEA88B4FF12535A835D67740F549064F6AC69DAC14"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationExplanationWriter.java",
+        "sha256":  "F60DBE9CDC54ABB11195FC6FC3F03F4AFF27918C68738C73A8B1591FC8D16D45"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationFacade.java",
+        "sha256":  "88F5E0BAA27C93C4E40F96CD59986AF6031DECE1A9E8581F732BA0A3DDA0A9E6"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationForecast.java",
+        "sha256":  "6FE50304C7E88684F1577C813ED16EF0E145969602BBDE6E3885471222B43284"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationForecastSelector.java",
+        "sha256":  "D8AD0BB870B9E2228DF57CB4644F82E9204729497ECA57B0DC6DE27E4D40C560"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationHistoryService.java",
+        "sha256":  "BA186C45E42FD8C50173E62E39FDF3268ED55E7E062B6DE0937FA3AB91A05360"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationInputs.java",
+        "sha256":  "533C45133D7445DA7DFC861283319C0A5DFCC0672236882BA170F340E199B542"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationObservations.java",
+        "sha256":  "75B40C8FEDEC097FBA69D1039A85CA0BB28C135704865912CC7C53AA1C9891A8"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationOrderFormula.java",
+        "sha256":  "17320F0FC89F85C80E2E2A24823C33500308E7A7D8AB143AF03E5B02D10F0EFB"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationOrderPlan.java",
+        "sha256":  "9C0DDF683B4747D44C9668F7CD0D8A9ACD70D4CFE6B38A00A74D886A3BE02013"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationReadAccess.java",
+        "sha256":  "1430F4BDE17D09FFA3E54BE244945924DC9FDAED6BADCE52A29A628EB2A5179F"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationResultFactory.java",
+        "sha256":  "F2F091D762404E0FF1ED85D1B2A8BCA9C3A95CB38AB938BE34EF00FF8049896B"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationRules.java",
+        "sha256":  "FC294E22A553B3303371A88093FF9747E04D8E1A0CC20E0EA212EF61531BBBFC"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationRun.java",
+        "sha256":  "DC7B99280363C1A4C90C54E748DA87D969AE0C542BDA766E327E4480E63EC864"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationService.java",
+        "sha256":  "110FE8EAB2F50A38213C844EB1EF37F2A64702DAC4E3FAF37575920E3FBB900C"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationSettings.java",
+        "sha256":  "72141FE1D8CC44A445C8CAE199FA099DAD80560D11A2DF7D4EFF193CAAB41AF9"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationSettingsValidator.java",
+        "sha256":  "2E48DD3CF25AF176190AD06423748505709423E37D02DBC58396D259AD3C79E8"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationSnapshotReader.java",
+        "sha256":  "62BA68325ADD189C57BAC3E871884CEE9AD4500BE3E30A9C4CC0EB31AE091693"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationSnapshotWriter.java",
+        "sha256":  "C00445C185C83A21C2C1B955C0BBDD5E8E1FF66896B72ED02D396CE1416A2D14"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/StoreSeasonService.java",
+        "sha256":  "6F3E526DEBD0D39B70918973F0BD2D4C03DBE44F36E54971922B7D80C9598B3E"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/TurnoverFormula.java",
+        "sha256":  "233ED05D882B31A1C92CA17B4536CC591FB567626A240A877F0EDE3390208A24"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/recommendation/service/TurnoverService.java",
+        "sha256":  "885880E662105A805EF005466DE1E1CC1240CB457F9332A937D9B69D56A5F2F7"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/store/controller/StoreApiController.java",
+        "sha256":  "454146165E943DD530E2A3DFB1ED8BD9CE3018E1C86FEB6E88A8D8BFFCD7B0BA"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/store/dto/StoreListResponse.java",
+        "sha256":  "9D6B19658EA2F6323B61217E2F2784DE68D28C14B274E1D58E9F43C7F0FE43E4"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/store/dto/StoreOnboardingResponse.java",
+        "sha256":  "F7A3ECC80458F2F1FA9878F0EFE858F8999424DF32E5AC81738317908AB22A19"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/store/dto/StoreRequest.java",
+        "sha256":  "B234CE6AEA739878A5E1904323C3BA00EADCC18EA915333A7EECD70C2030DE06"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/store/dto/StoreResponse.java",
+        "sha256":  "31A75AF189CE3E261D89EE87E0BDF3D4B922A0CC585BAF4483BC2AD91B473EB0"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/store/entity/Store.java",
+        "sha256":  "5DAF5EE4FADCAF99151753764A6DDCEE6E89B7C2E010E1E688A104186A820C4A"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/store/entity/StoreOnboardingStep.java",
+        "sha256":  "19AC43A6A9070B880323889D99DC09D73943E89E3D3914B7D990FA46F4D8267E"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/store/enums/OnboardingStepCode.java",
+        "sha256":  "7A24A834C5393B0D2A2A4C2C5AF1933DF0590DE5DF44FE44D617C85CB9DB9C50"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/store/repository/StoreOnboardingStepRepository.java",
+        "sha256":  "CF635DC437ACE15354F8819AB65ECB4CCAA3C6B12B7D30B007A9A54C316628F1"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/store/repository/StoreRepository.java",
+        "sha256":  "D06950386EE65263546E01D48B5595A574CBA1EDF45816732120D68D08C4DCC5"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/store/service/OwnedStoreAccess.java",
+        "sha256":  "D2430015F6A67FD54647E2B9597D0A74516E780D522A509DF24DCAD86A61E8EB"
+    },
+    {
+        "path":  "src/main/java/com/stockflow/stockflow/store/service/StoreService.java",
+        "sha256":  "E91264E0494FE33612B575385D230D32383B6F2D6369CC002F79119E4008F36E"
+    },
+    {
+        "path":  "src/main/resources/application-ci.yaml",
+        "sha256":  "768333AD8C55515E229023D6E158025C0F18BB70AD7F0EB488B13D55F9E31EB2"
+    },
+    {
+        "path":  "src/main/resources/application-demo.yaml",
+        "sha256":  "4F5351CDC09F121721A098D5B108CBAA77F5A286ABBA4E019CA3D6A37C66EEB9"
+    },
+    {
+        "path":  "src/main/resources/application-dev.yaml",
+        "sha256":  "F231FB24C81275700AEAF59BB1762283AD90BAD92BF430DA3A3B053C6BEC67F7"
+    },
+    {
+        "path":  "src/main/resources/application-local.yaml",
+        "sha256":  "4CEAF7765D59CD44AC6585BB3D0D3A046CD961794594498CC93B1E32AEE794D5"
+    },
+    {
+        "path":  "src/main/resources/application-prod.yaml",
+        "sha256":  "4F5351CDC09F121721A098D5B108CBAA77F5A286ABBA4E019CA3D6A37C66EEB9"
+    },
+    {
+        "path":  "src/main/resources/application.yaml",
+        "sha256":  "157E21C46AC8C2F8296046C74C833C0BA25C58E3BE3037A6AD56206E23B7E4A5"
+    },
+    {
+        "path":  "src/main/resources/db/constraints/V001__common_constraints.sql",
+        "sha256":  "BE3AD0815D5C2AC6882DC6606BCECC6318DD76D395614A0C860FC98C9362D915"
+    },
+    {
+        "path":  "src/main/resources/db/constraints/V002__purchase_order_unit.sql",
+        "sha256":  "8177ACABD761783DD76D1599CA42E558B92F0E121BE4892E23975122C19F1290"
+    },
+    {
+        "path":  "src/main/resources/db/constraints/V003__owner_board_category.sql",
+        "sha256":  "417C2E2B50AEDD7DA0859760AF78F1DF1D69325AF4986304A625C353C147DE4E"
+    },
+    {
+        "path":  "src/main/resources/db/constraints/V004__handover_board_checks.sql",
+        "sha256":  "6DD93D228DFEF1DE679910DD15B703F3C5ECA6CCD16F0385C39C5746D0474F53"
+    },
+    {
+        "path":  "src/main/resources/db/data.sql",
+        "sha256":  "DEE259EBAE83B1F7F4E4D3D2152FF559A92FD9A9F32732E7CD655DD97B85BE65"
+    },
+    {
+        "path":  "src/main/resources/db/migration/V002__portone_expand.sql",
+        "sha256":  "15A0D6EEDEB7C216240A68AAFCFD3768188E202A805956BB1FE1A58B203F3C65"
+    },
+    {
+        "path":  "src/main/resources/db/migration/V003__portone_contract.sql",
+        "sha256":  "090E4CF487B98BAB8B28EA4E0E85361BD233A9AF458F5A876B7A843190154511"
+    },
+    {
+        "path":  "src/main/resources/db/migration/V004__staff_auth_version.sql",
+        "sha256":  "4B3261533E2EFA089DF0762DECABD8EB019585655B6E7CB7B459AAFDC897716F"
+    },
+    {
+        "path":  "src/main/resources/db/migration/V005__stock_receipt_request.sql",
+        "sha256":  "F6C7868A12E467C1D20C8F3EB257A6721BF1D7293C353393FADDFE38A8E86729"
+    },
+    {
+        "path":  "src/main/resources/db/migration/V006__purchase_order_line_base_unit.sql",
+        "sha256":  "D76C6A9334465DE2D610B84EFB6C0824BA97BB15069FC8C230106521364ED8BF"
+    },
+    {
+        "path":  "src/main/resources/db/migration/V007__owner_board.sql",
+        "sha256":  "930FDB154765A415E6BFC200993721C022403CEFCEC55171D2380B2778998E5A"
+    },
+    {
+        "path":  "src/main/resources/db/migration/V008__owner_post_indexes.sql",
+        "sha256":  "C2740E38FF0FC838A3B2263F99A34003407C126C2D568B80A588CD694917891E"
+    },
+    {
+        "path":  "src/main/resources/db/migration/V009__owner_post_category_collation.sql",
+        "sha256":  "8D132BA5BF37FABCD168FB7DEBF8EB546885D95C59336C6B2F89BE24D524684F"
+    },
+    {
+        "path":  "src/main/resources/db/migration/V010__handover_board.sql",
+        "sha256":  "C5B9CADC125D04E0CA3762C9FD9F92B588F3024EA59D353C907479E6744ED93A"
+    },
+    {
+        "path":  "src/main/resources/db/schema.sql",
+        "sha256":  "9C950DBC582907F02751BF9C57784682E1DF1F86DB5307B894DDE0ED5617E190"
+    },
+    {
+        "path":  "src/main/resources/recommendation/kr-holidays-2025-2027.properties",
+        "sha256":  "B070B9813B3E6AE6FEF97075FAF1D731C88FE1323C342B5D3BE19D74B7704ABE"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/StockflowApplicationTests.java",
+        "sha256":  "0D9EAD6EA21C52DE77D5E754A47E1BA7E12F19F4A553FFF2594AC5EF331A1B10"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/_core/config/AccessTokenTtlConfigurationTest.java",
+        "sha256":  "B057AEEDFFC3A66B11E6EF9E8115C9B81F66F5A00D6B599B8F84588D078FD2BD"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/_core/config/CommonSchemaExpressionTests.java",
+        "sha256":  "54F4B1ADCE568293024F7006A92D986689807255A120FE19E0F79A4C1C163309"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/_core/config/CommonSchemaScriptDiscoveryTests.java",
+        "sha256":  "D3B26F292325E65DE2CA415883AFEAF9FD5B39D9B6E98AB72EDE7902CBCF432F"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/_core/config/CommonSchemaVersioningTests.java",
+        "sha256":  "0D849B3BD78742FE4D897D58FF93C44B0820707AC55492E5861D5D938159E10B"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/_core/config/DemoReadinessControllerTest.java",
+        "sha256":  "E1BC481FC2EF3559C9CE03C88F883076C406D74E439BAD8CF6B17549384C37C0"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/_core/config/SecurityConfigurationTest.java",
+        "sha256":  "2D345F628786334F77D55713537742FDC342C8D5A2B269B74996FDC5FBF97277"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/_core/pagination/PaginationRequestTest.java",
+        "sha256":  "DB41C8518C59B23141819D55C8068CF023243864BC5ED01481935A9BB904745C"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/_core/validation/JsonInputTest.java",
+        "sha256":  "D1EC08749B9C880BFD3357F9ECDF422FC87166214712962C55FF22E479FDD5AC"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/_core/validation/RequestParameterTest.java",
+        "sha256":  "EC8FC04C74CA86719D7D4461775128C1C402F4CAF54E8F1F8C8E76D321726ABE"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/_core/validation/RequestValidationContractTest.java",
+        "sha256":  "9094BE110D8949865B1932313C3629C9EFD80BB101EE9C0751D99D531AF9F2FC"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/account/StaffAccountIntegrationTest.java",
+        "sha256":  "A66F9A490B1ABB664EF1457CE439D3AFA07CD5B086BDA9A3B867D0C32CCC281D"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/account/StaffAssignmentIntegrationTest.java",
+        "sha256":  "AB4E16C1BF1A23ADB632701FE79DBCB4E89E681A6A8E9FCA8CDD95B412A48A04"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/account/StaffEntitlementFixture.java",
+        "sha256":  "23ED0DC48E19C7812CE833D2ED25E07FF4C51D4769DA510DE57D1F63FB1B1CF2"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/account/StaffMultiServerIntegrationTest.java",
+        "sha256":  "404A4CA9FC6920618F6264E9DE657E31826D9C4BAC99ED7E232114B8640C5628"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/account/StoreAuthorizationIntegrationTest.java",
+        "sha256":  "A5F43EDA61FC31982F9B83ED703C0A4E1C3AC8A59B5AC63315D2A91CA513DC72"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/account/StoreAuthorizationTest.java",
+        "sha256":  "8809A4C81CAEBECAF87B83F3FEB36C40AA8D287BA397AA7B5BE15C3B3B7402A5"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/account/security/AccessTokensTest.java",
+        "sha256":  "2E932791BE249602CCCE86F1FC176DBFFA6ACDE344CAA2D3A591B62F6E297B3D"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/account/security/social/SocialFlowsTest.java",
+        "sha256":  "7788CA9BBB60261356128ACA5650BC1C0E917CCB1D95ED728FB308406115B0E8"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/account/security/social/SocialLoginIntegrationTest.java",
+        "sha256":  "36C4A0C65F4A3220C166095D5A54A77385832A264260ED360A25D9A9509B18D0"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/billing/controller/BillingControllerAuthorizationTest.java",
+        "sha256":  "F86C0609E99AFB8A5C7EE536E0AF7667DFC96FFEB7C3716ECE1DA509C0D189D6"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/billing/domain/EntitlementPeriodTest.java",
+        "sha256":  "36A88D8116FD609B7A61A7B641695AF8E1C95E8EB4F5D7D3D33285664FA83B6F"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/billing/repository/EntitlementRepositoryTests.java",
+        "sha256":  "56726F8682ED1FDB0EF65CEBC2DBA822FE7D59833060A1649F48654CA7A716AD"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/billing/service/EntitlementAccessServiceTest.java",
+        "sha256":  "CF3065A81FE77477FA17BC0AEAE4054D7DF4E8F50D023AA48C56606BD3396EC5"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/billing/service/EntitlementServiceTest.java",
+        "sha256":  "496E6C81C9A198442B447E4F0B4734C10E44976A72A10F99EE8F0D38FDABB4B4"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/billing/service/PaymentServiceTest.java",
+        "sha256":  "7147F7CA3E83A7B5A28BD830E10F247391644C22E052D284B16CFAF59D9D7030"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/billing/service/PaymentTransactionsConcurrencyIntegrationTest.java",
+        "sha256":  "DC4AE1E6C25A1748E502A79168B40C5E070C7D39C38B48030D649579EE86CF39"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/billing/service/PaymentTransactionsTest.java",
+        "sha256":  "646D4A061CBEBB562E534C0E738CBE6978A69BB3FB8C5890E2D162171E2D7EEF"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/board/BoardRequestTest.java",
+        "sha256":  "1316144AD67E242055728C994FA64B60855C6E38D8EE2ACDC16FB53FAD1EA591"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/board/HandoverBoardApiIntegrationTest.java",
+        "sha256":  "3F1D31BC311F09A572C1EDE6D6E4F45E691BCFC0DEEAFB23D84958BEA12EC241"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/board/HandoverBoardSchemaIntegrationTest.java",
+        "sha256":  "8E5904649ED480C4D825295FD5C3BD4858F0A0088B544C778F8E4385D68B15B9"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/board/OwnerBoardApiIntegrationTest.java",
+        "sha256":  "BA8B9AA5DE9CEC45E9ED90F7E3FBAF62629F95DE77FBD59041346EB007F2EB53"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/board/OwnerBoardSchemaIntegrationTest.java",
+        "sha256":  "6F5D0DF2CF91B3562EC645BD6B0CF6EC7482683AF63B152CA91F8C316745CB2D"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/demo/DemoSeedInputs.java",
+        "sha256":  "E97AF8BB502522F1315034027D429E497B794AA81FA4E59C2915CB2F4B445864"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/demo/DemoSeedIntegrationTest.java",
+        "sha256":  "55E723EF3B3182B2446F7BFDAD9290FFFB85CB55626E0B50E1C5472A27C14427"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/inventory/InventoryApiIntegrationTest.java",
+        "sha256":  "1DD8774BD36CEC8EFED28DDEFCAA26AEBF9DBD502CB2FCBAC445F8C68D219B69"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/inventory/service/StockChangeServiceNotificationTest.java",
+        "sha256":  "0013F2F383719DF920E6B5F22C7EF19F1684042935C19C8145D6C9A6704C4602"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/inventory/service/StockDeductionServiceTest.java",
+        "sha256":  "CA5E63532511BE9E2920F8663882D276E25A56F6ACEB222D3C420EC1ED445E76"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/notification/NotificationApiIntegrationTest.java",
+        "sha256":  "DDB3087CC9F3B3702242AA965837159A7AC695995785A750DA21E93FAEC2E9D2"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/notification/NotificationPaginationMvcTest.java",
+        "sha256":  "0FCBC18E25C47ED918F4E977191061B9567A74D1688B977C1A0E58F35AEE58BD"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/notification/NotificationScheduleProcessorIntegrationTest.java",
+        "sha256":  "EE2A4355A2C1B818FD473F1C84630E649FFDE91C0F42146F09FBC1340F70616C"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/notification/service/EmailDeliveryServiceTest.java",
+        "sha256":  "EA1D5F258AEBFF65136D6A3CC5495290161FCB51EFC49125D0CCE8720D74E402"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/notification/service/EntitlementExpiryScheduleServiceTest.java",
+        "sha256":  "AA7C1B2DDE46BCB32D67871C5BCC6FCF80B6EF834E50A04C6187021A35382AE3"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/notification/service/NotificationCreationServiceTest.java",
+        "sha256":  "56C12DFA84B0BD7680B7710AB5FE17A54541CD676AEE4E660E8D9A104508B824"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/notification/service/StockAlertScheduleServiceTest.java",
+        "sha256":  "946837F29B7DF59C20D92A6A8739E307B7EF3B41898E07CF392406501C60993A"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/ordering/PurchaseApiIntegrationTest.java",
+        "sha256":  "1F8132B80B43BE3F18740FDD6BFEC9D2815B5029EC5F06F1B5A448F48EE485B1"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/ordering/PurchaseRequestTest.java",
+        "sha256":  "AC156FB313CCA2F70A6F8A39A94BABC0CDA0E77C52E4DE35B88FA66BAC935CF5"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/ordering/PurchaseReviewIntegrationTest.java",
+        "sha256":  "DC9BD9252D417492DD97999DBED5599698F5BC7030396D28D39BEAEAD1AD562F"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/ordering/PurchaseValidationTest.java",
+        "sha256":  "3FC6A82A7E525048D97325C5E20ABF61393B82AA55B121D783C689C5695D794C"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/AreaUsageReferenceFixture.java",
+        "sha256":  "165C1624AA678B4622F983D9CE69A294DED8466D6D6A1666DD8B1BD516BCC805"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/DashboardApiIntegrationTest.java",
+        "sha256":  "B13CC97D4897669252640B7F296855294F585683C1F053F67208CC712D6899AB"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/DashboardRangeTest.java",
+        "sha256":  "ADC4DA9351CA4A9724513FC2A6DAAD94130A25DD70EB9AFE6FFB298E0D5D2629"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/TurnoverApiIntegrationTest.java",
+        "sha256":  "E9B9946C440B86FCFF990E3997DCC51628446942D46DA1DCBB5750BB0B311947"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/TurnoverFormulaTest.java",
+        "sha256":  "B3FCC5C4BF1EFE2AB3FF5B7EB7BBA2A9EFB3E5AAAF6A7CE4F37DF751638A43DD"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/TurnoverUnavailableTest.java",
+        "sha256":  "79CE447D8DE0A19088936D7AB7821169F99A9EF6EDF281A5C115979E4D5D81F0"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/config/RecommendationAiConfigTest.java",
+        "sha256":  "871AC72FE8C011E50627AF3AA5622F2AD9CA50AD196629E66A07B5754F415F61"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/dto/RecommendationAiRequestTest.java",
+        "sha256":  "5208EABC8982600D140D8AB17936926A7260D25A9A1F4D1CB87604A59560A1DC"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/dto/RecommendationRequestTest.java",
+        "sha256":  "212C1CAD126FF84246934809A3A326A78FCAA32F6193CB23542C94446D1BDA40"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/repository/AreaUsageReferenceRepositoryIntegrationTest.java",
+        "sha256":  "E0F635DE13CFC19E38875FDF58981DBB29DA363A745FD00AA34754B6619A9EE7"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/EffectiveReceiptIntegrationTest.java",
+        "sha256":  "613432AB48A165081BF5402E445950410C32EBFFED651B28A1E2B2EE363A8090"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationAiClientTest.java",
+        "sha256":  "030ED5EC7D4CD0DA39121345D97C04C11B9891F862919E10F9D7C0286C877891"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationAiExplanationRendererTest.java",
+        "sha256":  "98354D963D0FBE2CC0C42A4E8EFC197B1C1E3E7CA81DF960CA89DDF2BD7EBD40"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationAiGuardTest.java",
+        "sha256":  "0AF714FD60EB80CD6E3CFC7781775BF1774CB53E146ED5082EBC9A2656A92051"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationAiHttpTest.java",
+        "sha256":  "2EEB3C188357A7F081FD17D6B5F510B8FC693BD2BD287B293D9BD2C377F8F9BB"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationAiValidatorTest.java",
+        "sha256":  "5F97231D4AC7B674FF2F02290350D676864C5B6F11BAA76A31733F1E8CA84181"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationAreaLookupTest.java",
+        "sha256":  "53CE220EA2067F3330B300439186064B13E0172ADDB85A10AAC4455A833CC18C"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationCalculationBasisTest.java",
+        "sha256":  "0F2B7885F114527035D00A209AEB62B683003C0615844749451B8BA858CE5088"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationCalendarTest.java",
+        "sha256":  "CEAE13F9CC83002243669E072326D778849F48F860EA93516837A22EC81078A7"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationDailyDemandTest.java",
+        "sha256":  "5050DAD6252DB9249C7CE3307E510505D168030B468A71FF5CD8E69E0A74229C"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationDemandPeriodsTest.java",
+        "sha256":  "EE9DC7620D116C8FEF6A73E3E253C9BFCB89686AF3F413A9AB9DC72595884F66"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationForecastSelectorTest.java",
+        "sha256":  "A7A360A67B0C2A6DCC8836518B20B8517A945137C83B6FFAD08701E7E2ECF16C"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationForecastTest.java",
+        "sha256":  "1955985EA1DC3C0B2863DE7235250C1C75F60812CA58D3F619296DCC152C25A5"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationGeminiLiveTest.java",
+        "sha256":  "F8A6D72DC977E099EEEE3066541E728C7D085ECE62C3EB13DDBB190FFD8EFC9E"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationHistoryIntegrationTest.java",
+        "sha256":  "E5BAF16F39D4B0B3568B6A152933E528AB4A74B53FACF24F7249BD884EC77573"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationInputsIntegrationTest.java",
+        "sha256":  "DF8B7148F02B31A62E3772D678C6518500B6777E8287D54A628F03F4492E05DF"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationIntegrationSupport.java",
+        "sha256":  "68AFF5DCA8FD0B803703B540ECA8BC26F1DEEC76B91804518E8C0F1E9F377699"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationObservationsIntegrationTest.java",
+        "sha256":  "9FB1558CA5DD7B70059241302AEBAAA3272733681E5596B3BFB42A352892A7AA"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationOrderFormulaTest.java",
+        "sha256":  "E5C2D53676713B36238BCA2B2F20B76D19C01E1A7D96808805016E6212A69EA0"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationOrderPlanTest.java",
+        "sha256":  "6132204C9BE464D08607750D36D51B832F18151B5635E6CC6E9FC0012F8F116A"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationResponseTest.java",
+        "sha256":  "D29E644ED3758795EDA1F7690FDAC879C3519F7B93B416C61B3B8FE0C2079347"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationRulesTest.java",
+        "sha256":  "7334AA38EDD9B96F8462E173B583E2D2776EE9B7C10BE807606E5D8C0F50A8BB"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationRunTest.java",
+        "sha256":  "5AC443AE209A857F00CD67FF6B1858C693F9372F2D014E919602D8856354ADBC"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationSettingsTest.java",
+        "sha256":  "474EE0967E415021114C7854B0A08F03FDAB0B6CC19BB14A9EDDF6C87162A805"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationSettingsValidatorTest.java",
+        "sha256":  "D3F656846A6EB7BB02A2674856CFE5B0CCA492579859B6A5A66363EAC4F9FC8D"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationSnapshotWriterIntegrationTest.java",
+        "sha256":  "641D7D701F6862A66B1287F2942FA79D752351F896DE21F134CD41A9AF99BD24"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/store/repository/StoreRepositoryTests.java",
+        "sha256":  "A76DB755A537E2A409793CACC922B32B85AFBDA5F7C834B9AFE1BD06F8AFFDD8"
+    },
+    {
+        "path":  "src/test/java/com/stockflow/stockflow/store/service/StoreServiceTests.java",
+        "sha256":  "1D8FAB8019A7764B52171C829CB003A1E3504B1E19FD1AB7B7D59530A95A051B"
+    }
+]

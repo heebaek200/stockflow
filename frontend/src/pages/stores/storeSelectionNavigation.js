@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { routes } from '../../app/routes.js'
 import { onboardingSteps } from './onboardingSteps.js'
 
@@ -5,7 +6,7 @@ import { onboardingSteps } from './onboardingSteps.js'
 export async function resolveStoreSelectionPath(storeId, loadChecklist) {
   const checklist = await loadChecklist(storeId)
   if (String(checklist?.storeId) !== String(storeId) || !Array.isArray(checklist.steps)) {
-    throw new Error('점포 설정 진행 상태를 확인할 수 없습니다.')
+    throw new Error(t("storeselectionnavigation.unableToVerifyStoreSetupProgress"))
   }
 
   const completedAtByCode = new Map(checklist.steps.map(step => [step.stepCode, step.completedAt]))

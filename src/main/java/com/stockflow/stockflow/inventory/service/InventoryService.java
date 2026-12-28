@@ -20,6 +20,8 @@ import com.stockflow.stockflow.store.entity.StoreOnboardingStep;
 import com.stockflow.stockflow.store.enums.OnboardingStepCode;
 import com.stockflow.stockflow.store.repository.StoreOnboardingStepRepository;
 import com.stockflow.stockflow.store.service.OwnedStoreAccess;
+import com.stockflow.stockflow.translation.service.TranslationInvalidation;
+import com.stockflow.stockflow.translation.entity.TranslationResourceType;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -46,6 +48,7 @@ public class InventoryService {
     private final StockChangeService changes;
     private final Clock clock;
     private final InventoryQueryService queries;
+    private final TranslationInvalidation translations;
 
     /** 요청 점포의 활성 품목만 조회하고 페이지 적용 전 건수를 돌려준다. */
     public InventoryResponse.ItemPage list(
@@ -95,6 +98,7 @@ public class InventoryService {
                 throw new BusinessException(ErrorCode.ITEM_UNIT_LOCKED);
             }
         }
+        long version=item.getTranslationSourceVersion();
         item.updateDetails(values.name(), values.baseUnit(), values.itemKind(),
                 values.price(), values.shortage(), values.overstock());
         try {
@@ -102,6 +106,7 @@ public class InventoryService {
         } catch (DataIntegrityViolationException error) {
             throw translateItemConstraint(error);
         }
+        if (item.getTranslationSourceVersion()!=version) translations.invalidate(TranslationResourceType.ITEM,itemId);
         return InventoryResponse.ItemView.from(item);
     }
 
@@ -111,6 +116,7 @@ public class InventoryService {
         Store store = ownedStores.requireStore(principal, storeId);
         entitlements.requireActiveEntitlement(store.getOwner().getId());
         lockActiveItem(storeId, itemId).markDeleted(nowUtc());
+        translations.invalidate(TranslationResourceType.ITEM,itemId);
     }
 
     /** 요청 점포에 속한 품목의 현재고와 버전을 조회한다. */

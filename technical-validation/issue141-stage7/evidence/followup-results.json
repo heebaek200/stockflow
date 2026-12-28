@@ -1,0 +1,44 @@
+{
+  "stage": 7,
+  "cases": [
+    {
+      "name": "desktop: 게시판 원문 검색·페이지 처리와 검색 안내",
+      "passed": true
+    },
+    {
+      "name": "desktop: 완료 캐시 직접 language 전환 시 비노출",
+      "passed": true
+    },
+    {
+      "name": "desktop: 완료 캐시 직접 account 전환 시 비노출",
+      "passed": true
+    },
+    {
+      "name": "desktop: 완료 캐시 직접 store 전환 시 비노출",
+      "passed": true
+    },
+    {
+      "name": "mobile: 게시판 원문 검색·페이지 처리와 검색 안내",
+      "passed": true
+    },
+    {
+      "name": "mobile: 완료 캐시 직접 language 전환 시 비노출",
+      "passed": true
+    },
+    {
+      "name": "mobile: 완료 캐시 직접 account 전환 시 비노출",
+      "passed": true
+    },
+    {
+      "name": "mobile: 완료 캐시 직접 store 전환 시 비노출",
+      "passed": true
+    }
+  ],
+  "passed": 8,
+  "failed": 0,
+  "screenshots": [],
+  "browserErrors": 0,
+  "externalOrBusinessRequests": 0,
+  "geminiCalls": 0,
+  "actualAccountApiImplemented": false
+}

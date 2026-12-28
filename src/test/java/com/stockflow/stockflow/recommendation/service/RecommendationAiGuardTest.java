@@ -21,6 +21,27 @@ class RecommendationAiGuardTest {
     private final AtomicLong nanos = new AtomicLong();
     private final RecommendationAiGuard guard = new RecommendationAiGuard(nanos::get);
 
+    @Test
+    void sharedBudgetRejectionPreservesFailuresAndReleasesSlots() {
+        timeout();
+        timeout();
+        for (int i=0;i<5;i++) {
+            assertThat(guard.execute(2, () -> {
+                throw new OpenAIIoException("기록하면 안 되는 원문",
+                        new com.stockflow.stockflow._core.ai.AiBudgetDenied());
+            })).isNull();
+        }
+        // 공유 예산 거절이 기존 두 번의 장애를 초기화하거나 호출 자리를 점유하면 안 된다.
+        timeout();
+        assertBlocked(2);
+        nanos.set(TimeUnit.SECONDS.toNanos(30));
+        assertThat(guard.execute(2, () -> {
+            throw new com.stockflow.stockflow._core.ai.AiBudgetDenied();
+        })).isNull();
+        // 미전송 복구 확인은 30초를 다시 기다리게 하거나 회로를 닫지 않는다.
+        assertThat(guard.execute(2, () -> "recovered")).isEqualTo("recovered");
+    }
+
     /** 응답 시간 초과와 일반 통신 중단을 구분하고 SDK 예외 원문은 출력하지 않는다. */
     @Test
     @ExtendWith(OutputCaptureExtension.class)

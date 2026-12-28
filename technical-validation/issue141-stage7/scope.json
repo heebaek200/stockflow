@@ -1,0 +1,22 @@
+{
+  "stage": 7,
+  "policyComment": "https://github.com/heebaek200/stockflow/issues/141#issuecomment-7935592851",
+  "scope": "2단계의 번역 리소스·React/Vite 의존성·공통 UI와 실제 createLatestRequest를 재사용한 독립 대표 화면",
+  "reproduction": [
+    "2단계 의존성이 설치된 상태에서 저장소 루트 실행",
+    "technical-validation/issue141-stage2/node_modules/node/bin/node.exe technical-validation/issue141-stage7/verify.mjs",
+    "같은 Node로 verify.mjs --followup 실행 시 검색 수정 및 완료 캐시 직접 전환 보강만 수행"
+  ],
+  "testViewports": { "desktop": "1280x960", "mobile": "390x844" },
+  "actualGeminiAllowed": false,
+  "limitations": [
+    "번역은 Playwright 로컬 API 대역과 합성 긴 문구다. 실제 번역 품질·공급자 연동·프로덕션 데이터는 검증하지 않는다.",
+    "게시판·품목 검색·페이지·저장은 원문 기반 최소 메모리 모델이다. 업무 저장소·인덱스·전체 화면 통합을 입증하지 않는다.",
+    "계정·점포 전환은 대표 화면의 범위 키다. 실제 로그인·배정·권한·세션 API를 재구현하지 않았다.",
+    "추천 이력은 2단계 합성 스냅샷을 읽어 비교하며 실제 DB의 모든 과거 이력을 검사하지 않았다.",
+    "운영 CSS를 읽기 전용으로 사용하고 대표 화면에 한정된 줄바꿈 스타일을 추가했다. 전체 서비스 반응형 지원 완료를 뜻하지 않는다.",
+    "초기 검색 실패 2건은 동일 필터 재입력에 변경 이벤트를 기대한 검증 코드의 문제였다. 값을 바꾸도록 수정하고 해당 항목만 재검증했다.",
+    "Vite 8의 runner 설정 로더 사용 중 사용 중단 예정 경고가 있다. 이 검증은 통과했으나 Vite 9 이행 시 재현 설정 조정이 필요하다."
+  ],
+  "requiredImplementationItemsPreserved": ["자동 번역 세션 TTL 비연장", "계정·역할·점포·언어 경계의 완료 캐시 초기화 및 진행 중 응답 폐기"]
+}

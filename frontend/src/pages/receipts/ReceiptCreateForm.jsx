@@ -1,3 +1,5 @@
+import { t } from '../../i18n/index.js'
+import { TranslatedItemName } from '../../i18n/TranslatedText.jsx'
 import {useId, useRef, useState} from 'react'
 import {StockHint} from '../inventory/StockHint.jsx'
 import {FormError} from '../../components/forms/FormError.jsx'
@@ -61,9 +63,9 @@ export function ReceiptCreateForm({
         if (!body) return
         const summary = body.items.map(line => {
             const item = items.find(row => String(row.id) === line.itemId)
-            return [item?.name ?? '품목 #' + line.itemId, formatAmount(line.quantity, item?.baseUnit ?? '')]
+            return [item?.name ?? t("adjustmentform.item") + line.itemId, formatAmount(line.quantity, item?.baseUnit ?? '')]
         })
-        if (!await confirm('실입고', [['입고 시각 (한국 시간)', receivedAt.replace('T', ' ')], ...summary])) return
+        if (!await confirm(t("layoutnavigation.goodsReceipts"), [[t("receiptcreateform.receiptTimeKorea"), receivedAt.replace('T', ' ')], ...summary])) return
         return save.run(async () => {
             await onSave(body)
             // 거절 또는 응답 유실 시에는 같은 요청을 확인할 수 있게 원래 행을 보존한다.
@@ -73,9 +75,9 @@ export function ReceiptCreateForm({
 
     return (
         <form className="entry-form" onSubmit={submit}>
-            {items.length === 0 && <StatusMessage kind="empty">입고할 활성 품목이 없습니다.</StatusMessage>}
+            {items.length === 0 && <StatusMessage kind="empty">{t("receiptcreateform.noActiveItemsAvailableToReceive")}</StatusMessage>}
             <fieldset disabled={save.pending || outcomeUnknown || items.length === 0} className="entry-form">
-                <TextField label="입고 시각 (한국 시간)" name="receivedAt"
+                <TextField label={t("receiptcreateform.receiptTimeKorea")} name="receivedAt"
                     type="datetime-local" step={60} required value={receivedAt} error={fields?.receivedAt}
                     onChange={event => { setReceivedAt(event.target.value); clearErrors() }} />
 
@@ -83,16 +85,16 @@ export function ReceiptCreateForm({
                     const field = `items[${index}]`
                     const selected = items.find(item => String(item.id) === itemId)
                     return <fieldset key={key} className="receipt-line">
-                        <legend className="sr-only">입고 품목 {index + 1}</legend>
-                        <ReceiptItemSelect label={`품목 ${index + 1}`} name={`${field}.itemId`}
+                        <legend className="sr-only">{t("receiptcreateform.receiptItems") + " "}{index + 1}</legend>
+                        <ReceiptItemSelect label={t("purchaseforms.item", { v0: index + 1 })} name={`${field}.itemId`}
                             items={items} required value={itemId} error={fields?.[`${field}.itemId`]}
                             onChange={event => changeLine(key, 'itemId', event.target.value)} />
-                        <TextField label={selected ? `수량 (${unitLabels[selected.baseUnit]})` : '수량'}
+                        <TextField label={selected ? t("receiptcreateform.quantity", { v0: unitLabels[selected.baseUnit] }) : t("issuehistory.quantity")}
                             name={`${field}.quantity`} type="text" inputMode="numeric" pattern="[0-9]+" required
                             value={quantity} error={fields?.[`${field}.quantity`]}
                             onChange={event => changeLine(key, 'quantity', event.target.value)} />
                         <Button secondary disabled={lines.length === 1} onClick={() => removeLine(key)}>
-                            <Icon name="close" size={16} /><span className="sr-only">품목 {index + 1} 제거</span>
+                            <Icon name="close" size={16} /><span className="sr-only">{t("headernotifications.item") + " "}{index + 1}{" " + t("purchaseforms.remove")}</span>
                         </Button>
                         {itemId && <div className="line-stock">
                             <StockHint key={itemId} storeId={storeId} itemId={itemId} onReadError={onReadError}
@@ -101,12 +103,12 @@ export function ReceiptCreateForm({
                     </fieldset>
                 })}
                 <div>
-                    <Button secondary className="w-full" onClick={addLine}><Icon name="plus" size={16} />품목 추가</Button>
-                    <p className="entry-hint">실제로 받은 품목만 입력하세요. 한 건에 같은 품목은 한 번만 선택할 수 있습니다.</p>
+                    <Button secondary className="w-full" onClick={addLine}><Icon name="plus" size={16} />{t("purchaseforms.addAnotherItem")}</Button>
+                    <p className="entry-hint">{t("receiptcreateform.enterOnlyItemsActuallyReceivedTheSameItemCan")}</p>
                 </div>
                 {!outcomeUnknown && <FormError error={error} />}
                 {fields?.items && <StatusMessage error>{fields.items}</StatusMessage>}
-                <EntryActions title="실입고" pending={save.pending} onReset={reset} />
+                <EntryActions title={t("layoutnavigation.goodsReceipts")} pending={save.pending} onReset={reset} />
             </fieldset>
         </form>
     )
@@ -122,13 +124,13 @@ export function ReceiptItemSelect({label, name, items, value, onChange, error, r
             <select id={id} name={name} value={value} onChange={onChange} required={required}
                     aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}
                     className="field">
-                <option value="">{required ? '품목을 선택해 주세요' : '전체 품목'}</option>
+                <option value="">{required ? t("stocktakespage.selectAnItem") : t("entryhistory.allItems")}</option>
                 {/* 새로고침 후 활성 목록에서 사라진 품목도 오류가 난 행에서 식별할 수 있게 한다. */}
                 {required && value && !items.some(item => String(item.id) === value) && (
-                    <option value={value} disabled>품목 #{value} (선택할 수 없음)</option>
+                    <option value={value} disabled>{t("adjustmentform.item")}{value}{" " + t("receiptcreateform.unavailable")}</option>
                 )}
                 {items.map(item => (
-                    <option key={item.id} value={String(item.id)}>{item.name} · {unitLabels[item.baseUnit] ?? item.baseUnit}</option>
+                    <option key={item.id} value={String(item.id)}><TranslatedItemName item={item} option /> · {unitLabels[item.baseUnit] ?? item.baseUnit}</option>
                 ))}
             </select>
             {error && <p id={`${id}-error`} className="text-sm text-danger">{error}</p>}

@@ -1,3 +1,5 @@
+import { t } from '../../i18n/index.js'
+import { TranslatedItemName } from '../../i18n/TranslatedText.jsx'
 import {EntryCard} from '../inventory/EntryLayout.jsx'
 import {unitLabels} from '../items/itemDisplay.js'
 import {useCallback, useEffect, useRef, useState} from 'react'
@@ -36,7 +38,7 @@ function TurnoverItems({storeId, account, settings = false, onApiError, itemCata
     const [itemNotice, setItemNotice] = useState('')
     const updateItems = useCallback((items, name) => {
         setRefreshedItems(items)
-        setItemNotice(`${name} 품목의 회전율을 조회할 수 없습니다. 활성 품목 목록을 갱신했습니다.`)
+        setItemNotice(t("turnoverpanel.unableToLoadTurnoverForTheActiveItemList", { v0: name }))
     }, [])
     const [pending, setPending] = useState(false)
     const [writeDenied, setWriteDenied] = useState(false)
@@ -58,7 +60,7 @@ function TurnoverItems({storeId, account, settings = false, onApiError, itemCata
         deny() {
             setWriteDenied(true)
         },
-        missing(error) { state.refreshMissing?.(itemId, { section: 'turnover', itemName: selected.name, action: '저장', message: error.message }) },
+        missing(error) { state.refreshMissing?.(itemId, { section: 'turnover', itemName: selected.name, action: t("entrylayout.save"), message: error.message }) },
     }
     const items = refreshedItems ?? state.data ?? []
     const selected = items.find(item => String(item.id) === selection) ?? items[0]
@@ -69,23 +71,22 @@ function TurnoverItems({storeId, account, settings = false, onApiError, itemCata
     }, [state.refreshMissing, itemId, selection, pending])
     const content = <>
         {itemNotice && <StatusMessage>{itemNotice}</StatusMessage>}
-        {state.missingNotices?.turnover && <StatusMessage error>{state.missingNotices.turnover.itemName} 품목의 회전율 설정 {state.missingNotices.turnover.action}에 실패했습니다. {state.missingNotices.turnover.message}</StatusMessage>}
-        {state.pending && <StatusMessage kind="loading">품목을 불러오는 중입니다.</StatusMessage>}
-        {state.refreshing && <StatusMessage kind="loading">품목 목록을 갱신하는 중입니다. 현재 편집 내용은 유지됩니다.</StatusMessage>}
+        {state.missingNotices?.turnover && <StatusMessage error>{state.missingNotices.turnover.itemName}{" " + t("turnoverpanel.itemTurnoverSettings") + " "}{state.missingNotices.turnover.action}{t("recommendationsettingspanel.failed") + " "}{state.missingNotices.turnover.message}</StatusMessage>}
+        {state.pending && <StatusMessage kind="loading">{t("stockdeductionpage.loadingItems")}</StatusMessage>}
+        {state.refreshing && <StatusMessage kind="loading">{t("recommendationsettingspanel.refreshingItemsCurrentEditsArePreserved")}</StatusMessage>}
         {state.error && <><FormError error={state.error}/>{!isAccessError(state.error) &&
-            <Button secondary onClick={state.retry}>품목 다시 시도</Button>}</>}
+            <Button secondary onClick={state.retry}>{t("turnoverpanel.retryItems")}</Button>}</>}
         {!state.pending && !state.error && !items.length &&
-            <StatusMessage kind="empty">등록된 품목이 없습니다. 품목을 등록한 뒤 회전율을 확인해 주세요.</StatusMessage>}
+            <StatusMessage kind="empty">{t("turnoverpanel.noItemsRegisteredRegisterItemsBeforeCheckingTurnover")}</StatusMessage>}
         {selected && <>
-            <label className="grid min-w-0 gap-1 text-sm font-semibold">회전율 품목
-                <select className={selectClass} value={itemId} disabled={pending} onChange={event => {
+            <label className="grid min-w-0 gap-1 text-sm font-semibold">{t("turnoverpanel.turnoverItem")}<select className={selectClass} value={itemId} disabled={pending} onChange={event => {
                     if (!saving.current) {
                         setSelection(event.target.value);
                         setItemNotice('')
                     }
                 }}>
                     {items.map(item => <option key={item.id}
-                                               value={String(item.id)}>{item.name} · {unitLabels[item.baseUnit] ?? item.baseUnit}</option>)}
+                                               value={String(item.id)}><TranslatedItemName item={item} option /> · {unitLabels[item.baseUnit] ?? item.baseUnit}</option>)}
                 </select>
             </label>
             {settings ? <TurnoverEditor key={itemId} storeId={storeId} itemId={itemId} saveControl={saveControl}
@@ -94,11 +95,11 @@ function TurnoverItems({storeId, account, settings = false, onApiError, itemCata
                                    onItemsRefreshed={onItemsRefreshed ?? updateItems}/>}
         </>}
     </>
-    if (settings) return <EntryCard heading="회전율 설정" aria-label="회전율 설정" id="turnover-settings" icon="cycle">
+    if (settings) return <EntryCard heading={t("turnoverpanel.turnoverSettings")} aria-label={t("turnoverpanel.turnoverSettings")} id="turnover-settings" icon="cycle">
         {content}
     </EntryCard>
-    return <section className={initialItemId ? 'min-w-0 space-y-4' : 'panel min-w-0 space-y-4'} aria-label="재고 회전율">
-        {!initialItemId && <h2 className="text-lg font-bold">재고 회전율</h2>}
+    return <section className={initialItemId ? 'min-w-0 space-y-4' : 'panel min-w-0 space-y-4'} aria-label={t("turnoverpanel.stockTurnover")}>
+        {!initialItemId && <h2 className="text-lg font-bold">{t("turnoverpanel.stockTurnover")}</h2>}
         {content}
     </section>
 }
@@ -110,7 +111,7 @@ function TurnoverMetrics(props) {
     const {valid, state, metrics, retry, recoveryError} = useTurnoverMetric({...props, range})
     return <>
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-            {['fromDate', 'toDate'].map((name, index) => <TextField key={name} label={index ? '회전율 종료일' : '회전율 시작일'}
+            {['fromDate', 'toDate'].map((name, index) => <TextField key={name} label={index ? t("turnoverpanel.turnoverEndDate") : t("turnoverpanel.turnoverStartDate")}
                                                                     name={name} type="date" required
                                                                     max={initialTurnoverRange().toDate}
                                                                     value={range[name]}
@@ -120,27 +121,26 @@ function TurnoverMetrics(props) {
                                                                         [name]: event.target.value
                                                                     }))}/>)}
         </div>
-        {!valid && <StatusMessage error>시작일과 종료일을 입력하고 시작일 ≤ 종료일 ≤ 오늘로 지정해 주세요.</StatusMessage>}
-        {valid && state.pending && <StatusMessage kind="loading">회전율을 불러오는 중입니다.</StatusMessage>}
+        {!valid && <StatusMessage error>{t("turnoverpanel.enterStartAndEndDatesWithStartEndToday")}</StatusMessage>}
+        {valid && state.pending && <StatusMessage kind="loading">{t("turnoverpanel.loadingTurnover")}</StatusMessage>}
         {state.error && <><FormError error={state.error}/>{!isAccessError(state.error) &&
-            <Button secondary onClick={retry}>회전율 다시 시도</Button>}</>}
+            <Button secondary onClick={retry}>{t("turnoverpanel.retryTurnover")}</Button>}</>}
         {state.data?.missing && <div className="space-y-3">
-            <StatusMessage error>{item.name} 품목의 회전율을 조회할 수
-                없습니다.{recoveryError && ' 활성 품목 목록을 다시 확인하지 못했습니다.'}</StatusMessage>
+            <StatusMessage error><TranslatedItemName item={item} />{" " + t("turnoverpanel.unableToLoadThisItemSTurnover")}{recoveryError && " " + t("turnoverpanel.unableToRecheckActiveItems")}</StatusMessage>
             <FormError error={recoveryError}/>
             {!isAccessError(recoveryError) &&
-                <Button secondary onClick={retry}>회전율 다시 시도</Button>}
+                <Button secondary onClick={retry}>{t("turnoverpanel.retryTurnover")}</Button>}
         </div>}
-        {valid && metrics && <div className="space-y-4" aria-label="회전율 조회 결과">
-            <p className="text-sm">{item.name} · 기준 단위 {metrics.unit} · {range.fromDate} ~ {range.toDate}</p>
-            <p className="text-2xl font-bold">회전율: {metrics.turnover === null ? '산출 불가' : metric(metrics.turnover)}</p>
+        {valid && metrics && <div className="space-y-4" aria-label={t("turnoverpanel.turnoverQueryResult")}>
+            <p className="text-sm"><TranslatedItemName item={item} />{" " + t("recommendationsettingspanel.baseUnit") + " "}{metrics.unit} · {range.fromDate} ~ {range.toDate}</p>
+            <p className="text-2xl font-bold">{t("turnoverpanel.turnover") + " "}{metrics.turnover === null ? t("recommendationresult.unavailableCalculation") : metric(metrics.turnover)}</p>
             {metrics.turnover === null &&
-                <StatusMessage>{unavailableMessages[metrics.unavailableReason] ?? '회전율을 계산할 수 없습니다.'}</StatusMessage>}
+                <StatusMessage>{unavailableMessages[metrics.unavailableReason] ?? t("turnoverpanel.unableToCalculateTurnover")}</StatusMessage>}
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
-                {[['순판매량', metrics.netSales], ['소비 출고량', metrics.consumptionIssues], ['일마감 평균 재고', metrics.averageClosingStock], ['기본 수식의 분자', metrics.numerator]].map(([label, value]) =>
+                {[[t("dashboardmetrics.netSalesQuantity"), metrics.netSales], [t("turnoverpanel.consumptionIssueQuantity"), metrics.consumptionIssues], [t("turnoverpanel.averageClosingStock"), metrics.averageClosingStock], [t("turnoverpanel.defaultFormulaNumerator"), metrics.numerator]].map(([label, value]) =>
                     <div key={label}>
                         <dt className="text-muted">{label}</dt>
-                        <dd className="break-words font-semibold">{value === null ? (label === '기본 수식의 분자' ? '사용자 수식에서는 제공하지 않습니다.' : '데이터 없음') : `${metric(value)} ${metrics.unit}`}</dd>
+                        <dd className="break-words font-semibold">{value === null ? (label === t("turnoverpanel.defaultFormulaNumerator") ? t("turnoverpanel.unavailableForCustomFormulas") : t("turnoverpanel.noData")) : `${metric(value)} ${metrics.unit}`}</dd>
                     </div>)}
             </dl>
         </div>}
@@ -152,13 +152,12 @@ function TurnoverEditor({storeId, itemId, itemName, saveControl, onMissingItem})
     const state = useTurnoverRequest(signal => getTurnoverSettings(storeId, itemId, { signal }), [], [storeId, itemId, retry])
     useEffect(() => {
         if (state.error?.code === 'RESOURCE_NOT_FOUND') onMissingItem?.(itemId, {
-            section: 'turnover', itemName, action: '조회', message: state.error.message,
+            section: 'turnover', itemName, action: t("entryhistory.load"), message: state.error.message,
         })
     }, [state.error, itemId, itemName, onMissingItem])
-    if (state.pending) return <StatusMessage kind="loading">저장된 회전율 설정을 불러오는 중입니다.</StatusMessage>
+    if (state.pending) return <StatusMessage kind="loading">{t("turnoverpanel.loadingSavedTurnoverSettings")}</StatusMessage>
     if (state.error) return <><FormError error={state.error}/><Button secondary
-                                                                      onClick={() => setRetry(value => value + 1)}>설정 다시
-        시도</Button></>
+                                                                      onClick={() => setRetry(value => value + 1)}>{t("turnoverpanel.retrySettings")}</Button></>
     return <TurnoverForm key={retry} storeId={storeId} itemId={itemId} initial={state.data} saveControl={saveControl}/>
 }
 
@@ -208,30 +207,28 @@ function TurnoverForm({storeId, itemId, initial, saveControl}) {
     }
 
     return <div className="min-w-0 space-y-4">
-        <div className="rounded-lg bg-canvas p-3 text-sm" aria-label="저장된 회전율 설정">
-            <h3 className="font-bold">저장된 설정</h3><p>{templates[saved.templateCode]}</p>
+        <div className="rounded-lg bg-canvas p-3 text-sm" aria-label={t("turnoverpanel.savedTurnoverSettings")}>
+            <h3 className="font-bold">{t("turnoverpanel.savedSettings")}</h3><p>{templates[saved.templateCode]}</p>
             {saved.templateCode === 'CUSTOM' && <p className="break-all">{saved.customFormula}</p>}
         </div>
-        {!canEdit && <StatusMessage>회전율 설정 변경에는 유효한 이용권이 필요합니다. 저장된 설정은 조회할 수 있습니다.</StatusMessage>}
-        <form onSubmit={submit} className="entry-form" aria-label="회전율 수식 편집">
-            <label className="grid gap-1 text-sm font-semibold">편집 중인 수식 템플릿
-                <select className={selectClass} disabled={!canEdit || pending} value={draft.templateCode}
+        {!canEdit && <StatusMessage>{t("turnoverpanel.changingTurnoverSettingsRequiresAValidSubscriptionSavedSettings")}</StatusMessage>}
+        <form onSubmit={submit} className="entry-form" aria-label={t("turnoverpanel.editTurnoverFormula")}>
+            <label className="grid gap-1 text-sm font-semibold">{t("turnoverpanel.formulaTemplateBeingEdited")}<select className={selectClass} disabled={!canEdit || pending} value={draft.templateCode}
                         onChange={event => change('templateCode', event.target.value)}>
                     {Object.entries(templates).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
                 </select>
             </label>
             {draft.templateCode === 'CUSTOM' &&
-                <TextField label="편집 중인 사용자 수식" name="customFormula" required maxLength={500}
+                <TextField label={t("turnoverpanel.customFormulaBeingEdited")} name="customFormula" required maxLength={500}
                            value={draft.customFormula}
                            disabled={!canEdit || pending}
                            onChange={event => change('customFormula', event.target.value)}
                            error={error?.fields?.customFormula}/>}
-            <p className="break-words text-sm text-muted">허용 변수: NET_SALES (순판매량), CONSUMPTION_ISSUES (소비 출고량),
-                AVERAGE_CLOSING_STOCK (일마감 평균 재고). 십진수, +, -, *, /, 괄호와 공백을 사용할 수 있습니다. 수식 검증과 계산은 서버에서 수행합니다.</p>
+            <p className="break-words text-sm text-muted">{t("turnoverpanel.allowedVariablesNetSalesNetSalesConsumptionIssuesConsumption")}</p>
             {error?.fields?.templateCode && <StatusMessage error>{error.fields.templateCode}</StatusMessage>}
             <FormError error={error}/>
-            {success && <StatusMessage kind="success">회전율 설정을 저장했습니다.</StatusMessage>}
-            <div className="management-actions"><Button type="submit" disabled={!canEdit || pending}>{pending ? '저장 중입니다.' : '회전율 설정 저장'}</Button></div>
+            {success && <StatusMessage kind="success">{t("turnoverpanel.turnoverSettingsSaved")}</StatusMessage>}
+            <div className="management-actions"><Button type="submit" disabled={!canEdit || pending}>{pending ? t("turnoverpanel.savingInProgress") : t("turnoverpanel.saveTurnoverSettings")}</Button></div>
         </form>
     </div>
 }

@@ -1,3 +1,6 @@
+import { t } from '../../i18n/index.js'
+import { useTranslation } from 'react-i18next'
+import { localizeUi } from '../../i18n/catalog.js'
 import { createContext, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from './Button.jsx'
 
@@ -71,6 +74,7 @@ export function useDeleteConfirmation(scope) {
 
 /** 네이티브 모달의 배경 차단을 사용하고 위험한 동작은 취소에 초기 포커스를 둔다. */
 function Dialog({ request, finish }) {
+  useTranslation()
   const dialog = useRef(null)
   const cancel = useRef(null)
   const accept = useRef(null)
@@ -103,11 +107,11 @@ function Dialog({ request, finish }) {
   return <dialog ref={dialog} className="app-dialog" aria-labelledby={id} aria-describedby={id + '-message'}
     onKeyDown={handleKey} onCancel={event => { event.preventDefault(); finish(request) }}
     onClose={event => { if (!event.currentTarget.open) finish(request) }}>
-    <h2 id={id} className="text-xl font-bold">{title ?? (confirm ? '확인' : '안내')}</h2>
-    <p id={id + '-message'} className="mt-3 whitespace-pre-wrap text-muted">{message}</p>
+    <h2 id={id} className="text-xl font-bold">{localizeUi(title) ?? (confirm ? t("dialogs.confirm") : t("dialogs.notice"))}</h2>
+    <p id={id + '-message'} className="mt-3 whitespace-pre-wrap text-muted">{localizeUi(message)}</p>
     <div className="mt-6 flex justify-end gap-3">
-      {confirm && <Button ref={cancel} secondary onClick={() => finish(request)}>취소</Button>}
-      <Button ref={accept} danger={danger} onClick={() => finish(request, true)}>{confirmLabel ?? '확인'}</Button>
+      {confirm && <Button ref={cancel} secondary onClick={() => finish(request)}>{t("dialogs.cancel")}</Button>}
+      <Button ref={accept} danger={danger} onClick={() => finish(request, true)}>{localizeUi(confirmLabel) ?? t("dialogs.confirm")}</Button>
     </div>
   </dialog>
 }

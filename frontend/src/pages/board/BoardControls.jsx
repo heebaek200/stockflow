@@ -1,3 +1,5 @@
+import { currentLanguage } from "../../i18n/index.js"
+import { t } from '../../i18n/index.js'
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createLatestRequest } from '../../async/createLatestRequest.js'
 import { Button } from '../../components/ui/Button.jsx'
@@ -42,13 +44,11 @@ export function boardReadState(state, retry) {
       status: (
           <div className="space-y-3">
             {state.error.status === 404
-                ? <StatusMessage error>삭제되었거나 존재하지 않는 글입니다.</StatusMessage>
+                ? <StatusMessage error>{t("boardcontrols.thisPostWasDeletedOrDoesNotExist")}</StatusMessage>
                 : (
                     <>
                       <FormError error={state.error} />
-                      <Button secondary onClick={retry}>
-                        다시 조회
-                      </Button>
+                      <Button secondary onClick={retry}>{t("boardcontrols.reload")}</Button>
                     </>
                 )}
           </div>
@@ -58,7 +58,7 @@ export function boardReadState(state, retry) {
   }
 
   return {
-    status: <StatusMessage kind="loading">불러오는 중입니다.</StatusMessage>,
+    status: <StatusMessage kind="loading">{t("boardcontrols.loading")}</StatusMessage>,
     error: state.error,
   }
 }
@@ -94,7 +94,7 @@ export function useChange({ redirect = false } = {}) {
 
 /** 서버 응답을 기준으로 이전·다음 페이지 이동을 제공한다. */
 export function Pager({ data, move, disabled }) {
-  return <Pagination result={data} onPage={move} disabled={disabled} label="페이지 이동"
+  return <Pagination result={data} onPage={move} disabled={disabled} label={t("boardcontrols.pageNavigation")}
     className="flex items-center justify-center gap-4 text-sm"
     renderPage={({ page, totalPages }) => <span aria-current="page">{page + 1} / {Math.max(1, totalPages)}</span>} />
 }
@@ -103,17 +103,17 @@ export function Pager({ data, move, disabled }) {
 export function Author({ item }) {
   return <span className="board-author">
     <span className="whitespace-pre-wrap font-semibold">{item.authorName}</span>
-    {item.authorRole && <span className="board-role">{item.authorRole === 'OWNER' ? '점주' : '점원'}</span>}
-    <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('ko-KR', {
+    {item.authorRole && <span className="board-role">{item.authorRole === 'OWNER' ? t("appheader.owner") : t("appheader.staff")}</span>}
+    <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString(currentLanguage(), {
       timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short',
     })}</time>
   </span>
 }
 
 /** 입력 전에 게시판의 공개 이름·역할·공개 범위를 안내한다. */
-export function Disclosure({ name, role, scope = '전체 점주' }) {
+export function Disclosure({ name, role, scope = t("boardcontrols.allOwners") }) {
   return <div className="board-disclosure"><Icon name="people" />
-    <p className="whitespace-pre-wrap"><strong>{name}</strong>{role && ` (${role === 'OWNER' ? '점주' : '점원'})`} 이름으로 {scope}에게 공개됩니다.</p>
+    <p className="whitespace-pre-wrap"><strong>{name}</strong>{role && ` (${role === 'OWNER' ? t("appheader.owner") : t("appheader.staff")})`}{" " + t("boardcontrols.underTheName") + " "}{scope}{t("boardcontrols.visibleTo")}</p>
   </div>
 }
 
@@ -125,14 +125,13 @@ export function ContentField({ comment, error, ...props }) {
   const count = [...stripText(props.value ?? text)].length
   return <div className="grid min-w-0 gap-1">
     <div className="flex items-baseline justify-between gap-2">
-      <label className="text-sm font-semibold" htmlFor={id}>{comment ? '댓글' : '본문'}</label>
+      <label className="text-sm font-semibold" htmlFor={id}>{comment ? t("boardcontrols.comments") : t("boardcontrols.content")}</label>
       <span id={id + '-length'} className={count > max ? 'text-xs text-danger' : 'text-xs text-muted'}>
-        {count.toLocaleString('ko-KR')} / {max.toLocaleString('ko-KR')}자
-      </span>
+        {count.toLocaleString(currentLanguage())} / {max.toLocaleString(currentLanguage())}{t("boardcontrols.characters")}</span>
     </div>
     <textarea required id={id} name="content" className={fieldStyle} rows={comment ? 3 : 12}
       aria-invalid={!!error || count > max} aria-describedby={id + '-length' + (error ? ' ' + id + '-error' : '')}
-      placeholder={comment ? '댓글을 입력하세요.' : '내용을 입력하세요.'}
+      placeholder={comment ? t("boardcontrols.enterAComment") : t("boardcontrols.enterContent")}
       onChange={event => setText(event.currentTarget.value)} {...props} />
     {error && <p id={id + '-error'} className="text-sm text-danger">{error}</p>}
   </div>

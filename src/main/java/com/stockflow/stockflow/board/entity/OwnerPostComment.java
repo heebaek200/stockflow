@@ -19,6 +19,9 @@ public class OwnerPostComment {
     private OwnerPost post;
     @Column(nullable = false, length = 500)
     private String content;
+    @org.hibernate.annotations.ColumnDefault("1")
+    @Column(name = "translation_source_version", nullable = false)
+    private long translationSourceVersion = 1;
     @Column(nullable = false, columnDefinition = "DATETIME(6)")
     private LocalDateTime createdAt;
     @Column(nullable = false, columnDefinition = "DATETIME(6)")
@@ -35,7 +38,9 @@ public class OwnerPostComment {
     }
 
     public void edit(String content, LocalDateTime now) {
-        
+        if (!java.util.Objects.equals(this.content,content)) {
+            translationSourceVersion = Math.incrementExact(translationSourceVersion);
+        }
         this.content = content;
         this.updatedAt = now;
     }

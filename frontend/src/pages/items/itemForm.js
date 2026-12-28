@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { ApiError } from '../../api/ApiError.js'
 
 export const itemKinds = ['RETAIL', 'INGREDIENT']
@@ -23,13 +24,13 @@ export function validateItemForm(values) {
     const name = values.name.trim()
 
     if (!name || name.length > 150) {
-        errors.push({ field: 'name', message: '품목명은 1~150자로 입력해 주세요.' })
+        errors.push({ field: 'name', message: t("itemform.enterAnItemNameOf1To150Characters"), messageKey: "itemform.enterAnItemNameOf1To150Characters" })
     }
     if (!itemKinds.includes(values.itemKind)) {
-        errors.push({ field: 'itemKind', message: '품목 유형을 선택해 주세요.' })
+        errors.push({ field: 'itemKind', message: t("itemform.selectAnItemType"), messageKey: "itemform.selectAnItemType" })
     }
     if (!baseUnits.includes(values.baseUnit)) {
-        errors.push({ field: 'baseUnit', message: '기준 단위를 선택해 주세요.' })
+        errors.push({ field: 'baseUnit', message: t("itemform.selectABaseUnit"), messageKey: "itemform.selectABaseUnit" })
     }
 
     const defaultSaleUnitPrice = readQuantity(values.defaultSaleUnitPrice, 'defaultSaleUnitPrice', errors)
@@ -39,7 +40,7 @@ export function validateItemForm(values) {
     // 두 임계값이 모두 유효하게 입력된 경우에만 순서를 비교한다.
     if (shortageThreshold !== null && overstockThreshold !== null
         && BigInt(shortageThreshold) > BigInt(overstockThreshold)) {
-        errors.push({ field: 'shortageThreshold', message: '부족 기준은 과잉 기준 이하여야 합니다.' })
+        errors.push({ field: 'shortageThreshold', message: t("itemform.theLowThresholdMustNotExceedTheExcessThreshold"), messageKey: "itemform.theLowThresholdMustNotExceedTheExcessThreshold" })
     }
 
     requireValidFields(errors)
@@ -65,7 +66,7 @@ export function validateInitialStock(value) {
 /** 표시용 빈 값과 실제 수량 0을 구분한다. */
 function numericInput(value) {
     if (typeof value === 'number' && !Number.isSafeInteger(value)) {
-        throw new Error('서버의 수량 또는 금액을 정확히 읽을 수 없습니다.')
+        throw new Error(t("itemform.unableToReadServerQuantityOrAmountPrecisely"))
     }
     return value == null ? '' : String(value)
 }
@@ -74,11 +75,11 @@ function numericInput(value) {
 function readQuantity(value, field, errors, required = false) {
     const text = value.trim()
     if (!text) {
-        if (required) errors.push({ field, message: '수량을 입력해 주세요.' })
+        if (required) errors.push({ field, message: t("itemform.enterAQuantity"), messageKey: "itemform.enterAQuantity" })
         return null
     }
     if (!/^[0-9]+$/.test(text) || BigInt(text) > maxLong) {
-        errors.push({ field, message: '0 이상인 64비트 정수를 입력해 주세요.' })
+        errors.push({ field, message: t("stocktakeform.enterANonnegative64BitInteger"), messageKey: "stocktakeform.enterANonnegative64BitInteger" })
         return null
     }
     return BigInt(text).toString()
@@ -89,7 +90,7 @@ function requireValidFields(errors) {
     if (errors.length) {
         throw new ApiError(400, {
             code: 'VALIDATION_FAILED',
-            message: '입력값을 확인해 주세요.',
+            message: t("inventoryentry.pleaseCheckTheInputValues"), messageKey: "inventoryentry.pleaseCheckTheInputValues",
             errors,
         })
     }

@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { routes } from '../../app/routes.js'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
@@ -12,17 +13,17 @@ export function SignupPage() {
   if (signup.complete) {
     return (
       <section className="management-page">
-        <h1 className="page-title">가입 완료</h1>
-        <StatusMessage kind="success">점주 계정을 만들었습니다.</StatusMessage>
-        <a className="text-accent underline" href={routes.login}>로그인으로 이동</a>
+        <h1 className="page-title">{t("signuppage.signupCompleted")}</h1>
+        <StatusMessage kind="success">{t("signuppage.ownerAccountCreated")}</StatusMessage>
+        <a className="text-accent underline" href={routes.login}>{t("signuppage.goToSignIn")}</a>
       </section>
     )
   }
 
   return (
     <section className="management-page auth-entry">
-      <h1 className="page-title">점주 가입</h1>
-      <EntryCard icon="user" heading={signup.step === 'details' ? '가입 정보 입력' : '이메일 확인'}>
+      <h1 className="page-title">{t("layoutnavigation.ownerSignup")}</h1>
+      <EntryCard icon="user" heading={signup.step === 'details' ? t("signuppage.enterSignupInformation") : t("signuppage.verifyEmail")}>
         <SignupForm signup={signup} />
         <SocialButtons disabled={signup.pending} />
       </EntryCard>

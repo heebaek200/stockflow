@@ -1,0 +1,4 @@
+adapter/.gradle/
+adapter/build/
+state/
+approval.local.json

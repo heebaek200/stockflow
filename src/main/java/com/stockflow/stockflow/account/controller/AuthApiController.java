@@ -59,7 +59,10 @@ public class AuthApiController {
     /** 확인 코드 발송을 요청하고 발송 시도 식별자를 반환한다. */
     @PostMapping("/owners/email-verifications")
     public ResponseEntity<ApiResponse<VerificationId>> send(@Valid @RequestBody EmailRequest request) {
-        return response(202, new VerificationId(verification.send(request.email())));
+        var value=request.language();
+        if(value!=null && !value.isNull() && !value.isString()) throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        String language=value==null ? "ko" : com.stockflow.stockflow.account.service.PreferredLanguages.require(value.isString() ? value.asText() : null,"language");
+        return response(202, new VerificationId(verification.send(request.email(),language)));
     }
 
     /** 확인 코드를 검증하고 일회용 가입 확인 토큰을 반환한다. */
@@ -147,7 +150,11 @@ public class AuthApiController {
     }
 
     /** 확인 코드를 받을 이메일 주소를 담는 요청이다. */
-    public record EmailRequest(@NotBlank @Email @Size(max = 254) String email) {}
+    public record EmailRequest(@NotBlank @Email @Size(max = 254) String email,tools.jackson.databind.JsonNode language) {
+        public EmailRequest(String email) { this(email,null); }
+        @com.fasterxml.jackson.annotation.JsonAnySetter
+        public void unknown(String field,tools.jackson.databind.JsonNode value) { throw new BusinessException(ErrorCode.INVALID_REQUEST); }
+    }
     /** 이메일로 받은 숫자 6자리 확인 코드를 담는 요청이다. */
     public record CodeRequest(@NotBlank @Pattern(regexp = "[0-9]{6}") String code) {}
     /** 확인된 이메일로 점주 계정을 만들 때 필요한 입력값을 담는다. */

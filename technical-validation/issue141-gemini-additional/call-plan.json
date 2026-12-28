@@ -1,0 +1,265 @@
+{
+  "policyComment": "https://github.com/heebaek200/stockflow/issues/141#issuecomment-7938850690",
+  "status": "BLOCKED_BEFORE_PROVIDER_CALL",
+  "maximumExternalAttempts": 30,
+  "plannedInitialCalls": 21,
+  "automaticRetries": 0,
+  "batches": [
+    {
+      "language": "en",
+      "mode": "individual",
+      "record": "synthetic-post-1",
+      "field": "title",
+      "calls": 1
+    },
+    {
+      "language": "en",
+      "mode": "individual",
+      "record": "synthetic-post-1",
+      "field": "content",
+      "calls": 1
+    },
+    {
+      "language": "en",
+      "mode": "individual",
+      "record": "synthetic-comment-1",
+      "field": "content",
+      "calls": 1
+    },
+    {
+      "language": "en",
+      "mode": "individual",
+      "record": "synthetic-item-1",
+      "field": "name",
+      "calls": 1
+    },
+    {
+      "language": "ja",
+      "mode": "individual",
+      "record": "synthetic-post-1",
+      "field": "title",
+      "calls": 1
+    },
+    {
+      "language": "ja",
+      "mode": "individual",
+      "record": "synthetic-post-1",
+      "field": "content",
+      "calls": 1
+    },
+    {
+      "language": "ja",
+      "mode": "individual",
+      "record": "synthetic-comment-1",
+      "field": "content",
+      "calls": 1
+    },
+    {
+      "language": "ja",
+      "mode": "individual",
+      "record": "synthetic-item-1",
+      "field": "name",
+      "calls": 1
+    },
+    {
+      "language": "zh-CN",
+      "mode": "individual",
+      "record": "synthetic-post-1",
+      "field": "title",
+      "calls": 1
+    },
+    {
+      "language": "zh-CN",
+      "mode": "individual",
+      "record": "synthetic-post-1",
+      "field": "content",
+      "calls": 1
+    },
+    {
+      "language": "zh-CN",
+      "mode": "individual",
+      "record": "synthetic-comment-1",
+      "field": "content",
+      "calls": 1
+    },
+    {
+      "language": "zh-CN",
+      "mode": "individual",
+      "record": "synthetic-item-1",
+      "field": "name",
+      "calls": 1
+    },
+    {
+      "language": "en",
+      "mode": "post-title-content",
+      "records": [
+        "synthetic-post-1"
+      ],
+      "calls": 1
+    },
+    {
+      "language": "en",
+      "mode": "mixed-batch",
+      "records": [
+        "synthetic-comment-1",
+        "synthetic-comment-2",
+        "synthetic-item-1",
+        "synthetic-injection-1"
+      ],
+      "calls": 1
+    },
+    {
+      "language": "en",
+      "mode": "list-20-titles",
+      "records": [
+        "synthetic-post-1",
+        "synthetic-post-2",
+        "synthetic-post-3",
+        "synthetic-post-4",
+        "synthetic-post-5",
+        "synthetic-post-6",
+        "synthetic-post-7",
+        "synthetic-post-8",
+        "synthetic-post-9",
+        "synthetic-post-10",
+        "synthetic-post-11",
+        "synthetic-post-12",
+        "synthetic-post-13",
+        "synthetic-post-14",
+        "synthetic-post-15",
+        "synthetic-post-16",
+        "synthetic-post-17",
+        "synthetic-post-18",
+        "synthetic-post-19",
+        "synthetic-post-20"
+      ],
+      "calls": 1
+    },
+    {
+      "language": "ja",
+      "mode": "post-title-content",
+      "records": [
+        "synthetic-post-1"
+      ],
+      "calls": 1
+    },
+    {
+      "language": "ja",
+      "mode": "mixed-batch",
+      "records": [
+        "synthetic-comment-1",
+        "synthetic-comment-2",
+        "synthetic-item-1",
+        "synthetic-injection-1"
+      ],
+      "calls": 1
+    },
+    {
+      "language": "ja",
+      "mode": "list-20-titles",
+      "records": [
+        "synthetic-post-1",
+        "synthetic-post-2",
+        "synthetic-post-3",
+        "synthetic-post-4",
+        "synthetic-post-5",
+        "synthetic-post-6",
+        "synthetic-post-7",
+        "synthetic-post-8",
+        "synthetic-post-9",
+        "synthetic-post-10",
+        "synthetic-post-11",
+        "synthetic-post-12",
+        "synthetic-post-13",
+        "synthetic-post-14",
+        "synthetic-post-15",
+        "synthetic-post-16",
+        "synthetic-post-17",
+        "synthetic-post-18",
+        "synthetic-post-19",
+        "synthetic-post-20"
+      ],
+      "calls": 1
+    },
+    {
+      "language": "zh-CN",
+      "mode": "post-title-content",
+      "records": [
+        "synthetic-post-1"
+      ],
+      "calls": 1
+    },
+    {
+      "language": "zh-CN",
+      "mode": "mixed-batch",
+      "records": [
+        "synthetic-comment-1",
+        "synthetic-comment-2",
+        "synthetic-item-1",
+        "synthetic-injection-1"
+      ],
+      "calls": 1
+    },
+    {
+      "language": "zh-CN",
+      "mode": "list-20-titles",
+      "records": [
+        "synthetic-post-1",
+        "synthetic-post-2",
+        "synthetic-post-3",
+        "synthetic-post-4",
+        "synthetic-post-5",
+        "synthetic-post-6",
+        "synthetic-post-7",
+        "synthetic-post-8",
+        "synthetic-post-9",
+        "synthetic-post-10",
+        "synthetic-post-11",
+        "synthetic-post-12",
+        "synthetic-post-13",
+        "synthetic-post-14",
+        "synthetic-post-15",
+        "synthetic-post-16",
+        "synthetic-post-17",
+        "synthetic-post-18",
+        "synthetic-post-19",
+        "synthetic-post-20"
+      ],
+      "calls": 1
+    }
+  ],
+  "comparisonScope": "세 언어 각각 동일 원문·필드의 개별·배치 결과를 비교한다. 개별 4회, 제목·본문 묶음 1회, 댓글·품목명·인젝션 혼합 배치 1회, 목록 제목 20건 배치 1회로 언어당 7회다.",
+  "reuse": "동일 버전·언어·필드를 재조회하여 추가 외부 호출 0회를 확인한다.",
+  "boundary": "서버 승인 자료의 식별자·버전·지문·허용 필드를 대조하며 클라이언트의 원문·합성 플래그를 받지 않는다.",
+  "springAi": "기존 RecommendationAiConfig와 동일한 Spring AI 2.0.3·고정 Gemini OpenAI 호환 URL·maxRetries(0)를 사용하는 격리 어댑터가 필요하다. 미작성·미빌드 상태다.",
+  "budget": "동일 검증 전체에서 전송 전에 영속 시도 카운터를 증가시키고 실패·타임아웃도 소비한다. 재실행으로 초기화하지 않는다. 30회 도달 또는 잔여량 확인 불가 시 중단한다.",
+  "metrics": [
+    "실제 시도 횟수",
+    "실제 모델 ID",
+    "언어·요청 방식",
+    "입력/출력/총 토큰과 thinking 등 제공 메타데이터",
+    "응답 시간 ms",
+    "구조·대응 관계·보호 값 검사",
+    "업무 의미 간이 평가"
+  ],
+  "providerResponseSchema": {
+    "items": [
+      {
+        "key": "요청에서 발급한 임시 키",
+        "field": "요청 필드",
+        "text": "번역된 일반 텍스트"
+      }
+    ]
+  },
+  "schemaChecks": [
+    "요청과 결과 키·필드의 일대일 대응",
+    "중복 키·중복 항목·미등록 필드 거절",
+    "누락·빈 결과의 부분 실패 처리",
+    "서버가 보호 값과 승인 원문 버전을 재검증"
+  ],
+  "costFormula": "USD = 실측 입력 토큰 × 실제 모델의 공개 입력 단가/1,000,000 + 과금 대상 출력 토큰 × 공개 출력 단가/1,000,000. 측정 시점 단가와 thinking 등 과금 대상을 확인한다.",
+  "capacityFormula": "번역 일일 상한 ≤ 확인된 프로젝트 일일 한도 − 추천 예약량 − 기타 사용량 − 안전 여유. 처리 건수는 성공 배치 건수·재사용률별로 추정하고 분당 호출·입력 토큰 제약도 적용한다.",
+  "pricingSource": "https://ai.google.dev/gemini-api/docs/pricing",
+  "quotaSource": "https://ai.google.dev/gemini-api/docs/rate-limits",
+  "batchMeaning": "일반 동기 생성 요청 안에서 여러 항목을 번역한다. 별도 Gemini Batch API와 그 할인 단가를 사용하지 않는다."
+}

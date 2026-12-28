@@ -6,7 +6,7 @@ import java.util.List;
 
 /** 현재 계정의 기본 정보와 점주 또는 점원 정보를 담는 응답이다. */
 public record CurrentAccount(long accountId, AccountRole role, String displayName, boolean entitlementActive,
-                             OwnerContext ownerContext, StaffContext staffContext) {
+                             OwnerContext ownerContext, StaffContext staffContext, String preferredLanguage) {
 
     /** 점주의 첫 설정 완료 여부, 활성 점포 목록과 이용권 상태를 담는다. */
     public record OwnerContext(boolean onboardingComplete, List<Long> activeStoreIds,

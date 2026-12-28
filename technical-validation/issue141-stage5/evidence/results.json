@@ -1,0 +1,88 @@
+{
+  "passed" : 20,
+  "cases" : [ {
+    "mockCalls" : 0,
+    "name" : "실제 AccessTokens의 발급·검증과 Redis 세션 연계",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "점원 점주 게시판 차단 / request",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "점원 점주 게시판 차단 / result",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "점원 점주 게시판 차단 / completion",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "점원 점주 게시판 차단 / cache",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "타 점포 인수인계 차단 / request",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "타 점포 인수인계 차단 / result",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "타 점포 인수인계 차단 / completion",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "타 점포 인수인계 차단 / cache",
+    "passed" : true
+  }, {
+    "mockCalls" : 1,
+    "name" : "허용 원본의 요청·조회·완료·캐시 재사용",
+    "passed" : true
+  }, {
+    "mockCalls" : 2,
+    "name" : "배정 회수 후 기존 캐시 및 지연 결과 저장 차단",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "점원 이용권 만료의 기존 STORE_READ 오류 유지",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "삭제 글·댓글·부모 삭제의 조회 및 저장 차단",
+    "passed" : true
+  }, {
+    "mockCalls" : 2,
+    "name" : "모의 응답 도착 전 글·댓글 삭제 시 저장 직전 재검사로 폐기",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "미승인 자료·제외 필드의 외부 전송 차단",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "점원 계정 삭제·인증 버전 변경 뒤 캐시 접근 차단",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "로그인 세션 기본 TTL은 3시간",
+    "passed" : true
+  }, {
+    "mockCalls" : 1,
+    "name" : "자동 요청·완료 조회 처리안은 활동 시각과 TTL을 늘리지 않음",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "현재 실제 AccessFilter는 번역 자동 경로도 활동으로 취급하는 미충족 확인",
+    "passed" : true
+  }, {
+    "mockCalls" : 0,
+    "name" : "비활동 검사 후 실제 Redis TTL 만료 시 기존 토큰 세션 거절",
+    "passed" : true
+  } ],
+  "mockProviderCalls" : 6,
+  "failed" : 0,
+  "geminiCalls" : 0,
+  "productionFilterMeetsAutomaticTranslationIdlePolicy" : false
+}

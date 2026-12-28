@@ -1,0 +1,182 @@
+{
+  "legacy" : {
+    "status" : 400,
+    "code" : "VALIDATION_FAILED",
+    "message" : "입력값을 확인해 주세요.",
+    "data" : null,
+    "errors" : [ {
+      "field" : "quantity",
+      "code" : "OUT_OF_RANGE",
+      "message" : "수량은 1 이상이어야 합니다."
+    } ],
+    "traceId" : "stage2-local-trace"
+  },
+  "extended" : {
+    "status" : 400,
+    "code" : "VALIDATION_FAILED",
+    "message" : "입력값을 확인해 주세요.",
+    "data" : null,
+    "errors" : [ {
+      "field" : "quantity",
+      "code" : "OUT_OF_RANGE",
+      "message" : "수량은 1 이상이어야 합니다.",
+      "messageKey" : "validation.minimum",
+      "messageArgs" : {
+        "min" : 1
+      }
+    } ],
+    "traceId" : "stage2-local-trace",
+    "messageKey" : "validation.failed"
+  },
+  "missing" : {
+    "status" : 400,
+    "code" : "VALIDATION_FAILED",
+    "message" : "입력값을 확인해 주세요.",
+    "data" : null,
+    "errors" : [ {
+      "field" : "quantity",
+      "code" : "OUT_OF_RANGE",
+      "message" : "수량은 1 이상이어야 합니다.",
+      "messageKey" : "validation.unknown",
+      "messageArgs" : {
+        "min" : 1
+      }
+    } ],
+    "traceId" : "stage2-local-trace",
+    "messageKey" : "validation.koOnly"
+  },
+  "account" : {
+    "accountId" : 141,
+    "role" : "OWNER",
+    "displayName" : "합성 검증 점주",
+    "entitlementActive" : true,
+    "ownerContext" : {
+      "onboardingComplete" : true,
+      "activeStoreIds" : [ 141 ],
+      "entitlementState" : "ACTIVE"
+    },
+    "staffContext" : null,
+    "preferredLanguage" : "ko"
+  },
+  "mails" : [ {
+    "type" : "verification",
+    "language" : "ko",
+    "subject" : "가입 이메일 확인",
+    "body" : "확인 코드: 000141"
+  }, {
+    "type" : "shortage",
+    "language" : "ko",
+    "subject" : "재고 부족 알림",
+    "body" : "점주: 합성 점주 · 가입 방식: EMAIL · 계정: 9007199254740995 · 점포: 합성 점포 · 점포 ID: 9007199254740997 · 수량: 9007199254740993 EA · 날짜: 2026-12-22"
+  }, {
+    "type" : "excess",
+    "language" : "ko",
+    "subject" : "재고 과잉 알림",
+    "body" : "점주: 합성 점주 · 가입 방식: EMAIL · 계정: 9007199254740995 · 점포: 합성 점포 · 점포 ID: 9007199254740997 · 수량: 9007199254740993 EA · 날짜: 2026-12-22"
+  }, {
+    "type" : "expiry",
+    "language" : "ko",
+    "subject" : "이용권 만료 예정 알림",
+    "body" : "점주: 합성 점주 · 가입 방식: EMAIL · 계정: 9007199254740995 · 점포: 합성 점포 · 점포 ID: 9007199254740997 · 만료일: 2026-12-22"
+  }, {
+    "type" : "verification",
+    "language" : "en",
+    "subject" : "Verify your signup email",
+    "body" : "Verification code: 000141"
+  }, {
+    "type" : "shortage",
+    "language" : "en",
+    "subject" : "Low stock alert",
+    "body" : "Owner: 합성 점주 · Signup: EMAIL · Account: 9007199254740995 · Store: 합성 점포 · Store ID: 9007199254740997 · Quantity: 9007199254740993 EA · Date: 2026-12-22"
+  }, {
+    "type" : "excess",
+    "language" : "en",
+    "subject" : "Excess stock alert",
+    "body" : "Owner: 합성 점주 · Signup: EMAIL · Account: 9007199254740995 · Store: 합성 점포 · Store ID: 9007199254740997 · Quantity: 9007199254740993 EA · Date: 2026-12-22"
+  }, {
+    "type" : "expiry",
+    "language" : "en",
+    "subject" : "Entitlement expiry reminder",
+    "body" : "Owner: 합성 점주 · Signup: EMAIL · Account: 9007199254740995 · Store: 합성 점포 · Store ID: 9007199254740997 · Expires: 2026-12-22"
+  }, {
+    "type" : "verification",
+    "language" : "ja",
+    "subject" : "登録メールの確認",
+    "body" : "確認コード: 000141"
+  }, {
+    "type" : "shortage",
+    "language" : "ja",
+    "subject" : "在庫不足のお知らせ",
+    "body" : "店主: 합성 점주 · 登録方法: EMAIL · アカウント: 9007199254740995 · 店舗: 합성 점포 · 店舗ID: 9007199254740997 · 数量: 9007199254740993 EA · 日付: 2026-12-22"
+  }, {
+    "type" : "excess",
+    "language" : "ja",
+    "subject" : "在庫過剰のお知らせ",
+    "body" : "店主: 합성 점주 · 登録方法: EMAIL · アカウント: 9007199254740995 · 店舗: 합성 점포 · 店舗ID: 9007199254740997 · 数量: 9007199254740993 EA · 日付: 2026-12-22"
+  }, {
+    "type" : "expiry",
+    "language" : "ja",
+    "subject" : "利用期間終了のお知らせ",
+    "body" : "店主: 합성 점주 · 登録方法: EMAIL · アカウント: 9007199254740995 · 店舗: 합성 점포 · 店舗ID: 9007199254740997 · 終了日: 2026-12-22"
+  }, {
+    "type" : "verification",
+    "language" : "zh-CN",
+    "subject" : "验证注册邮箱",
+    "body" : "验证码: 000141"
+  }, {
+    "type" : "shortage",
+    "language" : "zh-CN",
+    "subject" : "库存不足提醒",
+    "body" : "店主: 합성 점주 · 注册方式: EMAIL · 账号: 9007199254740995 · 门店: 합성 점포 · 门店ID: 9007199254740997 · 数量: 9007199254740993 EA · 日期: 2026-12-22"
+  }, {
+    "type" : "excess",
+    "language" : "zh-CN",
+    "subject" : "库存过剩提醒",
+    "body" : "店主: 합성 점주 · 注册方式: EMAIL · 账号: 9007199254740995 · 门店: 합성 점포 · 门店ID: 9007199254740997 · 数量: 9007199254740993 EA · 日期: 2026-12-22"
+  }, {
+    "type" : "expiry",
+    "language" : "zh-CN",
+    "subject" : "使用期限到期提醒",
+    "body" : "店主: 합성 점주 · 注册方式: EMAIL · 账号: 9007199254740995 · 门店: 합성 점포 · 门店ID: 9007199254740997 · 到期日: 2026-12-22"
+  } ],
+  "newSnapshot" : {
+    "originalExplanation" : "저장 당시 한국어 설명은 변경하지 않습니다.",
+    "originalAiExplanation" : "저장 당시의 완성된 AI 설명입니다.",
+    "calculation" : {
+      "multiple" : "12",
+      "available" : "-0.125000000000000001",
+      "minimum" : "1",
+      "coverageDays" : "7",
+      "safety" : "4.0000",
+      "sourceType" : "STORE_HISTORY",
+      "consumption" : "70.125000000000000001",
+      "quantity" : "9007199254740993",
+      "unit" : "EA"
+    },
+    "warnings" : [ "PRE_RECEIPT_SHORTAGE", "EXPIRY_RISK" ],
+    "parts" : [ "result", "source", "demand", "available", "safety", "order" ],
+    "templateVersion" : "stage2-v1"
+  },
+  "oldHistory" : {
+    "originalExplanation" : "저장 당시 한국어 설명은 변경하지 않습니다.",
+    "originalAiExplanation" : "저장 당시의 완성된 AI 설명입니다.",
+    "calculation" : {
+      "multiple" : "12",
+      "available" : "-0.125000000000000001",
+      "minimum" : "1",
+      "coverageDays" : "7",
+      "safety" : "4.0000",
+      "sourceType" : "STORE_HISTORY",
+      "consumption" : "70.125000000000000001",
+      "quantity" : "9007199254740993",
+      "unit" : "EA"
+    },
+    "warnings" : [ "PRE_RECEIPT_SHORTAGE", "EXPIRY_RISK" ]
+  },
+  "renderedRecommendations" : {
+    "ko" : "권장 추가 발주량은 9007199254740993 EA입니다. 출처: STORE_HISTORY 커버 기간 7일의 예상 소비량은 70.125000000000000001 EA입니다. 입고일 시작 예상 가용재고는 -0.125000000000000001 EA입니다. 안전재고는 4.0000 EA입니다. 최소 주문량 1 EA, 발주 단위 12 EA를 적용했습니다. 예정 입고일 전 재고 부족 위험 유통기한 내 소비 초과 위험",
+    "en" : "The recommended additional order quantity is 9007199254740993 EA. Source: STORE_HISTORY Expected consumption for 7 days is 70.125000000000000001 EA. Expected available stock on receipt is -0.125000000000000001 EA. Safety stock is 4.0000 EA. Minimum 1 EA, order multiple 12 EA. Stock shortage risk before receipt Expiry waste risk",
+    "ja" : "追加発注の推奨数量は9007199254740993 EAです。 出典: STORE_HISTORY 7日間の予想消費量は70.125000000000000001 EAです。 入荷時の予想利用可能在庫は-0.125000000000000001 EAです。 安全在庫は4.0000 EAです。 最低注文量1 EA、発注単位12 EA。 入荷前の在庫不足リスク 期限内消費超過リスク",
+    "zh-CN" : "建议追加订购数量为9007199254740993 EA。 来源: STORE_HISTORY 7天的预计消耗量为70.125000000000000001 EA。 到货时预计可用库存为-0.125000000000000001 EA。 安全库存为4.0000 EA。 最低订购量1 EA，订购倍数12 EA。 到货前库存不足风险 保质期内消耗不足风险"
+  }
+}

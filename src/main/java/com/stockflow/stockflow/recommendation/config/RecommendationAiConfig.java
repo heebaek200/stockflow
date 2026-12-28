@@ -1,5 +1,8 @@
 package com.stockflow.stockflow.recommendation.config;
 
+import com.stockflow.stockflow._core.ai.AiBudgetConfiguration;
+import com.stockflow.stockflow._core.ai.AiBudgetHttpTransport;
+import com.stockflow.stockflow._core.ai.ProjectAiBudget;
 import java.time.Duration;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.openai.OpenAiChatModel;
@@ -8,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 
 /**
  * 발주 추천 설명에 사용할 Gemini 연결을 설정한다.
@@ -16,6 +20,7 @@ import org.springframework.context.annotation.Configuration;
  * 비활성화 환경에서는 외부 API 키가 없어도 서버가 실행된다.
  */
 @Configuration(proxyBeanMethods = false)
+@Import(AiBudgetConfiguration.class)
 @ConditionalOnProperty(
         prefix = "stockflow.ai",
         name = "enabled",
@@ -36,7 +41,8 @@ public class RecommendationAiConfig {
     public ChatClient recommendationChatClient(
             @Value("${stockflow.ai.api-key}") String apiKey,
             @Value("${stockflow.ai.model}") String model,
-            @Value("${stockflow.ai.timeout}") Duration timeout) {
+            @Value("${stockflow.ai.timeout}") Duration timeout,
+            AiBudgetHttpTransport transport) {
 
         // AI를 활성화했는데 인증 정보가 누락된 경우 잘못된 설정을 알린다.
         // 오류 메시지에는 실제 API 키를 포함하지 않는다.
@@ -71,6 +77,8 @@ public class RecommendationAiConfig {
         // Gemini의 OpenAI 호환 API를 사용하는 채팅 모델을 생성한다.
         OpenAiChatModel chatModel = OpenAiChatModel.builder()
                 .options(options)
+                .httpClientBuilderCustomizer(builder -> builder.interceptor(chain ->
+                        transport.execute(chain.request(), ProjectAiBudget.Feature.RECOMMENDATION)))
                 .build();
 
         // 대화 기억과 외부 작업 도구를 등록하지 않는다.

@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
 import { Button } from '../../components/ui/Button.jsx'
@@ -10,27 +11,27 @@ export function AccountSummary({ account, pending, onLogout }) {
   const state = account.ownerContext?.entitlementState
   const active = account.entitlementActive ?? (state === 'ACTIVE')
   const assigned = staff && active ? account.staffContext?.storeId : undefined
-  const status = active ? '사용 중' : state === 'NOT_PURCHASED' ? '첫 결제 전' : state === 'INACTIVE' ? '만료' : '비활성'
-  return <EntryCard heading="계정 정보" icon="user">
+  const status = active ? t("accountsummary.active") : state === 'NOT_PURCHASED' ? t("accountsummary.beforeFirstPayment") : state === 'INACTIVE' ? t("accountsummary.expired") : t("accountsummary.inactive")
+  return <EntryCard heading={t("accountsummary.accountInformation")} icon="user">
     <div className="account-identity">
       <span className="item-glyph">{Array.from(account.displayName ?? '')[0] || <Icon name="user" />}</span>
       <strong>{account.displayName}</strong>
-      <StatusBadge>{staff ? '점원' : '점주'}</StatusBadge>
+      <StatusBadge>{staff ? t("appheader.staff") : t("appheader.owner")}</StatusBadge>
     </div>
     <dl className="account-facts">
-      <div><dt>이용권</dt><dd><StatusBadge kind={active ? 'success' : 'warning'}>{status}</StatusBadge></dd></div>
-      {assigned && account.staffContext.storeName && <div><dt>소속 점포</dt><dd>{account.staffContext.storeName}</dd></div>}
-      {!staff && account.ownerContext?.activeStoreIds && <div><dt>운영 점포</dt><dd>{account.ownerContext.activeStoreIds.length}곳</dd></div>}
+      <div><dt>{t("accountsummary.subscription")}</dt><dd><StatusBadge kind={active ? 'success' : 'warning'}>{status}</StatusBadge></dd></div>
+      {assigned && account.staffContext.storeName && <div><dt>{t("accountsummary.assignedStore")}</dt><dd>{account.staffContext.storeName}</dd></div>}
+      {!staff && account.ownerContext?.activeStoreIds && <div><dt>{t("accountsummary.managedStores")}</dt><dd>{account.ownerContext.activeStoreIds.length}{t("accountsummary.stores")}</dd></div>}
     </dl>
     <div className="account-links">
       {staff ? <>
-        {assigned && <a href={routes.storeItems(assigned)}><Icon name="box" />품목·재고 조회<Icon name="right" /></a>}
-        <a href={routes.accountPassword}><Icon name="lock" />비밀번호 변경<Icon name="right" /></a>
+        {assigned && <a href={routes.storeItems(assigned)}><Icon name="box" />{t("accountsummary.viewItemsAndStock")}<Icon name="right" /></a>}
+        <a href={routes.accountPassword}><Icon name="lock" />{t("accountsummary.changePassword")}<Icon name="right" /></a>
       </> : <>
-        <a href={routes.stores}><Icon name="store" />점포 선택<Icon name="right" /></a>
-        <a href={routes.billing}><Icon name="wallet" />결제·환불<Icon name="right" /></a>
+        <a href={routes.stores}><Icon name="store" />{t("layoutnavigation.selectStore")}<Icon name="right" /></a>
+        <a href={routes.billing}><Icon name="wallet" />{t("layoutnavigation.paymentsAndRefunds")}<Icon name="right" /></a>
       </>}
     </div>
-    <Button secondary disabled={pending} onClick={onLogout}>{pending ? '로그아웃 중…' : '로그아웃'}</Button>
+    <Button secondary disabled={pending} onClick={onLogout}>{pending ? t("accountsummary.signingOut") : t("accountsummary.signOut")}</Button>
   </EntryCard>
 }

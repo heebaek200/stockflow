@@ -70,6 +70,10 @@ public class EmailVerification {
 
     /** 정규화한 이메일 주소의 재발송 대기 시간이 지난 경우에만 확인 코드를 발급한다. */
     public String send(String rawEmail) {
+        return send(rawEmail,"ko");
+    }
+    public String send(String rawEmail,String language) {
+        PreferredLanguages.require(language,"language");
         String email = normalize(rawEmail);
         String group = digest("email:" + email);
         String verification = group + "." + UUID.randomUUID();
@@ -83,7 +87,7 @@ public class EmailVerification {
             throw new BusinessException(ErrorCode.EMAIL_VERIFICATION_COOLDOWN, retry);
         }
         try {
-            mail.send(email, code);
+            mail.send(email, code,language);
         } catch (RuntimeException error) {
             redis.execute(CANCEL_SEND, keys, verification);
             throw new BusinessException(ErrorCode.INTERNAL_ERROR);

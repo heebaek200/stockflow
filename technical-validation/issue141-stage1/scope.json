@@ -1,0 +1,23 @@
+{
+  "issue": 141,
+  "currentStage": 1,
+  "purpose": "검증 데이터 및 외부 호출 경계 준비",
+  "realProviderCallsAllowed": false,
+  "paidApiAllowed": false,
+  "productionDataAllowed": false,
+  "reuse": [
+    { "source": "../redis-jwt-poc/src/main/java/com/newtenco/redisjwtpoc/security/RequestAuditFilter.java", "part": "서버가 판정하고 허용된 메타데이터만 기록하는 감사 로그 패턴" },
+    { "source": "src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationAiHttpTest.java", "part": "루프백 HTTP 대역, 가짜 공급자 설정, 실제 수신 호출 계수 패턴" }
+  ],
+  "laterStageConstraints": {
+    "2": "대표 화면과 최소 검증 코드로 기술적 가능성만 확인. 전체 기능 구현은 설계 확정 이후.",
+    "5": "자동 번역 요청 및 완료 확인은 기존 3시간 미활동 세션 만료를 연장하지 않는지 검증.",
+    "7": "대표 화면과 최소 검증 코드로 기술적 가능성만 확인. 전체 기능 구현은 설계 확정 이후."
+  },
+  "limitations": [
+    "업무 Spring 서버·JWT 검증기·Redis 세션은 실행하지 않으며 권한 및 미활동 만료는 5단계 대상이다.",
+    "이 승인은 로컬 모의 API에만 유효하다. 실제 Gemini 및 시연 서버 반출 승인을 뜻하지 않는다.",
+    "패턴 검사는 개인정보 검출의 완전성을 보장하지 않는다. 승인 자료 동일성 확인이 주된 차단 경계다.",
+    "로컬 관리자에 의한 검증 코드 및 승인 목록 동시 변조는 이 검증의 위협 모델 밖이다."
+  ]
+}

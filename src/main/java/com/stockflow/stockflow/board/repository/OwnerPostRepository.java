@@ -14,6 +14,7 @@ public interface OwnerPostRepository extends JpaRepository<OwnerPost, Long> {
     Optional<OwnerPost> lockById(@Param("id") long id);
 
     interface PostRow {
+        long getTranslationSourceVersion();
         long getId();
         long getOwnerId();
         String getCreatedAtText();
@@ -37,7 +38,7 @@ public interface OwnerPostRepository extends JpaRepository<OwnerPost, Long> {
     @Query(value = "SELECT id, display_name AS displayName FROM owner WHERE id IN (:ids)", nativeQuery = true)
     List<AuthorRow> findAuthors(@Param("ids") List<Long> ids);
 
-    String COLUMNS = "SELECT id, owner_id AS ownerId, CAST(created_at AS CHAR) AS createdAtText, category, title";
+    String COLUMNS = "SELECT id, owner_id AS ownerId, CAST(created_at AS CHAR) AS createdAtText, category, title, translation_source_version AS translationSourceVersion";
     String ACTIVE = " FROM owner_post WHERE deleted_at IS NULL";
     String BY_TITLE = ACTIVE + " AND title LIKE :title ESCAPE '!'";
     String BY_AUTHOR = ACTIVE + " AND owner_id IN (:ids)";

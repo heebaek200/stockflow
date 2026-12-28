@@ -1,0 +1,83 @@
+{
+  "databaseConnections" : 0,
+  "geminiCalls" : 0,
+  "springBoot" : "4.1.1",
+  "java" : "21.0.11",
+  "jackson" : "3.1.5",
+  "passed" : 24,
+  "cases" : [ {
+    "passed" : true,
+    "name" : "실제 ApiResponse·FieldError의 기존 필드를 유지한 Jackson 3 확장 직렬화"
+  }, {
+    "passed" : true,
+    "name" : "실제 CurrentAccount의 preferredLanguage 추가 응답 형식과 기존 필드 유지"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 ko / verification의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 ko / shortage의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 ko / excess의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 ko / expiry의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 en / verification의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 en / shortage의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 en / excess의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 en / expiry의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 ja / verification의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 ja / shortage의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 ja / excess의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 ja / expiry의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 zh-CN / verification의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 zh-CN / shortage의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 zh-CN / excess의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "메일 템플릿 zh-CN / expiry의 고정 값 보존"
+  }, {
+    "passed" : true,
+    "name" : "서버 템플릿 미지원 언어의 한국어 대체"
+  }, {
+    "passed" : true,
+    "name" : "추천 설명 ko의 수량·단위·근거·경고 및 저장 원문 보존"
+  }, {
+    "passed" : true,
+    "name" : "추천 설명 en의 수량·단위·근거·경고 및 저장 원문 보존"
+  }, {
+    "passed" : true,
+    "name" : "추천 설명 ja의 수량·단위·근거·경고 및 저장 원문 보존"
+  }, {
+    "passed" : true,
+    "name" : "추천 설명 zh-CN의 수량·단위·근거·경고 및 저장 원문 보존"
+  }, {
+    "passed" : true,
+    "name" : "기존 추천 이력은 원문 그대로, 신규 구조화 스냅샷만 언어별 렌더링 가능"
+  } ],
+  "smtpSends" : 0,
+  "spring" : "7.0.9"
+}

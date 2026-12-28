@@ -1,0 +1,32 @@
+{
+  "checkedAt": "2026-12-22T06:47:17.758Z",
+  "policyComment": "https://github.com/heebaek200/stockflow/issues/141#issuecomment-7938850690",
+  "status": "BLOCKED_BEFORE_PROVIDER_CALL",
+  "syntheticValidationAuthorized": true,
+  "maximumExternalAttempts": 30,
+  "credentials": {
+    "processKey": false,
+    "processModel": false,
+    "localFileKey": false,
+    "localFileModel": false
+  },
+  "keyUsagePermissionForAvailableCredentialConfirmed": false,
+  "currentProjectFreeTierConfirmed": false,
+  "currentQuotaAndRemainingConfirmed": false,
+  "recommendationUsageConfirmed": false,
+  "actualExternalCalls": 0,
+  "paidApiCalls": 0,
+  "inputTokens": null,
+  "outputTokens": null,
+  "latencyMs": null,
+  "actualChargedCostUsd": 0,
+  "hypotheticalPaidCostUsd": null,
+  "dailyCapacity": null,
+  "priorArtifactCount": 113,
+  "priorArtifactsUnchanged": true,
+  "syntheticDatasetRecords": 24,
+  "datasetFieldAndRestrictedPatternCheckPassed": true,
+  "historicalQuotaIsLiveEvidence": false,
+  "springAiTranslationBuiltOrExecuted": false,
+  "productionFilesExecuted": false
+}

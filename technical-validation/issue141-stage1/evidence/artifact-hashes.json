@@ -1,0 +1,42 @@
+﻿[
+    {
+        "sha256":  "0c02a49a4677fa1229b8fe8161f37e6cabd1f6b7bad4b6e46b3151f8fbd7f3d1",
+        "file":  "package.json"
+    },
+    {
+        "sha256":  "540cb25df18bce3d2d55963ad2bcc118cae246bb98eb8cd1e2f483f8dd53bc5d",
+        "file":  "compose.yaml"
+    },
+    {
+        "sha256":  "d7ad3825ffd0801ef739c945ef86fd09b04a0685d7c0fbf019e811bf1a7ba2bb",
+        "file":  "scope.json"
+    },
+    {
+        "sha256":  "d7f36add4110ac4f7c081d85893945b6d6458f18bb5ee5f3f85487a87658a3cb",
+        "file":  "boundary.mjs"
+    },
+    {
+        "sha256":  "d68937525cab021973ba3c993ea83de4f533b0a21c4c0e10f7c06c7cfc503ac6",
+        "file":  "canaries.mjs"
+    },
+    {
+        "sha256":  "82195fc036ba640d5794a463522cf44b6d68ae08f3d59cb182d1f9c21c9fb317",
+        "file":  "worker.mjs"
+    },
+    {
+        "sha256":  "cb1b7737d8e97e1b0daeb46352884bcb6067a4ac786628d302a4f1b54a83deb3",
+        "file":  "verify.mjs"
+    },
+    {
+        "sha256":  "2f28bcbf977e8f8044b048773016db528b0e8dfe87ec99b34420032d3b73f116",
+        "file":  "run.ps1"
+    },
+    {
+        "sha256":  "7062a8ab91abedc30447836d141d76b4396d2c47784e2aa3ba67b0f9e0890f53",
+        "file":  "fixtures/dataset.json"
+    },
+    {
+        "sha256":  "f1a919233e36b80f12137194d0d1780f491a66acb95e18c75d2b35c3e1f77a0f",
+        "file":  "fixtures/approved-manifest.json"
+    }
+]

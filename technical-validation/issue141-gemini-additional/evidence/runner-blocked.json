@@ -1,0 +1,7 @@
+﻿{
+    "liveModeForcedUnapproved":  true,
+    "expectedExitCode":  2,
+    "actualExitCode":  2,
+    "passed":  true,
+    "externalApiCalls":  0
+}

@@ -39,6 +39,12 @@ class RecommendationExplanationWriter {
             long storeId,
             RecommendationResponse recommendation,
             String explanation) {
+        return save(principal,storeId,recommendation,explanation,null);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean save(AccountPrincipal principal,long storeId,RecommendationResponse recommendation,String explanation,
+            java.util.List<com.stockflow.stockflow.recommendation.enums.RecommendationExplanationPart> parts) {
 
         // 점주 전용 기능이므로 점원의 접근을 차단한다.
         if (principal.role() != AccountRole.OWNER) {
@@ -66,12 +72,13 @@ class RecommendationExplanationWriter {
 
         // 인증된 소유 범위와 서버가 확정한 추천 식별자를 사용한다.
         // AI가 반환한 값으로 점포나 저장 대상을 결정하지 않는다.
-        int updated = snapshots.saveAiExplanation(
+        int updated = parts==null ? snapshots.saveAiExplanation(
                 recommendation.id(),
                 recommendation.itemId(),
                 scope.storeId(),
                 scope.ownerId(),
-                explanation.strip());
+                explanation.strip()) : snapshots.saveAiExplanationWithComposition(recommendation.id(),recommendation.itemId(),scope.storeId(),scope.ownerId(),
+                explanation.strip(),tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(parts),RecommendationExplanationTemplates.VERSION);
 
         // 대상 불일치 또는 중복 저장은 성공으로 처리하지 않는다.
         return updated == 1;

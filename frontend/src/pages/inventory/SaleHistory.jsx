@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { useState } from 'react'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { Button } from '../../components/ui/Button.jsx'
@@ -11,14 +12,14 @@ import { AdjustmentForm, RevisionResult } from './AdjustmentForm.jsx'
 export function SaleHistory({ items, selectedId, onSelect, detail, ...history }) {
     const itemById = new Map(items.map(item => [String(item.id), item]))
     return <>
-        <EntryHistory {...history} title="판매" items={items} columns={['유효 수량', '실제 매출']}
-            empty="조건에 맞는 판매 이력이 없습니다.">
+        <EntryHistory {...history} title={t("layoutnavigation.sales")} items={items} columns={[t("salehistory.effectiveQuantity"), t("salehistory.actualRevenue")]}
+            empty={t("salehistory.noSalesRecordsMatchTheCriteria")}>
             {history.listing.result?.items.map(sale => {
                 const item = itemById.get(String(sale.itemId))
                 return <EntryRow key={sale.id} item={item} itemId={sale.itemId} date={sale.soldAt}
                     selected={String(sale.id) === selectedId} onSelect={() => onSelect(String(sale.id))}>
                     <td>{formatAmount(sale.effectiveQuantity, item?.baseUnit ?? '')}</td>
-                    <td>{sale.cancelled ? <StatusBadge kind="warning">취소됨</StatusBadge> : formatAmount(sale.effectiveAmount, '원')}</td>
+                    <td>{sale.cancelled ? <StatusBadge kind="warning">{t("salehistory.canceled")}</StatusBadge> : formatAmount(sale.effectiveAmount, t("paymentsmoketest.krw"))}</td>
                 </EntryRow>
             })}
         </EntryHistory>
@@ -32,29 +33,29 @@ function SaleDetail({ id, itemById, state, canMutate, stocks, cancellation, onCl
     const sale = state.result
     const item = itemById.get(String(sale?.itemId))
     const unit = item?.baseUnit ?? ''
-    return <DetailDialog title={'판매 상세 #' + id} busy={busy} onClose={onClose} fallbackSelector=".entry-filters summary">
-        {state.pending && <StatusMessage kind="loading">판매 상세를 불러오는 중입니다.</StatusMessage>}
+    return <DetailDialog title={t("salehistory.saleDetails") + id} busy={busy} onClose={onClose} fallbackSelector=".entry-filters summary">
+        {state.pending && <StatusMessage kind="loading">{t("salehistory.loadingSaleDetails")}</StatusMessage>}
         {state.error && <div className="grid gap-3"><FormError error={state.error} />
-            <Button secondary onClick={onRetry}>상세 다시 조회</Button></div>}
+            <Button secondary onClick={onRetry}>{t("salehistory.reloadDetails")}</Button></div>}
         {sale && <fieldset className="entry-detail" disabled={busy}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <strong>{item?.name ?? '품목 #' + sale.itemId}</strong>
-                <StatusBadge kind={sale.cancelled ? 'warning' : 'success'}>{sale.cancelled ? '취소됨' : '유효'}</StatusBadge>
+                <strong>{item?.name ?? t("adjustmentform.item") + sale.itemId}</strong>
+                <StatusBadge kind={sale.cancelled ? 'warning' : 'success'}>{sale.cancelled ? t("salehistory.canceled") : t("salehistory.valid")}</StatusBadge>
             </div>
             <EntryTime value={sale.soldAt} />
             <dl className="entry-facts">
-                <div><dt>최초 수량</dt><dd>{formatAmount(sale.quantity, unit)}</dd></div>
-                <div><dt>최초 금액</dt><dd>{formatAmount(sale.amount, '원')}</dd></div>
-                <div><dt>유효 수량</dt><dd>{formatAmount(sale.effectiveQuantity, unit)}</dd></div>
-                <div><dt>유효 금액</dt><dd>{formatAmount(sale.effectiveAmount, '원')}</dd></div>
+                <div><dt>{t("salehistory.originalQuantity")}</dt><dd>{formatAmount(sale.quantity, unit)}</dd></div>
+                <div><dt>{t("salehistory.originalAmount")}</dt><dd>{formatAmount(sale.amount, t("paymentsmoketest.krw"))}</dd></div>
+                <div><dt>{t("salehistory.effectiveQuantity")}</dt><dd>{formatAmount(sale.effectiveQuantity, unit)}</dd></div>
+                <div><dt>{t("salehistory.effectiveAmount")}</dt><dd>{formatAmount(sale.effectiveAmount, t("paymentsmoketest.krw"))}</dd></div>
             </dl>
-            <RevisionResult title="판매 취소" stocks={stocks} itemById={itemById}
+            <RevisionResult title={t("salehistory.cancelSale")} stocks={stocks} itemById={itemById}
                 reason={sale.cancelled && cancellation?.saleId === id ? cancellation.reason : undefined} />
             {canMutate && !sale.cancelled && <>
-                <AdjustmentForm title="판매 정정" initialQuantity={sale.effectiveQuantity} unit={unitLabels[unit]}
+                <AdjustmentForm title={t("salehistory.correctSale")} initialQuantity={sale.effectiveQuantity} unit={unitLabels[unit]}
                     initialAmount={sale.effectiveAmount} includeAmount onSubmit={onCorrect}
                     onRefresh={onRefresh} onBusyChange={setBusy} />
-                <AdjustmentForm title="판매 취소" warning="판매를 취소하면 재고와 매출에 반영됩니다."
+                <AdjustmentForm title={t("salehistory.cancelSale")} warning={t("salehistory.cancelingTheSaleAffectsStockAndRevenue")}
                     onSubmit={onCancel} onRefresh={onRefresh} onBusyChange={setBusy} />
             </>}
         </fieldset>}

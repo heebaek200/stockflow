@@ -34,6 +34,9 @@ public class HandoverPost {
     private Staff authorStaff;
     @Column(nullable = false, length = 5000)
     private String content;
+    @org.hibernate.annotations.ColumnDefault("1")
+    @Column(name = "translation_source_version", nullable = false)
+    private long translationSourceVersion = 1;
     @Column(nullable = false, columnDefinition = "DATETIME(6)")
     private LocalDateTime createdAt;
     @Column(nullable = false, columnDefinition = "DATETIME(6)")
@@ -60,6 +63,9 @@ public class HandoverPost {
      * 작성자와 생성 시각을 유지하며 내용을 수정한다.
      */
     public void edit(String category, String title, String content, LocalDateTime now) {
+        if (!java.util.Objects.equals(this.title,title) || !java.util.Objects.equals(this.content,content)) {
+            translationSourceVersion = Math.incrementExact(translationSourceVersion);
+        }
         this.category = category;
         this.title = title;
         this.content = content;

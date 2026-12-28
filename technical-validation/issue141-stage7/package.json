@@ -1,0 +1,6 @@
+{
+  "name": "stockflow-141-stage7-screen",
+  "private": true,
+  "type": "module",
+  "scripts": { "verify": "node verify.mjs" }
+}

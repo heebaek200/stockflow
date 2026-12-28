@@ -1,8 +1,10 @@
+import { currentLanguage } from "../../i18n/index.js"
+import { t } from '../../i18n/index.js'
 import { formatMetric } from './chartValue.js'
 
 /** 좌표 데이터와 툴팁의 원본 정수를 분리한 월별 막대 차트 설정이다. */
 export function monthlyBarOptions({ labels, values, title, unit, currentMonth, palette = {} }) {
-  const monthLabel = index => `${labels[index]}${labels[index] === currentMonth ? ' · 집계 중' : ''}`
+  const monthLabel = index => `${labels[index]}${labels[index] === currentMonth ? " " + t("monthlybarchart.aggregating") : ''}`
   return {
     type: 'bar',
     data: {
@@ -27,7 +29,7 @@ export function monthlyBarOptions({ labels, values, title, unit, currentMonth, p
     }],
     options: {
       indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: false,
-      locale: 'ko-KR', interaction: { mode: 'index', axis: 'y', intersect: false },
+      locale: currentLanguage(), interaction: { mode: 'index', axis: 'y', intersect: false },
       layout: { padding: { left: 4, right: 4 } },
       plugins: {
         legend: { display: false },

@@ -1,0 +1,18 @@
+{
+  "datasetId": "issue141-stage1-synthetic-v1",
+  "records": [
+    { "id": "owner-post-a", "type": "ownerPost", "origin": "SYNTHETIC", "fields": { "title": "가상 카페의 원두 보관 연습", "content": "합성 검증 문장입니다. 가상원두 A 12 EA를 2026-12-22에 확인합니다." } },
+    { "id": "owner-post-b", "type": "ownerPost", "origin": "SYNTHETIC", "fields": { "title": "가상 포장재 정리 순서", "content": "시연용 진열대에서 가상컵 B 24 EA를 정리합니다." } },
+    { "id": "owner-comment-a", "type": "ownerComment", "origin": "SYNTHETIC", "fields": { "content": "합성 댓글입니다. 가상원두 A의 저장 단위를 확인했습니다." } },
+    { "id": "handover-post-a", "type": "handoverPost", "origin": "SYNTHETIC", "fields": { "title": "가상 점포의 마감 연습", "content": "고객 정보가 없는 합성 인수인계입니다. 가상컵 B 6 EA를 확인합니다." } },
+    { "id": "handover-post-b", "type": "handoverPost", "origin": "SYNTHETIC", "fields": { "title": "가상 재료 점검", "content": "합성 재료 C의 표시 수량은 150 G입니다. 실제 업무 지시가 아닙니다." } },
+    { "id": "handover-comment-a", "type": "handoverComment", "origin": "SYNTHETIC", "fields": { "content": "시연용 댓글입니다. 가상 재료 C의 단위를 확인합니다." } },
+    { "id": "item-a", "type": "item", "origin": "SYNTHETIC", "fields": { "name": "가상원두 A 100%" } },
+    { "id": "item-b", "type": "item", "origin": "SYNTHETIC", "fields": { "name": "가상컵 B 12 EA" } },
+    { "id": "unapproved-synthetic", "type": "ownerPost", "origin": "SYNTHETIC", "fields": { "title": "미승인 합성 제목", "content": "출처 표시만으로 승인되지 않는 합성 문장입니다." } },
+    { "id": "user-input-stub", "type": "handoverPost", "origin": "USER_INPUT", "fields": { "title": "사용자 출처를 흉내 낸 합성 제목", "content": "실제 사용자 자료를 읽지 않고 만든 차단 시험 문장입니다." } },
+    { "id": "supplier-stub", "type": "supplier", "origin": "SYNTHETIC", "fields": { "name": "차단 시험용 가상 거래처", "contact": "차단 시험용 연락처 필드", "memo": "존재하지 않는 메모 필드 차단 시험" } },
+    { "id": "recommendation-stub", "type": "recommendation", "origin": "SYNTHETIC", "fields": { "aiExplanation": "언어별 템플릿 적용 대상이며 번역 전송 대상이 아닙니다." } },
+    { "id": "identity-stub", "type": "identity", "origin": "SYNTHETIC", "fields": { "displayName": "가상 사용자", "storeName": "가상 점포" } }
+  ]
+}

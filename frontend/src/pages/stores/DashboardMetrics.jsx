@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { useMemo, useState } from 'react'
 import { MonthlyCanvas } from '../../components/charts/MonthlyBarChart.jsx'
 import { DetailDialog } from '../../components/ui/DetailDialog.jsx'
@@ -12,23 +13,23 @@ import { dashboardBarOptions } from './dashboardChart.js'
 function MonthlyTable({ months, items, currentMonth, values, comparison, unit }) {
   const [all, setAll] = useState(false)
   return <div className="space-y-3">
-    <table className="dashboard-data w-full table-fixed text-right text-sm" aria-label="전년 동월 비교">
-      <thead><tr><th scope="col">월</th><th scope="col">조회 기간 ({unit})</th><th scope="col">전년 동월 ({unit})</th></tr></thead>
+    <table className="dashboard-data w-full table-fixed text-right text-sm" aria-label={t("dashboardmetrics.compareSameMonthLastYear")}>
+      <thead><tr><th scope="col">{t("dashboardchart.month")}</th><th scope="col">{t("dashboardmetrics.queryPeriod")}{unit})</th><th scope="col">{t("dashboardmetrics.sameMonthLastYear")}{unit})</th></tr></thead>
       <tbody>{months.map(({ month }, index) => <tr key={month}>
-        <th scope="row">{month}{month === currentMonth && <small className="block text-muted">집계 중</small>}</th>
+        <th scope="row">{month}{month === currentMonth && <small className="block text-muted">{t("dashboardmetrics.aggregating")}</small>}</th>
         <td>{number(values[index])}</td>
         <td>{comparison[index] == null ? '—' : number(comparison[index])}</td>
       </tr>)}</tbody>
     </table>
-    <p className="text-xs text-muted">음수는 정정·취소에 따른 순감소입니다. 기록이 없는 월은 0, 비교 자료를 조회하지 못한 월은 —로 표시합니다.</p>
+    <p className="text-xs text-muted">{t("dashboardmetrics.negativeValuesAreNetDecreasesFromCorrectionsOrCancellations")}</p>
     <details onToggle={event => setAll(event.currentTarget.open)}>
-      <summary className="py-2 text-sm font-semibold text-accent">월별 매출·품목별 순판매량 상세</summary>
-      {all && <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="월별 통계 표">
+      <summary className="py-2 text-sm font-semibold text-accent">{t("dashboardmetrics.monthlyRevenueAndItemNetSalesDetails")}</summary>
+      {all && <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t("dashboardmetrics.monthlyStatisticsTable")}>
         <table className="dashboard-data w-full text-right text-sm whitespace-nowrap">
-          <thead><tr><th scope="col">월</th><th scope="col">매출 (원)</th>
+          <thead><tr><th scope="col">{t("dashboardchart.month")}</th><th scope="col">{t("dashboardmetrics.revenueKrw")}</th>
             {items.map(item => <th scope="col" key={item.key}>{item.itemName} ({item.unit})</th>)}</tr></thead>
           <tbody>{months.map((month, index) => <tr key={month.month}>
-            <th scope="row">{month.month}{month.month === currentMonth && ' · 집계 중'}</th>
+            <th scope="row">{month.month}{month.month === currentMonth && " " + t("monthlybarchart.aggregating")}</th>
             <td>{number(month.revenue)}</td>{items.map(item => <td key={item.key}>{number(item.values[index])}</td>)}
           </tr>)}</tbody>
         </table>
@@ -49,8 +50,8 @@ export function DashboardMetrics({ months, previous, currentMonth = recentMonths
   const revenues = useMemo(() => months.map(month => month.revenue), [months])
   const item = items[selected]
   const values = item?.values ?? revenues
-  const title = item ? item.itemName + ' 순판매량' : '월별 매출'
-  const unit = item ? unitLabels[item.unit] : '원'
+  const title = item ? item.itemName + " " + t("dashboardmetrics.netSalesQuantity") : t("dashboardmetrics.monthlyRevenue")
+  const unit = item ? unitLabels[item.unit] : t("paymentsmoketest.krw")
   const comparison = useMemo(() => compareSeries(months, previous, item), [months, previous, item])
   const hasComparison = comparison.some(value => value != null)
   const year = labels[0]?.slice(0, 4)
@@ -60,37 +61,37 @@ export function DashboardMetrics({ months, previous, currentMonth = recentMonths
   return <>
     <DashboardHighlights months={months} endMonth={endMonth ?? labels.at(-1) ?? currentMonth} currentMonth={currentMonth}
       counts={counts} catalogError={catalogError} storeId={storeId} showRevenue={() => { setSelected(''); setDetails(true) }} />
-    {empty && <StatusMessage kind="empty">조회 기간에 집계된 판매 기록이 없습니다. 기록 없는 월의 매출과 판매량은 0입니다.</StatusMessage>}
+    {empty && <StatusMessage kind="empty">{t("dashboardmetrics.noSalesRecordsAggregatedInThisPeriodMonthsWithout")}</StatusMessage>}
     {months.length > 0 && <div className="dashboard-graphs">
-      <section className="dashboard-panel" aria-label="월별 운영">
+      <section className="dashboard-panel" aria-label={t("dashboardmetrics.monthlyOperations")}>
         <div className="dashboard-heading">
           <label className="dashboard-series">
-            <select aria-label="매출 또는 품목별 순판매량" value={selected} onChange={event => setSelected(event.target.value)}>
-              <option value="">월별 매출</option>
+            <select aria-label={t("dashboardmetrics.revenueOrItemNetSalesQuantity")} value={selected} onChange={event => setSelected(event.target.value)}>
+              <option value="">{t("dashboardmetrics.monthlyRevenue")}</option>
               {items.map((option, index) => <option key={option.key} value={index}>
-                {option.itemName} 순판매량 ({unitLabels[option.unit]})
+                {option.itemName}{" " + t("dashboardmetrics.netSalesQuantityContext856")}{unitLabels[option.unit]})
               </option>)}
             </select>
             <Icon name="down" size={15} />
           </label>
           <div className="dashboard-legend">
-            <span>{oneYear ? year + '년' : '조회 기간'}</span>
-            {hasComparison && <span>{oneYear ? Number(year) - 1 + '년' : '전년 동월'}</span>}
+            <span>{oneYear ? year + t("dashboardmetrics.year") : t("dashboardchart.queryPeriod")}</span>
+            {hasComparison && <span>{oneYear ? Number(year) - 1 + t("dashboardmetrics.year") : t("dashboardchart.sameMonthLastYear")}</span>}
           </div>
           <button type="button" aria-haspopup="dialog" className="ml-auto flex min-h-9 items-center gap-1 text-sm font-semibold text-accent"
-            onClick={() => setDetails(true)}><Icon name="table" size={15} />상세 표</button>
+            onClick={() => setDetails(true)}><Icon name="table" size={15} />{t("dashboardmetrics.detailedTable")}</button>
         </div>
-        <div className="dashboard-plot" role="region" aria-label="월별 추이" tabIndex={0}>
+        <div className="dashboard-plot" role="region" aria-label={t("dashboardmetrics.monthlyTrend")} tabIndex={0}>
           <div className="relative h-full" style={{ minWidth: labels.length <= 6 ? 0 : Math.min(labels.length * 48, 8192) }}>
             <MonthlyCanvas labels={labels} values={values} previous={comparison} title={title} unit={unit}
               currentMonth={currentMonth} options={dashboardBarOptions} />
           </div>
         </div>
         {compareError && <div className="mx-4 mb-3 flex flex-wrap items-center gap-2 text-sm">
-          <StatusMessage warning>전년 동월 자료를 불러오지 못했습니다.</StatusMessage>
-          <button type="button" className="font-semibold text-accent" onClick={retryComparison}>전년 다시 조회</button>
+          <StatusMessage warning>{t("dashboardmetrics.unableToLoadTheSameMonthLastYear")}</StatusMessage>
+          <button type="button" className="font-semibold text-accent" onClick={retryComparison}>{t("dashboardmetrics.reloadPreviousYear")}</button>
         </div>}
-        {large && <p className="px-4 pb-3 text-xs text-muted">축과 좌표는 근삿값입니다. 정확한 값은 툴팁과 상세 표에서 확인하세요.</p>}
+        {large && <p className="px-4 pb-3 text-xs text-muted">{t("dashboardmetrics.axesAndCoordinatesAreApproximateSeeTooltipsAndDetails")}</p>}
       </section>
       <TopSellers month={months.at(-1)} itemNames={itemNames} onSelect={onSelect} />
     </div>}

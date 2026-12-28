@@ -1,3 +1,7 @@
+import { currentLanguage } from "../../i18n/index.js"
+import { localizedDateTimeFormat } from "../../i18n/format.js"
+import { catalog, fixed } from '../../i18n/catalog.js'
+import { t } from '../../i18n/index.js'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from '../../api/notificationApi.js'
 import { getStore } from '../../api/storeApi.js'
@@ -11,12 +15,12 @@ import { StatusMessage } from '../ui/StatusMessage.jsx'
 import { Pagination } from '../ui/Pagination.jsx'
 import { createPageRequest } from '../../async/createPageRequest.js'
 
-const titles = {
-  STOCK_SHORTAGE: '재고 부족',
-  STOCK_EXCESS: '재고 과잉',
-  ENTITLEMENT_EXPIRY: '이용권 만료 예정',
-}
-const dateTime = new Intl.DateTimeFormat('ko-KR', {
+const titles = catalog({
+  STOCK_SHORTAGE: fixed("headernotifications.lowStock"),
+  STOCK_EXCESS: fixed("headernotifications.excessStock"),
+  ENTITLEMENT_EXPIRY: fixed("headernotifications.subscriptionExpiringSoon"),
+})
+const dateTime = localizedDateTimeFormat({
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul',
 })
 const actionStyle = 'notification-action'
@@ -32,7 +36,7 @@ function navigateTo(path) {
 }
 
 function notificationTitle(type) {
-  return Object.hasOwn(titles, type) ? titles[type] : '알림'
+  return Object.hasOwn(titles, type) ? titles[type] : t("headernotifications.notifications")
 }
 
 async function resolveName({ id, load }, signal) {
@@ -90,8 +94,8 @@ function useNotificationNames(data, currentStoreId) {
 
 function displayName(names, key, label) {
   const name = names?.get(key)
-  if (name === undefined) return `${label} 이름 확인 중`
-  return name || `${label} 이름 확인 불가`
+  if (name === undefined) return t("headernotifications.checkingName", { v0: label })
+  return name || t("headernotifications.unableToVerifyName", { v0: label })
 }
 
 /** 재고 알림은 대상 점포를 검증한 뒤 이동하고 이용권 알림은 결제 화면으로 연결한다. */
@@ -108,20 +112,19 @@ function NotificationTitle({ item, disabled, onOpenStore }) {
 function NotificationRow({ item, names, store, currentStoreId, busy, openStore, markRead }) {
   const unread = item.readAt == null
   const itemKey = `item:${item.storeId}:${item.itemId}`
-  const storeName = item.storeId == null ? '전체 점포' : String(item.storeId) === currentStoreId
-    ? store.name : displayName(names, `store:${item.storeId}`, '점포')
+  const storeName = item.storeId == null ? t("headernotifications.allStores") : String(item.storeId) === currentStoreId
+    ? store.name : displayName(names, `store:${item.storeId}`, t("headernotifications.store"))
   return <li className="notification-row" data-unread={unread} data-type={item.type}>
     {item.itemId != null ? <ItemGlyph name={names?.get(itemKey)} />
       : <span className="item-glyph"><Icon name={item.type === 'ENTITLEMENT_EXPIRY' ? 'wallet' : 'bell'} size={16} /></span>}
     <div className="min-w-0">
       <NotificationTitle item={item} disabled={busy} onOpenStore={openStore} />
-      <p>{storeName}{item.itemId != null && ` · ${displayName(names, itemKey, '품목')}`}</p>
+      <p>{storeName}{item.itemId != null && ` · ${displayName(names, itemKey, t("headernotifications.item"))}`}</p>
       <time dateTime={item.notifiedAt}>{dateTime.format(new Date(item.notifiedAt))}</time>
     </div>
     {unread ? <button type="button" className={actionStyle} disabled={busy}
-      aria-label={notificationTitle(item.type) + ' 읽음 처리'} onClick={() => void markRead(() => markNotificationRead(item.id))}>
-      <Icon name="check" size={14} />읽음 처리
-    </button> : <span className="notification-read"><Icon name="check" size={14} />읽음</span>}
+      aria-label={notificationTitle(item.type) + " " + t("headernotifications.markAsRead")} onClick={() => void markRead(() => markNotificationRead(item.id))}>
+      <Icon name="check" size={14} />{t("headernotifications.markAsRead")}</button> : <span className="notification-read"><Icon name="check" size={14} />{t("headernotifications.read")}</span>}
   </li>
 }
 
@@ -217,7 +220,7 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
       if (pending.current !== operation) return
       pending.current = null
       setBusy(false)
-      setWriteError('알림을 읽음 처리하지 못했습니다. 다시 시도해 주세요.')
+      setWriteError(t("headernotifications.unableToMarkTheNotificationAsReadPleaseTry"))
     }
   }
 
@@ -233,10 +236,10 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
     try {
       const target = await getStore(storeId, { signal: controller.signal })
       if (pending.current !== operation || controller.signal.aborted) return
-      if (String(target?.id) !== storeId) throw new Error('이동할 점포를 확인할 수 없습니다.')
+      if (String(target?.id) !== storeId) throw new Error(t("headernotifications.unableToVerifyTheDestinationStore"))
       const previousStoreId = getSelectedStoreId(account.accountId)
       markStoreSelected(account.accountId, storeId)
-      if (getSelectedStoreId(account.accountId) !== storeId) throw new Error('점포 선택을 저장할 수 없습니다.')
+      if (getSelectedStoreId(account.accountId) !== storeId) throw new Error(t("headernotifications.unableToSaveTheStoreSelection"))
       try {
         navigate(routes.storeItems(storeId))
       } catch (error) {
@@ -258,14 +261,14 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
     if (!pending.current) void loadPage(page)
   }
 
-  const countLabel = unreadCount == null ? '' : BigInt(unreadCount).toLocaleString('ko-KR')
+  const countLabel = unreadCount == null ? '' : BigInt(unreadCount).toLocaleString(currentLanguage())
   const hasUnread = unreadCount != null && BigInt(unreadCount) > 0n
   const { data, status } = view
-  const countDescription = status === 'error' ? '마지막 확인 미열람' : '미열람'
+  const countDescription = status === 'error' ? t("headernotifications.lastConfirmedUnread") : t("headernotifications.unread")
 
   return (
     <div ref={container} className="relative">
-      <button ref={trigger} type="button" aria-label={countLabel ? `알림, ${countDescription} ${countLabel}건` : '알림'}
+      <button ref={trigger} type="button" aria-label={countLabel ? t("headernotifications.notificationsItems", { v0: countDescription, v1: countLabel }) : t("headernotifications.notifications")}
         aria-expanded={open} aria-controls={panelId}
         className="header-icon relative"
         onClick={() => {
@@ -280,29 +283,29 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
         className="notification-panel">
         {open && <>
           <div className="notification-heading">
-            <h2 id={`${panelId}-title`} className="text-base font-bold">알림</h2>
-            {countLabel && <span className="notification-unread">{countDescription} {countLabel}건</span>}
+            <h2 id={`${panelId}-title`} className="text-base font-bold">{t("headernotifications.notifications")}</h2>
+            {countLabel && <span className="notification-unread">{countDescription} {countLabel}{t("headernotifications.items")}</span>}
             <button type="button" className={actionStyle} disabled={!data || busy || !hasUnread}
-              onClick={() => void markRead(markAllNotificationsRead)}><Icon name="check" size={15} />전체 읽음</button>
-            <button type="button" className="header-icon" aria-label="알림 닫기"
+              onClick={() => void markRead(markAllNotificationsRead)}><Icon name="check" size={15} />{t("headernotifications.markAllAsRead")}</button>
+            <button type="button" className="header-icon" aria-label={t("headernotifications.closeNotifications")}
               onClick={() => { closePanel(); trigger.current?.focus() }}><Icon name="close" size={16} /></button>
           </div>
           <StatusMessage error>{writeError}</StatusMessage>
           {navigationError && <AccessErrorNotice error={navigationError} account={account} />}
-          {status === 'loading' && <StatusMessage kind="loading">알림을 불러오는 중입니다.</StatusMessage>}
+          {status === 'loading' && <StatusMessage kind="loading">{t("headernotifications.loadingNotifications")}</StatusMessage>}
           {status === 'error' && <>
-            <StatusMessage error>알림을 불러오지 못했습니다.</StatusMessage>
-            <button type="button" className={actionStyle} onClick={() => changePage(requestedPage)}>다시 시도</button>
+            <StatusMessage error>{t("headernotifications.unableToLoadNotifications")}</StatusMessage>
+            <button type="button" className={actionStyle} onClick={() => changePage(requestedPage)}>{t("headernotifications.tryAgain")}</button>
           </>}
           {data && (data.items.length === 0
-            ? <StatusMessage kind="empty">표시할 알림이 없습니다.</StatusMessage>
-            : <ul aria-label="알림 목록" className="notification-list">
+            ? <StatusMessage kind="empty">{t("headernotifications.noNotificationsToDisplay")}</StatusMessage>
+            : <ul aria-label={t("headernotifications.notificationList")} className="notification-list">
               {data.items.map(item => <NotificationRow key={item.id} item={item} store={store} names={names}
                 currentStoreId={currentStoreId} busy={busy} openStore={openStore} markRead={markRead} />)}
             </ul>)}
-          {data && <Pagination result={data} label="알림 페이지" className="notification-pages"
+          {data && <Pagination result={data} label={t("headernotifications.notificationPage")} className="notification-pages"
             container="div" control={NotificationPageButton} disabled={busy} onPage={changePage}
-            renderPage={({ page }) => <span>{(page + 1).toLocaleString('ko-KR')} 페이지</span>} />}
+            renderPage={({ page }) => <span>{(page + 1).toLocaleString(currentLanguage())}{" " + t("headernotifications.page")}</span>} />}
         </>}
       </section>
     </div>

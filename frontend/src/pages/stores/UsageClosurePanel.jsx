@@ -1,3 +1,5 @@
+import { localizedDateTimeFormat } from "../../i18n/format.js"
+import { t } from '../../i18n/index.js'
 import { useState } from 'react'
 import { getUsageClosure, saveUsageClosure } from '../../api/recommendationSettingsApi.js'
 import { DetailDialog } from '../../components/ui/DetailDialog.jsx'
@@ -22,17 +24,16 @@ function UsageClosure({ account, storeId, store }) {
   const min = store?.createdAt ? koreaBusinessDate(new Date(store.createdAt)) : undefined
   const valid = date && date <= today && (!min || date >= min)
   return <>
-    <Button title="일별 소비 입력 마감" aria-haspopup="dialog" onClick={() => { setDate(today); setOpen(true) }}>
-      <Icon name="check" size={16} />소비 입력 마감
-    </Button>
-    {open && <DetailDialog title="일별 소비 입력 마감" busy={control.pending}
+    <Button title={t("usageclosurepanel.dailyConsumptionInputClosing")} aria-haspopup="dialog" onClick={() => { setDate(today); setOpen(true) }}>
+      <Icon name="check" size={16} />{t("usageclosurepanel.closeConsumptionInput")}</Button>
+    {open && <DetailDialog title={t("usageclosurepanel.dailyConsumptionInputClosing")} busy={control.pending}
       onClose={() => { if (!control.isBusy()) setOpen(false) }}>
       <div className="space-y-4">
-        <TextField label="마감 업무일 (한국)" type="date" required value={date} max={today} min={min}
-          disabled={control.pending} error={!valid && '점포 개설일부터 오늘까지의 업무일을 선택해 주세요.'}
+        <TextField label={t("usageclosurepanel.closingBusinessDateKorea")} type="date" required value={date} max={today} min={min}
+          disabled={control.pending} error={!valid && t("usageclosurepanel.selectABusinessDateFromTheStoreOpeningDate")}
           onChange={event => { if (!control.isBusy()) setDate(event.target.value) }} />
-        <p className="text-sm text-muted">소비 기록이 없는 마감일은 소비량 0으로 확인됩니다. 마감 후에도 판매·소비 기록을 정정할 수 있습니다.</p>
-        {control.expired && <StatusMessage error>이용권이 만료되어 소비 마감·해제를 저장할 수 없습니다.</StatusMessage>}
+        <p className="text-sm text-muted">{t("usageclosurepanel.closedDaysWithoutConsumptionRecordsCountAsConfirmedZero")}</p>
+        {control.expired && <StatusMessage error>{t("usageclosurepanel.subscriptionExpiredConsumptionClosingOrReopeningCannotBeSaved")}</StatusMessage>}
         {valid && <ClosureEditor key={date} storeId={storeId} date={date} control={control} />}
       </div>
     </DetailDialog>}
@@ -45,12 +46,12 @@ function ClosureEditor({ storeId, date, control }) {
   const editable = control.canEdit && !r.denied
   return <div className="space-y-3">
     <ResourceStatus resource={r} />
-    {(r.loadError?.fields?.businessDate || r.error?.fields?.businessDate) && <StatusMessage error>업무일: {r.loadError?.fields?.businessDate ?? r.error.fields.businessDate}</StatusMessage>}
+    {(r.loadError?.fields?.businessDate || r.error?.fields?.businessDate) && <StatusMessage error>{t("usageclosurepanel.businessDate") + " "}{r.loadError?.fields?.businessDate ?? r.error.fields.businessDate}</StatusMessage>}
     {r.data && <>
-      <p>마감 상태 <strong>{r.data.closed ? '마감' : '미마감'}</strong></p>
-      {r.data.closedAt && <p>마감 시각 (한국) {new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(r.data.closedAt))}</p>}
-      {editable && <Button className="w-full" disabled={control.pending} onClick={() => { if (editable) void r.save(() => saveUsageClosure(storeId, date, !r.data.closed), control) }}>{r.data.closed ? '소비 마감 해제' : '소비 입력 마감'}</Button>}
+      <p>{t("usageclosurepanel.closingStatus") + " "}<strong>{r.data.closed ? t("usageclosurepanel.closed") : t("usageclosurepanel.openForInput")}</strong></p>
+      {r.data.closedAt && <p>{t("usageclosurepanel.closingTimeKorea") + " "}{localizedDateTimeFormat({ timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(r.data.closedAt))}</p>}
+      {editable && <Button className="w-full" disabled={control.pending} onClick={() => { if (editable) void r.save(() => saveUsageClosure(storeId, date, !r.data.closed), control) }}>{r.data.closed ? t("usageclosurepanel.reopenConsumptionInput") : t("usageclosurepanel.closeConsumptionInput")}</Button>}
     </>}
-    {!editable && <StatusMessage>소비 마감·해제에는 유효한 이용권이 필요합니다. 첫 결제 전과 이용권 만료 시에는 조회만 할 수 있습니다.</StatusMessage>}
+    {!editable && <StatusMessage>{t("usageclosurepanel.closingOrReopeningConsumptionRequiresAValidSubscriptionBefore")}</StatusMessage>}
   </div>
 }

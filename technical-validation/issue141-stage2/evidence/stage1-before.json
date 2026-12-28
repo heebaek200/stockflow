@@ -1,0 +1,70 @@
+﻿[
+    {
+        "sha256":  "D7F36ADD4110AC4F7C081D85893945B6D6458F18BB5EE5F3F85487A87658A3CB",
+        "file":  "boundary.mjs"
+    },
+    {
+        "sha256":  "D68937525CAB021973BA3C993EA83DE4F533B0A21C4C0E10F7C06C7CFC503AC6",
+        "file":  "canaries.mjs"
+    },
+    {
+        "sha256":  "540CB25DF18BCE3D2D55963AD2BCC118CAE246BB98EB8CD1E2F483F8DD53BC5D",
+        "file":  "compose.yaml"
+    },
+    {
+        "sha256":  "0C02A49A4677FA1229B8FE8161F37E6CABD1F6B7BAD4B6E46B3151F8FBD7F3D1",
+        "file":  "package.json"
+    },
+    {
+        "sha256":  "2F28BCBF977E8F8044B048773016DB528B0E8DFE87EC99B34420032D3B73F116",
+        "file":  "run.ps1"
+    },
+    {
+        "sha256":  "D7AD3825FFD0801EF739C945EF86FD09B04A0685D7C0FBF019E811BF1A7BA2BB",
+        "file":  "scope.json"
+    },
+    {
+        "sha256":  "CB1B7737D8E97E1B0DAEB46352884BCB6067A4AC786628D302A4F1B54A83DEB3",
+        "file":  "verify.mjs"
+    },
+    {
+        "sha256":  "82195FC036BA640D5794A463522CF44B6D68AE08F3D59CB182D1F9C21C9FB317",
+        "file":  "worker.mjs"
+    },
+    {
+        "sha256":  "6363E2A8A5CE0199F393167ACB8CDD00889FD569EE22AB3E57B6B93FB0497D46",
+        "file":  "evidence\\artifact-hashes.json"
+    },
+    {
+        "sha256":  "4CF0E9D7138C698C6FB95DC32799434015F04855F07996B33163BCD338250CA8",
+        "file":  "evidence\\audit.ndjson"
+    },
+    {
+        "sha256":  "CE6C792D928B734539ED7E2E7C572D47642B4A4DAAFDBDEB13A68E8332724266",
+        "file":  "evidence\\environment.json"
+    },
+    {
+        "sha256":  "6D5964A16658CC9DB544F1455780132F12AD03999E64A6856D8DF4479BE402A7",
+        "file":  "evidence\\log-scan.json"
+    },
+    {
+        "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        "file":  "evidence\\process-stderr.txt"
+    },
+    {
+        "sha256":  "D92ABDE2D3A132892FF7619F4AD7E6EC65B74D0FF36B246E1EA552715DAEF993",
+        "file":  "evidence\\process-stdout.txt"
+    },
+    {
+        "sha256":  "4BA8C1D6DB8F78611E03744FA50C2F0BFA5EF0F03C59FFCBFB26C6784DE7B43E",
+        "file":  "evidence\\results.json"
+    },
+    {
+        "sha256":  "F1A919233E36B80F12137194D0D1780F491A66ACB95E18C75D2B35C3E1F77A0F",
+        "file":  "fixtures\\approved-manifest.json"
+    },
+    {
+        "sha256":  "7062A8AB91ABEDC30447836D141D76B4396D2C47784E2AA3BA67B0F9E0890F53",
+        "file":  "fixtures\\dataset.json"
+    }
+]

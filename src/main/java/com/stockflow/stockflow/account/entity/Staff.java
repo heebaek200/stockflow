@@ -47,6 +47,10 @@ public class Staff {
     @Column(name = "display_name", nullable = false, length = 100)
     private String displayName;
 
+    @ColumnDefault("'ko'")
+    @Column(name = "preferred_language", nullable = false, length = 5)
+    private String preferredLanguage = "ko";
+
     @Column(name = "deleted_at", columnDefinition = "DATETIME(6)")
     private LocalDateTime deletedAt;
 

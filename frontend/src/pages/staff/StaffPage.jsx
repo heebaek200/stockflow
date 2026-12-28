@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
 import { DetailDialog } from '../../components/ui/DetailDialog.jsx'
@@ -15,7 +16,7 @@ import { fetchAllPages } from '../../utils/pagination.js'
 
 /** 점원의 고정 소속 점포와 배정·권한을 관리하고 기존 계정 폼을 조립한다. */
 export function StaffPage({ account }) {
-  if (account?.role !== 'OWNER') return <StatusMessage error>점주만 점원을 관리할 수 있습니다.</StatusMessage>
+  if (account?.role !== 'OWNER') return <StatusMessage error>{t("staffpage.onlyOwnersCanManageStaff")}</StatusMessage>
   return <StaffManagement key={account.accountId} account={account} />
 }
 
@@ -68,10 +69,10 @@ function StaffManagement({ account }) {
     if (change?.type === 'delete') setSelectedId(undefined)
     try {
       await refresh()
-      if (change?.type === 'delete') setResult({ message: '점원 계정을 삭제했습니다.' })
+      if (change?.type === 'delete') setResult({ message: t("staffaccountactions.staffAccountDeleted") })
     } catch {
-      setResult({ message: change?.type === 'delete' ? '점원 계정을 삭제했습니다.' : undefined,
-        refreshError: new Error('변경은 저장되었지만 목록을 새로 불러오지 못했습니다. 목록을 다시 확인해 주세요.') })
+      setResult({ message: change?.type === 'delete' ? t("staffaccountactions.staffAccountDeleted") : undefined,
+        refreshError: new Error(t("staffaccountactions.changesSavedButTheListCouldNotBeReloaded")) })
     }
   }
 
@@ -81,7 +82,7 @@ function StaffManagement({ account }) {
     mutation.current = true; setSaving(true); setResult(undefined)
     try {
       const outcome = await changeAssignment(save, refresh)
-      setResult({ ...outcome, message: outcome.saved ? '배정·권한 변경을 저장했습니다.' : undefined })
+      setResult({ ...outcome, message: outcome.saved ? t("staffpage.assignmentsAndPermissionsSaved") : undefined })
     } finally { mutation.current = false; setSaving(false) }
   }
 
@@ -90,41 +91,40 @@ function StaffManagement({ account }) {
   const blocked = pending || refreshing || Boolean(error) || saving || accountPending
   return <section className="management-page">
     <header className="management-title">
-      <h1 className="page-title">점원 관리</h1>
-      {showCreate && stores?.length > 0 && <a className="management-link staff-jump" href="#staff-create"><Icon name="plus" size={16} />점원 계정 만들기</a>}
+      <h1 className="page-title">{t("layoutnavigation.staffManagement")}</h1>
+      {showCreate && stores?.length > 0 && <a className="management-link staff-jump" href="#staff-create"><Icon name="plus" size={16} />{t("staffcreateform.createStaffAccount")}</a>}
     </header>
-    {!canEdit && <StatusMessage>유효한 이용권이 없습니다. 목록은 조회할 수 있으며 변경하려면 이용권이 필요합니다.</StatusMessage>}
+    {!canEdit && <StatusMessage>{t("staffpage.noValidSubscriptionViewingIsAllowedChangesRequireA")}</StatusMessage>}
     {storesError && <><FormError error={storesError} />
-      <Button secondary onClick={() => setStoreReload(value => value + 1)}>점포 목록 다시 불러오기</Button></>}
+      <Button secondary onClick={() => setStoreReload(value => value + 1)}>{t("staffpage.reloadStores")}</Button></>}
     <div className={showCreate ? 'staff-columns' : undefined}>
-      <EntryCard heading="점원 목록" icon="people" aria-label="점원 목록" id="staff-list"
-        tools={!pending && !error && <span className="management-count">총 {items.length}명</span>}>
+      <EntryCard heading={t("staffpage.staffList")} icon="people" aria-label={t("staffpage.staffList")} id="staff-list"
+        tools={!pending && !error && <span className="management-count">{t("billingpanels.total") + " "}{items.length}{t("staffpage.people")}</span>}>
         <div className="staff-filter">
-          <label htmlFor="staff-filter" className="grid min-w-0 gap-1 text-sm font-semibold">소유 점포 필터
-            <select id="staff-filter" className="field" value={storeId}
+          <label htmlFor="staff-filter" className="grid min-w-0 gap-1 text-sm font-semibold">{t("staffpage.ownedStoreFilter")}<select id="staff-filter" className="field" value={storeId}
               disabled={!stores || saving || accountPending || Boolean(storesError)}
               onChange={event => { setStoreId(event.target.value); setResult(undefined) }}>
-              <option value="">전체 점포</option>
+              <option value="">{t("headernotifications.allStores")}</option>
               {stores?.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
             </select>
           </label>
-          <Button secondary aria-label="목록 다시 불러오기" disabled={pending || refreshing || saving || accountPending}
-            onClick={() => { void refresh().catch(() => {}) }}><Icon name="refresh" size={16} />새로고침</Button>
+          <Button secondary aria-label={t("staffpage.reloadList")} disabled={pending || refreshing || saving || accountPending}
+            onClick={() => { void refresh().catch(() => {}) }}><Icon name="refresh" size={16} />{t("billingpanels.refresh")}</Button>
         </div>
         {result?.message && <StatusMessage kind="success">{result.message}</StatusMessage>}
         <FormError error={result?.error} /><FormError error={result?.refreshError} />
-        {pending && <StatusMessage kind="loading">점원 목록을 불러오는 중입니다.</StatusMessage>}
+        {pending && <StatusMessage kind="loading">{t("staffpage.loadingStaffList")}</StatusMessage>}
         <FormError error={error} />
-        {!pending && !error && !items.length && <StatusMessage kind="empty">선택한 조건에 해당하는 점원이 없습니다.</StatusMessage>}
+        {!pending && !error && !items.length && <StatusMessage kind="empty">{t("staffpage.noStaffMatchTheSelectedCriteria")}</StatusMessage>}
         <div aria-busy={pending} hidden={pending || Boolean(error)} className="staff-members">
           {items.map(staff => <article key={`${staff.id}:${revision}`}>
             <div className="staff-identity">
               <span className="item-glyph"><Icon name="user" /></span>
               <div className="min-w-0">
                 <h3 className="font-bold">{staff.displayName}</h3>
-                <p className="management-hint">{staff.loginId} · {stores?.find(store => store.id === staff.storeId)?.name ?? `점포 ${staff.storeId}`}</p>
+                <p className="management-hint">{staff.loginId} · {stores?.find(store => store.id === staff.storeId)?.name ?? t("layoutnavigation.store", { v0: staff.storeId })}</p>
               </div>
-              <StatusBadge kind={staff.assignmentActive ? 'success' : 'warning'}>{staff.assignmentActive ? '활성 배정' : '배정 회수됨'}</StatusBadge>
+              <StatusBadge kind={staff.assignmentActive ? 'success' : 'warning'}>{staff.assignmentActive ? t("staffpage.activeAssignment") : t("staffpage.assignmentRevoked")}</StatusBadge>
             </div>
             <AssignmentEditor staff={staff} disabled={blocked} readOnly={!canEdit} onSave={apply}
               onManage={() => setSelectedId(staff.id)} />
@@ -136,7 +136,7 @@ function StaffManagement({ account }) {
           onPendingChange={setAccountPending} />
       </div>}
     </div>
-    {canEdit && selected && <DetailDialog icon={<Icon name="user" />} title="계정 관리"
+    {canEdit && selected && <DetailDialog icon={<Icon name="user" />} title={t("staffaccountactions.manageAccountContext774")}
       busy={accountPending} fallbackSelector="#staff-filter" onClose={() => setSelectedId(undefined)}>
       <div inert={error ? true : undefined}>
         <StaffAccountActions embedded account={account} staff={selected} onChanged={accountChanged} onPendingChange={setAccountPending} />
@@ -155,32 +155,32 @@ function AssignmentEditor({ staff, readOnly, disabled, onSave, onManage }) {
   const body = { canViewDashboard: dashboard, canCorrectReceipt: receipt }
   const locked = (!staff.assignmentActive && !restore) || revoke
   return <fieldset disabled={disabled || readOnly} className="staff-permissions">
-    <legend className="mb-1.5 text-sm font-semibold">{restore ? '복원할 권한 선택' : '개별 권한'}</legend>
+    <legend className="mb-1.5 text-sm font-semibold">{restore ? t("staffpage.choosePermissionsToRestore") : t("staffpage.individualPermissions")}</legend>
     <div className="management-options">
       <label><input type="checkbox" checked={dashboard} disabled={locked}
-        onChange={event => setDashboard(event.target.checked)} />대시보드 조회</label>
+        onChange={event => setDashboard(event.target.checked)} />{t("staffcreateform.viewDashboard")}</label>
       <label><input type="checkbox" checked={receipt} disabled={locked}
-        onChange={event => setReceipt(event.target.checked)} />실입고 정정</label>
+        onChange={event => setReceipt(event.target.checked)} />{t("staffcreateform.correctGoodsReceipts")}</label>
     </div>
     {!readOnly && (revoke ? <>
-      <p className="text-sm text-danger">배정을 회수하면 다음 요청부터 점포 접근이 차단되고 두 권한이 모두 해제됩니다. 회수할까요?</p>
+      <p className="text-sm text-danger">{t("staffpage.revokingAssignmentBlocksStoreAccessFromTheNextRequest")}</p>
       <div className="staff-controls">
-        <Button secondary onClick={() => setRevoke(false)}>취소</Button>
-        <Button danger onClick={() => { void onSave(() => revokeStaffAssignment(staff.id)) }}>회수 확인</Button>
+        <Button secondary onClick={() => setRevoke(false)}>{t("dialogs.cancel")}</Button>
+        <Button danger onClick={() => { void onSave(() => revokeStaffAssignment(staff.id)) }}>{t("staffpage.confirmRevocation")}</Button>
       </div>
     </> : restore ? <>
-      <p className="management-hint">원래 소속 점포로 복원합니다. 다른 점포로 변경할 수 없습니다.</p>
+      <p className="management-hint">{t("staffpage.restoresTheOriginalStoreAssignmentItCannotBeChanged")}</p>
       <div className="staff-controls">
-        <Button secondary onClick={() => { setRestore(false); setDashboard(false); setReceipt(false) }}>취소</Button>
-        <Button onClick={() => { void onSave(() => restoreStaffAssignment(staff.id, body)) }}>복원 확인</Button>
+        <Button secondary onClick={() => { setRestore(false); setDashboard(false); setReceipt(false) }}>{t("dialogs.cancel")}</Button>
+        <Button onClick={() => { void onSave(() => restoreStaffAssignment(staff.id, body)) }}>{t("staffpage.confirmRestoration")}</Button>
       </div>
     </> : <div className="staff-controls">
-      <Button secondary aria-haspopup="dialog" aria-label={`계정 관리: ${staff.displayName}`} onClick={onManage}>계정 관리</Button>
+      <Button secondary aria-haspopup="dialog" aria-label={t("staffpage.accountManagement", { v0: staff.displayName })} onClick={onManage}>{t("staffaccountactions.manageAccountContext774")}</Button>
       {staff.assignmentActive ? <>
-        <Button secondary onClick={() => setRevoke(true)}>배정 회수</Button>
+        <Button secondary onClick={() => setRevoke(true)}>{t("staffpage.revokeAssignment")}</Button>
         <Button disabled={disabled || (dashboard === staff.canViewDashboard && receipt === staff.canCorrectReceipt)}
-          onClick={() => { void onSave(() => updateStaffPermissions(staff.id, body)) }}>권한 저장</Button>
-      </> : <Button secondary onClick={() => setRestore(true)}>원래 점포로 복원</Button>}
+          onClick={() => { void onSave(() => updateStaffPermissions(staff.id, body)) }}>{t("staffpage.savePermissions")}</Button>
+      </> : <Button secondary onClick={() => setRestore(true)}>{t("staffpage.restoreOriginalStore")}</Button>}
     </div>)}
   </fieldset>
 }

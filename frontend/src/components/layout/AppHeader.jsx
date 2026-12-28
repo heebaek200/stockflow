@@ -1,4 +1,6 @@
+import { t } from '../../i18n/index.js'
 import { useEffect, useRef } from 'react'
+import { LanguageSelector } from '../../i18n/LanguageBoundary.jsx'
 import { routes } from '../../app/routes.js'
 import { Icon } from '../ui/Icon.jsx'
 import { ThemeToggle } from '../ui/ThemeToggle.jsx'
@@ -16,7 +18,7 @@ function Location({ navigation, owner }) {
   const name = <><Icon name="store" /><span>{storeName}</span></>
   return <div className="flex min-w-0 items-center gap-3">
     {owner ? <a className="header-store" href={routes.stores} title={storeName}
-      aria-label={`${storeName}, 점포 전환`}>{name}<Icon name="down" size={14} /></a>
+      aria-label={t("appheader.switchStore", { v0: storeName })}>{name}<Icon name="down" size={14} /></a>
       : <span className="header-store" title={storeName}>{name}</span>}
     {active && <span className="hidden shrink-0 items-center gap-2 text-sm text-muted md:flex">
       <Icon name="right" size={14} />{active.label}
@@ -27,7 +29,7 @@ function Location({ navigation, owner }) {
 /** 계정 링크는 기본 키보드 탐색을 사용하고 포커스가 영역을 벗어나면 닫는다. */
 function AccountMenu({ account, navigation }) {
   const menu = useRef(null)
-  const role = account.role === 'OWNER' ? '점주' : '점원'
+  const role = account.role === 'OWNER' ? t("appheader.owner") : t("appheader.staff")
   const name = account.displayName?.trim() || role
   useEffect(() => {
     const details = menu.current
@@ -49,13 +51,13 @@ function AccountMenu({ account, navigation }) {
     onBlur={event => {
       if (event.relatedTarget && !menu.current.contains(event.relatedTarget)) menu.current.open = false
     }}>
-    <summary aria-label="계정 메뉴" title={name + ' · ' + role}>
+    <summary aria-label={t("appheader.accountMenu")} title={name + ' · ' + role}>
       <span className="account-avatar">{Array.from(name)[0]}</span>
       <span className="hidden max-w-32 truncate font-semibold md:block">{name}</span>
       <span className="hidden text-xs text-muted md:block">{role}</span>
       <span className="hidden md:block"><Icon name="down" size={14} /></span>
     </summary>
-    <nav aria-label="계정 메뉴" className="account-panel">
+    <nav aria-label={t("appheader.accountMenu")} className="account-panel">
       <div className="mb-1 border-b border-line p-3 [overflow-wrap:anywhere]">
         <strong>{name}</strong><span className="ml-2 text-xs text-muted">{role}</span>
       </div>
@@ -74,9 +76,10 @@ export function AppHeader({ account, navigation, notificationsAvailable, store }
     </> : <Brand />}
     <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
       <ThemeToggle />
+      <LanguageSelector account={account} />
       {notificationsAvailable && owner && <HeaderNotifications key={account.accountId} account={account} store={store} />}
       {account ? <AccountMenu key={`account-${account.accountId}`} account={account} navigation={navigation} />
-        : <nav aria-label="계정 메뉴" className="public-links">
+        : <nav aria-label={t("appheader.accountMenu")} className="public-links">
           <NavigationLinks links={navigation.links} current={navigation.current} />
         </nav>}
     </div>

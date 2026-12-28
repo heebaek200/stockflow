@@ -50,6 +50,10 @@ public class Owner {
     @Column(name = "display_name", nullable = false, length = 100)
     private String displayName;
 
+    @org.hibernate.annotations.ColumnDefault("'ko'")
+    @Column(name = "preferred_language", nullable = false, length = 5)
+    private String preferredLanguage = "ko";
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "pending_payment_id")
     private Payment pendingPayment;

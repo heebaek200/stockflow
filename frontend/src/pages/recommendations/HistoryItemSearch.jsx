@@ -1,3 +1,11 @@
+import { localizedDateTimeFormat } from "../../i18n/format.js"
+import { t } from '../../i18n/index.js'
+import { TranslatedItemName } from '../../i18n/TranslatedText.jsx'
+
+/** 삭제 표시와 원문 이름은 유지하고 번역 이름만 보조 표시한다. */
+export function HistoryItemName({ item, option = false }) {
+  return <TranslatedItemName item={{ ...item, id: item.itemId, name: item.itemName }} displayName={itemLabel(item)} option={option} />
+}
 import { useCallback, useEffect, useState } from 'react'
 import { listHistoryItems } from '../../api/recommendationApi.js'
 import { TextField } from '../../components/forms/TextField.jsx'
@@ -7,11 +15,11 @@ import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { Pagination } from '../../components/ui/Pagination.jsx'
 import { usePagedList } from '../../hooks/usePagedList.js'
 
-export const koreanTime = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'medium' })
+export const koreanTime = localizedDateTimeFormat({ timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'medium' })
 
 /** 같은 이름으로 다시 등록한 품목과 과거 품목을 삭제 시각으로 구분한다. */
 export function itemLabel({ itemName, itemDeletedAt }) {
-  return itemDeletedAt ? `${itemName} (삭제됨 · ${koreanTime.format(new Date(itemDeletedAt))})` : itemName
+  return itemDeletedAt ? t("historyitemsearch.deleted", { v0: itemName, v1: koreanTime.format(new Date(itemDeletedAt)) }) : itemName
 }
 
 /**
@@ -36,24 +44,23 @@ export function HistoryItemSearch({ storeId, purpose, value, onSelect }) {
   const rows = waiting ? [] : data?.items ?? []
   const options = value && !rows.some(row => row.itemId === value.itemId) ? [value, ...rows] : rows
   return <div className="recommendation-search">
-    <TextField label="검색할 품목명" type="search" maxLength={150} value={input}
-      placeholder="삭제 품목 포함" onChange={event => setInput(event.target.value)} />
-    <label className="grid min-w-0 gap-1 text-sm font-semibold">{trend ? '추세 품목' : '품목'}
+    <TextField label={t("historyitemsearch.itemNameToSearch")} type="search" maxLength={150} value={input}
+      placeholder={t("historyitemsearch.includeDeletedItems")} onChange={event => setInput(event.target.value)} />
+    <label className="grid min-w-0 gap-1 text-sm font-semibold">{trend ? t("historyitemsearch.trendItem") : t("headernotifications.item")}
       <select value={value?.itemId ?? ''} disabled={!options.length}
         className="field truncate"
         onChange={event => onSelect(options.find(item => String(item.itemId) === event.target.value) ?? null)}>
-        <option value="">{trend ? '추천 품목으로 보기' : '전체 품목'}</option>
-        {options.map(item => <option key={item.itemId} value={item.itemId}>{itemLabel(item)} · {item.baseUnit}</option>)}
+        <option value="">{trend ? t("historyitemsearch.useAsRecommendationItem") : t("entryhistory.allItems")}</option>
+        {options.map(item => <option key={item.itemId} value={item.itemId}><HistoryItemName item={item} option /> · {item.baseUnit}</option>)}
       </select>
     </label>
-    {value?.itemDeletedAt && <p className="text-xs text-muted [overflow-wrap:anywhere]">
-      선택한 품목 · {itemLabel(value)} · {value.baseUnit}
+    {value?.itemDeletedAt && <p className="text-xs text-muted [overflow-wrap:anywhere]">{t("historyitemsearch.selectedItem") + " "}<HistoryItemName item={value} /> · {value.baseUnit}
     </p>}
-    {waiting || pending ? <StatusMessage kind="loading">품목을 불러오는 중입니다.</StatusMessage>
-      : error ? <><FormError error={error} /><Button secondary onClick={retry}>품목 다시 불러오기</Button></>
-        : !rows.length && <StatusMessage kind="empty">검색한 품목이 없습니다.</StatusMessage>}
-    {!waiting && <Pagination label="품목 페이지" className="entry-pager" page={page} result={data}
-      disabled={pending} onPage={setPage} previousLabel="이전 품목" nextLabel="다음 품목"
-      renderPage={() => <span>{page + 1}쪽</span>} />}
+    {waiting || pending ? <StatusMessage kind="loading">{t("stockdeductionpage.loadingItems")}</StatusMessage>
+      : error ? <><FormError error={error} /><Button secondary onClick={retry}>{t("historyitemsearch.reloadItemData")}</Button></>
+        : !rows.length && <StatusMessage kind="empty">{t("historyitemsearch.noItemsFound")}</StatusMessage>}
+    {!waiting && <Pagination label={t("historyitemsearch.itemPage")} className="entry-pager" page={page} result={data}
+      disabled={pending} onPage={setPage} previousLabel={t("historyitemsearch.previousItems")} nextLabel={t("historyitemsearch.nextItems")}
+      renderPage={() => <span>{page + 1}{t("historyitemsearch.page")}</span>} />}
   </div>
 }

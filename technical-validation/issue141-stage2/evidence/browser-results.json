@@ -1,0 +1,43 @@
+{
+  "node": "v24.22.1",
+  "cases": [
+    {
+      "name": "로그인 전 브라우저 언어 및 명시적 선택·새로고침 유지",
+      "passed": true
+    },
+    {
+      "name": "실제 공통 입력·버튼을 사용한 4언어 전환과 React 상태 유지",
+      "passed": true
+    },
+    {
+      "name": "계정 선호 언어 우선·동일 ID 점주/점원 전환·기존 계정 ko",
+      "passed": true
+    },
+    {
+      "name": "저장 언어가 새로고침·재로그인·다른 브라우저 문맥에서 적용",
+      "passed": true
+    },
+    {
+      "name": "모의 서버가 미지원 언어와 타 계정 지정 저장을 차단",
+      "passed": true
+    },
+    {
+      "name": "기존·확장·누락 오류를 기존 FormError와 입력 상태를 유지하며 표시",
+      "passed": false
+    },
+    {
+      "name": "미지원 브라우저 언어는 한국어로 표시",
+      "passed": true
+    },
+    {
+      "name": "대표 화면 브라우저 오류·업무 API·외부 요청 없음",
+      "passed": true
+    }
+  ],
+  "passed": 7,
+  "failed": 1,
+  "browserErrorCount": 0,
+  "blockedExternalOrBusinessRequests": 0,
+  "actualAccountApiCalls": 0,
+  "geminiCalls": 0
+}

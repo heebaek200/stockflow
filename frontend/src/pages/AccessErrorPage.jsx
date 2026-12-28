@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js'
 import { routes } from '../app/routes.js'
 import { Icon } from '../components/ui/Icon.jsx'
 import { StatusMessage } from '../components/ui/StatusMessage.jsx'
@@ -7,49 +8,49 @@ function accessView(error, account) {
   if (error?.code === 'ENTITLEMENT_REQUIRED') {
     if (account?.role === 'STAFF') {
       return {
-        title: '이용권 만료',
+        title: t("accesserrorpage.subscriptionExpired"),
         icon: 'wallet',
-        message: '소속 점주의 이용권이 만료되어 점포 업무에 접근할 수 없습니다. 점주에게 이용권 상태를 확인해 달라고 요청해 주세요.',
+        message: t("accesserrorpage.theStoreOwnerSSubscriptionHasExpiredAskThe"),
         href: routes.account,
-        link: '내 계정으로 이동',
+        link: t("accesserrorpage.goToMyAccount"),
       }
     }
 
     return {
-      title: '이용권 확인 필요',
+      title: t("accesserrorpage.subscriptionVerificationRequired"),
       icon: 'wallet',
-      message: '이 기능에는 유효한 이용권이 필요합니다. 기존 기록 조회와 결제·환불은 이용권 화면에서 이용할 수 있습니다.',
+      message: t("accesserrorpage.aValidSubscriptionIsRequiredExistingRecordsAndPayments"),
       href: routes.billing,
-      link: '결제·환불로 이동',
+      link: t("accesserrorpage.goToPaymentsAndRefunds"),
     }
   }
 
   if (error?.code === 'ACCESS_DENIED') {
     return {
-      title: '권한 없음',
+      title: t("accesserrorpage.accessDenied"),
       icon: 'lock',
-      message: '이 점포 또는 기능에 접근할 권한이 없습니다. 점포 배정과 계정 권한을 확인해 주세요.',
+      message: t("accesserrorpage.youDoNotHaveAccessToThisStoreOr"),
       href: routes.account,
-      link: '내 계정으로 이동',
+      link: t("accesserrorpage.goToMyAccount"),
     }
   }
 
   if (error?.code === 'RESOURCE_NOT_FOUND') {
     return {
-      title: '화면을 찾을 수 없음',
+      title: t("accesserrorpage.pageNotFound"),
       icon: 'search',
-      message: '주소를 확인해 주세요.',
+      message: t("accesserrorpage.pleaseCheckTheAddress"),
       href: account ? routes.account : routes.login,
-      link: '첫 화면으로 이동',
+      link: t("accesserrorpage.goToHome"),
     }
   }
 
   return {
-    title: '접근 안내',
+    title: t("accesserrorpage.accessInformation"),
     icon: 'alert',
-    message: '요청을 처리할 수 없습니다. 잠시 후 다시 확인해 주세요.',
+    message: t("accesserrorpage.unableToProcessTheRequestPleaseCheckAgainLater"),
     href: account ? routes.account : routes.login,
-    link: '첫 화면으로 이동',
+    link: t("accesserrorpage.goToHome"),
   }
 }
 

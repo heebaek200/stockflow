@@ -1,5 +1,7 @@
+import { t } from '../i18n/index.js'
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { bindRequestScope } from '../auth/requestScope.js'
+import { useTranslation } from 'react-i18next'
 import {
   getSessionSnapshot,
   restoreSession,
@@ -101,6 +103,7 @@ function useOwnerStoreAccess(accountId, storeId) {
 
 /** 현재 경로에 해당하는 페이지를 공통 레이아웃 안에 표시한다. */
 export function App() {
+  useTranslation()
   // 인증 확인 중 레이아웃이 재생성되어도 같은 로그인 시도의 입력만 메모리에 보존한다.
   const loginDraft = useRef()
   const auth = useSyncExternalStore(subscribeSession, getSessionSnapshot)
@@ -250,14 +253,14 @@ export function App() {
         {auth.notice.message}
       </StatusMessage>}
       {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>
-        {checking && <><StatusMessage>{isStoreBusinessPath && auth.account?.role === 'STAFF' ? '최신 이용권 및 점원 권한을 확인하는 중입니다.' : '계정 정보를 확인하는 중입니다.'}</StatusMessage><FormError error={auth.error} />
-          {auth.error && <Button onClick={() => { void restoreSession().catch(() => {}) }}>다시 확인</Button>}</>}
+        {checking && <><StatusMessage>{isStoreBusinessPath && auth.account?.role === 'STAFF' ? t("app.checkingCurrentSubscriptionAndStaffPermissions") : t("app.checkingAccountInformation")}</StatusMessage><FormError error={auth.error} />
+          {auth.error && <Button onClick={() => { void restoreSession().catch(() => {}) }}>{t("app.checkAgain")}</Button>}</>}
         <div hidden={checking} inert={checking ? true : undefined}>
           {!checking && Page !== LoginPage && <FormError error={auth.error} />}
           {!checking && !accessError && staffAccountLoadError && <section className="space-y-3">
-            <StatusMessage error>최신 계정 정보를 확인하지 못해 점포 접근 상태를 판단할 수 없습니다.</StatusMessage>
+            <StatusMessage error>{t("app.storeAccessCannotBeDeterminedBecauseCurrentAccountInformation")}</StatusMessage>
             <FormError error={staffAccountLoadError} />
-            <Button onClick={() => setStaffAccountRetry(value => value + 1)}>다시 확인</Button>
+            <Button onClick={() => setStaffAccountRetry(value => value + 1)}>{t("app.checkAgain")}</Button>
           </section>}
           {!checking && (accessError || staffBusinessAccessError) && <AccessErrorPage error={accessError ?? staffBusinessAccessError} account={currentStaffAccount ?? auth.account} />}
           {!checking && !accessError && !staffBusinessAccessError && !staffAccountLoadError && <Page key={storeRoute?.screen === 'items' ? storeRoute.storeId : undefined}

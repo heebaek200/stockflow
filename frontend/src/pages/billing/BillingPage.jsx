@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as PortOne from '@portone/browser-sdk/v2'
 import { FormError } from '../../components/forms/FormError.jsx'
@@ -245,10 +246,10 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             setSelectedPayment(payment)
             setMessage(
                 payment.status === 'APPROVED'
-                    ? '서버에서 결제 승인을 확인했습니다.'
+                    ? t("billingpage.theServerConfirmedPaymentApproval")
                     : payment.status === 'FAILED'
                         ? getPaymentStatus(payment.status, payment.failureCode)
-                        : '결제 결과를 아직 확정하지 못했습니다. 같은 결제 건을 다시 확인해 주세요.',
+                        : t("billingpage.paymentIsNotYetConfirmedCheckTheSamePayment"),
             )
             await refreshPage()
             return payment
@@ -258,7 +259,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             const resultUnconfirmed = requestError.code === 'PAYMENT_RESULT_UNCONFIRMED'
             setMessage(
                 resultUnconfirmed
-                    ? '결제 결과를 확인 중입니다. 잠시 후 같은 결제 건을 다시 확인해 주세요.'
+                    ? t("billingpage.checkingPaymentResultsCheckTheSamePaymentAgainShortly")
                     : '',
             )
 
@@ -310,7 +311,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
                 !expectedProvider ||
                 !/^[1-9]\d*$/.test(internalPaymentId)
             ) {
-                setMessage('결제 반환 경로를 확인할 수 없습니다.')
+                setMessage(t("billingpage.unableToVerifyThePaymentReturnPath"))
                 return
             }
 
@@ -332,7 +333,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             setSelectedPayment(payment)
 
             if (payment.provider !== expectedProvider) {
-                setMessage('결제사 정보가 결제 내역과 일치하지 않습니다.')
+                setMessage(t("billingpage.paymentProviderInformationDoesNotMatchPaymentRecords"))
                 await refreshPage(0, { signal: controller.signal })
                 return
             }
@@ -347,7 +348,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
                 savedReference.providerPaymentId !== query.providerPaymentId
             ) {
                 setMessage(
-                    '결제사 반환 정보를 대조할 수 없어 서버에 저장된 상태만 표시합니다.',
+                    t("billingpage.providerReturnInformationCouldNotBeMatchedOnlySaved"),
                 )
                 await refreshPage(0, { signal: controller.signal })
                 return
@@ -359,7 +360,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
                 await confirmAndRefresh(internalPaymentId, 'approve')
             } else {
                 clearPrepareAttempt(internalPaymentId, account?.accountId)
-                setMessage(`서버 결제 상태: ${getPaymentStatus(payment.status, payment.failureCode)}`)
+                setMessage(t("billingpage.serverPaymentStatus", { v0: getPaymentStatus(payment.status, payment.failureCode) }))
                 await refreshPage(0, { signal: controller.signal })
             }
 
@@ -395,7 +396,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
 
         setPending(true)
         setError(null)
-        setMessage('결제를 준비하고 있습니다.')
+        setMessage(t("billingpage.preparingPayment"))
 
         try {
             const attempt = readPrepareAttempt(account.accountId, provider)
@@ -410,7 +411,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
                     clearPrepareAttempt(prepared.paymentId, account.accountId)
                 }
                 setMessage(
-                    `기존 결제의 서버 상태: ${getPaymentStatus(prepared.status)}`,
+                    t("billingpage.serverStatusOfTheExistingPayment", { v0: getPaymentStatus(prepared.status) }),
                 )
                 await showServerPayment(prepared.paymentId)
                 return
@@ -418,7 +419,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
 
             const providerSlug = providerSlugs[prepared.provider]
             if (!providerSlug) {
-                throw new Error('문서에 정의되지 않은 결제사입니다.')
+                throw new Error(t("billingpage.undefinedPaymentProvider"))
             }
 
             savePaymentReference(
@@ -427,7 +428,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
                 prepared.checkout.paymentId,
             )
 
-            setMessage('결제창을 열고 있습니다.')
+            setMessage(t("billingpage.openingPaymentWindow"))
 
             let checkoutResult
             try {
@@ -448,7 +449,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
                 checkoutResult.paymentId !== prepared.checkout.paymentId
             ) {
                 setMessage(
-                    '결제 식별자가 준비 정보와 달라 서버 상태만 다시 조회합니다.',
+                    t("billingpage.thePaymentIdDiffersFromPreparedInformationRecheckingServer"),
                 )
                 await showServerPayment(prepared.paymentId)
                 return
@@ -465,7 +466,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             const operationInProgress = requestError.code === 'BILLING_OPERATION_IN_PROGRESS'
             setMessage(
                 operationInProgress
-                    ? '이전 결제가 아직 처리 중입니다. 결제 내역에서 해당 결제를 찾아 같은 결제 결과를 다시 확인해 주세요.'
+                    ? t("billingpage.thePreviousPaymentIsStillProcessingFindItIn")
                     : '',
             )
             if (operationInProgress) {
@@ -491,7 +492,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             setSelectedPayment(payment)
             setMessage(
                 payment.status === 'PENDING'
-                    ? '결제 결과를 확인하고 있어요. 결제를 완료했다면 아래 버튼을 눌러 상태를 확인해 주세요. 확인이 끝날 때까지 새 결제를 시작하지 마세요.'
+                    ? t("billingpage.checkingPaymentResultsIfYouCompletedPaymentUseThe")
                     : '',
             )
         } catch (requestError) {
@@ -519,14 +520,14 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             if (!selectedPayment.refundable && !sameAttemptExists) return
             if (!sameAttemptExists) {
                 const accepted = await confirm(<RefundConfirmation payment={selectedPayment} />,
-                    { title: '전액 환불 확인', danger: true })
+                    { title: t("billingpage.confirmFullRefund"), danger: true })
                 if (!accepted || operation.signal.aborted) return
             }
             setPending(true)
             await processRefund(paymentId, sameAttemptExists, operation.signal)
         } catch (failure) {
             setError(failure)
-            setMessage('환불 처리 상태를 저장하지 못했습니다. 결제 상세에서 결과를 확인해 주세요.')
+            setMessage(t("billingpage.unableToSaveRefundProcessingStatusCheckResultsIn"))
         } finally {
             refundOperation.current = null
             setPending(false)
@@ -542,7 +543,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
                 requestKey = await readExistingRefundRequestKey(account.accountId, paymentId)
                 if (signal.aborted) return
                 if (!requestKey) {
-                    setMessage('기존 환불 요청 키가 없어 새 환불 요청은 보내지 않았습니다. 최신 결제 상태를 다시 불러왔습니다.')
+                    setMessage(t("billingpage.noExistingRefundRequestKeyWasFoundSoNo"))
                     try {
                         setSelectedPayment(await getPayment(paymentId))
                         await refreshPage(page, { preserveFeedback: true })
@@ -558,11 +559,11 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             setRefundAttemptRevision((revision) => revision + 1)
         } catch (requestError) {
             setError(requestError)
-            setMessage('환불 요청을 안전하게 준비하지 못했습니다. 다시 시도해 주세요.')
+            setMessage(t("billingpage.unableToPrepareTheRefundRequestSafelyPleaseTry"))
             return
         }
         setError(null)
-        setMessage('환불 결과를 확인하고 있습니다.')
+        setMessage(t("billingpage.checkingRefundResults"))
 
         let result
         try {
@@ -574,21 +575,21 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             if (requestError.code === 'PAYMENT_RESULT_UNCONFIRMED') {
                 await saveRefundAttemptMode(account.accountId, paymentId, requestKey, 'recheck')
                 setRefundAttemptRevision((revision) => revision + 1)
-                setMessage('환불 결과가 미확정입니다. 같은 결제 건에서 같은 요청으로 다시 확인해 주세요.')
+                setMessage(t("billingpage.refundResultsAreUnconfirmedRecheckUsingTheSameRequest"))
             } else if (requestError.code === 'BILLING_OPERATION_IN_PROGRESS') {
                 await saveRefundAttemptMode(account.accountId, paymentId, requestKey, 'retry')
                 setRefundAttemptRevision((revision) => revision + 1)
-                setMessage('다른 결제 또는 환불이 처리 중입니다. 새 요청을 시작하지 말고 잠시 후 다시 확인해 주세요.')
+                setMessage(t("billingpage.anotherPaymentOrRefundIsProcessingDoNotStart"))
             } else if (requestError.code === 'REFUND_NOT_ELIGIBLE') {
                 // 서버가 새 시도를 거절했으므로 이 키는 더 이상 미확정 시도에 연결되지 않는다.
                 await clearRefundRequestKey(account.accountId, paymentId, requestKey)
                 setRefundAttemptRevision((revision) => revision + 1)
-                setMessage('환불 요청 시점에 자격 조건이 충족되지 않아 거절됐습니다. 결제 내역과 이용권을 다시 확인해 주세요.')
+                setMessage(t("billingpage.refundEligibilityWasNotMetAtRequestTimeCheck"))
             } else {
                 // 결과를 단정할 수 없는 오류에서는 같은 키를 보존해 안전하게 재확인한다.
                 await saveRefundAttemptMode(account.accountId, paymentId, requestKey, 'recheck')
                 setRefundAttemptRevision((revision) => revision + 1)
-                setMessage('환불 결과를 확정하지 못했습니다. 성공으로 표시하지 않으며 같은 요청으로 다시 확인할 수 있습니다.')
+                setMessage(t("billingpage.refundCouldNotBeConfirmedAndIsNotShown"))
             }
 
             if (requestError.code === 'PAYMENT_RESULT_UNCONFIRMED'
@@ -611,8 +612,8 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
         if (result.status !== 'SUCCEEDED' && result.status !== 'FAILED') {
             await saveRefundAttemptMode(account.accountId, paymentId, requestKey, 'recheck')
             setRefundAttemptRevision((revision) => revision + 1)
-            setError(new Error('환불 결과가 계약된 확정 상태가 아닙니다.'))
-            setMessage('환불 결과를 확정하지 못했습니다. 같은 요청으로 다시 확인해 주세요.')
+            setError(new Error(t("billingpage.refundResultIsNotADefinedFinalState")))
+            setMessage(t("billingpage.unableToConfirmTheRefundResultCheckAgainUsing"))
             return
         }
 
@@ -627,8 +628,8 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
         await clearRefundRequestKey(account.accountId, paymentId, requestKey)
         setRefundAttemptRevision((revision) => revision + 1)
         const resultMessage = result.status === 'SUCCEEDED'
-            ? '서버에서 전액 환불을 확인했습니다. 결제 내역과 이용권 기간을 갱신합니다.'
-            : '환불 실패가 확인됐습니다. 이용권 기간은 유지됩니다. 자격이 남아 있으면 다시 시도할 수 있습니다.'
+            ? t("billingpage.theServerConfirmedTheFullRefundRefreshingPaymentsAnd")
+            : t("billingpage.refundFailureConfirmedSubscriptionDatesAreUnchangedRetryIf")
         setMessage(resultMessage)
 
         try {
@@ -637,7 +638,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
         } catch (refreshError) {
             if (!reportAccessError(refreshError)) {
                 setError(refreshError)
-                setMessage(`${resultMessage} 최신 상태를 불러오지 못했습니다. 새로고침해 주세요.`)
+                setMessage(t("billingpage.unableToLoadCurrentStatusPleaseRefresh", { v0: resultMessage }))
             }
         }
     }
@@ -645,14 +646,9 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
     if (invalidReturnPath) {
         return (
             <section className="space-y-5">
-                <h1 className="page-title">결제 반환 오류</h1>
-                <StatusMessage error>
-                    결제 반환 주소가 올바르지 않습니다. 이 주소만으로 결제 완료 여부를 판단하지 않았습니다.
-                    결제 내역에서 서버에 저장된 상태를 확인해 주세요.
-                </StatusMessage>
-                <a className="text-accent underline" href={routes.billing}>
-                    결제 내역으로 이동
-                </a>
+                <h1 className="page-title">{t("billingpage.paymentReturnError")}</h1>
+                <StatusMessage error>{t("billingpage.invalidPaymentReturnAddressItWasNotUsedTo")}</StatusMessage>
+                <a className="text-accent underline" href={routes.billing}>{t("billingpage.goToPaymentHistory")}</a>
             </section>
         )
     }
@@ -660,8 +656,8 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
     if (account && account.role !== 'OWNER') {
         return (
             <section className="space-y-4">
-                <h1 className="page-title">이용권 결제</h1>
-                <StatusMessage error>점주 계정에서 이용할 수 있습니다.</StatusMessage>
+                <h1 className="page-title">{t("billingpage.subscriptionPayment")}</h1>
+                <StatusMessage error>{t("billingpage.availableToOwnerAccounts")}</StatusMessage>
             </section>
         )
     }
@@ -689,7 +685,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
     </>
     return (
         <section className="billing-page">
-            <h1 className="page-title">이용권 결제·환불</h1>
+            <h1 className="page-title">{t("billingpage.subscriptionPaymentsAndRefunds")}</h1>
             {!selectedPayment && feedback}
             <BillingSummary entitlement={currentEntitlement} loading={historyLoading}
                 provider={provider} onProvider={setProvider} pending={pending} onPayment={startPayment} />

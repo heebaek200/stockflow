@@ -1,0 +1,15 @@
+{
+  "node": "v24.22.1",
+  "cases": [
+    {
+      "name": "기존·확장·누락 오류를 기존 FormError와 입력 상태를 유지하며 표시",
+      "passed": true
+    }
+  ],
+  "passed": 1,
+  "failed": 0,
+  "browserErrorCount": 0,
+  "blockedExternalOrBusinessRequests": 0,
+  "actualAccountApiCalls": 0,
+  "geminiCalls": 0
+}

@@ -37,7 +37,18 @@ class RecommendationSnapshotReader {
      */
     RecommendationResponse read(RecommendationSnapshot snapshot) {
         try {
-            return restore(snapshot);
+            var result=restore(snapshot);
+            // 구성 정보 손상은 계산 필드 복원 실패와 구분하여 원문 표시로 대체한다.
+            try {
+                var details=snapshot.getResultDetails();
+                if(!details.path("explanationParts").isArray() || !details.path("explanationTemplateVersion").isString()) return result;
+                var parts=new java.util.ArrayList<com.stockflow.stockflow.recommendation.enums.RecommendationExplanationPart>();
+                for(var part:details.path("explanationParts")) {
+                    if(!part.isString()) return result;
+                    parts.add(com.stockflow.stockflow.recommendation.enums.RecommendationExplanationPart.valueOf(part.asText()));
+                }
+                return result.withComposition(parts,details.path("explanationTemplateVersion").asText());
+            } catch(RuntimeException invalidComposition) { return result; }
         } catch (JacksonException | IllegalArgumentException
                  | IllegalStateException exception) {
 
@@ -195,6 +206,7 @@ class RecommendationSnapshotReader {
     }
 
     /** 스냅샷의 result_details JSON에 저장된 추천 결과 구조다. */
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown=true)
     private record StoredResult(
             List<DayTypeDemand> dayTypeDemands,
             List<RecommendationWarning> warnings,

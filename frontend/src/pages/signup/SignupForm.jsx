@@ -1,9 +1,11 @@
+import { catalog, fixed } from '../../i18n/catalog.js'
+import { t } from '../../i18n/index.js'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { EmailVerificationFields } from '../../components/forms/EmailVerificationFields.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { SignupDetails } from './SignupDetails.jsx'
 
-const submitLabels = { email: '확인 코드 받기', code: '코드 확인', details: '가입' }
+const submitLabels = catalog({ email: fixed("socialemailform.getVerificationCode"), code: fixed("socialemailform.verifyCode"), details: fixed("signupform.signUp") })
 
 /** 현재 가입 단계에 맞는 입력 항목을 표시하고 입력값을 가입 훅에 전달한다. */
 export function SignupForm({ signup }) {
@@ -25,7 +27,7 @@ export function SignupForm({ signup }) {
       <FormError error={error} />
       <div className="auth-submit">
         <Button type="submit" disabled={pending}>{submitLabels[step]}</Button>
-        {step === 'code' && <Button secondary disabled={pending} onClick={sendCode}>다시 보내기</Button>}
+        {step === 'code' && <Button secondary disabled={pending} onClick={sendCode}>{t("socialemailform.resend")}</Button>}
       </div>
     </form>
   )

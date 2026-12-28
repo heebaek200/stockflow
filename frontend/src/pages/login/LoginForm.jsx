@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { Button } from '../../components/ui/Button.jsx'
@@ -14,15 +15,15 @@ export function LoginForm({ role, pending, error, onLogin, credentials }) {
 
   return (
     <form onSubmit={submit} className="grid gap-5">
-      <TextField label={owner ? '이메일' : '로그인 ID'} name={identity}
+      <TextField label={owner ? t("emailverificationfields.email") : t("loginform.loginId")} name={identity}
         defaultValue={credentials?.[identity] || ''}
         type={owner ? 'email' : 'text'} autoComplete="username" required maxLength={owner ? 254 : 64}
         error={error?.fields?.[identity]} />
-      <TextField label="비밀번호" name="password" type="password" autoComplete="current-password" required
+      <TextField label={t("loginform.password")} name="password" type="password" autoComplete="current-password" required
         defaultValue={credentials?.password || ''}
         error={error?.fields?.password} />
       <FormError error={error} />
-      <Button type="submit" disabled={pending}>로그인</Button>
+      <Button type="submit" disabled={pending}>{t("layoutnavigation.signIn")}</Button>
     </form>
   )
 }

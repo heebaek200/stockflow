@@ -7,8 +7,8 @@ import java.util.List;
 public final class BoardResponse {
     private BoardResponse() {}
     public record Page<T>(List<T> items, long page, long size, long totalElements) {}
-    public record Summary(long id, String authorName, boolean mine, OffsetDateTime createdAt, String category, String title) {}
-    public record Post(long id, String authorName, boolean mine, OffsetDateTime createdAt, String category, String title, String content) {}
-    public record Comment(long id, String authorName, boolean mine, OffsetDateTime createdAt, String content) {}
+    public record Summary(long id, String authorName, boolean mine, OffsetDateTime createdAt, String category, String title, long translationSourceVersion) {}
+    public record Post(long id, String authorName, boolean mine, OffsetDateTime createdAt, String category, String title, String content, long translationSourceVersion) {}
+    public record Comment(long id, String authorName, boolean mine, OffsetDateTime createdAt, String content, long translationSourceVersion) {}
 }
 

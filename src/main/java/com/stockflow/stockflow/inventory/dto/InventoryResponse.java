@@ -15,12 +15,12 @@ public final class InventoryResponse {
     private InventoryResponse() {}
 
     public record ItemView(long id, String name, InventoryUnit baseUnit, ItemKind itemKind,
-                           Long defaultSaleUnitPrice, Long shortageThreshold, Long overstockThreshold) {
+                           Long defaultSaleUnitPrice, Long shortageThreshold, Long overstockThreshold,long translationSourceVersion) {
 
         /** 품목 엔티티에서 공개 계약에 정의된 필드만 꺼낸다. */
         public static ItemView from(Item item) {
             return new ItemView(item.getId(), item.getName(), item.getBaseUnit(), item.getItemKind(),
-                    item.getDefaultSaleUnitPrice(), item.getShortageThreshold(), item.getOverstockThreshold());
+                    item.getDefaultSaleUnitPrice(), item.getShortageThreshold(), item.getOverstockThreshold(),item.getTranslationSourceVersion());
         }
     }
 

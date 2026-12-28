@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { routes } from '../../app/routes.js'
 import { Icon } from '../ui/Icon.jsx'
@@ -20,7 +21,7 @@ export function NavigationLinks({ links, current }) {
 /** 고정 사이드바와 모바일 메뉴의 그룹 및 현재 점포 표기를 공유한다. */
 export function Navigation({ navigation, onClose }) {
   const { groups, storeName, current, storeMenu } = navigation
-  const label = storeMenu ? '점포 메뉴' : '전체 메뉴'
+  const label = storeMenu ? t("navigation.storeMenu") : t("navigation.fullMenu")
   const menu = useRef(null)
   useEffect(() => {
     // 모달을 열거나 데스크톱으로 전환해 목록 높이가 정해진 후에만 선택 위치를 맞춘다.
@@ -41,10 +42,10 @@ export function Navigation({ navigation, onClose }) {
   }, [current, storeMenu])
   return <div className="app-rail">
     <div className="rail-head">
-      {onClose && <button type="button" aria-label="메뉴 닫기" onClick={onClose}><Icon name="close" size={21} /></button>}
+      {onClose && <button type="button" aria-label={t("navigation.closeMenu")} onClick={onClose}><Icon name="close" size={21} /></button>}
       <Brand />
     </div>
-    <nav ref={menu} aria-label={onClose ? '모바일 ' + label : label} className="rail-links">
+    <nav ref={menu} aria-label={onClose ? t("navigation.mobile") + " " + label : label} className="rail-links">
       {groups.map(group => <div key={group.title}>
         <p>{group.title}</p>
         <NavigationLinks links={group.links} current={current} />
@@ -72,7 +73,7 @@ function NavigationDrawer({ navigation, onClose }) {
       element.close()
     }
   }, [])
-  return <dialog className="app-drawer" ref={dialog} aria-label="업무 메뉴"
+  return <dialog className="app-drawer" ref={dialog} aria-label={t("navigation.operationsMenu")}
     onClose={event => { if (!event.currentTarget.open) onClose() }}
     onClick={event => { if (event.target === event.currentTarget) dialog.current.close() }}>
     <Navigation navigation={navigation} onClose={() => dialog.current.close()} />
@@ -84,7 +85,7 @@ export function MobileMenu({ navigation }) {
   const [open, setOpen] = useState(false)
   return <>
     <button type="button" className="header-icon lg:hidden" aria-haspopup="dialog" aria-expanded={open}
-      aria-label={navigation.storeMenu ? '점포 메뉴 열기' : '전체 메뉴 열기'} onClick={() => setOpen(true)}>
+      aria-label={navigation.storeMenu ? t("navigation.openStoreMenu") : t("navigation.openFullMenu")} onClick={() => setOpen(true)}>
       <Icon name="menu" size={21} />
     </button>
     {open && <NavigationDrawer navigation={navigation} onClose={() => setOpen(false)} />}

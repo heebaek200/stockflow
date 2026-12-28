@@ -1,0 +1,12 @@
+﻿{
+    "credentialsWritten":  false,
+    "actualJwtAndSessionClasses":  true,
+    "prototypeNonActivityHandling":  "통과",
+    "realGeminiCalls":  0,
+    "trackedSourceChanges":  0,
+    "priorFilesChecked":  64,
+    "automaticTranslationIdlePolicyInProductionFilter":  "미충족",
+    "actualRedis":  true,
+    "priorFilesChanged":  0,
+    "businessDatabaseConnections":  0
+}

@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js'
 import { ApiError } from './ApiError.js'
 
 /** 동일 출처에 JSON을 요청하고 공통 API 응답의 데이터 필드를 꺼내 반환한다. */
@@ -17,9 +18,9 @@ export async function request(path, { method = 'GET', body, accessToken, headers
     })
   } catch (error) {
     if (signal?.aborted || error?.name === 'AbortError') {
-      throw new ApiError(0, {code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.'})
+      throw new ApiError(0, {code: 'REQUEST_ABORTED', message: t("http.requestCanceled"), messageKey: "http.requestCanceled"})
     }
-    throw new ApiError(0, {message: '서버에 연결할 수 없습니다.'})
+    throw new ApiError(0, {message: t("http.unableToConnectToTheServer"), messageKey: "http.unableToConnectToTheServer"})
   }
 
   if (response.status === 204) return undefined
@@ -29,7 +30,7 @@ export async function request(path, { method = 'GET', body, accessToken, headers
     text = await response.text()
   } catch (error) {
     if (signal?.aborted || error?.name === 'AbortError') {
-      throw new ApiError(0, {code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.'})
+      throw new ApiError(0, {code: 'REQUEST_ABORTED', message: t("http.requestCanceled"), messageKey: "http.requestCanceled"})
     }
     throw invalidResponse(response)
   }
@@ -46,7 +47,7 @@ export async function request(path, { method = 'GET', body, accessToken, headers
     envelope = parseJson ? parseJson(text) : JSON.parse(text)
   } catch (error) {
     if (signal?.aborted || error?.name === 'AbortError') {
-      throw new ApiError(0, {code: 'REQUEST_ABORTED', message: '요청이 취소되었습니다.'})
+      throw new ApiError(0, {code: 'REQUEST_ABORTED', message: t("http.requestCanceled"), messageKey: "http.requestCanceled"})
     }
     throw invalidResponse(response)
   }
@@ -103,6 +104,6 @@ function isApiResponse(envelope, isSuccess) {
 function invalidResponse(response) {
   return new ApiError(response.status, {
     code: 'INVALID_RESPONSE',
-    message: '서버 응답 형식이 올바르지 않습니다. 잠시 후 다시 시도해 주세요.',
+    message: t("http.invalidServerResponsePleaseTryAgainLater"), messageKey: "http.invalidServerResponsePleaseTryAgainLater",
   }, Number(response.headers.get('Retry-After')))
 }

@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
@@ -21,7 +22,7 @@ function fetchStores(signal) {
 
 /** 점주가 소유 점포를 선택하거나 점포 등록 화면으로 이동한다. */
 export function StoresPage({ account }) {
-  if (account?.role !== 'OWNER') return <StatusMessage error>점포 관리는 점주 계정에서 이용할 수 있습니다.</StatusMessage>
+  if (account?.role !== 'OWNER') return <StatusMessage error>{t("storespage.storeManagementIsAvailableToOwnerAccounts")}</StatusMessage>
   return <StoreSelection key={account.accountId} account={account} />
 }
 
@@ -72,33 +73,33 @@ function StoreSelection({ account }) {
   const showScene = ready && stores.length > 0 && webglAvailable !== false
   return <section className="management-page">
     <header className="management-title">
-      <h1 className="page-title">점포 선택</h1>
+      <h1 className="page-title">{t("layoutnavigation.selectStore")}</h1>
       {account.ownerContext?.entitlementState !== 'INACTIVE' && <a className="action action-primary" href={routes.newStore}>
-        <Icon name="plus" size={16} />점포 등록</a>}
+        <Icon name="plus" size={16} />{t("staffcreateform.registerStore")}</a>}
     </header>
-    {account.ownerContext?.entitlementState === 'INACTIVE' && <StatusMessage>이용권 만료로 점포 등록이 제한됩니다. <a className="underline" href={routes.billing}>이용권 재결제</a></StatusMessage>}
+    {account.ownerContext?.entitlementState === 'INACTIVE' && <StatusMessage>{t("storespage.subscriptionExpiryRestrictsStoreRegistration") + " "}<a className="underline" href={routes.billing}>{t("storeonboardingguidepage.renewSubscription")}</a></StatusMessage>}
     <FormError error={selectionError} />
     <div className={showScene ? 'store-selection with-scene' : 'store-selection'}>
-      {showScene && <EntryCard heading="3D 점포 보기" icon="grid">
+      {showScene && <EntryCard heading={t("storespage.threeDimensionalStoreView")} icon="grid">
         <ThreeStorePicker stores={sceneStores} focusedStoreId={focusedStoreId} onSelect={openStore} onFocusStore={focusStore} onStatus={updateWebglStatus} />
-        <p id="store-keyboard-help" className="management-hint">점포를 선택한 뒤 Enter 또는 Space 키로 열 수 있습니다.</p>
+        <p id="store-keyboard-help" className="management-hint">{t("storespage.selectAStoreThenOpenItWithEnterOr")}</p>
       </EntryCard>}
-      <EntryCard heading="내 점포" icon="store" tools={ready && <span className="management-count">총 {stores.length}곳</span>}>
-        {pending && <StatusMessage kind="loading">점포 목록을 불러오는 중입니다.</StatusMessage>}
+      <EntryCard heading={t("storespage.myStores")} icon="store" tools={ready && <span className="management-count">{t("billingpanels.total") + " "}{stores.length}{t("accountsummary.stores")}</span>}>
+        {pending && <StatusMessage kind="loading">{t("staffcreateform.loadingStores")}</StatusMessage>}
         <FormError error={error} />
-        {error && <Button secondary onClick={() => setReloadKey(value => value + 1)}>다시 불러오기</Button>}
-        {ready && !stores.length && <StatusMessage kind="empty">등록된 점포가 없습니다.</StatusMessage>}
+        {error && <Button secondary onClick={() => setReloadKey(value => value + 1)}>{t("recommendationsettingspanel.reloadData")}</Button>}
+        {ready && !stores.length && <StatusMessage kind="empty">{t("storespage.noStoresRegistered")}</StatusMessage>}
         {ready && stores.length > 0 && <>
-          {webglAvailable === false && <StatusMessage warning>3D 표시를 사용할 수 없습니다. 아래 점포 카드에서 계속 진행할 수 있습니다.</StatusMessage>}
+          {webglAvailable === false && <StatusMessage warning>{t("storespage.threeDimensionalViewIsUnavailableContinueUsingTheStoreCards")}</StatusMessage>}
           <div className="store-choices">
             {stores.map(store => <StoreCard key={store.id} store={store} selected={focusedStoreId === String(store.id)}
               pending={selectingStoreId === String(store.id)} locked={Boolean(selectingStoreId)}
               onSelect={() => focusStore(store.id)} onOpen={() => { void openStore(store.id) }} />)}
           </div>
           <div className="management-actions">
-            <span className="min-w-0 flex-1 text-sm" role="status">{focusedStore ? `${focusedStore.name} 선택됨` : '열 점포를 선택해 주세요.'}</span>
+            <span className="min-w-0 flex-1 text-sm" role="status">{focusedStore ? t("storespage.selected", { v0: focusedStore.name }) : t("storespage.selectAStoreToOpen")}</span>
             <Button disabled={!focusedStore || Boolean(selectingStoreId)} onClick={() => void openStore(focusedStore.id)}>
-              {selectingStoreId ? '설정 확인 중…' : '선택 점포 열기'}
+              {selectingStoreId ? t("storespage.checkingSetup") : t("storespage.openSelectedStore")}
             </Button>
           </div>
         </>}

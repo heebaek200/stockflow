@@ -8,7 +8,7 @@
 | 백엔드 | 요청 타입·권한·업무 제약을 검사하고 아래 필드와 상태만 공개한다. 요청 범위의 권한과 적용되는 이용권 조건을 매번 확인한다. |
 | 전송 | 화면과 API는 동일 출처다. JSON 본문 요청과 응답은 `application/json`을 사용한다. 일반 보호 API에는 `Authorization: Bearer <token>`을 사용한다. |
 | 인증 | 액세스 JWT는 메모리에 보관하며 유효 시간은 15분(`900`초)이다. `local`만 활성화하면 기본 12시간(`43200`초)이며 `JWT_ACCESS_TOKEN_TTL`로 변경할 수 있다. `expiresIn`과 JWT의 `exp - iat`는 같은 발급 설정을 초 단위로 나타낸다. 갱신 토큰은 `stockflow_refresh` 쿠키(`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/auth`, `Domain` 생략)에 두고 갱신 시 교체한다. 로그인 및 토큰 갱신 성공 시 갱신 쿠키의 `Max-Age`는 7일로 설정한다. 로그아웃은 같은 속성으로 쿠키를 삭제한다. 갱신·로그아웃 요청의 `Origin`은 서비스 출처와 정확히 일치해야 한다. |
-| 로그인 유효성 | 두 AWS 서버는 동일 검증 키 집합과 Redis 로그인 상태를 사용한다. 직전 키는 기존 토큰 만료까지 검증에 사용한다. 로그인 유효성은 Redis 상태로 판단하며, 3시간 미활동 시 만료한다. 갱신과 자동 알림 조회는 활동 시간을 갱신하지 않는다. 같은 브라우저의 여러 탭은 갱신 요청을 한 번으로 합친다. 로그아웃은 해당 로그인을 무효화한다. Redis 확인에 실패하면 `500 INTERNAL_ERROR`를 반환한다. |
+| 로그인 유효성 | 두 AWS 서버는 동일 검증 키 집합과 Redis 로그인 상태를 사용한다. 직전 키는 기존 토큰 만료까지 검증에 사용한다. 로그인 유효성은 Redis 상태로 판단하며, 3시간 미활동 시 만료한다. 갱신·자동 알림 조회와 자동 번역 요청·결과 조회·완료 확인은 활동 시간을 갱신하지 않는다. 같은 브라우저의 여러 탭은 갱신 요청을 한 번으로 합친다. 로그아웃은 해당 로그인을 무효화한다. Redis 확인에 실패하면 `500 INTERNAL_ERROR`를 반환한다. |
 
 <a id="인증과-요청-보호"></a>
 
@@ -55,8 +55,12 @@
 | `data` | 객체 또는 null | 성공 스키마는 엔드포인트 표, 실패는 null |
 | `errors` | 배열 | 입력 오류의 `{field, code, message}` 문자열 객체 배열. 기타 응답은 빈 배열 |
 | `traceId` | 문자열 | 요청 추적 식별자 |
+| `messageKey` | 문자열 · 생략 가능 | 고정 오류 리소스 키. 기존 `message`를 대체하거나 제거하지 않음 |
+| `messageArgs` | 객체 · 생략 가능 | 오류 키의 안전한 이름별 보간값. 개인정보·민감 입력값 제외 |
 
 `errors[].field`는 `items[0].quantity`처럼 요청 경로를 사용한다. 필드 코드는 `REQUIRED`, `INVALID_FORMAT`, `OUT_OF_RANGE`, `INVALID_VALUE`다. `204`, `304`, HEAD와 OAuth 리다이렉트는 본문 없이 반환한다. 파일 다운로드·스트리밍·외부 전용 API에는 각 계약의 규격을 적용한다.
+
+필드 오류 객체에도 선택적 `messageKey`, `messageArgs`를 같은 의미로 추가한다. 기존 `field/code/message`, HTTP 상태·업무 오류 코드·`traceId`는 유지한다. 키 누락·미등록·보간 실패 시 해당 객체의 기존 `message`를 표시한다. 같은 오류 코드의 서로 다른 안내는 별도 키를 사용한다. 클라이언트의 `ApiError`는 최상위 및 필드별 메타데이터를 모두 보존한다.
 
 ### 오류 처리
 
@@ -4374,6 +4378,44 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 500 | `INTERNAL_ERROR` | 내부 처리 실패 |
 
 ---
+
+<a id="multilingual-api"></a>
+
+## 다국어 API 계약
+
+[다국어 업무 규칙](business-rules.md#multilingual-policy)과 기존 공통 인증·인가·응답을 적용한다. 아래 계약은 #141 구현 대상이며 현행 서버에 이미 제공된 API라는 의미는 아니다.
+
+### 선호 언어와 템플릿
+
+| 요청 | 입력 | 성공 계약 |
+|---|---|---|
+| `GET /api/auth/me` 확장 | 기존 요청 유지 | 기존 `data`에 `preferredLanguage` 문자열 추가. 점주·점원 모두 필수이며 DB 선호 언어 반환 |
+| `PUT /api/auth/me/preferred-language` | JSON `{preferredLanguage}` | 인증된 본인만 변경. 200 · `data.preferredLanguage`에 저장 값 반환 |
+| 가입 이메일 인증 발송 요청 확장 | 기존 본문에 선택적 `language` | 생략은 `ko`. 인증 코드·유효 시간·발송 제한·확인 증명 계약 유지 |
+| 추천 산정·이력 조회 확장 | 선택적 `language` 쿼리 | 생략은 계정 선호 언어. 기존 원문·계산 필드 유지, 아래 설명 표시 필드 추가 |
+
+언어 값은 [업무 규칙의 지원 코드](business-rules.md#multilingual-policy)만 허용한다. 명시적으로 보낸 미지원 값은 400 `VALIDATION_FAILED`와 해당 필드의 `INVALID_VALUE`, 필수값 누락·null·공백은 `REQUIRED`다. 형식·허용하지 않은 본문 필드는 400 `INVALID_REQUEST`, 미인증은 401 `UNAUTHENTICATED`, 저장 실패는 500 `INTERNAL_ERROR`다. 선호 언어 변경으로 다른 사용자의 계정이나 원본 접근 정책을 변경할 수 없다.
+
+추천 항목에 `localizedExplanation`(표시 문자열 또는 null), `explanationLanguage`(실제 표시 언어), `explanationFallback`(불리언)을 추가한다. `explanation`·`aiExplanation`의 기존 원문은 유지한다. 레거시 이력 또는 버전 누락·재구성 실패 시 저장 원문을 반환하고 fallback을 표시한다. 원문의 언어를 확인할 수 없으면 `explanationLanguage`는 null이며 선택 언어로 가장하지 않는다. 구성 데이터는 [DB 저장 계약](database-design.md#translation-storage)을 사용하고 조회에서 AI 호출이나 재계산을 하지 않는다.
+
+### 번역 요청과 조회
+
+기존 원본 응답에 `translationSourceVersion`(양의 64비트 정수)을 추가한다. 품목명과 글·댓글의 기존 문자열 필드는 원문을 유지한다. 클라이언트는 원문 문자열이나 승인 플래그를 전송하지 않고 원본 식별자와 버전만 지정한다.
+
+| 요청 | 입력 | 성공 계약 |
+|---|---|---|
+| `POST /api/translations` | JSON `targetLanguage`, `targets` 배열 | 200 · 항목별 현재 상태 배열. 새 작업은 `PENDING`, 유효 결과는 `COMPLETED`로 반환하고 서버가 비동기 처리 |
+| `GET /api/translations/{translationId}` | 양의 64비트 작업 ID | 200 · 원본 접근·현재 버전을 재검사한 단일 상태. 완료 확인과 재사용에도 같은 검사 적용 |
+
+- `targetLanguage`는 `en/ja/zh-CN`. `ko` 선택은 원문을 사용하며 외부 번역을 요청하지 않는다. `targets`는 비어 있지 않은 배열로, 원본 유형에 맞는 `resourceType`, `resourceId`, `sourceVersion`, `fields`와 인수인계의 `storeId`, 댓글의 `postId`를 받는다. 필드는 중복 없는 허용 목록이다.
+- `resourceType`은 `OWNER_POST/OWNER_COMMENT/HANDOVER_POST/HANDOVER_COMMENT/ITEM`. 글은 `title/content`, 댓글은 `content`, 품목은 `name`만 허용한다. 품목에도 `storeId`를 지정한다. 목록은 현재 원본 페이지의 대상만 요청하며 서버가 토큰·처리 시간과 [공유 호출 예산](business-rules.md#multilingual-policy)에 맞춰 배치를 나눈다. 목록 제목 20건의 일괄 번역은 검증된 처리 경로이며, 데이터 길이와 잔여 예산에 관계없이 항상 한 번에 전송함을 보장하지 않는다.
+- 응답 `data.items[]`는 입력 대상·필드별 `resourceType/resourceId/field/sourceVersion/targetLanguage`, `translationId`(작업이 없으면 null), `status`, `translatedText`(완료만 문자열, 이외 null), `reasonCode`(없으면 null)를 반환한다. 배열 위치만으로 대응하지 않으며 식별자·필드·버전으로 매칭한다.
+- 항목 상태는 `PENDING/PROCESSING/COMPLETED/FAILED/UNAVAILABLE`. `reasonCode`는 `TRANSMISSION_NOT_APPROVED/QUOTA_LIMITED/PROVIDER_UNAVAILABLE/INVALID_RESPONSE` 또는 null이다. 전송 미승인·한도·공급자 실패 등은 원문 대체가 가능한 항목 상태로 표현한다. 요청 수락이 번역 완료를 의미하지 않는다. 실패한 필드만 제한적으로 재처리하고 성공 결과를 다시 호출하지 않는다.
+- 프로젝트 전체 또는 번역 몫의 RPM·RPD·입력 TPM 부족은 `QUOTA_LIMITED`로 표현한다. 클라이언트 재요청으로 예산 검사를 우회하거나 이미 성공한 필드를 다시 외부 호출하지 않는다. 공급자 HTTP 상태 코드·오류 유형은 내부 기록으로만 사용하고 기존 공개 `reasonCode` 계약을 유지한다. 구조화 응답·배치 식별자 검증은 [컨벤션](convention.md#multilingual-convention)을 따른다.
+- 서버는 원본 권한, 현재 버전·부모·점포, 승인 출처·필드를 검증한다. 인증·인가 오류는 번역 상태로 숨기지 않고 기존 원본의 HTTP 상태·공개 코드를 반환하며 보호 데이터는 포함하지 않는다. 혼합 배치도 전체 권한 검사를 마치기 전에 공급자 호출을 시작하지 않는다.
+- 원본 버전 불일치는 409 `CONFLICT`, 삭제·경로 불일치·범위 밖 대상 및 무효 작업 조회는 원본 정책에 맞는 404 `RESOURCE_NOT_FOUND`다. 요청 형식은 400 `INVALID_REQUEST`, 언어·필드·범위 제약은 400 `VALIDATION_FAILED`다. 401/403과 이용권 오류는 해당 원본 조회 계약 그대로 적용한다. 필수 Redis 인증 확인 실패 등 내부 실패는 500 `INTERNAL_ERROR`다.
+- `translationId`는 접근 권한을 부여하는 토큰이 아니다. 작업 소유권·임대 토큰·공급자 원문 오류·승인 출처 내부 정보는 응답하지 않는다. 인증된 번역 요청·응답에는 `Cache-Control: no-store`를 적용하고 브라우저 공유 캐시에 보호 데이터를 남기지 않는다. 서버의 결과 재사용은 별도의 MySQL 계약이다.
+- 자동 번역 API는 공통 세션의 비활동 요청으로 분류한다. 프런트 요청 취소만 신뢰하지 않고 저장 시 원문 버전·삭제·작업 소유권을 재확인한다. 화면은 권한 회수 및 계정·점포 전환 시 이전 지연 응답·완료 캐시를 폐기한다.
 
 ## 오류 코드의 기본 메시지
 

@@ -1,3 +1,5 @@
+import { t } from '../../i18n/index.js'
+import { TranslatedText } from '../../i18n/TranslatedText.jsx'
 import { useCallback, useState } from 'react'
 import { ownerBoard } from '../../api/ownerBoardApi.js'
 import { EntryCard } from '../inventory/EntryLayout.jsx'
@@ -11,7 +13,7 @@ import { actions, Author, boardReadState, ContentField, Disclosure, Pager, useCh
 import { usePagedList } from '../../hooks/usePagedList.js'
 
 /** 댓글 작업 종류와 삭제 대상별로 오류를 표시하고 변경 후 페이지를 갱신한다. */
-export function Comments({ postId, name, api = ownerBoard, disclosure }) {
+export function Comments({ postId, name, api = ownerBoard, disclosure, storeId }) {
   const [editing, setEditing] = useState(null)
   const [draft, setDraft] = useState('')
   const change = useChange()
@@ -49,7 +51,7 @@ export function Comments({ postId, name, api = ownerBoard, disclosure }) {
   }
 
   async function remove(id) {
-    if (await confirmDelete('댓글 삭제', '댓글을 삭제할까요?')) {
+    if (await confirmDelete(t("comments.deleteComment"), t("comments.deleteThisComment"))) {
       setLocalFields({})
       setOperation({ kind: 'delete', id })
       change.run(() => api.removeComment(postId, id), () => refresh())
@@ -63,24 +65,25 @@ export function Comments({ postId, name, api = ownerBoard, disclosure }) {
         {...(item ? { defaultValue: item.content } : { value: draft, onChange: e => setDraft(e.target.value) })} />
       <FormError error={operation?.kind === 'form' ? change.error : undefined} />
       <div className={actions}>
-        {item && <Button secondary disabled={change.pending} onClick={() => edit(null)}>취소</Button>}
-        <Button type="submit" disabled={change.pending}>{item ? '수정 저장' : '댓글 등록'}</Button>
+        {item && <Button secondary disabled={change.pending} onClick={() => edit(null)}>{t("dialogs.cancel")}</Button>}
+        <Button type="submit" disabled={change.pending}>{item ? t("comments.saveChanges") : t("comments.postComment")}</Button>
       </div>
     </form>
   }
 
-  return <EntryCard className="board-comments" icon="message" heading={data ? '댓글 ' + data.totalElements + '개' : '댓글'}>
+  return <EntryCard className="board-comments" icon="message" heading={data ? t("boardcontrols.comments") + " " + data.totalElements + t("comments.units") : t("boardcontrols.comments")}>
     {status}
     {data && <>
-      {!data.items.length && <StatusMessage kind="empty">아직 댓글이 없습니다.</StatusMessage>}
+      {!data.items.length && <StatusMessage kind="empty">{t("comments.noCommentsYet")}</StatusMessage>}
       <ol className="divide-y divide-line">
         {data.items.map(item => <li className="board-comment" key={item.id}>
           <Author item={item} />
           {editing?.id === item.id ? form(item) : <>
-            <p className="board-copy">{item.content}</p>
+            <p className="board-copy"><TranslatedText source={item.content} target={{ resourceType: storeId ? 'HANDOVER_COMMENT' : 'OWNER_COMMENT', resourceId: item.id,
+              sourceVersion: item.translationSourceVersion, postId, fields: ['content'], ...(storeId ? { storeId } : {}) }} /></p>
             {item.mine === true && !editing && <div className={actions}>
-              <Button secondary disabled={change.pending} onClick={() => edit(item)}><Icon name="edit" size={15} />수정</Button>
-              <Button danger disabled={change.pending} onClick={() => remove(item.id)}><Icon name="trash" size={15} />댓글 삭제</Button>
+              <Button secondary disabled={change.pending} onClick={() => edit(item)}><Icon name="edit" size={15} />{t("comments.edit")}</Button>
+              <Button danger disabled={change.pending} onClick={() => remove(item.id)}><Icon name="trash" size={15} />{t("comments.deleteComment")}</Button>
             </div>}
             {operation?.kind === 'delete' && operation.id === item.id && <FormError error={change.error} />}
           </>}

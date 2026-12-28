@@ -1,0 +1,21 @@
+plugins { id 'java'; id 'application' }
+repositories { mavenCentral() }
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+dependencies {
+    implementation platform('org.springframework.boot:spring-boot-dependencies:4.1.1')
+    implementation 'org.springframework.boot:spring-boot-starter-json'
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
+}
+sourceSets.main.java {
+    srcDirs = ['src', '../../../src/main/java']
+    include 'stage2/**'
+    include 'com/stockflow/stockflow/_core/error/ApiResponse.java'
+    include 'com/stockflow/stockflow/_core/error/ErrorCode.java'
+    include 'com/stockflow/stockflow/_core/error/FieldErrorCode.java'
+    include 'com/stockflow/stockflow/account/dto/CurrentAccount.java'
+    include 'com/stockflow/stockflow/account/security/AccountRole.java'
+    include 'com/stockflow/stockflow/billing/enums/EntitlementState.java'
+}
+application { mainClass = 'stage2.TemplateCompatibility' }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('run') { workingDir = projectDir.parentFile }

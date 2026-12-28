@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { AppHeader } from './AppHeader.jsx'
 import { Navigation } from './Navigation.jsx'
 import { layoutNavigation } from './layoutNavigation.js'
@@ -7,7 +8,7 @@ export function AppLayout({ children, account, path, wide = false, store, storeI
   const navigation = layoutNavigation({ account, path, store, storeId })
   const fullWidth = wide || navigation.storeMenu
   return <div className={navigation.groups.length ? 'app-shell with-navigation' : 'app-shell'}>
-    <a href="#main-content" className="skip-content">주요 콘텐츠로 이동</a>
+    <a href="#main-content" className="skip-content">{t("applayout.skipToMainContent")}</a>
     {navigation.groups.length > 0 && <aside className="sticky top-0 hidden h-dvh lg:block">
       <Navigation navigation={navigation} />
     </aside>}

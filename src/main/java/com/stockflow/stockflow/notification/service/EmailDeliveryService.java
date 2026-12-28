@@ -1,11 +1,8 @@
 package com.stockflow.stockflow.notification.service;
 
 import com.stockflow.stockflow._core.config.AuthSettings;
-import com.stockflow.stockflow.account.entity.Owner;
 import com.stockflow.stockflow.notification.entity.EmailDelivery;
 import com.stockflow.stockflow.notification.entity.Notification;
-import com.stockflow.stockflow.notification.enums.NotificationType;
-import com.stockflow.stockflow.store.entity.Store;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -64,41 +61,6 @@ public class EmailDeliveryService {
 
     /** 업무 유형별 제목과 필수 점주·점포 정보를 포함한 텍스트 메일을 구성한다. */
     private static SimpleMailMessage buildMessage(Notification notification) {
-        Owner owner = notification.getOwner();
-        Store store = notification.getStore();
-        NotificationType type = notification.getTypeCode();
-        String subject;
-        String detail;
-
-        if (type == NotificationType.STOCK_SHORTAGE) {
-            subject = "재고 부족 알림 · " + store.getName();
-            detail = "점포: " + store.getName();
-        } else if (type == NotificationType.STOCK_EXCESS) {
-            subject = "재고 과잉 알림 · " + store.getName();
-            detail = "점포: " + store.getName();
-        } else {
-            int daysBefore = expiryDaysBefore(notification.getEventKey());
-            subject = "이용권 만료 예정 알림";
-            detail = (daysBefore == 7 ? "이용권 만료 1주일 전입니다." : "이용권이 " + daysBefore + "일 후 만료됩니다.")
-                    + "\n이 안내는 점주 계정 전체의 모든 점포에 적용됩니다.";
-        }
-
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setTo(owner.getEmail());
-        message.setSubject(subject);
-        message.setText("점주 표시 이름: " + owner.getDisplayName()
-                + "\n가입 방식: " + owner.getSignupMethod().name()
-                + "\n계정 ID: " + owner.getId()
-                + "\n" + detail);
-        return message;
-    }
-
-    /** 이용권 이벤트 키에서 계약된 사전 일수를 읽는다. */
-    private static int expiryDaysBefore(String eventKey) {
-        int marker = eventKey.lastIndexOf(":days:");
-        if (marker < 0) {
-            throw new IllegalStateException("이용권 만료 알림 키 형식이 올바르지 않습니다.");
-        }
-        return Integer.parseInt(eventKey.substring(marker + ":days:".length()));
+        return NotificationEmailTemplates.render(notification);
     }
 }

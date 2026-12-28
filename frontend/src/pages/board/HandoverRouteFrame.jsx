@@ -1,3 +1,5 @@
+import { catalog, fixed } from '../../i18n/catalog.js'
+import i18n, { t } from '../../i18n/index.js'
 import { useEffect, useMemo, useState } from 'react'
 import { AppLayout } from '../../components/layout/AppLayout.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
@@ -12,8 +14,8 @@ import { OwnerBoardPage } from './OwnerBoardPage.jsx'
 import { createHandoverBoard } from '../../api/handoverBoardApi.js'
 import { routes } from '../../app/routes.js'
 
-const categories = { GENERAL: '일반', INVENTORY: '재고', FACILITY: '시설', CUSTOMER_SERVICE: '고객 응대' }
-const denied = code => Object.assign(new Error('현재 점포 접근 상태를 다시 확인해 주세요.'), { code })
+const categories = catalog({ GENERAL: fixed("handoverrouteframe.general"), INVENTORY: fixed("handoverrouteframe.stock"), FACILITY: fixed("handoverrouteframe.facilities"), CUSTOMER_SERVICE: fixed("handoverrouteframe.customerService") })
+const denied = code => Object.assign(new Error(t("handoverrouteframe.checkCurrentStoreAccessAgain")), { code })
 
 /** 최신 계정에서 다른 배정 점포의 이용 가능 상태가 확인된 경우 이름 없이 복귀 메뉴만 제공한다. */
 function returnMenuAccount(latest, storeId) {
@@ -87,7 +89,7 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
           return { error: denied('ACCESS_DENIED'), returnAccount: returnMenuAccount(latest, storeId) }
         }
         if (!latest.entitlementActive) throw denied('ENTITLEMENT_REQUIRED')
-        if (!latest.staffContext.storeName) throw new Error('배정 점포명을 확인하지 못했습니다.')
+        if (!latest.staffContext.storeName) throw new Error(t("handoverrouteframe.unableToVerifyTheAssignedStoreName"))
         return { account: latest, store: { id: storeId, name: latest.staffContext.storeName } }
       }
       const store = await getStore(storeId, { signal })
@@ -121,18 +123,18 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
   }, [scope, retry])
 
   const board = useMemo(() => ready ? {
-    api, categories, base: routes.storeHandover(storeId), title: '인수인계 게시판', storeName: visible.store.name,
-    disclosure: { role: visible.account.role, scope: `${visible.store.name} 점포 구성원` },
-  } : null, [api, ready, visible.account, visible.store, storeId])
+    api, categories, storeId, base: routes.storeHandover(storeId), title: t("layoutnavigation.handoverBoard"), storeName: visible.store.name,
+    disclosure: { role: visible.account.role, scope: t("handoverrouteframe.membersOf", { v0: visible.store.name }) },
+  } : null, [api, ready, visible.account, visible.store, storeId, i18n.language])
   const accessError = ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED', 'RESOURCE_NOT_FOUND'].includes(visible.error?.code)
   return <AppLayout account={ready ? visible.account : visible.returnAccount ?? { ...account, staffContext: null }} path={path}
     storeId={visible.returnAccount?.staffContext.storeId}
     store={ready ? visible.store : undefined} wide>
     {notice && <StatusMessage error={notice.kind === 'failed'}>{notice.message}</StatusMessage>}
-    {!visible.status || visible.status === 'checking' ? <StatusMessage kind="loading">점포 접근 상태를 확인하는 중입니다.</StatusMessage> : null}
+    {!visible.status || visible.status === 'checking' ? <StatusMessage kind="loading">{t("handoverrouteframe.checkingStoreAccess")}</StatusMessage> : null}
     {visible.status === 'failed' && (accessError
       ? <AccessErrorPage error={visible.error} account={account} />
-      : <div className="space-y-3"><FormError error={visible.error} /><Button onClick={() => setRetry(value => value + 1)}>다시 확인</Button></div>)}
+      : <div className="space-y-3"><FormError error={visible.error} /><Button onClick={() => setRetry(value => value + 1)}>{t("app.checkAgain")}</Button></div>)}
     {ready && <OwnerBoardPage key={key} account={visible.account} boardRoute={boardRoute} board={board} />}
   </AppLayout>
 }

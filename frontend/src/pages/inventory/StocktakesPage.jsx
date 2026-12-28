@@ -1,3 +1,7 @@
+import { localizedDateTimeFormat, localizedNumberFormat } from "../../i18n/format.js"
+import { catalog, fixed } from '../../i18n/catalog.js'
+import { t } from '../../i18n/index.js'
+import { TranslatedItemName } from '../../i18n/TranslatedText.jsx'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createStocktake, getItemStock, listItemMovements, listItems, listStocktakes } from '../../api/inventoryApi.js'
 import { createLatestRequest } from '../../async/createLatestRequest.js'
@@ -14,12 +18,12 @@ import { validateStocktakeQuantity } from './stocktakeForm.js'
 import { fetchAllPages } from '../../utils/pagination.js'
 import { usePagedList } from '../../hooks/usePagedList.js'
 
-const movementLabels = {
-    INITIAL_STOCK: '초기 재고', RECEIPT: '실입고', SALE: '판매',
-    CONSUMPTION_ISSUE: '소비 출고', OTHER_ISSUE: '폐기·분실 출고',
-    STOCKTAKE_ADJUSTMENT: '실사 조정', CORRECTION: '정정', CANCELLATION: '취소',
-}
-const dateTime = new Intl.DateTimeFormat('ko-KR', {
+const movementLabels = catalog({
+    INITIAL_STOCK: fixed("stocktakespage.openingStock"), RECEIPT: fixed("layoutnavigation.goodsReceipts"), SALE: fixed("layoutnavigation.sales"),
+    CONSUMPTION_ISSUE: fixed("stocktakespage.consumptionIssue"), OTHER_ISSUE: fixed("stocktakespage.wasteOrLossIssue"),
+    STOCKTAKE_ADJUSTMENT: fixed("stocktakespage.stocktakeAdjustment"), CORRECTION: fixed("stocktakespage.correction"), CANCELLATION: fixed("dialogs.cancel"),
+})
+const dateTime = localizedDateTimeFormat({
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul',
 })
 
@@ -146,11 +150,11 @@ export function StocktakesPage({ account, storeId, onApiError }) {
             return
         }
         // 충돌 재시도는 변동 목록의 명시적 확인 버튼을 사용한다.
-        if (!conflict && !await confirm('실사', [
-            ['품목', selectedItem.name],
-            ['실물 수량', formatAmount(submittedQuantity, stock.unit)],
-            ['현재고', formatAmount(stock.quantity, stock.unit)],
-            ['조정 수량', signedInteger(BigInt(submittedQuantity) - BigInt(stock.quantity)) + unitLabels[stock.unit]],
+        if (!conflict && !await confirm(t("layoutnavigation.stocktakes"), [
+            [t("headernotifications.item"), selectedItem.name],
+            [t("stocktakespage.physicalCount"), formatAmount(submittedQuantity, stock.unit)],
+            [t("adjustmentform.currentStock"), formatAmount(stock.quantity, stock.unit)],
+            [t("entrylayout.adjustmentQuantity"), signedInteger(BigInt(submittedQuantity) - BigInt(stock.quantity)) + unitLabels[stock.unit]],
         ])) return
         const previousStock = stock
         setSaving(true)
@@ -194,7 +198,7 @@ export function StocktakesPage({ account, storeId, onApiError }) {
             const removedItem = catalog.items.find(item => String(item.id) === targetItemId)
             catalogRequest.setData(removedItem ? [...items, removedItem] : items)
             setUnavailableItemId(targetItemId)
-            setItemIssue('선택한 품목이 삭제되어 실사를 저장할 수 없습니다. 입력한 수량은 유지했으니 다른 활성 품목을 선택해 주세요.')
+            setItemIssue(t("stocktakespage.theSelectedItemWasDeletedSoTheStocktakeCannot"))
             setSaveError(undefined)
         } catch (probeError) {
             if (controller.signal.aborted) return
@@ -241,71 +245,66 @@ export function StocktakesPage({ account, storeId, onApiError }) {
     }
 
     const ownerHistory = <>
-        <EntryHistory title="실사" listing={history} page={history.page} onPage={history.setPage} items={catalog.items}
-            onSearch={history.setFilters} onRetry={history.retry} empty="조건에 맞는 실사 기록이 없습니다."
-            columns={['실물 수량', '구분']}>
+        <EntryHistory title={t("layoutnavigation.stocktakes")} listing={history} page={history.page} onPage={history.setPage} items={catalog.items}
+            onSearch={history.setFilters} onRetry={history.retry} empty={t("stocktakespage.noStocktakeRecordsMatchTheCriteria")}
+            columns={[t("stocktakespage.physicalCount"), t("issuehistory.type")]}>
             {history.result?.items.map(record => {
                 const item = itemById.get(String(record.itemId))
                 return <EntryRow key={record.id} item={item} itemId={record.itemId} date={record.countedAt}
                     selected={detail === record} onSelect={() => setDetail(record)}>
                     <td>{formatAmount(record.countedQuantity, item?.baseUnit ?? '')}</td>
-                    <td>실사</td>
+                    <td>{t("layoutnavigation.stocktakes")}</td>
                 </EntryRow>
             })}
         </EntryHistory>
-        {detail && <DetailDialog title="실사 상세" onClose={() => setDetail(undefined)} fallbackSelector=".entry-filters summary">
+        {detail && <DetailDialog title={t("stocktakespage.stocktakeDetails")} onClose={() => setDetail(undefined)} fallbackSelector=".entry-filters summary">
             <div className="entry-detail">
-                <strong>{itemById.get(String(detail.itemId))?.name ?? '품목 #' + detail.itemId}</strong>
+                <strong>{itemById.get(String(detail.itemId))?.name ?? t("adjustmentform.item") + detail.itemId}</strong>
                 <EntryTime value={detail.countedAt} />
                 <dl className="entry-facts">
-                    <div><dt>실물 수량</dt><dd>{formatAmount(detail.countedQuantity, itemById.get(String(detail.itemId))?.baseUnit ?? '')}</dd></div>
-                    <div><dt>실사 전 재고 버전</dt><dd>{formatAmount(detail.expectedVersion, '')}</dd></div>
+                    <div><dt>{t("stocktakespage.physicalCount")}</dt><dd>{formatAmount(detail.countedQuantity, itemById.get(String(detail.itemId))?.baseUnit ?? '')}</dd></div>
+                    <div><dt>{t("stocktakespage.stockVersionBeforeStocktake")}</dt><dd>{formatAmount(detail.expectedVersion, '')}</dd></div>
                 </dl>
             </div>
         </DetailDialog>}
     </>
 
-    return <EntryLayout title="실사" history={isOwner && ownerHistory}>
-        <EntryCard title="실사" icon="list">
-            {catalog.pending && <StatusMessage kind="loading">품목을 불러오는 중입니다.</StatusMessage>}
+    return <EntryLayout title={t("layoutnavigation.stocktakes")} history={isOwner && ownerHistory}>
+        <EntryCard title={t("layoutnavigation.stocktakes")} icon="list">
+            {catalog.pending && <StatusMessage kind="loading">{t("stockdeductionpage.loadingItems")}</StatusMessage>}
             <FormError error={catalog.error} />
             {!catalog.pending && !catalog.error && catalog.items.length === 0
-                && <StatusMessage kind="empty">실사할 수 있는 활성 품목이 없습니다.</StatusMessage>}
+                && <StatusMessage kind="empty">{t("stocktakespage.noActiveItemsAreAvailableForStocktaking")}</StatusMessage>}
             {canRecord && catalog.items.length > 0 && <form className="entry-form" onSubmit={submit}>
-                <label className="grid gap-1.5 font-semibold">품목
-                    <select name="itemId" required value={itemId} onChange={changeItem} disabled={saving || catalog.pending}
+                <label className="grid gap-1.5 font-semibold">{t("headernotifications.item")}<select name="itemId" required value={itemId} onChange={changeItem} disabled={saving || catalog.pending}
                         className="field">
-                        {!itemId && <option value="">품목을 선택해 주세요</option>}
+                        {!itemId && <option value="">{t("stocktakespage.selectAnItem")}</option>}
                         {catalog.items.map(item => <option key={item.id} value={String(item.id)} disabled={unavailableItemId === String(item.id)}>
-                            {item.name} · {unitLabels[item.baseUnit] ?? item.baseUnit}{unavailableItemId === String(item.id) ? ' (삭제됨)' : ''}
+                            <TranslatedItemName option item={item} /> · {unitLabels[item.baseUnit] ?? item.baseUnit}{unavailableItemId === String(item.id) ? " " + t("stocktakespage.deleted") : ''}
                         </option>)}
                     </select>
                 </label>
-                {!itemId && requestedItem != null && <StatusMessage warning>
-                    선택한 품목을 찾을 수 없습니다. 실사할 품목을 다시 선택해 주세요.
-                </StatusMessage>}
+                {!itemId && requestedItem != null && <StatusMessage warning>{t("stocktakespage.selectedItemNotFoundSelectTheStocktakeItemAgain")}</StatusMessage>}
                 {itemIssue && unavailableItemId === itemId && <StatusMessage error>{itemIssue}</StatusMessage>}
-                {itemId && <BalancePreview label="실사" quantity={countedQuantity} stock={stock} error={stockError}
+                {itemId && <BalancePreview label={t("layoutnavigation.stocktakes")} quantity={countedQuantity} stock={stock} error={stockError}
                     onRefresh={() => setStockRetry(value => value + 1)} disabled={saving} />}
                 <FormError error={stockError} />
                 <div>
-                    <TextField label="실물 수량" name="countedQuantity" suffix={unitLabels[selectedItem?.baseUnit]}
-                        placeholder="수량 입력" type="text" inputMode="numeric" pattern="[0-9]+" required value={countedQuantity}
+                    <TextField label={t("stocktakespage.physicalCount")} name="countedQuantity" suffix={unitLabels[selectedItem?.baseUnit]}
+                        placeholder={t("stockdeductionpage.enterQuantity")} type="text" inputMode="numeric" pattern="[0-9]+" required value={countedQuantity}
                         disabled={!stock || saving || unavailableItemId === itemId} error={saveError?.fields?.countedQuantity}
                         onChange={event => { setCountedQuantity(event.target.value); setSaveError(undefined); setSaved(undefined) }} />
-                    <p className="entry-hint">실물 수량과 현재고의 차이만큼 재고를 조정합니다.
-                        {stock && <> · 재고 버전 {formatInteger(stock.version)}</>}</p>
+                    <p className="entry-hint">{t("stocktakespage.stockIsAdjustedByTheDifferenceBetweenThePhysical")}{stock && <>{" " + t("stocktakespage.stockVersion") + " "}{formatInteger(stock.version)}</>}</p>
                 </div>
                 {saveError?.code !== 'STOCKTAKE_STALE' && <FormError error={saveError} />}
-                {saved && <StatusMessage kind="success">실사를 저장했습니다. 실물 {formatInteger(saved.countedQuantity)} {unitLabels[saved.stock.unit]},
-                    현재고 {formatInteger(saved.stock.quantity)} {unitLabels[saved.stock.unit]}
-                    {' '}({signedInteger(BigInt(saved.stock.quantity) - BigInt(saved.previousStock.quantity))} 조정)</StatusMessage>}
+                {saved && <StatusMessage kind="success">{t("stocktakespage.stocktakeSavedPhysicalCount") + " "}{formatInteger(saved.countedQuantity)} {unitLabels[saved.stock.unit]}{t("stocktakespage.currentStock") + " "}{formatInteger(saved.stock.quantity)} {unitLabels[saved.stock.unit]}
+                    {' '}({signedInteger(BigInt(saved.stock.quantity) - BigInt(saved.previousStock.quantity))}{" " + t("stocktakespage.adjustment")}</StatusMessage>}
                 {conflict && <ConflictPanel conflict={conflict} saving={saving} onRetry={retryWithLatestVersion}
                     onReload={() => loadConflict(itemId, conflict.afterVersion)} />}
-                <EntryActions title="실사" onReset={reset} pending={saving}
+                <EntryActions title={t("layoutnavigation.stocktakes")} onReset={reset} pending={saving}
                     disabled={!stock || countedQuantity.trim() === '' || unavailableItemId === itemId || Boolean(conflict)} />
             </form>}
-            {!canRecord && <StatusMessage>유효한 이용권이 있는 점주 또는 해당 점포의 점원만 실사를 기록할 수 있습니다.</StatusMessage>}
+            {!canRecord && <StatusMessage>{t("stocktakespage.onlyOwnersWithAValidSubscriptionOrStaffOf")}</StatusMessage>}
         </EntryCard>
     </EntryLayout>
 }
@@ -313,23 +312,23 @@ export function StocktakesPage({ account, storeId, onApiError }) {
 /** 재고 충돌의 최신 수량과 변동을 보여주고 사용자가 직접 다시 저장하도록 한다. */
 function ConflictPanel({ conflict, saving, onRetry, onReload }) {
     return <section className="space-y-3 rounded-lg border border-warning-line bg-warning-soft p-4" aria-labelledby="stocktake-conflict-title">
-        <h3 id="stocktake-conflict-title" className="font-semibold">실사 중 재고가 변경되었습니다</h3>
-        {conflict.loading && <StatusMessage kind="loading">최신 재고와 변동 내역을 확인하고 있습니다.</StatusMessage>}
-        {conflict.error && <><FormError error={conflict.error}/><Button secondary onClick={onReload}>최신 재고 다시 조회</Button></>}
+        <h3 id="stocktake-conflict-title" className="font-semibold">{t("stocktakespage.stockChangedDuringStocktake")}</h3>
+        {conflict.loading && <StatusMessage kind="loading">{t("stocktakespage.checkingCurrentStockAndMovements")}</StatusMessage>}
+        {conflict.error && <><FormError error={conflict.error}/><Button secondary onClick={onReload}>{t("stocktakespage.reloadLatestStock")}</Button></>}
         {conflict.latestStock && <>
-            <p>최신 현재고: <strong>{formatInteger(conflict.latestStock.quantity)} {unitLabels[conflict.latestStock.unit] ?? conflict.latestStock.unit}</strong>
-                {' '}· 버전 {formatInteger(conflict.latestStock.version)}</p>
-            <h4 className="font-semibold">실사 시작 후 재고 변동</h4>
+            <p>{t("stocktakespage.latestStock") + " "}<strong>{formatInteger(conflict.latestStock.quantity)} {unitLabels[conflict.latestStock.unit] ?? conflict.latestStock.unit}</strong>
+                {' '}{t("stocktakespage.version") + " "}{formatInteger(conflict.latestStock.version)}</p>
+            <h4 className="font-semibold">{t("stocktakespage.movementsSinceStocktakeStarted")}</h4>
             {conflict.movements.length === 0
-                ? <p className="text-sm">조회된 재고 변동이 없습니다.</p>
+                ? <p className="text-sm">{t("stocktakespage.noStockMovementsFound")}</p>
                 : <ul className="divide-y divide-warning-line">{conflict.movements.map(movement => <li key={`${movement.id}-${movement.version}`}
                     className="flex flex-wrap justify-between gap-2 py-2 text-sm">
                     <span>{movementLabels[movement.type] ?? movement.type}</span>
                     <time dateTime={movement.occurredAt}>{dateTime.format(new Date(movement.occurredAt))}</time>
                     <span>{signedInteger(movement.quantityDelta)} {unitLabels[conflict.latestStock.unit] ?? conflict.latestStock.unit}</span>
                 </li>)}</ul>}
-            <p className="text-sm">입력한 실물 수량은 유지했습니다. 차이를 확인한 다음에만 최신 버전으로 다시 저장됩니다.</p>
-            <Button type="button" disabled={saving} onClick={onRetry}>최신 재고 확인 후 다시 저장</Button>
+            <p className="text-sm">{t("stocktakespage.yourPhysicalCountIsPreservedSavingWithTheLatest")}</p>
+            <Button type="button" disabled={saving} onClick={onRetry}>{t("stocktakespage.saveAgainAfterCheckingLatestStock")}</Button>
         </>}
     </section>
 }
@@ -341,11 +340,11 @@ function loadAllItems(storeId, signal) {
 
 /** 큰 정수 응답을 반올림하지 않고 화면에 표시한다. */
 function formatInteger(value) {
-    return new Intl.NumberFormat('ko-KR').format(BigInt(value ?? 0))
+    return localizedNumberFormat().format(BigInt(value ?? 0))
 }
 
 /** 재고 변동량의 부호를 유지해 화면에 표시한다. */
 function signedInteger(value) {
     const number = BigInt(value ?? 0)
-    return `${number > 0n ? '+' : ''}${new Intl.NumberFormat('ko-KR').format(number)}`
+    return `${number > 0n ? '+' : ''}${localizedNumberFormat().format(number)}`
 }

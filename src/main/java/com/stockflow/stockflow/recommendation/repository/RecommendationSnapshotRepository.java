@@ -16,6 +16,19 @@ import org.springframework.data.repository.query.Param;
 public interface RecommendationSnapshotRepository
         extends JpaRepository<RecommendationSnapshot, Long> {
 
+    /** 당시 계산 JSON은 그대로 두고 검증된 설명과 구성만 원자적으로 추가한다. 레거시는 소급 보완하지 않는다. */
+    @Modifying(flushAutomatically=true,clearAutomatically=true)
+    @Query(value="""
+            UPDATE recommendation_snapshot s JOIN item i ON i.id=s.item_id JOIN store st ON st.id=i.store_id
+            SET s.ai_explanation=:explanation,s.result_details=JSON_SET(s.result_details,
+                '$.explanationParts',CAST(:parts AS JSON),'$.explanationTemplateVersion',:version)
+            WHERE s.id=:snapshotId AND i.id=:itemId AND st.id=:storeId AND st.owner_id=:ownerId AND s.ai_explanation IS NULL
+              AND JSON_UNQUOTE(JSON_EXTRACT(s.result_details,'$.explanationTemplateVersion'))=:version
+            """,nativeQuery=true)
+    int saveAiExplanationWithComposition(@Param("snapshotId") long snapshotId,@Param("itemId") long itemId,
+            @Param("storeId") long storeId,@Param("ownerId") long ownerId,@Param("explanation") String explanation,
+            @Param("parts") String parts,@Param("version") String version);
+
     /** 품목명을 부분 검색하고 해당 조회의 이력이 있는 삭제 품목을 한 번씩 포함한다. */
     @Query("""
             SELECT i

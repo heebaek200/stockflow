@@ -41,6 +41,9 @@ class RecommendationSnapshotWriter {
         resultDetails.set("dayTypeDemands", json.valueToTree(result.dayTypeDemands()));
         resultDetails.set("warnings", json.valueToTree(result.warnings()));
         resultDetails.put("explanation", result.explanation());
+        var parts=RecommendationExplanationTemplates.basic(result.recommendedQuantity());
+        resultDetails.set("explanationParts",json.valueToTree(parts));
+        resultDetails.put("explanationTemplateVersion",RecommendationExplanationTemplates.VERSION);
 
         RecommendationSnapshot snapshot = snapshots.save(RecommendationSnapshot.record(
                 item, utcAt.toLocalDateTime(), expectedReceiptOn, targetMonth.atDay(1),
@@ -49,7 +52,8 @@ class RecommendationSnapshotWriter {
         return new RecommendationResponse(
                 snapshot.getId(), item.getId(), utcAt, expectedReceiptOn, targetMonth.toString(),
                 result.recommendedQuantity(), item.getBaseUnit(), RecommendationDataSource.valueOf(result.sourceType().name()),
-                result.dayTypeDemands(), result.warnings(), result.explanation(), null, result.calculation());
+                result.dayTypeDemands(), result.warnings(), result.explanation(), null, result.calculation())
+                .withComposition(parts,RecommendationExplanationTemplates.VERSION);
     }
 
     /** 출처와 수량이 확정돼 저장할 수 있는 결과다. */

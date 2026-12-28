@@ -1,0 +1,50 @@
+{
+  "node": "v24.22.1",
+  "cases": [
+    {
+      "name": "로그인 전 선택·브라우저·한국어 순서와 미지원 언어 처리",
+      "passed": true
+    },
+    {
+      "name": "로그인 계정 우선·기존 계정 기본 ko·동일 ID의 역할 구분",
+      "passed": true
+    },
+    {
+      "name": "4개 언어 고정 문구와 누락 리소스의 한국어 대체",
+      "passed": true
+    },
+    {
+      "name": "기존 업무 http.js가 기존 오류 계약을 그대로 읽음",
+      "passed": true
+    },
+    {
+      "name": "기존 http.js는 확장 응답을 허용하지만 ApiError는 번역 메타데이터를 소실",
+      "passed": true
+    },
+    {
+      "name": "검증 어댑터는 기존 오류 타입·추적 ID와 번역 키·보간값을 보존",
+      "passed": true
+    },
+    {
+      "name": "오류 키·보간값을 각 언어로 렌더링하고 동일 코드의 별도 사유를 구분",
+      "passed": true
+    },
+    {
+      "name": "누락된 오류 리소스와 잘못된 보간값은 기존 서버 메시지 유지",
+      "passed": true
+    },
+    {
+      "name": "Java·i18next가 동일한 4언어 이메일 템플릿·고정 값을 생성",
+      "passed": true
+    },
+    {
+      "name": "신규 추천 설명은 저장된 구조와 언어별 템플릿만 사용하고 기존 이력은 불변",
+      "passed": true
+    }
+  ],
+  "passed": 10,
+  "failed": 0,
+  "realAccountApiCalls": 0,
+  "geminiCalls": 0,
+  "businessSourceModified": false
+}

@@ -1,3 +1,5 @@
+import { catalog, fixed } from '../../i18n/catalog.js'
+import { t } from '../../i18n/index.js'
 import { useEffect, useRef, useState } from 'react'
 import { FormError } from '../../components/forms/FormError.jsx'
 import { EntryCard } from '../inventory/EntryLayout.jsx'
@@ -13,14 +15,14 @@ import { RecommendationSettingsPanel } from './RecommendationSettingsPanel.jsx'
 import { StockAlertPanel } from './StockAlertPanel.jsx'
 import { useStoreSettingsItems } from './useStoreSettingsItems.js'
 
-const sections = [
-  ['store-info', '기본 정보', 'store'], ['stock-alerts', '재고 알림', 'alert'],
-  ['reorder-settings', '품목 추천', 'spark'], ['season-settings', '시즌', 'calendar'], ['turnover-settings', '회전율', 'cycle'],
-]
+const sections = catalog([
+  ['store-info', fixed("storecreatepage.basicInformation"), 'store'], ['stock-alerts', fixed("stockalertpanel.stockNotifications"), 'alert'],
+  ['reorder-settings', fixed("storesettingspage.itemRecommendations"), 'spark'], ['season-settings', fixed("recommendationsettingspanel.season"), 'calendar'], ['turnover-settings', fixed("storesettingspage.turnover"), 'cycle'],
+])
 
 /** 점포 기본 정보와 기능별 설정을 독립적으로 관리한다. */
 export function StoreSettingsPage({ account, storeId, store, onStoreUpdated }) {
-  if (account?.role !== 'OWNER') return <StatusMessage error>점포 설정은 점주만 이용할 수 있습니다.</StatusMessage>
+  if (account?.role !== 'OWNER') return <StatusMessage error>{t("storesettingspage.storeSettingsAreAvailableToOwnersOnly")}</StatusMessage>
   return <StoreSettings key={storeId} account={account} storeId={storeId} store={store} onStoreUpdated={onStoreUpdated} />
 }
 
@@ -60,21 +62,21 @@ function StoreSettings({ account, storeId, store, onStoreUpdated }) {
 
   return <section className="management-page store-settings">
     <header className="management-title">
-      <h1 className="page-title">점포 설정</h1>
-      <a className="management-link" href={routes.storeOnboarding(storeId)}><Icon name="checklist" size={16} />첫 설정 안내</a>
+      <h1 className="page-title">{t("layoutnavigation.storeSettings")}</h1>
+      <a className="management-link" href={routes.storeOnboarding(storeId)}><Icon name="checklist" size={16} />{t("layoutnavigation.initialSetupGuide")}</a>
     </header>
-    <nav className="settings-nav" aria-label="점포 설정 바로가기">
+    <nav className="settings-nav" aria-label={t("storesettingspage.goToStoreSettings")}>
       {sections.map(([id, label, icon]) => <a key={id} href={'#' + id}><Icon name={icon} size={16} />{label}</a>)}
     </nav>
     <div className="store-basics">
-      <EntryCard heading="기본 정보" icon="store" id="store-info">
+      <EntryCard heading={t("storecreatepage.basicInformation")} icon="store" id="store-info">
         <form className="entry-form" onSubmit={submit}>
           <StoreFields values={fields} onChange={change} errors={save.error?.fields} disabled={!canEdit || save.pending} />
           <FormError error={save.error} />
-          {!canEdit && <StatusMessage>현재 이용권 상태에서는 점포 정보를 조회만 할 수 있습니다.</StatusMessage>}
-          {saved && <StatusMessage kind="success">점포 정보를 저장했습니다.</StatusMessage>}
+          {!canEdit && <StatusMessage>{t("storesettingspage.storeInformationIsReadOnlyWithTheCurrentSubscription")}</StatusMessage>}
+          {saved && <StatusMessage kind="success">{t("storesettingspage.storeInformationSaved")}</StatusMessage>}
           {canEdit && <div className="management-actions"><Button type="submit" disabled={save.pending}>
-            {save.pending ? '저장 중…' : '점포 정보 저장'}
+            {save.pending ? t("ownerboardpage.saving") : t("storesettingspage.saveStoreInformation")}
           </Button></div>}
         </form>
       </EntryCard>

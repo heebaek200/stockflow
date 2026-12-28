@@ -18,7 +18,25 @@ public record RecommendationResponse(
         Long id, long itemId, OffsetDateTime calculatedAt, LocalDate expectedReceiptOn,
         String targetMonth, Long recommendedQuantity, InventoryUnit unit, RecommendationDataSource sourceType,
         List<DayTypeDemand> dayTypeDemands, List<RecommendationWarning> warnings, String explanation,
-        String aiExplanation, Calculation calculation) {
+        String aiExplanation, Calculation calculation, String localizedExplanation,String explanationLanguage,boolean explanationFallback,
+        @com.fasterxml.jackson.annotation.JsonIgnore List<com.stockflow.stockflow.recommendation.enums.RecommendationExplanationPart> explanationParts,
+        @com.fasterxml.jackson.annotation.JsonIgnore String explanationTemplateVersion) {
+
+    public RecommendationResponse(Long id,long itemId,OffsetDateTime calculatedAt,LocalDate expectedReceiptOn,String targetMonth,
+            Long recommendedQuantity,InventoryUnit unit,RecommendationDataSource sourceType,List<DayTypeDemand> dayTypeDemands,
+            List<RecommendationWarning> warnings,String explanation,String aiExplanation,Calculation calculation) {
+        this(id,itemId,calculatedAt,expectedReceiptOn,targetMonth,recommendedQuantity,unit,sourceType,dayTypeDemands,warnings,
+                explanation,aiExplanation,calculation,null,null,true,null,null);
+    }
+    public RecommendationResponse withComposition(List<com.stockflow.stockflow.recommendation.enums.RecommendationExplanationPart> parts,String version) {
+        return new RecommendationResponse(id,itemId,calculatedAt,expectedReceiptOn,targetMonth,recommendedQuantity,unit,sourceType,
+                dayTypeDemands,warnings,explanation,aiExplanation,calculation,localizedExplanation,explanationLanguage,explanationFallback,
+                parts==null ? null : List.copyOf(parts),version);
+    }
+    public RecommendationResponse withLocalized(String text,String language,boolean fallback) {
+        return new RecommendationResponse(id,itemId,calculatedAt,expectedReceiptOn,targetMonth,recommendedQuantity,unit,sourceType,
+                dayTypeDemands,warnings,explanation,aiExplanation,calculation,text,language,fallback,explanationParts,explanationTemplateVersion);
+    }
 
     /**
      * 서버에서 추천 수량과 계산 근거가 확정됐는지 확인한다.
@@ -50,7 +68,7 @@ public record RecommendationResponse(
                 warnings,
                 explanation,
                 value,
-                calculation);
+                calculation,localizedExplanation,explanationLanguage,explanationFallback,explanationParts,explanationTemplateVersion);
     }
 
     /** 근거가 부족할 때는 수량 없이 사유를 반환한다. */

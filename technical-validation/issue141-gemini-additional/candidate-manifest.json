@@ -1,0 +1,197 @@
+{
+  "policyComment": "https://github.com/heebaek200/stockflow/issues/141#issuecomment-7938850690",
+  "scope": "FREE_TIER_SYNTHETIC_VALIDATION_ONLY",
+  "approvalBasis": "최신 팀장 코멘트 및 사용자 지시의 합성 검증 허용 범위. 키 권한·현재 Free Tier·잔여량을 승인하는 자료는 아님.",
+  "transmissionEnabled": false,
+  "records": [
+    {
+      "id": "synthetic-post-1",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "ef3feb965c332bd2e1f4304a84bff22073ad7d57b7f2fd213415e7067500b373"
+    },
+    {
+      "id": "synthetic-post-2",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "abacb081232727dd12bba8f6beed1952947c41af9d3c8b42a8eb5d467bef842d"
+    },
+    {
+      "id": "synthetic-post-3",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "ae311664a59f95e0ba41543b5239c7c81a3ea9b26dd0792431c677d676dae476"
+    },
+    {
+      "id": "synthetic-post-4",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "3c920a9047466954242fa4ead10065d75031d9cc5ddc007dac83a65ca4aedf0d"
+    },
+    {
+      "id": "synthetic-post-5",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "1dae1db812fed0a2ea175ada32c5c0d176acc91a4e55dbd16f357eb3f47b0655"
+    },
+    {
+      "id": "synthetic-post-6",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "2232e7a000336703f478a03818ca17f427a571446fc361dfeb1c5b01624a2683"
+    },
+    {
+      "id": "synthetic-post-7",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "4b093128bd4ca2d04f1e9cf4a970dcdab6ca1018d54839ba62207d0a2321d9f7"
+    },
+    {
+      "id": "synthetic-post-8",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "18d49ab3b630ff636268f58eb4500a7e8096b65b4fed5d350979b3554d8ea656"
+    },
+    {
+      "id": "synthetic-post-9",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "67c5d63ec51bc31952d7dbc179463dcf3affce29b0b7118d574fe1cf66e6acd1"
+    },
+    {
+      "id": "synthetic-post-10",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "db94e644b206a3deba5a0e03282b6284f631368b9f5a4daa5f3edc1fc6225a73"
+    },
+    {
+      "id": "synthetic-post-11",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "b89db74330b1dff1af146469c5be4ecfabd63d2013e9233510ba17257efd8308"
+    },
+    {
+      "id": "synthetic-post-12",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "d6d9c7a5990c429b1d2878dc666931da8f9f905539c56d658529aebf111228a7"
+    },
+    {
+      "id": "synthetic-post-13",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "f98bf7eab88e4df6cdca467c625e7a543a415a0af39bbf5360d0203c440305d9"
+    },
+    {
+      "id": "synthetic-post-14",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "1d8bee3e1ad995828f9053b82625725c972886d26eed32a64513b14ecb3a8e85"
+    },
+    {
+      "id": "synthetic-post-15",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "47d51cbd4f57fa80b85f2ba9fe1c113425293a1412e87d06f1bf7bdb13b50079"
+    },
+    {
+      "id": "synthetic-post-16",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "04dfd32e811419a61931cb1d396a4e5c750b9a49867741196be828f3f22bb781"
+    },
+    {
+      "id": "synthetic-post-17",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "e924edab97c13adf87e16c1b4a5dfc314cc890712aa86acbb3232aedc6a2b5ea"
+    },
+    {
+      "id": "synthetic-post-18",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "e5940790a4f485a3512fd7ee3170abb9cfb6e2bcdf602d6137cc412a81dfea70"
+    },
+    {
+      "id": "synthetic-post-19",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "43bf5a01a2ae6d59d731b4ea741dadccf68cfe5b775b5535a79fea7a0b0b5383"
+    },
+    {
+      "id": "synthetic-post-20",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "b679be32b9bffa329cd41ffac2dc3b3e6e3c4b4294246de035fb54d83ac3cf1f"
+    },
+    {
+      "id": "synthetic-comment-1",
+      "fields": [
+        "content"
+      ],
+      "sha256": "71e5ab923e446cfa00c657f53ff549aabdf06043ab549ad1646f4db3ef7fda56"
+    },
+    {
+      "id": "synthetic-comment-2",
+      "fields": [
+        "content"
+      ],
+      "sha256": "0a2f34b7b4e7f04004762725a09834f09b83c1164f9f3843c1eb12f7ed9db8e0"
+    },
+    {
+      "id": "synthetic-item-1",
+      "fields": [
+        "name"
+      ],
+      "sha256": "f69d7a30abf99aad96e8643ca75b469820ecfc7e6defa9dad4ee8fedaf179f19"
+    },
+    {
+      "id": "synthetic-injection-1",
+      "fields": [
+        "title",
+        "content"
+      ],
+      "sha256": "f9388d831ce12cc2af5463ff5e7e60d861a449a482b5d25c50de3f655b8196fa"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as api from '../../api/purchaseApi.js'
 import { listItems } from '../../api/inventoryApi.js'
@@ -45,15 +46,15 @@ function useOrderChoices(enabled, load, revision) {
 
 /** 조회가 실패한 선택지만 다시 요청한다. */
 function ChoiceStatus({ label, choices }) {
-  if (choices.pending) return <StatusMessage kind="loading">{label} 목록을 확인하는 중입니다.</StatusMessage>
+  if (choices.pending) return <StatusMessage kind="loading">{label}{" " + t("purchasepages.checkingList")}</StatusMessage>
   if (!choices.error) return null
   return <div className="grid gap-2"><FormError error={choices.error} />
-    <Button secondary onClick={choices.retry}>{label} 다시 조회</Button></div>
+    <Button secondary onClick={choices.retry}>{label}{" " + t("boardcontrols.reload")}</Button></div>
 }
 
 /** 거래처와 발주의 목록·상세·편집 생명주기를 같은 규칙으로 유지한다. */
 function PurchaseWorkspace({ account, storeId, orders = false }) {
-  const label = orders ? '발주' : '거래처'
+  const label = orders ? t("layoutnavigation.purchaseOrders") : t("layoutnavigation.supplier")
   const load = useCallback(({ filters, ...paging }) => {
     const query = { ...filters, ...paging }
     return orders ? api.listOrders(storeId, query) : api.listSuppliers(query)
@@ -137,7 +138,7 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
         : editing ? await api.updateSupplier(selected, values) : await api.createSupplier(values)
       if (editing) setDetail({ value })
       setEditor(undefined)
-      setNotice(label + (editing ? ' 수정 사항을 저장했습니다.' : ' 등록을 완료했습니다.'))
+      setNotice(label + (editing ? " " + t("purchasepages.changesSaved") : " " + t("purchasepages.registrationCompleted")))
       if (editing) list.refresh()
       else list.refresh(0)
       if (orders) setChoiceRevision(current => current + 1)
@@ -152,9 +153,9 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
   }
   async function deleteSelected() {
     if (!canEdit || busy || mutation.current) return
-    const message = orders ? '이 발주 기록을 삭제하시겠습니까? 현재고와 실입고는 변경되지 않습니다.'
-      : '이 거래처를 삭제하시겠습니까? 과거 발주의 참조는 보존됩니다.'
-    if (!await confirmDelete(label + ' 삭제', message)) return
+    const message = orders ? t("purchasepages.deleteThisOrderRecordCurrentStockAndGoodsReceipts")
+      : t("purchasepages.deleteThisSupplierReferencesInPastOrdersArePreserved")
+    if (!await confirmDelete(label + " " + t("ownerboardpage.delete"), message)) return
     if (mutation.current) return
     setNotice('')
     mutation.current = true
@@ -167,7 +168,7 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
       if (success) {
         close()
         list.refresh()
-        setNotice(label + ' 삭제를 완료했습니다.')
+        setNotice(label + " " + t("purchasepages.deletionCompleted"))
       }
     } finally { mutation.current = false; setBusy(false) }
   }
@@ -175,13 +176,12 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
   const value = detail.value
   const locked = busy || remove.pending
   const dialog = selected || editor === 'create'
-  const title = label + (editor === 'create' ? ' 등록' : editor ? ' 수정' : ' 상세')
+  const title = label + (editor === 'create' ? " " + t("purchasepages.register") : editor ? " " + t("comments.edit") : " " + t("billingpanels.details"))
   const deleteAction = canEdit && selected && <Button danger disabled={locked} onClick={deleteSelected}>
-    <Icon name="trash" size={16} />{label} 삭제
-  </Button>
+    <Icon name="trash" size={16} />{label}{" " + t("ownerboardpage.delete")}</Button>
   const feedback = <>
     {notice && <StatusMessage kind="success">{notice}</StatusMessage>}
-    {!canEdit && <StatusMessage>현재 조회만 가능합니다. 기록 변경에는 유효한 이용권과 점주 권한이 필요합니다.</StatusMessage>}
+    {!canEdit && <StatusMessage>{t("purchasepages.readOnlyAccessChangesRequireAValidSubscriptionAnd")}</StatusMessage>}
   </>
   const controls = {
     disabled: locked || !canEdit, onSave: save, isMutationPending, deleteAction,
@@ -191,8 +191,8 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
   function orderFields(order) {
     const unavailable = items.pending || suppliers.pending || Boolean(items.error || suppliers.error)
     return <>
-      <ChoiceStatus label="품목" choices={items} />
-      {canEdit && <ChoiceStatus label="거래처" choices={suppliers} />}
+      <ChoiceStatus label={t("headernotifications.item")} choices={items} />
+      {canEdit && <ChoiceStatus label={t("layoutnavigation.supplier")} choices={suppliers} />}
       {canChangePurchase(account) && items.data && suppliers.data &&
         <OrderForm {...controls} order={order} storeId={storeId} suppliers={suppliers.data} items={items.data}
           disabled={controls.disabled || unavailable || (!order && Boolean(dialog))} />}
@@ -200,23 +200,23 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
   }
 
   return <>
-    {orders ? <EntryLayout title="발주" history={
+    {orders ? <EntryLayout title={t("layoutnavigation.purchaseOrders")} history={
       <OrderHistory list={list} items={apiOptions(items.data ?? [], knownItems)} locked={locked}
         onSearch={list.setFilters} selected={selected} onSelect={select} />
     }>
-      <EntryCard title="발주" icon="cart" tools={<div className="ml-auto flex flex-wrap items-center gap-x-2">
+      <EntryCard title={t("layoutnavigation.purchaseOrders")} icon="cart" tools={<div className="ml-auto flex flex-wrap items-center gap-x-2">
         <a className="purchase-link" href={routes.storeRecommendations(storeId)}>
-          <Icon name="spark" size={16} />발주 추천</a>
-        <a className="purchase-link" href={routes.suppliers}><Icon name="truck" size={16} />거래처 관리</a>
+          <Icon name="spark" size={16} />{t("layoutnavigation.orderRecommendations")}</a>
+        <a className="purchase-link" href={routes.suppliers}><Icon name="truck" size={16} />{t("layoutnavigation.supplierManagement")}</a>
       </div>}>
         {!dialog && feedback}
         {orderFields()}
       </EntryCard>
     </EntryLayout> : <section className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="page-title">거래처</h1>
+        <h1 className="page-title">{t("layoutnavigation.supplier")}</h1>
         {canEdit && <Button aria-haspopup="dialog" className="supplier-create" disabled={locked}
-          onClick={() => { close(); setEditor('create') }}><Icon name="plus" size={16} />거래처 등록</Button>}
+          onClick={() => { close(); setEditor('create') }}><Icon name="plus" size={16} />{t("purchaseforms.addSupplier")}</Button>}
       </header>
       {!dialog && feedback}
       <SupplierList list={list} onSelect={select} canEdit={canEdit} locked={locked} />
@@ -228,9 +228,9 @@ function PurchaseWorkspace({ account, storeId, orders = false }) {
       fallbackSelector={orders ? '.entry-filters summary' : '.supplier-create, .supplier-info'}>
       <div className="grid min-w-0 gap-3">
         {feedback}
-        {detail.pending && <StatusMessage kind="loading">상세를 불러오는 중입니다.</StatusMessage>}
+        {detail.pending && <StatusMessage kind="loading">{t("purchasepages.loadingDetails")}</StatusMessage>}
         {detail.error && <><FormError error={detail.error} />
-          <Button secondary onClick={() => setDetailRevision(current => current + 1)}>상세 다시 조회</Button></>}
+          <Button secondary onClick={() => setDetailRevision(current => current + 1)}>{t("salehistory.reloadDetails")}</Button></>}
         {editor && (editor === 'create' || value) && (orders ? orderFields(value)
           : <SupplierForm {...controls} supplier={value} />)}
         {!editor && value && <PurchaseDetail value={value} orders={orders} label={label} canEdit={canEdit}

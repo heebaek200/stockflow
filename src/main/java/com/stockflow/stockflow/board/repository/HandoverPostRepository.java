@@ -36,6 +36,7 @@ public interface HandoverPostRepository extends JpaRepository<HandoverPost, Long
 
     /** 본문과 엔티티를 읽지 않고 화면 요약·공개 작성자 정보만 조회한다. */
     interface SummaryRow {
+        long getTranslationSourceVersion();
         long getId();
         Long getAuthorOwnerId();
         Long getAuthorStaffId();
@@ -49,7 +50,7 @@ public interface HandoverPostRepository extends JpaRepository<HandoverPost, Long
         SELECT p.id, p.author_owner_id AS authorOwnerId, p.author_staff_id AS authorStaffId,
                CASE WHEN p.author_owner_id IS NOT NULL THEN o.display_name
                     WHEN s.deleted_at IS NOT NULL THEN '삭제된 점원' ELSE s.display_name END AS authorName,
-               CAST(p.created_at AS CHAR) AS createdAtText, p.category, p.title
+               CAST(p.created_at AS CHAR) AS createdAtText, p.category, p.title, p.translation_source_version AS translationSourceVersion
         """;
     @Query(value = SUMMARY + FILTER + " ORDER BY p.created_at DESC, p.id DESC LIMIT :size OFFSET :offset", nativeQuery = true)
     List<SummaryRow> findPage(@Param("storeId") long storeId, @Param("title") String title,

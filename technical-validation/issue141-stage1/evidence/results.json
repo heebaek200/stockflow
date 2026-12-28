@@ -1,0 +1,102 @@
+{
+  "stage": 1,
+  "cases": [
+    {
+      "name": "격리 컨테이너에는 루프백 인터페이스만 존재",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "실제 키 환경변수·업무 설정·업무 소스를 주입하지 않음",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "비루프백 네트워크 접근 차단",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "승인된 게시글·댓글·품목 8개만 필드 단위 전송",
+      "passed": true,
+      "mockHttpCalls": 8
+    },
+    {
+      "name": "요청의 원문·승인·합성 출처 주장으로 우회 불가",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "미승인 합성·사용자 출처 대역·알 수 없는 ID 전송 차단",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "거래처명·연락처·메모 전체 제외",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "추천 설명·사용자명·점포명 전송 제외",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "허용 자료에서도 미허용·중복·혼합 필드 전체 거절",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "승인 뒤 원문 파일 변경 시 승인 지문 불일치 차단",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "승인 출처와 범위가 틀린 목록은 거절",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "잘못 승인된 합성 자료의 연락처·인증 표식도 추가 차단",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "민감 헤더를 모의 공급자에게 전달하지 않음",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "실제 공급자·임의 URL·자격 증명 URL 설정 차단",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "잘못된 JSON·민감 쿼리·초과 본문을 로그 없이 거절",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "공급자 오류 원문·가짜 키를 로그와 오류 응답에 반사하지 않음",
+      "passed": true,
+      "mockHttpCalls": 1
+    },
+    {
+      "name": "로그 검사기의 양성 대조군은 모든 비노출 표식을 검출",
+      "passed": true,
+      "mockHttpCalls": 0
+    },
+    {
+      "name": "감사 로그는 허용 메타데이터뿐이며 원문·번역문·기밀 표식 없음",
+      "passed": true,
+      "mockHttpCalls": 0
+    }
+  ],
+  "passed": 18,
+  "failed": 0,
+  "approvedRecords": 8,
+  "mockHttpCalls": 9,
+  "realProviderCalls": 0,
+  "paidApiCalls": 0,
+  "auditLeakCount": 0
+}

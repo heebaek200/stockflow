@@ -23,6 +23,15 @@ class RecommendationAiExplanationRenderer {
 
     private final RecommendationAiValidator validator;
 
+    List<RecommendationExplanationPart> parts(RecommendationAiRequest request,RecommendationAiResponse response) {
+        if(!validator.isValid(request,response)) return null;
+        var parts=new ArrayList<RecommendationExplanationPart>();
+        parts.add(RecommendationExplanationPart.RESULT);
+        for(var part:response.parts()) if(part!=RecommendationExplanationPart.RESULT) parts.add(part);
+        if(request.recommendedQuantity()>0 && !parts.contains(RecommendationExplanationPart.ORDER_RULE)) parts.add(RecommendationExplanationPart.ORDER_RULE);
+        return List.copyOf(parts);
+    }
+
     /**
      * AI 응답을 검증하고 사용자에게 표시할 설명을 완성한다.
      * 검증에 실패하면 기존 기본 설명을 사용할 수 있도록 null을 반환한다.

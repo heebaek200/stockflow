@@ -1,7 +1,10 @@
+import { currentLanguage } from "../../i18n/index.js"
+import { catalog, fixed } from '../../i18n/catalog.js'
+import { t } from '../../i18n/index.js'
 import { routes } from '../../app/routes.js'
 import { DEFAULT_PAGE_SIZE, pageInfo, pageNumber } from '../../utils/pagination.js'
 
-export const categories = { QUESTION: '질문', INFO: '정보 공유', FREE: '자유' }
+export const categories = catalog({ QUESTION: fixed("board.question"), INFO: fixed("board.informationSharing"), FREE: fixed("board.generalDiscussion") })
 
 /** 검색 조건과 페이지를 보존하고 목록 복귀 경로를 생성한다. */
 export function listContext(search, base = routes.ownerPosts) {
@@ -34,12 +37,12 @@ export function stripText(value) {
 export function validateBoardInput(body, comment = false, allowedCategories = categories) {
   const fields = {}
   const limits = comment ? { content: 500 } : { title: 100, content: 5000 }
-  if (!comment && !Object.hasOwn(allowedCategories, stripText(body.category ?? ''))) fields.category = '말머리를 선택해 주세요.'
+  if (!comment && !Object.hasOwn(allowedCategories, stripText(body.category ?? ''))) fields.category = t("board.selectACategory")
   for (const [key, max] of Object.entries(limits)) {
     const text = stripText(body[key] ?? '')
-    if (!text) fields[key] = '공백이 아닌 내용을 입력해 주세요.'
-    else if ([...text].length > max) fields[key] = max.toLocaleString('ko-KR') + '자 이하로 입력해 주세요.'
-    else if (key === 'title' && /[\n\r\u0085\u2028\u2029]/u.test(text)) fields[key] = '제목은 한 줄로 입력해 주세요.'
+    if (!text) fields[key] = t("board.enterNonblankContent")
+    else if ([...text].length > max) fields[key] = max.toLocaleString(currentLanguage()) + t("board.charactersOrFewer")
+    else if (key === 'title' && /[\n\r\u0085\u2028\u2029]/u.test(text)) fields[key] = t("board.enterTheTitleOnOneLine")
   }
   return fields
 }

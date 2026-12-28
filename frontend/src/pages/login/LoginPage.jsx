@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js'
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { useState } from 'react'
 import { clearLoginError, signIn } from '../../auth/session.js'
@@ -30,13 +31,13 @@ export function LoginPage({ loginDraft, loginError }) {
 
   return (
     <section className="management-page auth-entry">
-      <h1 className="page-title">로그인</h1>
-      <EntryCard heading={role === 'owner' ? '점주 로그인' : '점원 로그인'} icon="lock">
+      <h1 className="page-title">{t("layoutnavigation.signIn")}</h1>
+      <EntryCard heading={role === 'owner' ? t("loginpage.ownerSignIn") : t("loginpage.staffSignIn")} icon="lock">
         <AccountTypeTabs role={role} pending={pending} onChange={changeRole} />
         <LoginForm key={role} role={role} pending={pending} error={error || loginError} onLogin={login}
           credentials={loginDraft?.current?.role === role ? loginDraft.current.credentials : undefined} />
         {role === 'owner' && <>
-          <a href={routes.signup} className="action action-secondary">직접 가입</a>
+          <a href={routes.signup} className="action action-secondary">{t("loginpage.directSignup")}</a>
           <SocialButtons disabled={pending} />
         </>}
       </EntryCard>
