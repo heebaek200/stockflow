@@ -13,7 +13,7 @@ import { actions, Author, boardReadState, ContentField, Disclosure, fieldStyle, 
 import { Comments } from './Comments.jsx'
 import { usePageRead } from '../../hooks/usePagedList.js'
 
-const ownerContext = { api: ownerBoard, categories, base: '/owner-posts', title: '점주 게시판', requireOwner: true }
+const ownerContext = { api: ownerBoard, categories, defaultCategory: 'FREE', base: '/owner-posts', title: '점주 게시판', requireOwner: true }
 
 /** 게시판 문맥의 API·말머리·공개 범위를 사용하고 경로에 맞는 글·댓글 화면을 표시한다. */
 export function OwnerBoardPage({ account, boardRoute, board = ownerContext }) {
@@ -168,7 +168,7 @@ function PostForm({ name, list, post, board }) {
     <Disclosure name={name} {...board.disclosure} />
     <fieldset className="board-inputs" disabled={change.pending}>
       <label className="grid gap-1 text-sm font-semibold">말머리
-        <select className={fieldStyle} name="category" required defaultValue={post?.category ?? ''} aria-invalid={!!fields?.category}>
+        <select className={fieldStyle} name="category" required defaultValue={post?.category ?? board.defaultCategory ?? ''} aria-invalid={!!fields?.category}>
           <option value="">말머리 선택</option>
           {Object.entries(board.categories).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>

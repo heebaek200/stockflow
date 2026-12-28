@@ -124,7 +124,7 @@ export function HandoverRouteFrame({ account, storeId, path, boardRoute, notice 
   }, [scope, retry])
 
   const board = useMemo(() => ready ? {
-    api, categories, base: routes.storeHandover(storeId), title: '인수인계 게시판', storeName: visible.store.name,
+    api, categories, defaultCategory: 'GENERAL', base: routes.storeHandover(storeId), title: '인수인계 게시판', storeName: visible.store.name,
     deletePermission: 'canDelete',
     disclosure: { role: visible.account.role, scope: `${visible.store.name} 점포 구성원` },
   } : null, [api, ready, visible.account, visible.store, storeId])
