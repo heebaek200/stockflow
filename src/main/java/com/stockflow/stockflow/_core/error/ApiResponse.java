@@ -21,6 +21,11 @@ public record ApiResponse<T>(int status,
 
     /** 공개 오류 코드와 오류 항목을 사용해 실패 응답을 생성한다. */
     public static ApiResponse<Void> failure(ErrorCode code, List<FieldError> errors) {
-        return new ApiResponse<>(code.status(), code.name(), code.message(), null, errors, MDC.get("traceId"));
+        return failure(code, code.message(), errors);
+    }
+
+    /** 예외 내부 메시지 대신 서비스가 지정한 공개 안내만 노출한다. */
+    static ApiResponse<Void> failure(ErrorCode code, String publicMessage, List<FieldError> errors) {
+        return new ApiResponse<>(code.status(), code.name(), publicMessage, null, errors, MDC.get("traceId"));
     }
 }
