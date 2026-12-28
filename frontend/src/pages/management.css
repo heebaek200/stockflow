@@ -50,7 +50,19 @@
     --scene-height: clamp(17rem, 45svh, 23rem);
     @apply grid gap-2;
   }
-  :root[data-theme="dark"] .management-page .scene-canvas { filter: brightness(.78); }
+  .store-city-picker { @apply grid min-w-0 gap-2; }
+  .store-focus-panel {
+    @apply grid max-w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 justify-self-end rounded-panel border border-line bg-surface p-2.5 shadow-sm;
+  }
+  .store-focus-copy { @apply grid min-w-0 gap-1; }
+  .store-focus-panel h2 { @apply line-clamp-2 text-sm font-semibold; }
+  .store-focus-area { @apply truncate text-xs text-muted; }
+  .store-focus-panel .action { @apply min-h-10 px-3; }
+  @container (max-width: 32rem) {
+    .store-selection-scene .scene-block-controls .action { @apply px-2 text-xs; }
+    .store-selection-scene .scene-overview { @apply px-2 text-xs; }
+  }
+  :root[data-theme="dark"] .management-page .scene-frame:not(.scene-city) .scene-canvas { filter: brightness(.78); }
   .store-choices { @apply gap-2; }
   .store-choice { @apply flex min-w-0 flex-wrap items-center gap-1 rounded-panel border border-line pr-3; }
   /* 더보기 버튼은 아이콘 주변에 자체 여백이 있다. */

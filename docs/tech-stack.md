@@ -16,12 +16,12 @@
 01　<a href="#overview">전체 구조와 기술 선택</a><br>
 02　<a href="#frontend">React·Vite와 브라우저</a><br>
 03　<a href="#security">인증과 점포별 권한</a><br>
-04　<a href="#redis"><strong>Redis와 로그인 상태 공유</strong></a>
+04　<a href="#redis"><strong>Redis와 계정·세션 검증</strong></a>
 </td>
 <td width="50%" valign="top">
 <strong>📦 데이터와 동시성</strong><br>
 <sub>두 사람이 마지막 한 개를 팔면?</sub><br><br>
-05　<a href="#receipt">실입고 요청과 Spring MVC</a><br>
+05　<a href="#receipt">실입고 요청·수량 경고와 Spring MVC</a><br>
 06　<a href="#consistency"><strong>트랜잭션·잠금·멱등성</strong></a><br>
 07　<a href="#mysql">MySQL·JPA·인덱스</a><br>
 08　<a href="#notification">알림·스케줄러·메일</a>
@@ -32,7 +32,7 @@
 <strong>🧮 외부 서비스와 실행 환경</strong><br>
 <sub>외부 응답이 늦을 때 무엇을 확정할까?</sub><br><br>
 09　<a href="#payment">PortOne 결제·환불과 복구</a><br>
-10　<a href="#forecast">발주 추천과 수요 예측</a><br>
+10　<a href="#forecast">수요 예측에서 발주 초안까지</a><br>
 11　<a href="#ai">Spring AI와 Gemini</a><br>
 12　<a href="#docker"><strong>Docker와 Compose</strong></a>
 </td>
@@ -198,6 +198,18 @@ const status = isEmpty(data) ? 'empty' : 'success'
 
 [페이지 조회 모듈](https://github.com/heebaek200/stockflow/blob/main/frontend/src/async/createPageRequest.js)도 이 규칙을 재사용합니다. 한 페이지에 20개씩 표시할 때 거래처가 21개라면 마지막 한 곳은 화면 2페이지, API `page=1`에 있습니다. 이 항목을 삭제한 뒤 다시 조회해 목록이 비고 전체 건수가 20으로 돌아오면 `page=0`을 한 번 더 읽습니다. 그 사이에도 삭제가 이어져 범위를 벗어나면 사용자가 다시 조회하도록 안내합니다. [페이지 계산](https://github.com/heebaek200/stockflow/blob/main/frontend/src/utils/pagination.js)은 전체 건수를 `BigInt`로 다루고, 이동할 수 있는 마지막 위치에는 [서버의 공통 상한](api-design.md#공통-페이지-조회)을 적용합니다.
 
+### 🏪 점포 등록 요청의 결과를 세 가지로 나누는 이유
+
+점주가 등록을 눌렀는데 응답이 늦습니다. 여기서 화면의 대기를 취소해도 서버는 이미 점포를 저장했을 수 있습니다. [점포 등록 화면의 회귀 시험](troubleshooting/README.md#case-store-create-uncertain)에서는 HTTP 상태와 본문을 함께 바꿔 봤습니다.
+
+| 응답 예시 | 화면에서 할 일 |
+|---|---|
+| 정상 등록과 유효한 점포 ID | 해당 점포의 첫 설정으로 이동합니다. |
+| 계약에 맞는 입력 오류 | 기존 값을 남겨 잘못된 항목을 고칠 수 있게 합니다. |
+| HTML이 돌아온 408 또는 점포 ID가 없는 201 | 등록 여부를 확정할 수 없습니다. 자동 재제출을 멈추고 목록에서 확인하도록 안내합니다. |
+
+반대로 점포를 **삭제**할 때는 화면의 정보가 오래됐을 수 있습니다. 목록에서 `deletable=true`를 받았더라도 그 뒤에 점원이 배정됐다면 삭제할 수 없습니다. 서버는 [점포를 잠그고 이력을 다시 확인](troubleshooting/README.md#case-store-deletion)합니다. 이미 회수한 배정이나 논리 삭제된 품목도 이력에 포함합니다.
+
 ### 🏪 Tailwind CSS와 Three.js가 맡는 표현
 
 [공통 스타일](https://github.com/heebaek200/stockflow/blob/main/frontend/src/style.css)은 Tailwind의 유틸리티와 테마 색상을 불러오고, 입력 폼과 대시보드처럼 구조가 다른 화면의 CSS를 함께 구성합니다. 예를 들어 버튼처럼 DOM 요소로 표현하는 작업과 캔버스에 직접 그리는 차트도 같은 의미의 색상을 참조할 수 있습니다.
@@ -257,7 +269,7 @@ OAuth 2.0의 인가 코드 흐름에서 브라우저는 외부 서비스로 이�
 
 로그인 전에는 가입과 로그인을 시작할 수 있어야 합니다. 갱신과 로그아웃도 기존 액세스 토큰이 만료된 상태에서 호출할 수 있습니다. 이 경로들은 액세스 필터를 통과한 뒤 [인증 컨트롤러](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/account/controller/AuthApiController.java)에서 각 요청에 요구되는 자격 정보와 출처를 확인합니다.
 
-보호 API에는 `Authorization` 헤더로 액세스 JWT를 보냅니다. JWT는 발급자와 계정, 역할, 로그인 세션 ID, 발급·만료 시각을 담은 서명된 토큰입니다. [AccessTokens.parse](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/account/security/AccessTokens.java)가 서명·발급자·시각·용도를 확인한 뒤 필터가 Redis 세션을 확인합니다. 필터가 현재 요청에 인증된 사용자를 등록해야 업무 코드에서 계정 ID와 역할을 읽을 수 있습니다.
+보호 API에는 `Authorization` 헤더로 액세스 JWT를 보냅니다. JWT는 발급자와 계정, 역할, 로그인 세션 ID, 발급·만료 시각을 담은 서명된 토큰입니다. [AccessTokens.parse](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/account/security/AccessTokens.java)가 서명·발급자·시각·용도를 확인한 뒤 필터가 DB의 현재 계정과 Redis 세션을 대조합니다. 필터가 현재 요청에 인증된 사용자를 등록해야 업무 코드에서 계정 ID와 역할을 읽을 수 있습니다.
 
 ### 🍪 브라우저가 자동으로 보내는 쿠키와 출처 검사
 
@@ -285,6 +297,8 @@ OAuth 2.0의 인가 코드 흐름에서 브라우저는 외부 서비스로 이�
 
 **403을 받으면 토큰을 다시 받으면 될까요?** 이미 계정이 확인된 점원에게 정정 권한이 없다면 토큰을 갱신해도 거절됩니다. 화면은 해당 작업의 권한이나 이용 조건을 확인하도록 안내해야 합니다.
 
+예를 들어 품목 편집 중 이용권이 끝나면 서버가 저장을 거절합니다. 점주는 만료를 확인한 뒤 결제 화면으로 갈 수 있고, 점원은 점주에게 확인을 요청합니다. [입력 중 만료 시험](troubleshooting/README.md#case-entitlement-during-edit)에서는 입력값을 남기고 재제출을 막는지, 일반 권한 거절에도 결제를 안내하는 실수가 없는지 확인했습니다.
+
 **브라우저가 시작 결과를 기억하다가 다른 서버로 이동하면 로그인 절차가 사라질까요?** 두 서버가 같은 Redis의 시작 기록을 확인합니다. 단, 기록이 만료됐거나 뒤에 시작한 다른 인증 흐름으로 교체됐다면 이전 콜백은 진행할 수 없습니다.
 
 [↑ 목차](#contents) · [다음 장 ― 04 Redis →](#redis)
@@ -307,17 +321,22 @@ sequenceDiagram
     participant A as 서버 A
     participant B as 서버 B
     participant R as 공유 Redis
+    participant D as MySQL
     C->>A: 로그인
     A->>R: 새 세션과 만료 시간 등록
     A-->>C: 액세스 JWT와 갱신 쿠키
     C->>B: 재고 조회와 JWT
-    B->>R: 세션 ID로 계정과 역할 확인
+    B->>D: 역할과 계정 ID로 현재 계정 확인
+    D-->>B: 계정 UUID와 인증 버전
+    B->>R: 세션의 계정과 인증 버전 대조
     R-->>B: 유효
     B-->>C: 점포 권한 확인 후 재고 응답
     C->>A: 로그아웃
     A->>R: 현재 세션 삭제
     A-->>C: 204와 쿠키 만료
     C->>B: 이전 JWT를 사용한 지연 요청
+    B->>D: 현재 계정 확인
+    D-->>B: 계정 UUID와 인증 버전
     B->>R: 같은 세션 조회
     R-->>B: 기록 없음
     B-->>C: 401
@@ -348,9 +367,17 @@ Redis의 해시(Hash)는 하나의 키 아래 여러 필드를 보관하는 자�
 | `version` | 이 세션의 갱신 토큰을 몇 번 교체했나요? 처음은 0입니다. |
 | `activity` | 마지막으로 활동으로 인정한 요청이 언제였나요? |
 | `accountUuid` | 로그인한 계정의 UUID가 현재 DB 계정과 같나요? |
-| `authVersion` | 점원 로그인 당시의 인증 버전이 [DB의 현재 점원 인증 버전](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/account/security/AccountAuthentication.java)과 같나요? |
+| `authVersion` | 로그인 당시의 인증 버전이 [현재 점주 또는 점원의 인증 버전](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/account/security/AccountAuthentication.java)과 같나요? |
 
-갱신 횟수와 점원 인증 버전은 목적이 다릅니다. 갱신 횟수는 같은 로그인에서 토큰이 바뀔 때 증가합니다. 점원 인증 버전은 이전 인증 정보로 만들어진 로그인을 계속 허용할지 확인할 때 씁니다. 점포별 실제 작업 권한은 [인가 검사](#security)에서 다시 읽습니다.
+### 🪪 계정 번호가 같은데 왜 로그인을 거절할까요?
+
+| 달라진 상황 | 비교할 값 | 이전 로그인에 미치는 영향 |
+|---|---|---|
+| 시연 DB를 다시 채워 계정 번호 7이 다른 사람에게 배정됨 | `accountUuid` | 새 계정의 UUID가 다르므로 Redis에 남은 이전 세션을 거절합니다. |
+| 같은 점주가 비밀번호를 변경함 | `authVersion` | 계정의 인증 버전이 올라가 이전 로그인으로는 인증할 수 없습니다. |
+| 한 탭에서 갱신 쿠키를 교체함 | `version` | 그 세션의 갱신 횟수만 늘어납니다. 같은 계정의 다른 로그인까지 무효화하지 않습니다. |
+
+[계정 번호 재사용 시험](troubleshooting/README.md#case-account-identity)에서는 예전 JWT로 업무 API에 접근하는 경로와 쿠키로 새 토큰을 받는 경로를 따로 검사했습니다. 인증을 통과한 뒤에도 [점포별 작업 권한](#security)은 다시 확인합니다.
 
 ### 🔄 두 탭에서 동시에 만료를 알아채면
 
@@ -361,21 +388,27 @@ Redis의 해시(Hash)는 하나의 키 아래 여러 필드를 보관하는 자�
 1. 먼저 `navigator.locks.request`로 같은 출처에서 쿠키를 바꾸는 작업을 한 번에 하나씩 진행합니다.
 2. 기다리던 탭은 잠금을 얻은 뒤 다른 탭이 갱신을 마쳤는지 다시 확인합니다. `BroadcastChannel`로 현재 토큰을 전달받으면 재사용합니다. `localStorage`에는 로그인 세대, 버전, 진행 상태를 둡니다. 액세스 토큰 자체는 메모리에 둡니다.
 3. 같은 로그인에서 갱신하면 `version`이 늘고 다른 계정으로 로그인하면 `generation`이 바뀝니다. 로그인 세대가 바뀌면 이전 계정으로 시작한 요청을 새 계정의 권한으로 다시 보내지 않습니다.
-4. 업무 요청은 `401 UNAUTHENTICATED`인 경우에 갱신을 거쳐 한 번만 재시도합니다. [화면 범위](https://github.com/heebaek200/stockflow/blob/main/frontend/src/auth/requestScope.js)가 바뀌거나 요청이 취소됐으면 재시도를 멈춥니다. 403이나 서버 장애도 이 갱신 조건에 해당하지 않습니다.
+4. 공통 요청 함수는 `401 UNAUTHENTICATED`인 경우에 갱신을 거쳐 한 번만 재시도합니다. [화면 범위](https://github.com/heebaek200/stockflow/blob/main/frontend/src/auth/requestScope.js)가 바뀌거나 요청이 취소됐으면 재시도를 멈춥니다. 403이나 서버 장애도 이 갱신 조건에 해당하지 않습니다.
 
-**Redis에서는 한 갱신 값이 한 번만 쓰이게 합니다.** 두 서버가 모두 교체 전 값을 읽었더라도 실제 변경 순간에 한 번 더 대조해야 합니다. [LoginSessions의 ROTATE](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/account/security/LoginSessions.java)는 비교와 변경을 Redis가 실행하는 Lua 스크립트 한 번으로 묶습니다. 중간에 다른 명령이 끼어들 수 없는 성질을 여기서 **원자성**이라고 합니다.
+[점주 비밀번호 변경](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/auth/session.js)은 예외입니다. 401을 받으면 쿠키 잠금을 먼저 풀고 인증을 복구합니다. 응답이 사라졌을 때도 ‘다시 확인’은 인증 상태만 확인합니다. 이미 비밀번호가 바뀌었다면 예전 비밀번호로 변경 요청을 반복해도 같은 결과를 얻을 수 없기 때문입니다. [두 로그인으로 확인한 결과](troubleshooting/README.md#case-owner-password-recovery)
+
+**Redis에서는 한 갱신 값이 한 번만 쓰이게 합니다.** 두 서버가 모두 교체 전 값을 읽었더라도 실제 변경 순간에 한 번 더 대조해야 합니다. [LoginSessions의 ROTATE](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/account/security/LoginSessions.java)는 비교와 변경을 Redis가 실행하는 Lua 스크립트 한 번으로 묶습니다. 중간에 다른 명령이 끼어들 수 없는 성질을 여기서 **원자성**이라고 합니다.
 
 ```lua
 if redis.call('HGET', KEYS[1], 'hash') ~= ARGV[1] then return nil end
 if redis.call('HGET', KEYS[1], 'id') ~= ARGV[3]
     or redis.call('HGET', KEYS[1], 'role') ~= ARGV[4] then return nil end
 if redis.call('HGET', KEYS[1], 'accountUuid') ~= ARGV[6] then return nil end
-if ARGV[4] == 'STAFF' and redis.call('HGET', KEYS[1], 'authVersion') ~= ARGV[5] then return nil end
+local version = redis.call('HGET', KEYS[1], 'authVersion')
+if ARGV[4] == 'OWNER' and (not version or version == '') then version = '0' end
+if version ~= ARGV[5] then return nil end
 redis.call('HSET', KEYS[1], 'hash', ARGV[2])
 redis.call('HINCRBY', KEYS[1], 'version', 1)
 ```
 
 `KEYS[1]`은 해당 로그인 키입니다. `ARGV[1]`은 제출한 값의 해시, `ARGV[2]`는 다음 값의 해시입니다. A의 교체가 끝나고 B가 이전 값을 제출하면 첫 줄의 비교가 실패합니다. B는 401을 받고 A가 갱신한 세션은 유지됩니다. 이 스크립트에는 미활동 시간을 다시 설정하는 `EXPIRE`가 없습니다.
+
+여기서 Lua의 지역 변수 `version`은 `authVersion`을 읽습니다. 기존 점주 세션에 인증 버전만 없으면 초기값 0으로 비교합니다. 반면 계정 UUID가 없으면 누구의 세션인지 구분할 수 없어 갱신을 거절합니다. 마지막 줄에서 증가시킨 Redis 필드 `version`은 갱신 횟수입니다.
 
 ### 🧪 정상·경합·장애를 나눠서 검증하기
 
@@ -427,7 +460,8 @@ Idempotency-Key: 30d13375-2003-4721-8760-78951ae3524d
 | 화면 | [ReceiptsPage](https://github.com/heebaek200/stockflow/blob/main/frontend/src/pages/receipts/ReceiptsPage.jsx) | 새 저장에 `crypto.randomUUID()`로 키를 만들고 본문과 묶어 현재 탭에 보관합니다. |
 | API 모듈 | [createReceipt](https://github.com/heebaek200/stockflow/blob/main/frontend/src/api/receiptApi.js) | 화면의 숫자 입력을 JSON 정수로 변환하고 요청 키를 헤더에 넣습니다. |
 | 인증과 라우팅 | [Spring Security 설정](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/_core/config/SecurityConfiguration.java) · [StockReceiptApiController](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/inventory/controller/StockReceiptApiController.java) | 인증한 계정, URL의 점포 번호, 헤더, 본문을 컨트롤러 메서드의 인자로 전달합니다. |
-| 업무 처리 | [StockReceiptService.create](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/inventory/service/StockReceiptService.java) | 점포 쓰기 권한을 확인하고 기존 요청인지 판별합니다. 처음 처리한다면 입고와 품목별 상세를 만듭니다. |
+| 업무 처리 | [StockReceiptService.create](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/inventory/service/StockReceiptService.java) | 점포 쓰기 권한을 확인합니다. 새 요청이면 입고와 품목별 상세를 만듭니다. |
+| 중복 확인 | [StockAttemptService.execute](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/inventory/service/StockAttemptService.java) | 키와 본문이 같은 요청의 성공 기록이 있으면 최초 응답을 돌려줍니다. |
 | 재고 처리 | [StockChangeService](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/inventory/service/StockChangeService.java) | 최신 수량에 입고량을 더합니다. 수량·버전과 변동 사유를 함께 기록하고 알림 조건을 판단합니다. |
 | 응답 | [StockReceiptResponse.Created](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/inventory/dto/StockReceiptResponse.java) · [공통 요청 함수](https://github.com/heebaek200/stockflow/blob/main/frontend/src/api/http.js) | 저장된 입고 번호와 반영 직후 품목별 재고를 반환합니다. 클라이언트는 공통 응답의 `data`를 꺼내 사용합니다. |
 
@@ -438,7 +472,7 @@ Spring MVC는 요청 경로, HTTP 메서드, 데이터 형식에 맞는 메서�
 [실입고 컨트롤러](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/inventory/controller/StockReceiptApiController.java)의 저장 메서드에서 요청과 응답이 바뀌는 지점입니다.
 
 ```java
-StockReceiptResponse.Created created = receipts.create(principal, storeId, parseRequestKey(requestKey),
+StockReceiptResponse.Created created = receipts.create(principal, storeId, StockRequestKey.parse(requestKey),
         request.validated());
 ```
 
@@ -459,6 +493,22 @@ return ResponseEntity.status(201).body(ApiResponse.success(201, created));
 | `receivedAt`에 시간대 없음 | 어느 시각인지 단일 시점으로 바꿀 수 없습니다. | `receivedAt`의 `INVALID_FORMAT` |
 
 [JsonInput](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/_core/validation/JsonInput.java)은 정수 여부와 64비트 범위를 따로 확인합니다. 화면에서도 같은 문제가 있습니다. 예를 들어 JavaScript에서 `9007199254740993`을 일반 `Number`로 바꾸면 끝자리가 바뀔 수 있습니다. [재고 JSON 변환기](https://github.com/heebaek200/stockflow/blob/main/frontend/src/api/inventoryJson.js)는 안전 범위를 넘는 정수의 원래 숫자 토큰을 보존합니다. 큰 값을 정확히 전송할 수 없는 브라우저에서는 전송을 중단합니다. 품목 ID나 버전을 잘못 반올림하면 다른 대상을 읽거나 충돌 판단을 틀릴 수 있기 때문입니다.
+
+### ⚠️ 수량을 확인하는 요청도 POST인데 재고가 바뀔까요?
+
+`POST /api/stores/{storeId}/receipts/quantity-check`와 `POST /api/stores/{storeId}/sales/quantity-check`는 입력과 이력을 비교해 경고를 보여 줍니다. 수량을 담은 본문을 보내지만 이 단계에서는 재고를 변경하거나 예약하지 않습니다.
+
+예를 들어 최근 판매량을 작은 순서로 놓으면 **1, 2, 2, 3, 4, 5개**입니다. 가운데 두 값의 평균인 2.5개가 중앙값입니다. 판정 전에 3개로 반올림하면 13개 판매를 놓치게 됩니다.
+
+| 업무 | 계산 방법 | 경고가 시작되는 입력 |
+|---|---|---|
+| 개수 단위 판매 | 10개 이상이면서 중앙값의 5배 이상 | 2.5 × 5 = 12.5이므로 13개 |
+| 실입고 | 입고 이력의 중앙값이 똑같이 2.5라면 3배 이상 | 2.5 × 3 = 7.5이므로 8단위 |
+| 폐기·분실 | 현재고의 절반 이상 | 현재고 20개라면 10개. 20개는 전량 소진으로 구분 |
+
+[이력 조회](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/inventory/repository/StockMovementRepository.java)는 취소를 제외하고 정정한 수량을 반영해 품목별로 최근 10건까지 고릅니다. [중앙값 비교](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/inventory/service/QuantityWarning.java)는 유효한 이력이 5건 이상일 때 적용합니다. 판매를 입력하는 점원에게는 [경고 여부만 전달](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/inventory/service/QuantityCheckService.java)합니다.
+
+**경고와 저장 거절은 어떻게 다를까요?** 수량이 평소보다 많아도 확인 후 저장할 수 있습니다. 하지만 확인창을 열어 둔 동안 다른 점원이 먼저 판매할 수 있습니다. [두 사람이 각각 70개를 판매한 시험](troubleshooting/README.md#case-quantity-warning)에서 뒤에 저장한 요청은 최신 재고 30개를 기준으로 거절됐습니다.
 
 ### 📬 성공 응답과 문의 ID 읽기
 
@@ -539,16 +589,16 @@ sequenceDiagram
 5. 처음 처리하는 키라면 입고, 재고, 최초 결과를 같은 트랜잭션 안에서 확정합니다. 먼저 처리하던 쪽이 롤백하면 미완료 입고와 선점 행도 함께 취소됩니다.
 
 ```java
-StoredAttempt prior = attempts.lock(attemptKey, hash);
+StoredAttempt prior = repository.lock(key, hash);
 if (!MessageDigest.isEqual(hash, prior.requestHash())) {
     throw new BusinessException(ErrorCode.CONFLICT);
 }
 if (prior.responseBody() != null) {
-    return json.readValue(prior.responseBody(), StockReceiptResponse.Created.class);
+    return json.readValue(prior.responseBody(), responseType);
 }
 ```
 
-위 [처리 분기](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/inventory/service/StockReceiptService.java)에서 말하는 **멱등성**은 같은 작업을 여러 차례 요청해도 업무 결과가 한 번만 반영되는 성질입니다. 같은 상품을 같은 시각에 한 번 더 받았을 때는 새 키를 발급합니다.
+위 [처리 분기](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/inventory/service/StockAttemptService.java)에서 말하는 **멱등성**은 같은 작업을 여러 차례 요청해도 업무 결과가 한 번만 반영되는 성질입니다. 같은 상품을 같은 시각에 한 번 더 받았을 때는 새 키를 발급합니다.
 
 | 20개가 된 직후의 행동 | 저장 결과 | 재고 |
 |---|---|---:|
@@ -557,6 +607,19 @@ if (prior.responseBody() != null) {
 | 실제 두 번째 배송 12개를 새 키로 등록 | 별도 입고 한 건 추가 | 32 |
 
 **현재 경계** · API 자체는 요청 키를 생략한 호출도 받습니다. 이 경우 같은 키로 재확인하는 보호가 없습니다. 또한 성공 응답을 다시 돌려받은 뒤 매장의 최신 수량이 궁금하면 현재고를 다시 조회해야 합니다.
+
+### 🔑 같은 키로 판매와 출고를 요청하면 어떻게 될까요?
+
+실입고·판매·출고가 [공통 중복 처리](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/inventory/service/StockAttemptService.java)를 사용합니다. 각 업무가 **같은 시도**를 판단하는 범위는 저장소에서 정합니다.
+
+| 저장소 | 점포·역할·계정·요청 키가 모두 같은 경우 |
+|---|---|
+| `stock_receipt_request` | 실입고끼리 비교합니다. |
+| `stock_deduction_request` | [판매와 출고](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/inventory/service/StockDeductionService.java)를 `api_type`으로 구분합니다. 판매는 `SALES`, 소비 출고와 폐기·분실은 `ISSUES`입니다. |
+
+현재고 100개에서 같은 키로 10개 판매를 두 번 보내면 변동은 한 건이고 90개가 남습니다. 같은 키를 출고에 썼다면 판매와 별도로 처리합니다. 반면 같은 출고 키로 소비 출고를 폐기·분실로 바꾸면 요청 본문이 달라져 충돌합니다.
+
+`Propagation.MANDATORY`는 호출한 업무가 이미 트랜잭션을 시작했어야 한다는 뜻입니다. 최초 결과를 저장하지 못했다면 요청 선점, 재고 변경, 변동 이력을 함께 되돌립니다. 성공한 요청을 다시 보낼 때도 **현재 권한을 먼저 확인**하므로 권한을 회수한 계정에 과거 응답을 돌려주지 않습니다.
 
 ### ⚖️ 마지막 쿠키 한 개를 동시에 판매하면
 
@@ -647,9 +710,11 @@ erDiagram
 | 제약 | 조합 또는 참조 | 막는 문제 |
 |---|---|---|
 | 기본키 | `stock_receipt_request`의 점포, 역할, 계정, 요청 키 | 같은 사람이 같은 점포에서 같은 요청을 동시에 선점하는 문제 |
+| 복합 기본키 | [`stock_deduction_request`](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/resources/db/schema.sql#L215-L227)의 점포, 역할, 계정, API 종류, 요청 키 | 판매와 출고가 서로의 성공 응답을 돌려주는 문제 |
 | 유일 제약 | `stock_balance`의 점포와 품목 | 한 품목의 현재고가 두 행으로 갈라지는 문제 |
 | 유일 제약 | `stock_movement`의 현재고 ID와 변경 버전 | 같은 재고 버전에 변동 이력이 두 개 생기는 문제 |
 | 외래 키 | `stock_receipt_request.receipt_id` → `stock_receipt.id` | 성공한 요청 기록이 존재하지 않는 입고를 가리키는 문제 |
+| 유일 제약·외래 키 | `stock_deduction_request.movement_id` → `stock_movement.id` | 성공한 차감이 없는 변동을 가리키거나 두 요청이 하나의 변동을 공유하는 문제 |
 
 복합키는 여러 열을 묶어 한 대상을 구분합니다. 관계를 보장하는 제약이 있어도 누가 정정할 수 있는지, 어떤 시각을 영업일로 볼지는 업무 코드가 판단해야 합니다. 전체 관계와 열의 정확한 형식은 [데이터베이스 설계서](database-design.md#핵심-erd)에서 확인하세요.
 
@@ -712,6 +777,8 @@ SELECT id
 
 두 서버가 같은 순간 시작할 수도 있습니다. [스키마 잠금](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/_core/config/PortOneSchema.java)은 같은 DB 연결에서 이름이 있는 MySQL 잠금을 획득하고 작업 뒤 해제합니다. 이 잠금은 스키마 검사를 순서대로 진행하기 위한 것입니다. 판매 요청마다 품목 행을 잠그는 것과 보호 대상이 다릅니다.
 
+예를 들어 이미 재고가 있는 DB에 판매·출고 재시도를 도입하려면 [V013](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/resources/db/migration/V013__stock_deduction_request.sql)으로 요청 테이블을 만들고 [공통 제약 V007](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/resources/db/constraints/V007__stock_deduction_request_checks.sql)에서 `api_type`을 `SALES`와 `ISSUES`로 제한합니다. 두 파일의 번호는 각각 이관과 공통 제약의 순서입니다. [기존 DB 적용 절차](deployment/db-schema-operations.md)에서 대상에 맞는 파일을 구분합니다.
+
 **확인 질문 · 배포 실패로 이전 앱 이미지를 실행하면 테이블도 돌아오나요?** RDS의 데이터와 구조는 컨테이너 수명과 독립적입니다. 이전 버전과 새 버전이 모두 읽을 수 있게 먼저 확장하고, 전환을 검증한 뒤 불필요한 제약을 정리할 수 있는지 확인해야 합니다. [버전이 섞이는 배포 단계](#rollout)에서 이 조건이 중요해집니다.
 
 [↑ 목차](#contents) · [다음 장 ― 08 재고 알림 →](#notification)
@@ -724,7 +791,7 @@ SELECT id
 
 ### 🕘 즉시 알림과 다음 날 재알림
 
-[재고 상태](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/inventory/service/StockAlertState.java)는 현재고가 부족 기준 **미만**이거나 과잉 기준 **초과**일 때 바뀝니다. 두 기준과 정확히 같으면 정상입니다. 점포에서 헤더 알림과 메일을 모두 켜고, 재알림 시각을 오전 9시로 설정했다고 가정합시다.
+[재고 상태](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/inventory/enums/StockAlertState.java)는 현재고가 부족 기준 **미만**이거나 과잉 기준 **초과**일 때 바뀝니다. 두 기준과 정확히 같으면 정상입니다. 점포에서 헤더 알림과 메일을 모두 켜고, 재알림 시각을 오전 9시로 설정했다고 가정합시다.
 
 | 한국 시간 | 재고 변화 | 점주에게 보이는 결과 |
 |---|---|---|
@@ -780,6 +847,16 @@ flowchart TD
 | `SENT` | 메일 서버가 접수했습니다. | 실제 수신함 도착과 열람은 여기서 알 수 없습니다. |
 
 **🤔 두 서버에서 실행하면 무조건 한 통이 도착할까요?** 중복 시도는 제한하지만 발송 도중 끊긴 통신의 결과까지 알 수는 없습니다. [통합 테스트](https://github.com/heebaek200/stockflow/blob/main/src/test/java/com/stockflow/stockflow/notification/NotificationScheduleProcessorIntegrationTest.java)는 커밋 이벤트와 복구 작업의 경합, 재알림 직전 입고, SMTP 응답 유실을 다룹니다. [시연 환경 수동 테스트](qa/notification.md)에서는 같은 날 재진입을 확인했고, 날짜를 바꾼 두 서버의 동시 실행과 SMTP 장애는 미검증으로 기록했습니다.
+
+### 🔔 다른 점포로 이동하면 읽음 요청이 사라지는 이유
+
+A점에서 B점 알림을 누르면 화면 이동과 서버의 읽음 처리가 일어납니다. 점포부터 바꾸면 A점 화면이 정리되면서 읽음 요청이 취소될 수 있습니다. [헤더 알림](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/components/layout/HeaderNotifications.jsx)은 다음 순서로 처리합니다.
+
+1. 대상 점포에 접근할 수 있는지 확인합니다.
+2. 미열람일 때만 읽음 요청을 보냅니다. 실패했다면 미열람 수를 그대로 둡니다.
+3. 여전히 사용자가 선택한 이동이라면 점포와 화면을 바꿉니다.
+
+읽음 처리가 성공한 직후 패널을 닫았다면 이동은 멈춰도 배지에는 성공을 반영해야 합니다. 이미 패널을 다시 열어 최신 개수를 받은 경우에는 늦게 끝난 요청으로 그 숫자를 바꾸지 않습니다. [같은 점포와 다른 점포를 비교한 회귀 시험](troubleshooting/README.md#case-notification-read-switch)
 
 [↑ 목차](#contents) · [다음 장 ― 09 결제와 환불 →](#payment)
 
@@ -858,11 +935,15 @@ ownerOperations.clearPendingPayment(ownerId, paymentId);
 
 **🤔 앱을 닫으면 서버가 알아서 모든 거래를 복구할까요?** 현재 흐름은 기존 거래에 대한 재조회에 의존합니다. 재확인이 늦어지면 이용권 반영도 늦어질 수 있습니다. [결제 서비스 테스트](https://github.com/heebaek200/stockflow/blob/main/src/test/java/com/stockflow/stockflow/billing/service/PaymentServiceTest.java)는 시간 초과와 거절을, [동시성 통합 테스트](https://github.com/heebaek200/stockflow/blob/main/src/test/java/com/stockflow/stockflow/billing/service/PaymentTransactionsConcurrencyIntegrationTest.java)는 같은 점주의 중복 승인·환불 경합을 검증합니다. [시연 채널 기록](deployment/issue-114-demo-pg-testing.md)과 [화면 수동 테스트](qa/billing.md)에서 두 수단의 승인·취소와 실제 재현하지 못한 PG 승인 거절을 구분해 볼 수 있습니다.
 
+### 🧾 환불이 끝난 결제의 승인 기록은 지워야 할까요?
+
+[결제 목록과 상세](https://github.com/heebaek200/stockflow/pull/283)는 서로 다른 질문에 답합니다. 목록에서 ‘이 결제는 지금 어떤 상태인가?’를 묻는다면 **환불 완료**를 보여 줍니다. 상세에서 ‘어떤 거래가 있었나?’를 묻는다면 최초 승인과 환불 결과를 함께 보여 줍니다. 승인 기록을 덮어쓰지 않아야 두 시점과 금액을 대조할 수 있습니다.
+
 [↑ 목차](#contents) · [다음 장 ― 10 발주 추천 →](#forecast)
 
 <a id="forecast"></a>
 
-## 🧮 10. 발주 추천과 수요 예측
+## 🧮 10. 수요 예측에서 발주 초안까지
 
 **하루에 우유 5팩을 쓰는 카페가 내일 납품받을 물량을 정하고 있습니다.** 점주는 사흘 치만 확보하고 싶고, 거래처는 12팩 단위로 납품합니다. 다음 달 총수요, 입고일부터 사흘간의 소모량, 오늘 추가로 주문할 양은 각각 다른 질문입니다.
 
@@ -891,6 +972,8 @@ static boolean useStoreHistory(long receiptCount, long observedDays) {
 | 본점 에스프레소 원두 · 입고 18회, 관측 21일 | `STORE_HISTORY` · 5,600g | 이 점포의 소비 이력을 사용했습니다. |
 | 새 매장 에스프레소 원두 · 입고 0회, 관측 0일 | `AREA_REFERENCE` · 41,700g | 다른 매장의 조건을 참고한 추정치라는 경고가 필요합니다. |
 | 새 매장 말차 파우더 · 사용할 표본 없음 | `NONE` · 산출 불가 | 근거가 부족한 이유를 표시하고 새 추천 이력을 저장하지 않습니다. |
+
+**실입고 9회·관측 7일과 실입고 10회·관측 6일을 비교해 보세요.** 첫 매장은 입고 횟수, 두 번째 매장은 관측일이 부족합니다. 같은 상권 자료도 없다면 두 경우 모두 `NONE`입니다. [산출 불가 설명](https://github.com/heebaek200/stockflow/pull/293)은 `explanation`에 담긴 매장별 사유를 보여 줍니다. 참조 기간을 6일로 설정하면 그 안에 관측일 7일을 채울 수 없다는 점도 결과를 해석할 때 중요합니다.
 
 ### 📅 일평균을 모든 날에 똑같이 적용할까요?
 
@@ -924,6 +1007,19 @@ BigDecimal rounded = additionalNeed.numerator().max(minimumNumerator)
 - 24팩이 유통기한 안에 소비할 예상량보다 많으면 **폐기 위험**도 표시합니다. 비교 대상은 이번 권장 발주량입니다. 안전재고는 품목 설정에 따라 납품 소요 기간의 예상 소비량에 비율을 곱해 정할 수도 있습니다.
 
 **🤔 0팩과 산출 불가는 화면에서 어떻게 다를까요?** 0팩은 이미 충분하다는 계산 결과입니다. 최소 주문량이 있어도 0을 유지하고 [추천 스냅샷](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationSnapshotWriter.java)에 당시 입력과 근거를 남깁니다. 산출 불가에는 그 근거가 부족합니다. [산식 테스트](https://github.com/heebaek200/stockflow/blob/main/src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationOrderFormulaTest.java)와 [관측일 테스트](https://github.com/heebaek200/stockflow/blob/main/src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationDailyDemandTest.java)에서 최소 주문량, 분수 계산, 확인된 0과 누락의 차이를 확인할 수 있습니다.
+
+### 📝 추천량을 발주서로 옮기면 재고가 늘어날까요?
+
+[단일 품목 발주 연계](https://github.com/heebaek200/stockflow/pull/300)에서는 **추천 → 작성 중인 발주서 → 저장한 발주 → 실입고**가 각각 별도 단계입니다. 점주가 실제로 주문할 수량과 납품받은 수량은 달라질 수 있습니다.
+
+| 점주가 한 일 | 저장하거나 확인한 내용 | 현재고 |
+|---|---|---|
+| 원두 5,600g 추천을 새 발주서로 옮김 | 품목과 기준 단위 수량만 채웁니다. 거래처와 실제 발주일은 비워 둡니다. | 그대로 |
+| 작성 도중 취소 | 새 발주 0건. 기존 추천 이력은 유지합니다. | 그대로 |
+| 다시 작성해 5,000g으로 수정하고 거래처·발주일을 정해 저장 | 발주 1건을 기록합니다. 외부 거래처에 자동으로 주문하지 않습니다. | 그대로 |
+| 이후 실제 납품분을 실입고로 저장 | 도착한 수량과 입고 시각을 기록합니다. | 실제 입고량만큼 증가 |
+
+앞의 세 단계는 [Edge와 격리 DB에서 확인한 예](troubleshooting/README.md#case-recommendation-order-draft)입니다. 현재 추천량이 양수일 때만 [같은 탭의 `sessionStorage`](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/pages/purchase/recommendationTransfer.js)로 넘기고, 값을 꺼낼 때 지워 새로고침으로 같은 초안을 다시 만들지 않습니다. [이동할 때와 저장 직전의 검사](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/pages/purchase/recommendationValidation.js)는 계정·점포·품목·단위를 다시 확인합니다. 마지막 조회와 실제 저장 사이에 단위가 바뀌는 경우까지 이 화면 검사로 막을 수는 없습니다.
 
 [↑ 목차](#contents) · [다음 장 ― 11 AI 설명 →](#ai)
 
@@ -985,7 +1081,13 @@ RecommendationAiResponse response = chatClient.prompt()
 
 이렇게 반복되는 외부 장애가 다른 요청에 미치는 영향을 줄이는 방식을 **서킷 브레이커**라고 합니다. 서버 A와 B는 각자 호출 상태를 관리합니다. [두 서버에 공유되는 로그인 상태](#redis)와 구별하면 어느 범위까지 제한이 적용되는지 이해하기 쉽습니다.
 
-**🤔 AI를 끈 상태와 실제 시간 초과를 어떻게 구분할까요?** 두 경우 모두 `aiExplanation`이 `null`일 수 있습니다. [12월 17일 시연 검증](deployment/issue-115-demo-ai-explanation.md)에서는 B의 임시 컨테이너에서 실제 `TIMEOUT` 기록 1건과 HTTP 201 응답을 함께 확인했습니다. 권장량 18,300g, 단위, 출처, 경고, 기본 설명, 계산 근거가 정상 응답과 같았습니다. [호출 제어 테스트](https://github.com/heebaek200/stockflow/blob/main/src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationAiGuardTest.java)는 시간을 제어해 30초 경계에서 한 요청만 통과하는지 확인합니다.
+**🤔 AI를 끈 상태와 실제 시간 초과를 어떻게 구분할까요?** 두 경우 모두 `aiExplanation`이 `null`일 수 있습니다. [시연 서버의 시간 초과 시험](deployment/issue-115-demo-ai-explanation.md)에서는 B의 임시 컨테이너에서 실제 `TIMEOUT` 기록 1건과 HTTP 201 응답을 함께 확인했습니다. 권장량 18,300g, 단위, 출처, 경고, 기본 설명, 계산 근거가 정상 응답과 같았습니다. [호출 제어 테스트](https://github.com/heebaek200/stockflow/blob/main/src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationAiGuardTest.java)는 시간을 제어해 30초 경계에서 한 요청만 통과하는지 확인합니다.
+
+### 🌐 같은 모델을 쓰면 번역도 같은 방식으로 기다리면 될까요?
+
+발주 추천은 설명이 늦어도 서버가 계산한 수량을 보여 줄 수 있습니다. 게시판에서는 원문이 그 역할을 합니다. [다국어 사전 검증](https://github.com/heebaek200/stockflow/issues/141#issuecomment-8135039391)에서 합성 문장을 실제 Gemini에 23회 요청해 21회 성공했고 성공한 응답은 평균 2,497ms가 걸렸습니다.
+
+원문을 먼저 보여 주고, 번역은 별도로 받아 원문 ID에 맞춰 표시하는 방안을 검토했습니다. 이미 성공한 번역을 재사용하면 일부가 실패해도 목록 전체를 다시 보낼 필요가 없습니다. [번역 실험과 호출 한도 결정](troubleshooting/README.md#case-translation-validation)은 사전 검증 단계이며 배포된 발주 설명의 응답 시간이나 서비스 이용자의 측정값과 구분합니다.
 
 [↑ 목차](#contents) · [다음 장 ― 12 Docker →](#docker)
 
@@ -1122,7 +1224,7 @@ location / {
 ### 🧩 한 사용자에게 같은 서버를 계속 배정하지 않아도 되는 이유
 
 1. **A에서 로그인**하면 A가 액세스 토큰을 발급합니다. A와 B는 서명 검증에 필요한 설정을 공유합니다.
-2. **B에서 다음 요청을 처리**할 때 B는 토큰을 검증하고 공통 Redis의 세션을 확인합니다. 점원의 대시보드 조회 권한도 검사합니다.
+2. **B에서 다음 요청을 처리**할 때 B는 토큰을 검증하고 DB의 계정 정보와 공통 Redis의 세션을 대조합니다. 점원의 대시보드 조회 권한도 검사합니다.
 3. **점주가 권한을 회수**하고 나면 같은 토큰으로 요청해도 다음 대시보드 조회가 거절돼야 합니다. 로그인한 상태에서도 업무 권한은 달라질 수 있습니다.
 
 [두 서버에서 직접 확인한 결과](deployment/issue-85-aws-two-app-servers.md#19-점원-대시보드-조회-권한-회수-검증)는 다음과 같습니다.
@@ -1212,6 +1314,16 @@ def drain(self, host, recovery=False):
 
 백엔드에도 두 버전이 공존하는 구간이 있습니다. 예를 들어 B가 새 컬럼을 사용하고 A는 이전 컬럼을 계속 읽는다면 먼저 두 버전이 함께 쓸 수 있는 DB 구조를 준비해야 합니다. 백엔드 이미지 복구만으로 이미 바뀐 테이블이나 거래 데이터가 되돌아가지는 않습니다. [DB 변경 절차](deployment/db-schema-operations.md#신규-db-준비-및-기존-db-변경)와 [배포 전 스키마 확인 기록](deployment/issue-86-alb-rolling-deployment.md#12-순차-배포-전-시연-db-확인)을 함께 확인하는 이유입니다.
 
+### 🔐 인증 서버를 한 대씩 교체할 수 없는 경우
+
+이전 서버는 계정 번호와 역할을 알고, 새 서버는 [계정 UUID](#redis)까지 확인합니다. 두 버전을 함께 두면 똑같은 로그인 요청도 어느 서버가 받느냐에 따라 결과가 달라질 수 있습니다. 그래서 [기존 DB의 V014 이관](deployment/db-schema-operations.md)은 다음 순서를 따릅니다.
+
+1. 인증 요청을 중단하고 [V014](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/resources/db/migration/V014__account_uuid.sql)로 기존 계정에 UUID를 채웁니다. 점주와 점원 각각 전체 행 수와 서로 다른 UUID 수가 일치하는지 검사합니다.
+2. 점주 인증 버전 열이 없는 DB에는 [V015](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/resources/db/migration/V015__owner_auth_version.sql)를 적용한 뒤 인증 서버를 모두 교체합니다.
+3. 요청을 재개합니다. UUID가 없는 예전 세션은 다시 로그인해야 합니다.
+
+이 절차는 계정 식별 기준을 바꾸는 이관입니다. 아래의 무중단 측정은 **호환되는 버전 사이에서 백엔드를 교체한 시험**에 해당합니다.
+
 ### 🛟 실패한 단계마다 되돌리는 순서가 다릅니다
 
 **롤백**은 문제가 생긴 릴리스를 이전 버전으로 복원하는 작업입니다. 가장 먼저 확인할 것은 지금 사용자의 요청을 처리할 수 있는 서버입니다.
@@ -1227,7 +1339,7 @@ def drain(self, host, recovery=False):
 
 ### 📈 실제 배포에서 683건과 844건을 어떻게 셌을까요?
 
-2026년 12월 15일 팀은 [측정 프로그램](https://github.com/heebaek200/stockflow/blob/main/deploy/demo/monitor_rollout.py)으로 점주 로그인과 계정 조회 후 같은 점포를 계속 조회했습니다. 한 번의 반복에서 로그인 화면과 인증된 대시보드 API를 차례로 요청하고, 다음 반복 전에 2초를 쉬었습니다. 약 10분마다 세션을 갱신했습니다. 실패한 요청을 재시도하거나 다시 로그인해 실패를 감추지 않았습니다.
+AWS 순차 배포 시험에서는 [측정 프로그램](https://github.com/heebaek200/stockflow/blob/main/deploy/demo/monitor_rollout.py)으로 점주 로그인과 계정 조회 후 같은 점포를 계속 조회했습니다. 한 번의 반복에서 로그인 화면과 인증된 대시보드 API를 차례로 요청하고, 다음 반복 전에 2초를 쉬었습니다. 약 10분마다 세션을 갱신했습니다. 실패한 요청을 재시도하거나 다시 로그인해 실패를 감추지 않았습니다.
 
 | 시험 | 화면 200 | 대시보드 200 | 로그인·계정 조회·갱신 | 전체 성공 |
 |---|---:|---:|---:|---:|
@@ -1299,6 +1411,8 @@ SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "1"
 
 커밋이 같아도 다시 빌드한 이미지의 다이제스트는 달라질 수 있습니다. 실제로 [장애 복구 시험](deployment/issue-86-alb-rolling-deployment.md#15-b의-alb-상태-검사-실패와-복구)에서는 정상 배포와 같은 커밋으로 만든 두 이미지의 값이 달랐습니다. 운영자가 복구할 대상을 확인할 때는 **어떤 코드인가**와 **어떤 실행 파일이 올라갔는가**를 함께 봅니다.
 
+**저장소와 시연 서버의 기능이 다르다면** 먼저 두 실행 기록의 커밋을 비교합니다. [발주 초안 병합 후 CI](https://github.com/heebaek200/stockflow/actions/runs/52234694368)는 `f5b8c1f`의 빌드와 테스트에 성공했습니다. [AWS 시연 배포 작업](https://github.com/heebaek200/stockflow/actions/runs/51555188008/job/159337695046)에 사용한 커밋은 `7942e66`입니다. 발주 초안의 화면 검증과 AWS의 배포 검증은 서로 다른 버전을 대상으로 했습니다.
+
 ### 🛰️ AWS와 GitHub Actions가 나눠 맡은 일
 
 - **OIDC** · [GitHub Actions의 실행 신원](https://docs.github.com/en/actions/concepts/security/openid-connect)을 AWS가 확인하고 배포 작업에 쓸 임시 권한을 발급합니다. B가 복귀한 뒤 A를 빼기 전에 권한을 갱신해 이후 교체와 복구에 필요한 시간을 확보합니다.
@@ -1354,6 +1468,16 @@ npm test --prefix frontend -- test/receiptApi.test.js test/receiptCreateScreen.t
 
 **브라우저에서 이어 보기** · 개인 테스트 점포에서 실입고 한 건을 저장하고 개발자 도구의 네트워크 탭을 여세요. `receipts` 요청 중 문서 조회와 저장을 메서드로 구분합니다. 저장 요청의 점포, 품목, 수량을 응답의 `data.id`, `data.stocks`와 대조합니다. 별도 배송은 새 등록이고, 결과가 불확실한 저장만 기존 요청을 다시 확인합니다. 증빙에는 인증 헤더와 쿠키, 개인정보를 포함하지 마세요.
 
+같은 조건에서 **별도 요청을 다시 보내면 위험한 화면**도 비교해 보세요. 아래 테스트는 모의 응답을 사용합니다.
+
+```sh
+npm test --prefix frontend -- test/storeScreens.test.js test/ownerAccount.test.js test/headerNotifications.test.js
+```
+
+- 점포 등록에서 ID를 받지 못했다면 입력과 목록 확인 경로가 남아 있는지 봅니다.
+- 점주 비밀번호 변경에서 응답을 잃었다면 인증을 재확인해도 변경 요청 횟수는 늘지 않아야 합니다.
+- 다른 점포 알림을 누를 때 대상 접근 검사, 읽음 요청, 점포 전환의 순서를 확인합니다.
+
 ### 🧮 실습 2 · 추천 수량과 AI 설명을 따로 시험하기
 
 Windows PowerShell에서 실행합니다. macOS와 Linux에서는 앞의 `.\gradlew.bat`을 `./gradlew`로 바꿉니다.
@@ -1398,6 +1522,9 @@ SELECT b.quantity AS current_quantity
 | `separateReceiptKeysPreserveIdenticalRealReceipts` | 시각과 수량이 같은 두 입고에 다른 키 부여 | 실제 배송 두 건 모두 유지 |
 | `rollsBackEarlierReceiptLineWhenSecondStockUpdateOverflows` | 두 번째 품목의 재고 갱신에서 범위 초과 | 먼저 처리한 품목의 변경까지 취소 |
 | `acceptsOnlyOneConcurrentStocktakeForTheSameVersion` | 두 실사가 같은 버전으로 저장을 시도 | 한 건만 확정되고 나머지는 재확인 필요 |
+| `scopesDeductionKeysByApi` | 같은 키를 판매와 출고에 사용 | API 종류별로 별도 기록 |
+| `concurrentKeyedDeductionReturnsOneMovement` | 같은 키로 동시에 차감 요청 | 변동 한 건과 동일한 응답 |
+| `retriesKeyedDeductionAfterRollbackAndChecksCurrentAccess` | 롤백 뒤 재시도하고 이후 권한 변경 | 실패한 시도는 재처리할 수 있고 권한이 없으면 기존 응답도 거절 |
 
 ### 🔍 실습 4 · 실패 지점을 설명하는 연습
 

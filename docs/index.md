@@ -19,7 +19,7 @@ StockFlow는 매장별 재고와 소비 기록을 바탕으로 입고일에 필�
 | [코드 컨벤션](convention.md) | 개발 규칙과 공통 기반 범위 |
 | [클래스 다이어그램](class-diagram.md) | 주요 의존 관계 |
 | [기술과 아키텍처 해설](tech-stack.md) | React부터 Redis·MySQL까지의 요청 흐름, 재고·결제·추천 처리, Docker와 두 서버의 로드 밸런싱·무중단 배포 |
-| [트러블슈팅과 기술적 의사 결정](troubleshooting/README.md) | 팀원별 카드 목차, 트러블슈팅 37건과 기술적 의사 결정 23건, 게시판 성능 측정 원자료 |
+| [트러블슈팅과 기술적 의사 결정](troubleshooting/README.md) | 팀원별 카드 목차, 트러블슈팅 42건과 기술적 의사 결정 29건, 게시판 성능 측정 원자료 |
 | [설계 결정 기록](decision-log.md) | 설계 판단과 검증 기준 |
 | [백엔드 통합 테스트](qa/backend-integration-tests.md) | 가입·인증과 MySQL 스키마 검증 명령 |
 | [검증 자료 (`docs/qa/`)](qa/README.md) | 확정된 설계를 기준으로 실행하는 수동 테스트 절차, 도메인별 체크리스트, 결과와 증빙 |

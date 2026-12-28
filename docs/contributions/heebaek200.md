@@ -6,21 +6,21 @@
 
 ## 🎯 대표 성과
 
-| 🗂️ [점원 인증 개발과 이용권 검증 분리](../troubleshooting/README.md#case-dependency-management) | ☁️ [로그인을 유지한 백엔드 순차 배포](../troubleshooting/README.md#case-alb-rollout) |
+| 🗂️ [먼저 병합할 일과 끝까지 확인할 일](../troubleshooting/README.md#case-dependency-management) | ☁️ [로그인을 유지한 백엔드 순차 배포](../troubleshooting/README.md#case-alb-rollout) |
 | :--- | :--- |
-| 인증 담당자가 테스트 대역 사용을 제안했습니다. 저는 **인증 구현을 먼저 병합**하고, 실제 이용권 연동 후 미구매·만료·환불 상태에서 점원이 등록되지 않는지 확인한 뒤 이슈를 닫았습니다. | 내부 ALB에서 백엔드를 한 대씩 교체했습니다. AWS 시연 환경에서 정상 배포 전후 **683건**, [상태 검사 실패를 유도한 복구 시험](../troubleshooting/README.md#case-alb-recovery)에서 **844건**의 HTTPS 요청이 모두 재로그인 없이 성공했습니다. |
+| 점원 인증은 실제 이용권으로 등록 거절까지 검증한 뒤 이슈를 닫았습니다. 점주 계정 관리에서는 업무 이력 보존 설계가 필요한 [탈퇴를 분리](https://github.com/heebaek200/stockflow/issues/286)하고 닉네임·비밀번호 변경과 로그아웃을 먼저 마쳤습니다. | 내부 ALB에서 백엔드를 한 대씩 교체했습니다. AWS 시연 환경에서 정상 배포 전후 **683건**, [상태 검사 실패를 유도한 복구 시험](../troubleshooting/README.md#case-alb-recovery)에서 **844건**의 HTTPS 요청이 모두 재로그인 없이 성공했습니다. |
 
 ## 🧰 트러블슈팅과 기술적 의사 결정
 
-🛠️ 트러블슈팅 **9건**　·　🧭 기술적 의사 결정 **5건**　·　[팀 전체 사례](../troubleshooting/README.md#case-index)
+🛠️ 트러블슈팅 **11건**　·　🧭 기술적 의사 결정 **6건**　·　[팀 전체 사례](../troubleshooting/README.md#case-index)
 
 | 📐 명세와 팀 운영 | ☁️ 배포와 장애 복구 |
 | :--- | :--- |
-| 🧭 [이용권을 기다리지 않고 점원 인증 개발하기](../troubleshooting/README.md#case-dependency-management)<br><br>🧭 [기술 검증과 공통 구현을 병행한 기준](../troubleshooting/README.md#case-foundation-delivery)<br><br>🛠️ [점포 목록을 고치다 점원 명세가 바뀐 이유](../troubleshooting/README.md#case-pagination-contract)<br><br>🛠️ [첫날 위키와 실제 개발 환경의 차이](../troubleshooting/README.md#case-wiki-onboarding) | 🧭 [ALB 무중단 배포 전후 683건 연속 성공](../troubleshooting/README.md#case-alb-rollout)<br><br>🛠️ [상태 검사 실패 후 B만 복구하고 A를 지킨 방법](../troubleshooting/README.md#case-alb-recovery)<br><br>🛠️ [Redis 중단 시 인증 응답을 60초에서 5초로 단축](../troubleshooting/README.md#case-redis-timeout)<br><br>🛠️ [RDS에서 기동을 막은 CHECK 제약](../troubleshooting/README.md#case-rds-check) |
+| 🧭 [이용권을 기다리지 않고 점원 인증 개발하기](../troubleshooting/README.md#case-dependency-management)<br><br>🧭 [기술 검증과 공통 구현을 병행한 기준](../troubleshooting/README.md#case-foundation-delivery)<br><br>🛠️ [점포 목록을 고치다 점원 명세가 바뀐 이유](../troubleshooting/README.md#case-pagination-contract)<br><br>🛠️ [첫날 위키와 실제 개발 환경의 차이](../troubleshooting/README.md#case-wiki-onboarding)<br><br>🧭 [빈 점포의 영구 삭제 조건을 정한 기준](../troubleshooting/README.md#case-store-deletion) | 🧭 [ALB 무중단 배포 전후 683건 연속 성공](../troubleshooting/README.md#case-alb-rollout)<br><br>🛠️ [상태 검사 실패 후 B만 복구하고 A를 지킨 방법](../troubleshooting/README.md#case-alb-recovery)<br><br>🛠️ [Redis 중단 시 인증 응답을 60초에서 5초로 단축](../troubleshooting/README.md#case-redis-timeout)<br><br>🛠️ [RDS에서 기동을 막은 CHECK 제약](../troubleshooting/README.md#case-rds-check) |
 
 | 🔎 품질 관리와 검증 | 🏪 업무 인수와 화면 보호 |
 | :--- | :--- |
-| 🧭 [재고가 맞아도 동시 판매 검증을 보류한 이유](../troubleshooting/README.md#case-qa-handoff)<br><br>🧭 [부족 기준과 재고가 같을 때 알림 판정](../troubleshooting/README.md#case-feedback-triage)<br><br>🛠️ [현재고와 버전이 함께 되돌아간 오류 검출](../troubleshooting/README.md#case-seed-ledger) | 🛠️ [추천 이력 화면을 인수하며 찾은 조회 누락](../troubleshooting/README.md#case-recommendation-handoff)<br><br>🛠️ [퇴사한 점원이 남긴 인수인계 글 관리](../troubleshooting/README.md#case-board-moderation)<br><br>🛠️ [다른 탭에서 점포를 바꾼 뒤 이전 매장의 저장 차단](../troubleshooting/README.md#case-store-switch) |
+| 🧭 [재고가 맞아도 동시 판매 검증을 보류한 이유](../troubleshooting/README.md#case-qa-handoff)<br><br>🧭 [부족 기준과 재고가 같을 때 알림 판정](../troubleshooting/README.md#case-feedback-triage)<br><br>🛠️ [현재고와 버전이 함께 되돌아간 오류 검출](../troubleshooting/README.md#case-seed-ledger)<br><br>🛠️ [인증 실패 가설을 나눠 찾은 계정 격리 결함](../troubleshooting/README.md#case-account-identity) | 🛠️ [추천 이력 화면을 인수하며 찾은 조회 누락](../troubleshooting/README.md#case-recommendation-handoff)<br><br>🛠️ [퇴사한 점원이 남긴 인수인계 글 관리](../troubleshooting/README.md#case-board-moderation)<br><br>🛠️ [다른 탭에서 점포를 바꾼 뒤 이전 매장의 저장 차단](../troubleshooting/README.md#case-store-switch)<br><br>🛠️ [등록 결과를 단정할 수 없는 408과 201](../troubleshooting/README.md#case-store-create-uncertain) |
 
 ## 🧭 첫 이슈부터 리뷰까지 위키로 온보딩
 
@@ -58,7 +58,7 @@
 
 기능별 담당자를 정하고 나니 일정표에 시작일과 마감일만 적어서는 **누구의 작업을 기다리는지, 그동안 무엇을 할 수 있는지** 알기 어려웠습니다. [12월 3일에 선행 관계와 마일스톤을 도입](https://github.com/heebaek200/stockflow/discussions/92#discussioncomment-20103118)하고, 이슈를 작성할 때 다른 사람의 구현이 필요한 조건을 확인해 `Blocked by`로 연결했습니다.
 
-단계별 목표일은 [공통 기반 12월 4일](https://github.com/heebaek200/stockflow/milestone/1), [담당 영역 개발 12월 18일](https://github.com/heebaek200/stockflow/milestone/2), [통합 테스트와 피드백 12월 28일](https://github.com/heebaek200/stockflow/milestone/3)로 정했습니다. 12월 23일 기준 **이슈 132건**을 [GitHub Projects](https://github.com/users/heebaek200/projects/13)에서 관리했고, 그중 130건에 마일스톤을 지정했습니다.
+개발 일정을 [공통 기반](https://github.com/heebaek200/stockflow/milestone/1), [담당 영역 개발](https://github.com/heebaek200/stockflow/milestone/2), [통합 테스트와 피드백](https://github.com/heebaek200/stockflow/milestone/3)의 세 단계로 나누고 각각 마감일을 정했습니다. [GitHub Projects](https://github.com/users/heebaek200/projects/13)에서 **이슈 138건**을 관리했습니다. 136건에 마일스톤을 지정하고 이슈 67건에 `Blocked by` 관계 278개를 연결해 담당자가 선행 작업을 직접 확인할 수 있게 했습니다.
 
 | 작업을 결정할 때 필요한 정보 | 제가 구성한 보기 |
 |---|---|
@@ -73,6 +73,12 @@
 1. **담당자의 제안** — JinwooLeeDev가 [테스트에서만 이용권 판정을 대신 처리하고 인증을 먼저 구현](https://github.com/heebaek200/stockflow/issues/27#issuecomment-7473590584)하겠다고 제안했습니다. 저는 함께 제안한 인증 버전 방식에 동의하고 [여러 서버에서 기존 로그인이 무효화되는지 검증 결과를 남기도록 권했습니다.](https://github.com/heebaek200/stockflow/issues/27#issuecomment-7473697410)
 2. **구현과 검증 분리** — [인증 구현 PR #110](https://github.com/heebaek200/stockflow/pull/110)을 병합한 뒤에도 #27은 열어 뒀습니다. yunah111111의 [이용권 PR #116](https://github.com/heebaek200/stockflow/pull/116)이 병합되자 JinwooLeeDev가 테스트 대역을 제거하고 실제 이용권 조회로 다시 검증했습니다.
 3. **종료 기준 확인** — [후속 PR #122](https://github.com/heebaek200/stockflow/pull/122)에서 이용권이 유효하면 점원이 생성되고, 미구매·만료·환불 상태라면 요청이 거절되며 계정이나 배정 이력이 남지 않는 것을 확인한 뒤 #27을 닫았습니다.
+
+### 🧭 필수 검증을 남길 때와 기능을 분리할 때
+
+판단 기준은 **이 작업 없이도 사용자가 약속한 업무를 끝낼 수 있는가**였습니다. 이용권이 없는 점주의 점원 등록을 차단하는 일은 인증 기능의 완료 조건이었습니다. 반면 [점주가 자기 계정을 관리](https://github.com/heebaek200/stockflow/issues/225)하려고 닉네임과 비밀번호를 바꾸는 데 회원 탈퇴까지 필요하지는 않았습니다.
+
+[life-random의 탈퇴 제안](../troubleshooting/README.md#case-withdrawal-scope)을 검토하니 재가입 뒤의 점포 소유권과 예약 알림까지 영향을 받았습니다. [시제품 분석과 DB 실험](https://github.com/heebaek200/stockflow/issues/286)을 별도로 남기고, [기존 세션을 차단하고 변경 응답이 끊긴 경우를 구분하는 시험](https://github.com/heebaek200/stockflow/pull/284#pullrequestreview-6493453925)까지 확인한 뒤 계정 관리 PR을 승인했습니다.
 
 ### 🤝 발주 추천 화면을 직접 인계받은 이유
 
@@ -90,9 +96,11 @@
 
 ### 💬 보드에 표시되지 않는 판단을 일일 리포트로 공유
 
-점원 인증이 `In Progress`라는 표시만으로는 다른 팀원이 언제 이용권 연동을 도와야 할지 알 수 없었습니다. [평일마다 Discussions에 글을 만드는 작업](https://github.com/heebaek200/stockflow/pull/5)을 자동화하고, 그날 마친 일과 다음 작업을 댓글로 모았습니다. 실제로 인증 담당자의 [12월 7일 기록](https://github.com/heebaek200/stockflow/discussions/112#discussioncomment-20199559)에는 남은 연동 조건이, [8일 기록](https://github.com/heebaek200/stockflow/discussions/126#discussioncomment-20227529)에는 연동 결과와 다음에 맡을 이슈가 남아 있습니다.
+점원 인증이 `In Progress`라는 표시만으로는 다른 팀원이 언제 이용권 연동을 도와야 할지 알 수 없었습니다. [GitHub Discussions에 일일 리포트 글을 올리는 작업](https://github.com/heebaek200/stockflow/pull/5)을 자동화하고, 그날 마친 일과 다음 작업을 댓글로 모았습니다. 실제로 인증 담당자의 [12월 7일 기록](https://github.com/heebaek200/stockflow/discussions/112#discussioncomment-20199559)에는 남은 연동 조건이, [8일 기록](https://github.com/heebaek200/stockflow/discussions/126#discussioncomment-20227529)에는 연동 결과와 다음에 맡을 이슈가 남아 있습니다.
 
-오후 5시로 정한 [예약 실행이 누락되거나 퇴근 후에 시작](https://github.com/heebaek200/stockflow/issues/93)돼 [예약 시각을 앞당기고 예비 실행을 추가](https://github.com/heebaek200/stockflow/pull/94)했습니다. 실행할 때마다 당일 글이 있는지 먼저 확인해 중복 게시를 막고, 오후 5시 50분까지 글이 없을 때는 [수동으로 게시하는 절차](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/.github/daily-report-operations.md)를 정리했습니다. [변경 당일에도 자동 게시가 지연됐지만](https://github.com/heebaek200/stockflow/discussions/101#discussioncomment-20131364) 11월 30일부터 12월 22일까지 평일마다 기록을 이어 가며 [리포트 17건과 댓글 76개](https://github.com/heebaek200/stockflow/discussions/categories/일일-리포트)를 남겼습니다.
+오후 5시로 정한 [예약 실행이 누락되거나 퇴근 후에 시작](https://github.com/heebaek200/stockflow/issues/93)돼 [예약 시각을 앞당기고 예비 실행을 추가](https://github.com/heebaek200/stockflow/pull/94)했습니다. 실행할 때마다 당일 글이 있는지 먼저 확인해 중복 게시를 막고, 오후 5시 50분까지 글이 없을 때는 [수동으로 게시하는 절차](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/.github/daily-report-operations.md)를 정리했습니다. [자동 게시 지연 기록](https://github.com/heebaek200/stockflow/discussions/101#discussioncomment-20131364)
+
+[일일 리포트](https://github.com/heebaek200/stockflow/discussions/categories/일일-리포트)에 남긴 80개 이상의 댓글에는 구현 결과와 다음 담당자가 확인할 조건이 함께 담겼습니다. 저도 [통합 테스트 기간의 리포트](https://github.com/heebaek200/stockflow/discussions/287#discussioncomment-20687770)에 병합한 문서와 추가로 점검할 QA 범위를 정리했습니다.
 
 ## ☁️ 로그인 세션을 유지하며 백엔드 두 대를 순차 배포
 
@@ -105,6 +113,8 @@
 
 두 실험 모두 로그인 화면과 인증이 필요한 대시보드 API를 반복 호출했습니다. 로그인·계정 조회·세션 갱신을 포함한 집계이며 재로그인은 없었습니다. 검증 범위는 백엔드 교체까지입니다. Nginx와 Redis가 있는 서버 A 전체의 중단은 포함하지 않았습니다.
 
+**기존 세션을 그대로 신뢰할 수 없는 변경**도 있었습니다. QA에서 보고된 갱신 직후 401을 토큰 만료·계정 부재·숫자 ID 재사용으로 나눠 실험했습니다. [이전 로그인으로 새 계정에 접근할 수 있는 조건](https://github.com/heebaek200/stockflow/issues/269#issuecomment-8017807038)을 찾아 UUID를 대조하도록 변경했습니다. [이관 절차](../deployment/db-schema-operations.md)에는 인증 요청 중단과 전체 인증 서버 교체, 재로그인을 명시했습니다.
+
 [배포 제어 코드](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/deploy/demo/rollout.py) · [연속 측정 도구](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/deploy/demo/monitor_rollout.py) · [순차 배포 PR #180](https://github.com/heebaek200/stockflow/pull/180) · [검증 PR #184](https://github.com/heebaek200/stockflow/pull/184)
 
 ## 🛠️ 설계와 구현 범위
@@ -115,6 +125,8 @@
 | 공통 개발 기반 | MySQL·Redis 개발 환경, 공통 응답과 오류 처리, 이메일 가입과 [JWT 세션 관리](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/src/main/java/com/stockflow/stockflow/account/security/LoginSessions.java), React 공통 입력 폼과 CI를 구성했습니다. | [공통 기반 #20](https://github.com/heebaek200/stockflow/pull/20) |
 | 공통 UI와 추천 이력 | 라이트·다크 모드 전환 시 입력값을 유지하고, [추천 이력 화면](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/src/pages/recommendations/RecommendationHistoryPage.jsx)에서 산정 당시의 수량과 근거를 다시 볼 수 있게 했습니다. | [화면 통합 #209](https://github.com/heebaek200/stockflow/pull/209) · [추천 이력 #211](https://github.com/heebaek200/stockflow/pull/211) |
 | 인수인계 관리 | 소유 점주의 삭제 권한과 작성자의 수정 권한을 분리했습니다. [동시 삭제 테스트](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/src/test/java/com/stockflow/stockflow/board/HandoverBoardApiIntegrationTest.java)로 최초 삭제자와 삭제 시각이 유지되는지 검증했습니다. | [권한 설계 #260](https://github.com/heebaek200/stockflow/pull/260) · [구현 #264](https://github.com/heebaek200/stockflow/pull/264) |
+| 인증과 점포 운영 | 계정 생성 단위 UUID를 확인하고 점포 등록 결과가 불확실하면 입력값을 보존했습니다. 삭제 시점에는 업무 이력을 다시 검사합니다. | [계정 분리 #280](https://github.com/heebaek200/stockflow/pull/280) · [점포 등록과 삭제 #289](https://github.com/heebaek200/stockflow/pull/289) |
+| 발주 이력 | 검색한 품목만 표시해도 페이지와 발주 건수를 유지하고, 상세·수정에는 모든 품목을 남겼습니다. | [화면 개선 #282](https://github.com/heebaek200/stockflow/pull/282) |
 
 ## 🤝 코드 리뷰와 교차 검증
 
@@ -127,6 +139,17 @@
 [알림 테스트에서 나온 질문](https://github.com/heebaek200/stockflow/issues/243)을 검토해 보니 기준과 같은 수량을 어떻게 판정할지 명세가 모호했습니다. [현장 경험이 있는 팀원과 상의](https://github.com/heebaek200/stockflow/discussions/253#discussioncomment-20618822)한 뒤 재고 화면과 알림 모두 기준과 같으면 정상으로 보고, 부족 기준보다 적거나 과잉 기준보다 많을 때만 해당 상태로 판정하기로 했습니다.
 
 현재 구현이 합의한 조건을 충족해 [판정 기준과 같은 날 재알림 여부를 이슈에 확정](https://github.com/heebaek200/stockflow/issues/243#issuecomment-7940180660)하고 [업무 규칙을 보완](https://github.com/heebaek200/stockflow/pull/252)했습니다. 부족 기준이 10개라면 10개는 정상, 9개부터 부족입니다. 정상으로 회복했다가 같은 날 다시 부족해져도 같은 점포와 품목에는 부족 알림을 한 번만 보냅니다.
+
+### 🔎 여러 기능에서 반복된 이용권 만료를 어떻게 리뷰했을까?
+
+[저장 중 이용권 만료](https://github.com/heebaek200/stockflow/pull/271#issuecomment-8017259128)를 검토하면서 **화면을 열 때 권한이 있어도 저장 직전에는 다를 수 있다**는 조건을 반복해 확인했습니다. yunah111111이 초기 재고와 정정·취소까지 [보완](https://github.com/heebaek200/stockflow/pull/271#issuecomment-8018586758)한 뒤에도 새 기능이 저장보다 먼저 API를 호출하면서 같은 문제가 다른 단계에 나타났습니다.
+
+| 확인한 경로 | 새로 생긴 실패 지점과 리뷰 결과 |
+|---|---|
+| [a67286268-oss의 수량 비교](https://github.com/heebaek200/stockflow/pull/281#issuecomment-8019016474) | 저장 전 비교 요청에서 권한이 거절되면 기존 저장 화면의 안내까지 도달하지 못했습니다. [권한 거절과 비교 장애를 구별하는 회귀 시험](https://github.com/heebaek200/stockflow/pull/281#pullrequestreview-6490536521)을 확인했습니다. |
+| [추천량을 옮긴 뒤 발주 저장](https://github.com/heebaek200/stockflow/pull/300#issuecomment-8138870231) | 저장 직전 재검사에서 권한 오류를 입력 오류로 바꾸고 있었습니다. [만료 사유와 결제 경로, 입력 보존과 추가 저장 차단](https://github.com/heebaek200/stockflow/pull/300#pullrequestreview-6526381860)을 확인했습니다. |
+
+저도 [점포 등록](https://github.com/heebaek200/stockflow/pull/289) 때 응답 상태만 보고 결과를 판단했다가 [동료가 두 예외를 재현](https://github.com/heebaek200/stockflow/pull/289#issuecomment-8134432704)해 [회귀 검사 16건을 추가](https://github.com/heebaek200/stockflow/pull/289#issuecomment-8135037269)했습니다. [재검증](https://github.com/heebaek200/stockflow/pull/289#issuecomment-8135224898)에서 통과한 조건과 여전히 남은 예외를 구분했습니다.
 
 ## 🧭 회고 · 팀이 작업을 끝냈다고 판단하는 기준
 
