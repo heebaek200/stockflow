@@ -2,7 +2,7 @@
 
 # 🧰 StockFlow 트러블슈팅과 기술적 의사 결정
 
-**트러블슈팅 37건 · 기술적 의사 결정 23건**　|　[서비스 소개와 개인 기여](../index.md) · [팀 사례 #90](https://github.com/heebaek200/stockflow/issues/90) · [설계 결정 기록](../decision-log.md)
+**트러블슈팅 42건 · 기술적 의사 결정 29건**　|　[서비스 소개와 개인 기여](../index.md) · [팀 사례 #90](https://github.com/heebaek200/stockflow/issues/90) · [설계 결정 기록](../decision-log.md)
 
 ## ⭐ 팀원별 대표 사례
 
@@ -10,18 +10,18 @@
 | --- | --- | --- |
 | [heebaek200](../contributions/heebaek200.md) | [점포와 점원의 명세가 뒤바뀌다](#case-pagination-contract)<br>목록 API 11개의 규칙을 통일하고 15개 API에 적용할 범위를 정했습니다. | [이용권 개발 중 점원 인증을 어디까지 끝낼까?](#case-dependency-management)<br>인증을 먼저 병합하고 실제 이용권 검증 뒤에 이슈를 닫았습니다. |
 | [JinwooLeeDev](../contributions/JinwooLeeDev.md) | [인덱스를 추가하자 오히려 느려진 게시판](#case-board-query-plan)<br>30만 건을 단일 클라이언트로 조회해 첫 페이지 중앙값을 측정했습니다. 쿼리와 인덱스를 차례로 바꿔 964.33 → 365.80 → 46.05ms로 줄였습니다. | [다른 서버의 점원 로그인은 언제 끊을까?](#case-staff-token-version)<br>비밀번호 변경 시 이전 로그인을 무효화하고, 권한 변경 시 해당 업무만 제한했습니다. |
-| [a67286268-oss](../contributions/a67286268-oss.md) | [응답이 끊긴 입고와 새 배송 구분](#case-receipt-retry)<br>브라우저에서 같은 요청을 다시 보내도 입고와 재고 변동은 한 건씩 남았습니다. | [AI에 발주량 계산을 맡기지 않은 이유](#case-ai-explanation)<br>필요량이 15개이고 주문 단위가 12개라면 AI 응답이 없어도 24개를 추천합니다. |
+| [a67286268-oss](../contributions/a67286268-oss.md) | [응답이 끊긴 입고와 새 배송 구분](#case-receipt-retry)<br>브라우저에서 같은 요청을 다시 보내도 입고와 재고 변동은 한 건씩 남았습니다. | [판매 12개와 13개 사이에서 바뀌는 경고](#case-quantity-warning)<br>최근 중앙값으로 입력 실수를 경고하고, 실제 저장 시점에는 다른 사람이 먼저 판매한 수량까지 반영해 차감을 판단합니다. |
 | [life-random](../contributions/life-random.md) | [동시 조회를 막은 DB 연결 대기](#case-authorization-pool)<br>연결 5개를 유지한 채 인가 시점을 바꿔 동시 조회 20건 중 실패를 18건에서 0건으로 줄였습니다. | [3D 로딩 중 첫 방향키를 누른다면?](#case-store-selection)<br>장면이 뜨기 전에 고른 점포를 카드와 모델이 함께 표시합니다. |
-| [yunah111111](../contributions/yunah111111.md) | [결제 100건에 SQL이 532회 실행된 이유](#case-payment-history)<br>페이지 단위로 연관 데이터를 모아 20·50·100건 조회 시험 모두 SQL 5회로 처리했습니다. | [환불 응답이 끊기면 이용권을 언제 되돌릴까?](#case-refund-confirmation)<br>기존 시도를 조회하고 결제사의 전액 취소가 확인될 때만 이용 기간을 조정합니다. |
+| [yunah111111](../contributions/yunah111111.md) | [다른 점포의 알림만 미열람으로 남은 이유](#case-notification-read-switch)<br>점포가 바뀌며 읽음 요청이 취소됐습니다. 접근 확인과 읽음 처리를 마친 뒤 이동하도록 순서를 고쳤습니다. | [환불 응답이 끊기면 이용권을 언제 되돌릴까?](#case-refund-confirmation)<br>기존 시도를 조회하고 결제사의 전액 취소가 확인될 때만 이용 기간을 조정합니다. |
 
 ## 🗂️ 팀원별 사례 목차
 
 <a id="toc-heebaek200"></a>
 <details>
-<summary><strong>📐 heebaek200 · 설계·팀 운영·배포　14건</strong></summary>
+<summary><strong>📐 heebaek200 · 설계·팀 운영·배포　17건</strong></summary>
 
 <table>
-<tr><th colspan="2" align="left">📐 <a href="#member-heebaek200">heebaek200</a>　·　설계·팀 운영·배포　·　14건</th></tr>
+<tr><th colspan="2" align="left">📐 <a href="#member-heebaek200">heebaek200</a>　·　설계·팀 운영·배포　·　17건</th></tr>
 <tr>
 <td width="50%" valign="top">
 <strong>🛠️ 트러블슈팅</strong>
@@ -30,6 +30,8 @@
 <li><a href="#case-recommendation-handoff">후속 작업 네 건이 걸린 추천 이력 인수</a></li>
 <li><a href="#case-wiki-onboarding">첫날 위키와 달라진 개발 환경</a></li>
 <li><a href="#case-board-moderation">퇴사한 점원이 쓴 글의 관리 권한</a></li>
+<li><a href="#case-store-create-uncertain">등록 성공을 확정할 수 없는 201과 408</a></li>
+<li><a href="#case-account-identity">토큰 갱신 직후 401과 동일 ID 재사용</a></li>
 <li><a href="#case-store-switch">판매 확인 중 다른 탭의 점포 전환</a></li>
 <li><a href="#case-seed-ledger">과거 버전으로 되돌아간 재고 검출</a></li>
 <li><a href="#case-rds-check">RDS에서만 기동을 막은 CHECK 제약</a></li>
@@ -44,6 +46,7 @@
 <li><a href="#case-foundation-delivery">기술 검증과 공통 기반 구현 병행</a></li>
 <li><a href="#case-qa-handoff">재고가 맞아도 동시 판매 검증을 보류한 이유</a></li>
 <li><a href="#case-feedback-triage">재고 부족 경계값과 QA 피드백 분류</a></li>
+<li><a href="#case-store-deletion">빈 점포의 삭제 조건과 이력 보존</a></li>
 <li><a href="#case-alb-rollout">ALB 로드 밸런싱과 무중단 순차 배포</a></li>
 </ul>
 </td>
@@ -54,10 +57,10 @@
 
 <a id="toc-jinwooleedev"></a>
 <details>
-<summary><strong>📊 JinwooLeeDev · 인증·발주·분석·게시판　12건</strong></summary>
+<summary><strong>📊 JinwooLeeDev · 인증·발주·분석·게시판　13건</strong></summary>
 
 <table>
-<tr><th colspan="2" align="left">📊 <a href="#member-jinwooleedev">JinwooLeeDev</a>　·　인증·발주·분석·게시판　·　12건</th></tr>
+<tr><th colspan="2" align="left">📊 <a href="#member-jinwooleedev">JinwooLeeDev</a>　·　인증·발주·분석·게시판　·　13건</th></tr>
 <tr>
 <td width="50%" valign="top">
 <strong>🛠️ 트러블슈팅</strong>
@@ -79,6 +82,7 @@
 <li><a href="#case-session-renewal">다른 탭의 인증 갱신과 이전 요청의 실패</a></li>
 <li><a href="#case-social-identity">같은 이메일을 쓰는 세 계정의 분리</a></li>
 <li><a href="#case-recommendation-unit-refresh">추천 산정 중 바뀐 단위와 이력 중복 방지</a></li>
+<li><a href="#case-translation-validation">다국어 사전 검증과 번역 실패 후 재개</a></li>
 </ul>
 </td>
 </tr>
@@ -88,10 +92,10 @@
 
 <a id="toc-a67286268-oss"></a>
 <details>
-<summary><strong>📦 a67286268-oss · 재고·추천·알림·데이터 검증　11건</strong></summary>
+<summary><strong>📦 a67286268-oss · 재고·추천·알림·데이터 검증　14건</strong></summary>
 
 <table>
-<tr><th colspan="2" align="left">📦 <a href="#member-a67286268-oss">a67286268-oss</a>　·　재고·추천·알림·데이터 검증　·　11건</th></tr>
+<tr><th colspan="2" align="left">📦 <a href="#member-a67286268-oss">a67286268-oss</a>　·　재고·추천·알림·데이터 검증　·　14건</th></tr>
 <tr>
 <td width="50%" valign="top">
 <strong>🛠️ 트러블슈팅</strong>
@@ -107,7 +111,10 @@
 <td width="50%" valign="top">
 <strong>🧭 기술적 의사 결정</strong>
 <ul>
+<li><a href="#case-quantity-warning">수량 경고와 재고 부족 거절의 경계</a></li>
+<li><a href="#case-negative-stock-scope">음수 판매 제안과 실사로 보정하는 기준</a></li>
 <li><a href="#case-ai-explanation">발주량 계산과 AI 설명의 책임 분리</a></li>
+<li><a href="#case-recommendation-order-draft">한 품목의 추천을 발주 초안으로 옮기는 조건</a></li>
 <li><a href="#case-schema-versions">두 서버 동시 기동과 DB 제약 적용</a></li>
 <li><a href="#case-sale-revision-delta">판매 정정 뒤 취소할 때 복원할 수량</a></li>
 <li><a href="#case-notification-read-scope">여러 점포 알림의 전체 읽음 범위</a></li>
@@ -121,10 +128,10 @@
 
 <a id="toc-life-random"></a>
 <details>
-<summary><strong>🏪 life-random · 점포 운영·공통 인가·알림　12건</strong></summary>
+<summary><strong>🏪 life-random · 점포 운영·공통 인가·알림　14건</strong></summary>
 
 <table>
-<tr><th colspan="2" align="left">🏪 <a href="#member-life-random">life-random</a>　·　점포 운영·공통 인가·알림　·　12건</th></tr>
+<tr><th colspan="2" align="left">🏪 <a href="#member-life-random">life-random</a>　·　점포 운영·공통 인가·알림　·　14건</th></tr>
 <tr>
 <td width="50%" valign="top">
 <strong>🛠️ 트러블슈팅</strong>
@@ -134,6 +141,7 @@
 <li><a href="#case-cross-store-lock">서로 다른 점포의 출고와 빈 인덱스의 교착</a></li>
 <li><a href="#case-ci-scheduling">CI에서 삭제한 알림을 되살린 예약 작업</a></li>
 <li><a href="#case-store-create">등록 성공 뒤 다시 눌리는 점포 등록 버튼</a></li>
+<li><a href="#case-owner-password-recovery">비밀번호 변경 중 인증만 복구하는 이유</a></li>
 <li><a href="#case-public-auth-method">로그인 경로에서 잘못된 메서드 구분</a></li>
 <li><a href="#case-notification-navigation">닫힌 알림창에서 시작된 점포 이동</a></li>
 <li><a href="#case-expired-item-draft">이용권 만료 후 작성 중인 알림 기준 보존</a></li>
@@ -146,6 +154,7 @@
 <li><a href="#case-notification-delivery">재고 저장과 외부 메일 접수의 성공 기준</a></li>
 <li><a href="#case-onboarding-zero-stock">재고 0개 입력과 첫 설정 완료 판정</a></li>
 <li><a href="#case-entitlement-after-lock">잠금 대기 중 환불된 이용권 검사</a></li>
+<li><a href="#case-withdrawal-scope">점주 탈퇴와 재가입 제안을 분리한 이유</a></li>
 </ul>
 </td>
 </tr>
@@ -155,20 +164,22 @@
 
 <a id="toc-yunah111111"></a>
 <details>
-<summary><strong>💳 yunah111111 · 결제·재고 화면·공통 API　11건</strong></summary>
+<summary><strong>💳 yunah111111 · 결제·재고 화면·공통 API　13건</strong></summary>
 
 <table>
-<tr><th colspan="2" align="left">💳 <a href="#member-yunah111111">yunah111111</a>　·　결제·재고 화면·공통 API　·　11건</th></tr>
+<tr><th colspan="2" align="left">💳 <a href="#member-yunah111111">yunah111111</a>　·　결제·재고 화면·공통 API　·　13건</th></tr>
 <tr>
 <td width="50%" valign="top">
 <strong>🛠️ 트러블슈팅</strong>
 <ul>
+<li><a href="#case-notification-read-switch">다른 점포로 이동할 때 사라진 읽음 요청</a></li>
 <li><a href="#case-payment-history">결제 100건 조회에 SQL 532회</a></li>
 <li><a href="#case-stocktake-resubmit">재저장할 때 0개로 바뀐 빈 실사 수량</a></li>
 <li><a href="#case-sale-response-order">다른 판매 건을 덮은 뒤늦은 정정 응답</a></li>
 <li><a href="#case-prepare-key">결제사 전환 뒤 사라진 요청 키</a></li>
 <li><a href="#case-session-notice-routing">로그아웃 후 미등록 주소와 로그인 안내</a></li>
 <li><a href="#case-board-endpoint">인수인계에서 호출된 전체 게시판 API</a></li>
+<li><a href="#case-entitlement-during-edit">업무 도중 만료된 이용권과 작성값 보존</a></li>
 </ul>
 </td>
 <td width="50%" valign="top">
@@ -194,7 +205,7 @@
 
 [개인 기여](../contributions/heebaek200.md) · [팀원별 목차](#case-index) · [사례 목록](#toc-heebaek200)
 
-**🛠️ 트러블슈팅 · 9건**
+**🛠️ 트러블슈팅 · 11건**
 
 <a id="case-pagination-contract"></a>
 
@@ -335,6 +346,51 @@ git diff 542d197 50ddb60 -- docs/qa/board.md
 
 [↑ heebaek200의 사례](#toc-heebaek200) · [전체 목차](#case-index)
 
+<a id="case-store-create-uncertain"></a>
+
+### 🛠️ 점포 등록 응답이 201인데 왜 성공 화면으로 보내지 않을까?
+
+> [**heebaek200**](../contributions/heebaek200.md) 점포 등록 명세 [#229](https://github.com/heebaek200/stockflow/issues/229#issuecomment-8022325878) · 구현과 검증 [#289](https://github.com/heebaek200/stockflow/pull/289)
+
+점주가 가입 직후 점포를 등록했습니다. 저장 중 응답이 끊겼을 때 입력값을 복원해 주면 편리하지만, 저장된 사실을 모른 채 다시 등록하면 같은 점포가 두 개 생길 수 있습니다. [등록 성공 뒤 연속 클릭을 막는 처리](#case-store-create)는 성공 여부를 알 수 있을 때 작동합니다.
+
+화면 테스트 604건이 통과한 뒤 life-random이 [모의 응답 두 가지로 문제를 재현](https://github.com/heebaek200/stockflow/pull/289#issuecomment-8134432704)했습니다. 저는 모든 4xx를 확정 실패로 보고, 반대로 성공 응답에 객체만 있으면 점포가 생성됐다고 가정했습니다.
+
+| 모의 응답 | 기존 화면 | 수정한 판단 |
+|---|---|---|
+| HTML 본문의 408 | 점포 목록 확인 안내가 사라짐 | 저장 여부 미확정. 입력과 목록 링크 유지 |
+| 점포 ID 없는 201 | 잘못된 성공 안내와 첫 설정 이동 | 저장 여부 미확정. 이동하지 않고 목록에서 확인 |
+| 계약과 일치하는 등록 거절 | 입력 보존 | 거절 사유를 고쳐 재제출 가능 |
+| 유효한 점포 ID를 포함한 정상 등록 | 첫 설정으로 이동 | 양의 64비트 정수 범위와 정밀도를 지켜 전달 |
+
+[등록 화면](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/pages/stores/StoreCreatePage.jsx)에서 응답의 상태·오류 코드와 ID를 확인하도록 바꿨습니다. 미확정일 때 같은 탭으로 돌아와도 입력과 확인 경로를 유지하고 앱에서 요청을 다시 보내지 않습니다. [회귀 검사 16건을 추가](https://github.com/heebaek200/stockflow/pull/289#issuecomment-8135037269)한 뒤 [같은 리뷰어가 두 실패 조건과 화면 620건·서버 24건을 재검증](https://github.com/heebaek200/stockflow/pull/289#issuecomment-8135224898)했습니다.
+
+**남은 경계**도 확인했습니다. 브라우저가 연결을 재사용할 때 408을 자체 재시도할 수 있고, 등록 API에는 중복 방지 키가 없습니다. 유효한 ID를 담은 202나 본문과 HTTP 상태가 모순되는 201은 여전히 성공으로 처리될 수 있습니다.
+
+[↑ heebaek200의 사례](#toc-heebaek200) · [전체 목차](#case-index)
+
+<a id="case-account-identity"></a>
+
+### 🛠️ 갱신 직후 401을 조사하다 새 계정으로 이어지는 이전 로그인을 찾았습니다
+
+> [**heebaek200**](../contributions/heebaek200.md) 계정 격리 검증 설계 [#269](https://github.com/heebaek200/stockflow/issues/269) · 세션 검증과 이관 [#280](https://github.com/heebaek200/stockflow/pull/280)
+
+로컬 QA에서 토큰 갱신은 200이었지만 바로 이어진 계정 조회는 401이었습니다. [앞선 인증 시험](https://github.com/heebaek200/stockflow/pull/267)에서는 토큰이 만료돼도 복구됐습니다. 두 결과의 차이를 좁히기 위해 **토큰의 수명과 계정의 수명을 따로 바꿔 봤습니다.**
+
+격리된 MySQL 8.4와 Redis 7.4에서 점주와 점원으로 로그인한 뒤 Redis 세션을 유지하고 DB의 계정 상태를 바꿨습니다. 새 계정을 만들 때는 이전과 같은 숫자 ID를 받도록 했습니다.
+
+| 조건 | 수정 전 | UUID 대조 후 |
+|---|---|---|
+| 액세스 토큰만 만료 | 두 역할 모두 조회 401 → 갱신 200 → 원래 계정 조회 200 | 같은 경로로 정상 복구 |
+| 계정 삭제 | 점주는 갱신 200 뒤 조회 401, 점원은 갱신부터 401 | 두 역할 모두 이전 세션의 조회·갱신 거절 |
+| 같은 숫자 ID로 새 계정 생성 | 두 역할 모두 이전 세션에서 새 계정 조회 가능 | 이전 세션은 401, 새 로그인으로 갱신·조회 성공 |
+
+점주 갱신은 Redis만 확인했고 점원 갱신은 DB의 인증 버전도 읽었습니다. 하지만 새 계정은 같은 초기 버전을 받을 수 있습니다. [수정 전 시험](https://github.com/heebaek200/stockflow/issues/269#issuecomment-8017807038)에서 두 역할의 계정 분리 검사가 모두 실패해 **같은 ID를 다시 사용해도 이전 로그인이 새 계정에 접근할 수 없을 것**을 인수 조건에 추가했습니다. 처음 보고된 401의 계정 유형과 토큰은 남아 있지 않아 당시 원인은 단정할 수 없습니다.
+
+계정 생성 때마다 `account_uuid`를 발급하고 조회와 갱신 모두에서 [로그인 당시의 값과 대조](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/account/security/AccountAuthentication.java)했습니다. [수정 후 재현 시험 8건](https://github.com/heebaek200/stockflow/issues/269#issuecomment-8017979004)이 통과했고, [life-random의 독립 검증](https://github.com/heebaek200/stockflow/pull/280#pullrequestreview-6491637487)에서는 UUID가 없는 세션도 갱신 쿠키를 교체하지 않고 거절했습니다. [기존 DB 이관](../deployment/db-schema-operations.md)에는 전체 인증 서버 교체와 재로그인을 포함했습니다.
+
+[↑ heebaek200의 사례](#toc-heebaek200) · [전체 목차](#case-index)
+
 <a id="case-store-switch"></a>
 
 ### 🛠️ 판매 확인창을 띄운 채 다른 탭에서 매장을 바꾸면?
@@ -426,7 +482,7 @@ git diff 542d197 50ddb60 -- docs/qa/board.md
 
 [↑ heebaek200의 사례](#toc-heebaek200) · [전체 목차](#case-index)
 
-**🧭 기술적 의사 결정 · 5건**
+**🧭 기술적 의사 결정 · 6건**
 
 <a id="case-dependency-management"></a>
 
@@ -438,7 +494,7 @@ git diff 542d197 50ddb60 -- docs/qa/board.md
 
 #### 🗓️ 일정표에 나오지 않는 의존 관계
 
-팀장으로서 [마일스톤과 선행 관계를 도입](https://github.com/heebaek200/stockflow/discussions/92#discussioncomment-20103118)해 공통 기반은 [12월 4일](https://github.com/heebaek200/stockflow/milestone/1), 담당 영역 개발은 [18일](https://github.com/heebaek200/stockflow/milestone/2), 통합 테스트와 피드백은 [28일](https://github.com/heebaek200/stockflow/milestone/3)을 목표로 정했습니다. 12월 23일 기준 이슈 132건을 관리했고 130건에 마일스톤을 지정했습니다. 선행 이슈가 있는 67건에는 `Blocked by` 관계가 278개 연결돼 있었습니다.
+팀장으로서 [마일스톤과 선행 관계를 도입](https://github.com/heebaek200/stockflow/discussions/92#discussioncomment-20103118)했습니다. 이슈 138건 중 136건을 [공통 기반](https://github.com/heebaek200/stockflow/milestone/1), [담당 영역 개발](https://github.com/heebaek200/stockflow/milestone/2), [통합 테스트와 피드백](https://github.com/heebaek200/stockflow/milestone/3)으로 나눠 마감일을 정했습니다. 선행 작업이 있는 이슈 67건에는 `Blocked by` 관계 278개를 연결했습니다.
 
 [작업 보드](https://github.com/users/heebaek200/projects/13/views/2)에서는 단계별 진척을, [담당자별 목록](https://github.com/users/heebaek200/projects/13/views/3)에서는 개인별로 남은 일을 살폈습니다. [일정표](https://github.com/users/heebaek200/projects/13/views/4)로 선후 관계를 확인하고 [도메인별 보드](https://github.com/users/heebaek200/projects/13/views/5)에서 한 기능의 서버·화면·검증이 모두 준비됐는지 비교했습니다.
 
@@ -463,6 +519,12 @@ git diff 542d197 50ddb60 -- docs/qa/board.md
 - **조회 자체가 실패하는 상황**은 저장소에 예외를 주입했습니다. `500 INTERNAL_ERROR`로 차단되고 기존 상태가 유지됐습니다.
 
 인증 담당자는 #110을 병합한 뒤에도 #27에서 남은 검증을 추적했습니다. 이용권 구현이 병합되자 같은 담당자가 두 기능을 연결하고 거절 시나리오까지 확인했습니다. [여러 서버에서 기존 로그인 권한을 회수하는 구현](#case-staff-token-version)은 인증 담당자의 별도 사례입니다.
+
+#### 🗂️ 검증을 기다릴 때와 범위를 분리할 때
+
+점원 등록에는 실제 이용권으로 거절되는지 확인하는 단계까지 필요했습니다. 반면 [점주 계정 관리](https://github.com/heebaek200/stockflow/issues/225)에서는 탈퇴와 재가입을 추가하려면 과거 결제와 점포 소유 기록의 처리 방침부터 정해야 했습니다. 저는 두 경우를 **해당 검증 없이도 지금 약속한 업무를 끝까지 수행할 수 있는지**로 구분했습니다.
+
+[life-random이 제안한 탈퇴 기능](#case-withdrawal-scope)은 별도 이슈에 설계와 실험을 보존했습니다. 닉네임 변경·비밀번호 변경·로그아웃은 기존 세션 차단과 응답 유실까지 확인한 뒤 [먼저 병합했습니다](https://github.com/heebaek200/stockflow/pull/284#pullrequestreview-6493453925).
 
 [↑ heebaek200의 사례](#toc-heebaek200) · [전체 목차](#case-index)
 
@@ -541,6 +603,26 @@ git diff 542d197 50ddb60 -- docs/qa/board.md
 
 [질문 #243](https://github.com/heebaek200/stockflow/issues/243) · [팀 논의 기록](https://github.com/heebaek200/stockflow/discussions/253#discussioncomment-20618822) · [판정 기준 확정](https://github.com/heebaek200/stockflow/issues/243#issuecomment-7940180660) · [명세 보완 #252](https://github.com/heebaek200/stockflow/pull/252) · [권한을 변경한 사례](#case-board-moderation)
 
+팀 내부 테스트에서 나온 [QA 피드백 27건](https://github.com/heebaek200/stockflow/issues?q=is%3Aissue+in%3Atitle+%22QA피드백%22+created%3A2026-12-21..2026-12-23) 중 24건은 기능 개선, 명세 보완 또는 추가 검증으로 마무리했습니다. [life-random이 제안한 나머지 세 건](#qa-deferred-proposals)은 기존 검색으로 해결할 수 있는지, 바꿔야 하는 화면과 데이터가 어디까지인지, 기존 계정에 어떤 영향이 있는지 검토하고 보류했습니다.
+
+[↑ heebaek200의 사례](#toc-heebaek200) · [전체 목차](#case-index)
+
+<a id="case-store-deletion"></a>
+
+### 🧭 품목이 하나도 보이지 않는 점포를 영구 삭제해도 될까?
+
+> [**heebaek200**](../contributions/heebaek200.md) [점포 삭제 범위 합의](https://github.com/heebaek200/stockflow/issues/229#issuecomment-8022325878) · [동시 저장 및 이력 보존 시험](https://github.com/heebaek200/stockflow/pull/289)
+
+실수로 만든 점포는 지울 수 있어야 합니다. 그런데 점포 목록에 품목이 0개로 보이는 상황에는 등록만 한 점포와 모든 품목을 삭제한 점포가 섞여 있습니다. 두 점포에 똑같은 삭제 버튼을 제공하면 과거 기록까지 잃을 수 있습니다.
+
+그래서 **등록 외의 기록이 남았는지**를 [삭제 기준](../business-rules.md#store-deletion)으로 정했습니다. 회수한 점원 배정이나 논리 삭제된 글도 이력입니다. 재고 알림 설정이 기본값에서 달라졌거나 첫 설정의 진행 기록이 있어도 거절합니다.
+
+1. 목록·상세 조회 시점에 삭제할 수 있는 점포만 `deletable=true`를 내려 화면에 삭제 메뉴를 표시합니다.
+2. 삭제 요청이 오면 [점포를 잠근 뒤](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/store/service/StoreService.java) 소유권과 삭제 조건을 다시 확인합니다. 화면을 연 뒤 업무 이력이 생겼다면 `409 CONFLICT`로 거절하고 이유를 알려 줍니다.
+3. 소유 점주는 이용권이 만료됐어도 조건을 충족한 마지막 점포를 지울 수 있습니다. 계정에 속한 결제와 이용권은 보존합니다.
+
+격리 환경에서 논리 삭제된 품목만 있는 점포와 인수인계 글만 있는 점포를 따로 만들었습니다. 두 점포 모두 목록과 상세에서 삭제 불가로 표시됐고 직접 요청해도 409가 반환됐습니다. 점포와 원래 기록이 남았으며, 마지막 빈 점포 삭제 시험에서는 결제 이력이 유지됐습니다.
+
 [↑ heebaek200의 사례](#toc-heebaek200) · [전체 목차](#case-index)
 
 <a id="case-alb-rollout"></a>
@@ -560,15 +642,17 @@ git diff 542d197 50ddb60 -- docs/qa/board.md
 
 #### 📊 배포 성공과 사용자 요청 성공을 따로 측정했습니다
 
-| 12월 15일 측정 구간 | 로그인 화면 응답 200 | 인증 대시보드 응답 200 |
+| 순차 배포 측정 구간 | 로그인 화면 응답 200 | 인증 대시보드 응답 200 |
 | --- | ---: | ---: |
 | 배포 전 | 69 | 69 |
 | 배포 중 | 256 | 256 |
 | 배포 후 | 15 | 15 |
 
-B는 15시 26분 8초에 복귀했고 4초 뒤 A 등록 해제가 시작됐습니다. 화면과 대시보드 각 340건에 최초 로그인·계정 조회·세션 갱신 각 1건을 더해 **683건 모두 성공**했습니다. 재로그인은 없었습니다. 검증 범위는 백엔드를 한 대씩 교체하는 동안의 서비스 연속성입니다. Nginx와 Redis가 있는 A 전체가 중단되면 공개 접속과 로그인 유지를 보장할 수 없습니다.
+B가 정상 복귀하고 4초 뒤 A의 등록 해제가 시작됐습니다. 화면과 대시보드 각 340건에 최초 로그인·계정 조회·세션 갱신 각 1건을 더해 **683건 모두 성공**했습니다. 재로그인은 없었습니다. 검증 범위는 백엔드를 한 대씩 교체하는 동안의 서비스 연속성입니다. Nginx와 Redis가 있는 A 전체가 중단되면 공개 접속과 로그인 유지를 보장할 수 없습니다.
 
 [배포 구현 #180](https://github.com/heebaek200/stockflow/pull/180) · [분산 측정](../deployment/issue-86-alb-rolling-deployment.md#09-같은-https-주소의-요청-분산-확인) · [배포 제어](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/deploy/demo/rollout.py) · [연속 측정 도구](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/deploy/demo/monitor_rollout.py) · [정상 배포 실측](../deployment/issue-86-alb-rolling-deployment.md#14-정상-순차-배포) · [실패했을 때의 복구](#case-alb-recovery)
+
+**구버전이 새 인증 규칙을 검사할 수 없는 경우**에는 교체 순서가 달라집니다. [계정 UUID 이관](#case-account-identity)에서는 인증 요청을 중단하고 모든 인증 서버가 같은 규칙을 적용한 뒤 재개합니다. 683건의 연속 요청은 두 버전이 공존할 수 있는 순차 교체 환경에서 시험했습니다.
 
 [↑ heebaek200의 사례](#toc-heebaek200) · [전체 목차](#case-index)
 
@@ -631,6 +715,8 @@ B는 15시 26분 8초에 복귀했고 4초 뒤 A 등록 해제가 시작됐습�
 - [재현 절차와 교차 리뷰 기록](#board-reproduce)에서 별도 환경으로 확인한 실행 계획, 응답 8개 조건의 글 순서·전체 건수·작성일시와 제출 표본을 검산한 범위를 구분했습니다. 이 수치로 동시 접속 환경의 처리량까지 추정할 수는 없습니다.
 
 [이슈 #175](https://github.com/heebaek200/stockflow/issues/175) · [PR #183](https://github.com/heebaek200/stockflow/pull/183) · [독립 검증 댓글](https://github.com/heebaek200/stockflow/pull/183#issuecomment-7727934255) · [12월 15일 일일 리포트](https://github.com/heebaek200/stockflow/discussions/188#discussioncomment-20415563)
+
+이후 yunah111111은 배정이 회수된 점원이 인수인계 상세 주소를 새로고침했을 때 [확인 중과 접근 거절이 겹치는 안내](https://github.com/heebaek200/stockflow/pull/291)를 수정했습니다. 접근 거절 시 점포명·글·댓글이 가려지는지 확인했습니다. [다시 확인을 연달아 누를 때의 중복 조회](https://github.com/heebaek200/stockflow/pull/291#issuecomment-8135114292)는 별도로 남은 문제입니다.
 
 [↑ JinwooLeeDev의 사례](#toc-jinwooleedev) · [전체 목차](#case-index)
 
@@ -822,7 +908,7 @@ MySQL의 `DATETIME(6)`에 UTC로 저장했고 DB 세션과 Hibernate JDBC의 시
 
 [↑ JinwooLeeDev의 사례](#toc-jinwooleedev) · [전체 목차](#case-index)
 
-**🧭 기술적 의사 결정 · 4건**
+**🧭 기술적 의사 결정 · 5건**
 
 <a id="case-staff-token-version"></a>
 
@@ -871,6 +957,8 @@ MySQL의 `DATETIME(6)`에 UTC로 저장했고 DB 세션과 Hibernate JDBC의 시
 
 [점원 계정 PR #110](https://github.com/heebaek200/stockflow/pull/110) · [배정과 권한 PR #117](https://github.com/heebaek200/stockflow/pull/117) · [권한 검사 PR #124](https://github.com/heebaek200/stockflow/pull/124) · [12월 8일 일일 리포트](https://github.com/heebaek200/stockflow/discussions/126#discussioncomment-20227529)
 
+이후 heebaek200은 [같은 숫자 ID로 만들어진 새 계정](#case-account-identity)을 구별하는 UUID를 추가했습니다. 비밀번호 변경으로 인증 버전이 올라가는 경우와 계정 자체가 바뀌는 경우를 따로 검사합니다.
+
 [↑ JinwooLeeDev의 사례](#toc-jinwooleedev) · [전체 목차](#case-index)
 
 <a id="case-session-renewal"></a>
@@ -918,6 +1006,8 @@ MySQL의 `DATETIME(6)`에 UTC로 저장했고 DB 세션과 Hibernate JDBC의 시
 
 [기술 검증 PR #16](https://github.com/heebaek200/stockflow/pull/16) · [다중 탭 인증 PR #71](https://github.com/heebaek200/stockflow/pull/71) · [12월 3일 일일 리포트](https://github.com/heebaek200/stockflow/discussions/92#discussioncomment-20103254)
 
+[점주 비밀번호 변경](#case-owner-password-recovery)에서는 life-random이 인증 갱신과 업무 재전송의 경계를 더 좁혔습니다. 인증이 복구되더라도 비밀번호 변경 요청은 자동으로 다시 보내지 않습니다.
+
 [↑ JinwooLeeDev의 사례](#toc-jinwooleedev) · [전체 목차](#case-index)
 
 <a id="case-social-identity"></a>
@@ -951,6 +1041,26 @@ MySQL의 `DATETIME(6)`에 UTC로 저장했고 DB 세션과 Hibernate JDBC의 시
 테스트에서는 1월 3일 입고 기준으로 108g을 추천한 직후 품목 상세 응답을 지연시켰습니다. 다시 제출해도 추천 요청은 한 건이었고 조회가 끝나면 선택 목록에 g이 표시됐습니다. 입고일과 기존 결과 화면도 그대로 유지됐습니다.
 
 [추천 결과 #54](https://github.com/heebaek200/stockflow/issues/54) · [PR #207 리뷰 보완](https://github.com/heebaek200/stockflow/pull/207#issuecomment-7797570615) · [추천 화면](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/src/pages/recommendations/RecommendationsPage.jsx) · [요청 횟수와 결과 보존 테스트](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/test/recommendations.test.js)
+
+[↑ JinwooLeeDev의 사례](#toc-jinwooleedev) · [전체 목차](#case-index)
+
+<a id="case-translation-validation"></a>
+
+### 🧭 번역에 평균 2.5초가 걸린다면 게시글을 언제 보여 줄까?
+
+> [**JinwooLeeDev**](../contributions/JinwooLeeDev.md) 다국어 사전 기술 검증 [#141](https://github.com/heebaek200/stockflow/issues/141) · [실제 Gemini 호출 기록](https://github.com/heebaek200/stockflow/issues/141#issuecomment-8135039391)
+
+게시글 제목 20개를 읽으려는데 번역 요청 하나가 실패하면 이미 번역한 제목까지 다시 보내야 할까요? 발주 추천 설명과 번역이 같은 공급자의 호출 한도를 쓰는 상황을 가정하고, 먼저 [합성 데이터로 동시성·권한·장애 처리를 검증](https://github.com/heebaek200/stockflow/issues/141#issuecomment-7938496326)했습니다. 이어 별도 무료 프로젝트에서 Spring AI와 Gemini를 연결했습니다.
+
+| 시험 | 관측 결과 | 설계에 반영한 판단 |
+|---|---|---|
+| 영어·일본어·중국어 간체 각 7개 시나리오 | 성공 응답 평균 2,497ms | 원문을 먼저 보여 주고 번역은 비동기로 요청 |
+| 첫 응답의 JSON 필드 불일치 | JSON Schema와 strict 설정 적용 뒤 정상 응답 | 배치 결과의 원문 ID, 누락·중복도 검사 |
+| 일본어 목록 요청 중 HTTP 오류 | 기존 성공 결과를 유지하고 재개해 최종 성공 | 성공 결과를 재사용하고 재시도도 호출 예산에 포함 |
+
+총 **23회 호출 중 21회 성공, 2회 실패**였고, 재개 후 21개 시나리오를 모두 마쳤습니다. 일본어 목록 오류의 HTTP 상태와 근본 원인은 당시 자료만으로 특정할 수 없었습니다. 실패 유형과 상태 코드를 남겨야 한다는 점도 [설계 검토](https://github.com/heebaek200/stockflow/issues/141#issuecomment-8135167707)에 포함했습니다.
+
+팀장은 두 서버의 번역 호출을 합쳐 분당 10회·하루 400회를 초기 상한으로 정하고 발주 추천에 필요한 여유를 남겼습니다. 이 수치는 **사전 설계 기준**입니다. 검증은 합성 데이터로 진행했고 실제 계정·업무 DB·화면을 연결한 서비스 운영 결과는 포함하지 않았습니다.
 
 [↑ JinwooLeeDev의 사례](#toc-jinwooleedev) · [전체 목차](#case-index)
 
@@ -1008,6 +1118,8 @@ MySQL의 `DATETIME(6)`에 UTC로 저장했고 DB 세션과 Hibernate JDBC의 시
 - [**서버 통합 테스트**](https://github.com/heebaek200/stockflow/blob/3b42c3e9bb81713d28aee1c9569f6124eb279437/src/test/java/com/stockflow/stockflow/inventory/InventoryApiIntegrationTest.java)에서 재고 100개 중 10개를 차감하는 요청 두 건을 같은 키로 동시에 보냈습니다. 두 응답의 변동 ID는 같았고 거래 1건과 현재고 90개가 남았습니다.
 - [**화면 모의 API 테스트**](https://github.com/heebaek200/stockflow/blob/3b42c3e9bb81713d28aee1c9569f6124eb279437/frontend/test/inventoryAdjustmentScreen.test.js)에서는 응답이 끊긴 뒤 새로 읽은 재고에 이미 차감이 반영된 경우를 다뤘습니다. 다시 뺀 예상 수량과 부족 경고를 숨기고, 최초 요청으로 결과를 확인할 때까지 입력을 보존했습니다.
 
+[저장 전 수량 비교](https://github.com/heebaek200/stockflow/pull/281)를 추가한 뒤에도 실입고 응답을 끊고 같은 키로 다시 확인했습니다. 입고·상세·재고 변동은 각각 한 건만 남았습니다. 사용자 확인을 위한 비교 요청과 중복을 방지하는 저장 요청은 별개입니다.
+
 [↑ a67286268-oss의 사례](#toc-a67286268-oss) · [전체 목차](#case-index)
 
 <a id="case-receipt-cancellation"></a>
@@ -1048,6 +1160,17 @@ yunah111111도 [발주 추천 수동 테스트](https://github.com/heebaek200/st
 재고 5개에서 10개씩 10번 입고했습니다. [추천 실행](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationExecutionService.java)이 현재고 105개를 읽은 뒤 입고 횟수를 조회하기 전에, 다른 트랜잭션에서 한 건의 전체 취소를 완료시켰습니다.
 
 진행 중이던 추천에는 **105개와 10회**, 다음 추천에는 **95개와 9회**가 기록됐습니다. 재고와 횟수가 서로 다른 시점의 값으로 섞이면 추천의 출처까지 바뀌므로, 응답과 저장한 산정 근거를 함께 대조했습니다.
+
+#### 🔍 입고 한 번이 부족할까, 관측 하루가 부족할까?
+
+[수동 검증에서 나온 질문](https://github.com/heebaek200/stockflow/issues/265)을 바탕으로 서버가 판정에 쓴 실제 값을 `explanation`에 넣었습니다. 비교할 상권 자료가 없는 두 조건을 [화면과 DB에서 대조](https://github.com/heebaek200/stockflow/pull/293)했습니다.
+
+| 유효 입고 | 참조 기간 안의 소비 관측일 | 산출할 수 없는 이유 |
+|---:|---:|---|
+| 9회 | 7일 | 입고 10회 기준에 한 번 부족 |
+| 10회 | 6일 | 관측 7일 기준에 하루 부족 |
+
+두 경우 모두 참조 기간과 해당 값을 보여 주고 추천 이력은 저장하지 않았습니다. 상권 자료로 계산할 수 있는 경우와 두 기준을 충족한 경우에는 각각 추천 출처와 수량을 확인했습니다.
 
 [↑ a67286268-oss의 사례](#toc-a67286268-oss) · [전체 목차](#case-index)
 
@@ -1140,7 +1263,53 @@ yunah111111도 [발주 추천 수동 테스트](https://github.com/heebaek200/st
 
 [↑ a67286268-oss의 사례](#toc-a67286268-oss) · [전체 목차](#case-index)
 
-**🧭 기술적 의사 결정 · 5건**
+**🧭 기술적 의사 결정 · 8건**
+
+<a id="case-quantity-warning"></a>
+
+### 🧭 12개는 일반 확인, 13개는 경고, 언제 저장을 막을까?
+
+> [**a67286268-oss**](../contributions/a67286268-oss.md) [이상 수량 판정 #274](https://github.com/heebaek200/stockflow/issues/274) · [화면·API·DB 검증 #281](https://github.com/heebaek200/stockflow/pull/281)
+
+100개가 남은 품목에서 2개를 팔고 20개로 잘못 입력해도 재고는 음수가 되지 않습니다. 그렇다고 20개를 주문한 단체 손님을 막을 수도 없습니다. **평소와 다른 수량은 확인을 요청하고, 실제로 차감할 수 없는 수량은 거절**하도록 나눴습니다.
+
+[점원에게 공개할 정보와 소수점 처리](https://github.com/heebaek200/stockflow/issues/274#issuecomment-8014718953)를 질문한 뒤 [판정 기준](https://github.com/heebaek200/stockflow/issues/274#issuecomment-8015074853)을 확정했습니다. 실입고와 판매는 취소를 제외하고 정정 후 유효한 최근 5~10건을 사용합니다. 여러 품목은 DB에서 품목별로 순위를 매겨 한 번에 가져옵니다. 5건 미만이면 이력에 근거한 경고를 생략합니다.
+
+| 업무 | 경고 기준 | 확인한 경계 |
+|---|---|---|
+| 실입고 | 유효 입고량 중앙값의 3배 이상 | 두 품목의 경고를 함께 보고 수량을 수정해 입고 1건 저장 |
+| 개수 단위 판매 | 중앙값의 5배 이상이면서 10개 이상 | 2.5 × 5 = 12.5이므로 12개는 일반 확인, 13개부터 경고 |
+| 폐기·분실 | 현재고의 50% 이상 | 이력이 없어도 절반부터 경고하고 전량 소진은 별도로 표시 |
+
+판매 비교에서 점원에게는 경고 여부만 보내고 중앙값·배수는 공개하지 않았습니다. 비교 이력만 불러오지 못하면 안내 후 저장할 수 있습니다. [사전 비교에서 권한이 거절된 경우](https://github.com/heebaek200/stockflow/pull/281#issuecomment-8019016474)에는 입력을 유지하고 추가 제출을 막도록 [회귀 시험을 보완](https://github.com/heebaek200/stockflow/pull/281#pullrequestreview-6490536521)했습니다.
+
+**저장할 때는 재고를 다시 확인합니다.** 100개 중 13개를 확인해 저장하면 87개가 남았습니다. 별도 시험에서는 점주가 70개 판매 확인창을 연 동안 점원이 70개를 먼저 팔았습니다. 점주가 저장하자 서버는 최신 재고로 `409 INSUFFICIENT_STOCK`을 반환했고 화면과 DB에 30개가 남았습니다.
+
+[비교 이력 선택](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/inventory/service/QuantityCheckService.java) · [수량 판정](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/inventory/service/QuantityWarning.java) · [입력 중 이용권 만료](#case-entitlement-during-edit)
+
+[↑ a67286268-oss의 사례](#toc-a67286268-oss) · [전체 목차](#case-index)
+
+<a id="case-negative-stock-scope"></a>
+
+### 🧭 실물은 한 개, 장부는 0개라면 음수 판매를 허용할까?
+
+> [**a67286268-oss**](../contributions/a67286268-oss.md) [음수 재고와 점주 알림 제안 #146](https://github.com/heebaek200/stockflow/issues/146) · 팀 검토 후 미채택
+
+점원이 진열대에서 마지막 상품을 건넸는데 장부에는 0개로 나올 수 있습니다. 저는 실물이 있다는 사실을 점원이 확인하면 판매를 기록해 장부를 −1개로 만들고 점주에게 알리는 방법을 제안했습니다. 입고 누락을 먼저 정리하느라 판매 입력을 미루는 문제를 줄이려는 의도였습니다.
+
+팀에서 바뀌어야 할 조건을 따라가 보니 예외의 범위가 판매 화면을 넘어섰습니다.
+
+| 검토한 경계 | 음수를 허용할 때 새로 정해야 하는 일 |
+|---|---|
+| 동시 판매 | 실물 확인 후 다른 사람이 먼저 차감하면 어느 시점의 확인을 인정할지 결정 |
+| 재고 원장 | 현재고와 변동 전후 수량의 제약, 취소·정정으로 음수가 더 커질 때의 규칙 변경 |
+| 추천·회전율·알림 | 예상 가용재고와 평균 재고에 음수를 넣을지, 부족 알림과 음수 알림을 어떻게 구별할지 결정 |
+
+입고 누락은 실입고로 기록하고, 수량이 다르면 실사로 보정할 수 있어 팀은 [차감 제한](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/inventory/service/StockChangeService.java#L274-L276)을 유지했습니다. **음수 판매와 전용 알림은 도입하지 않았습니다.**
+
+이후 [현재고 0 안내와 재조회](https://github.com/heebaek200/stockflow/pull/281)를 구현했습니다. 마지막 한 개를 소진하는 요청과 이미 0개인 상태에서 한 개 더 빼는 요청을 나눴습니다. 후자는 저장을 막고, 입고 등록 뒤 다시 조회해 차감할 수 있는지 확인했습니다. 실사를 일괄 강제하지 않습니다.
+
+[↑ a67286268-oss의 사례](#toc-a67286268-oss) · [전체 목차](#case-index)
 
 <a id="case-ai-explanation"></a>
 
@@ -1175,6 +1344,32 @@ yunah111111도 [발주 추천 수동 테스트](https://github.com/heebaek200/st
 검증한 대상은 설명 생성에 실패해도 계산한 발주량을 유지하는지입니다. 실제 매장의 미래 수요를 얼마나 정확하게 예측하는지는 이 시험으로 판단할 수 없습니다.
 
 수량을 계산하기 전에도 자료의 신뢰도를 확인해야 합니다. [실입고를 취소해 유효한 표본이 10건에서 9건으로 줄면](#case-receipt-cancellation) 서버가 상권 자료를 찾고, 대체할 자료도 없으면 수량 산출을 보류합니다.
+
+[↑ a67286268-oss의 사례](#toc-a67286268-oss) · [전체 목차](#case-index)
+
+<a id="case-recommendation-order-draft"></a>
+
+### 🧭 추천량을 발주서에 옮길 때 무엇을 비워 둬야 할까?
+
+> [**a67286268-oss**](../contributions/a67286268-oss.md) [단일 품목 발주 연계 #297](https://github.com/heebaek200/stockflow/issues/297) · [발주 초안 실험 #300](https://github.com/heebaek200/stockflow/pull/300)
+
+추천은 예정 입고일에 필요한 수량을 계산합니다. 실제 주문일과 거래처는 점주가 정합니다. 화면을 옮기는 것만으로 발주를 저장하면 점주가 거래처를 비교하다 취소한 수량까지 발주 이력에 들어갑니다.
+
+1. **현재 추천량이 양수일 때** 같은 점포의 새 발주서로 품목과 기준 단위 수량을 한 번만 넘깁니다. [탭에 보관한 전달 정보](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/pages/purchase/recommendationTransfer.js)를 꺼내면서 지웁니다. 거래처와 실제 발주일은 비워 둡니다.
+2. 이동할 때와 저장 직전에 [계정·점포·품목·단위](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/pages/purchase/recommendationValidation.js)를 확인합니다. 점주가 품목을 바꾸면 이전 품목의 수량도 초기화합니다.
+3. [리뷰에서 발견한 만료 안내 누락](https://github.com/heebaek200/stockflow/pull/300#issuecomment-8138870231)은 권한 오류를 입력 오류로 바꾸면서 발생했습니다. 만료되면 결제 경로를 안내하고 현재 입력을 보존한 채 저장을 막도록 [보완했습니다](https://github.com/heebaek200/stockflow/pull/300#pullrequestreview-6526381860).
+
+| Edge와 격리 DB에서 실행한 경로 | 신규 발주 | 확인한 상태 |
+|---|---:|---|
+| 원두 5,600g 추천 → 이동 → 취소 | 0건 | 추천 이력·현재고 유지 |
+| 5,000g으로 수정 → 거래처와 실제 발주일 선택 → 저장 | 1건 | 발주만 기록되고 현재고 유지 |
+| 5,000g 작성 중 이용권 만료 → 저장 시도 | 0건 | 작성한 값 유지, 재제출 차단 |
+
+최종 조회와 저장 사이에 일어난 단위 변경까지 기존 저장 API가 차단하지는 못합니다. [화면 회귀 테스트](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/test/purchaseFlows.test.js)와 서버 보장 범위를 구분했습니다.
+
+#### 🗂️ 전체 품목 일괄 추천은 왜 보류했을까?
+
+제가 제안한 [전체 활성 품목 추천과 선택 발주 #298](https://github.com/heebaek200/stockflow/issues/298)은 이번 범위에서 제외했습니다. 30개 중 한 품목이 실패하면 성공한 추천을 다시 저장하지 않아야 합니다. 응답만 끊긴 건은 이미 이력이 남았을 수 있고, 거래처가 다르면 발주서도 나눠야 합니다. 1·10·30개로 처리 시간과 중복 이력을 비교하는 안까지 정리했습니다. 실제로 측정한 결과는 단일 품목 시나리오에 한정됩니다.
 
 [↑ a67286268-oss의 사례](#toc-a67286268-oss) · [전체 목차](#case-index)
 
@@ -1271,7 +1466,7 @@ JSON 자료형과 숫자 범위, 요청 파라미터를 읽는 처리는 공통 
 
 [개인 기여](../contributions/life-random.md) · [팀원별 목차](#case-index) · [사례 목록](#toc-life-random)
 
-**🛠️ 트러블슈팅 · 8건**
+**🛠️ 트러블슈팅 · 9건**
 
 <a id="case-authorization-pool"></a>
 
@@ -1436,6 +1631,30 @@ A점과 B점에는 각각 원두가 6개씩 있었습니다. 부족 기준이 5�
 
 [초기 검토 #127](https://github.com/heebaek200/stockflow/pull/127#issuecomment-7535506330) · [수정 후 확인](https://github.com/heebaek200/stockflow/pull/127#issuecomment-7541290411) · [첫 설정 재검토 #150](https://github.com/heebaek200/stockflow/pull/150#pullrequestreview-6290786650) · [점포 등록 화면](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/src/pages/stores/StoreCreatePage.jsx)
 
+이후의 [점포 등록 결과 미확정 사례](#case-store-create-uncertain)는 첫 요청의 성공 여부부터 알 수 없는 경우입니다. 저는 모의 응답으로 두 조건을 재현하고 heebaek200의 수정 후 같은 상황을 다시 확인했습니다.
+
+[↑ life-random의 사례](#toc-life-random) · [전체 목차](#case-index)
+
+<a id="case-owner-password-recovery"></a>
+
+### 🛠️ 비밀번호 변경 중 401을 받으면 어떤 요청을 다시 보내야 할까?
+
+> [**life-random**](../contributions/life-random.md) [점주 계정 관리 #225](https://github.com/heebaek200/stockflow/issues/225) · [세션 갱신과 응답 유실 시험 #284](https://github.com/heebaek200/stockflow/pull/284)
+
+같은 점주가 브라우저 A와 B에서 로그인했습니다. A에서 비밀번호를 바꾸면 이전 인증 정보는 무효가 됩니다. B가 이 사실을 모른 채 변경을 요청하면 서버가 401을 반환합니다. [초기 리뷰](https://github.com/heebaek200/stockflow/pull/284#issuecomment-8025456512)에서는 화면이 모든 4xx 응답에 이전 로그인 정보를 복원해 이미 만료된 세션까지 되살린 것처럼 보였습니다.
+
+변경 요청은 서버가 처리했을 수 있어, 인증을 복구한 뒤 무조건 재전송하면 방금 사용한 비밀번호가 더 이상 맞지 않을 수 있습니다. [세션 처리](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/auth/session.js)를 다음과 같이 구분했습니다.
+
+| 받은 결과 | 다시 수행하는 작업 | 사용자가 확인할 상태 |
+|---|---|---|
+| 변경 성공 | 변경한 브라우저에 새 쿠키를 발급하고 인증 갱신 | 이전 로그인은 사용할 수 없고 현재 브라우저는 계속 이용 |
+| 401 | 쿠키 잠금을 해제하고 인증만 갱신 | 복구할 수 없으면 로그인 화면으로 이동 |
+| 변경 응답 유실 | 다시 확인을 눌러 인증 상태만 조회 | 비밀번호가 바뀌었다고 단정하지 않고 확인 방법 안내 |
+
+서버는 [계정 UUID와 점주 인증 버전](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/src/main/java/com/stockflow/stockflow/account/security/AccountAuthentication.java)을 함께 검사합니다. UUID로 계정 자체를 구분하고, 같은 계정에서 비밀번호를 변경하면 인증 버전을 올립니다. 사용자 입력 오류에는 기존 로그인을 유지합니다.
+
+격리한 MySQL·Redis에서 이전 비밀번호와 이전 세션의 거절, 새 세션 갱신을 확인했습니다. 화면 테스트에서는 인증 복구가 실패한 경로와 변경 응답이 사라진 경로를 각각 시험했습니다. [리뷰어의 확인](https://github.com/heebaek200/stockflow/pull/284#pullrequestreview-6493453925)도 받았습니다. 두 브라우저에 해당하는 상태는 자동 테스트로 검증했고, 실브라우저 수동 시험은 이번 PR에 포함하지 않았습니다.
+
 [↑ life-random의 사례](#toc-life-random) · [전체 목차](#case-index)
 
 <a id="case-public-auth-method"></a>
@@ -1451,6 +1670,8 @@ A점과 B점에는 각각 원두가 6개씩 있었습니다. 부족 기준이 5�
 통합 테스트에서 `GET /api/auth/owners/login`은 `405`와 `Allow: POST`를 반환했습니다. 보호 경로인 `POST /api/auth/me`는 로그인 전에는 `401`, 로그인 후에는 `405`와 `Allow: GET`을 반환했습니다. 잘못된 인증 헤더를 붙여도 공개 경로 요청이 MVC에 도달하는지는 별도 필터 테스트로 확인했습니다.
 
 [이슈 #23](https://github.com/heebaek200/stockflow/issues/23) · [PR #91](https://github.com/heebaek200/stockflow/pull/91) · [인증 필터](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/src/main/java/com/stockflow/stockflow/_core/config/SecurityConfiguration.java) · [필터 테스트](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/src/test/java/com/stockflow/stockflow/_core/config/SecurityConfigurationTest.java) · [응답 비교](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/src/test/java/com/stockflow/stockflow/StockflowApplicationTests.java#L296)
+
+이후 yunah111111은 [다른 매장으로 이동할 때 읽음 요청이 취소되는 경로](#case-notification-read-switch)를 실제 앱의 점포 접근 검사와 함께 검증했습니다.
 
 [↑ life-random의 사례](#toc-life-random) · [전체 목차](#case-index)
 
@@ -1484,9 +1705,11 @@ A점과 B점에는 각각 원두가 6개씩 있었습니다. 부족 기준이 5�
 
 [이슈 #63](https://github.com/heebaek200/stockflow/issues/63) · [수정과 검증 #195](https://github.com/heebaek200/stockflow/pull/195#issuecomment-7761717962) · [품목 편집 폼](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/src/pages/items/ItemEditorForm.jsx) · [등록·수정 화면 테스트](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/test/itemReadFlows.test.js#L378)
 
+[여러 업무 화면의 저장 중 만료 처리](#case-entitlement-during-edit)에서는 yunah111111이 점주와 점원의 다음 행동, 일반 권한 거절, 문의 ID 보존까지 구분했습니다.
+
 [↑ life-random의 사례](#toc-life-random) · [전체 목차](#case-index)
 
-**🧭 기술적 의사 결정 · 4건**
+**🧭 기술적 의사 결정 · 5건**
 
 <a id="case-store-selection"></a>
 
@@ -1603,13 +1826,73 @@ A점과 B점에는 각각 원두가 6개씩 있었습니다. 부족 기준이 5�
 
 [↑ life-random의 사례](#toc-life-random) · [전체 목차](#case-index)
 
+<a id="case-withdrawal-scope"></a>
+
+### 🧭 같은 이메일로 재가입한 점주에게 예전 점포도 따라갈까?
+
+> [**life-random**](../contributions/life-random.md) 회원 탈퇴 제안과 [초기 구현](https://github.com/heebaek200/stockflow/commit/25ff9a4f102fc05dbe6c367f6608042e307508b3) · [팀의 검토와 DB 실험 #286](https://github.com/heebaek200/stockflow/issues/286) · 미채택
+
+제가 제안한 탈퇴 기능에는 서로 다른 두 요구가 있었습니다. 이전 점주의 결제·업무 기록은 보존하면서 같은 이메일로 가입한 사람에게는 기존 점포가 보이지 않아야 했습니다. 기존 점주를 지우면 업무 외래 키가 막고, 그대로 두면 이메일 중복 제약이 재가입을 막습니다.
+
+초기 구현에서는 점주 ID를 보관하는 행과 활성 계정의 수명을 분리했습니다. 그런데 업무 테이블 14개의 외래 키 16개와 게시글 작성자 조회, 기존 데이터 이관까지 영향을 받았습니다. 팀은 [계정 관리 PR에서 탈퇴를 분리](https://github.com/heebaek200/stockflow/pull/284#pullrequestreview-6493453925)하고 두 가지 위험을 추가로 검토했습니다.
+
+**예약 작업이 이전 점주를 계속 찾는 문제**도 있었습니다. 초기 구현에서 부족 기준 5개·현재고 1개, 헤더 알림 켜짐·메일 꺼짐인 점주가 탈퇴해 204를 받았습니다. 스케줄러를 한 번 실행하자 이전 점주의 알림이 0건에서 1건으로 늘었습니다. 후보를 고를 때와 알림 생성 직전에 탈퇴 상태를 확인하지 않았습니다. 실제 메일은 보내지 않았고, 수정 후 0건 유지 여부는 검증하지 않았습니다.
+
+**기존 점주 행을 남기는 대안**은 [후속 검토 기록](https://github.com/heebaek200/stockflow/issues/286)에서 격리된 MySQL 8.4로 시험했습니다.
+
+| 시험 | 결과 |
+|---|---|
+| 점포를 소유한 점주 행 삭제 | 외래 키 위반 1451 |
+| 기존 제약에서 비밀번호 해시만 제거 | CHECK 제약 위반 3819 |
+| 이메일·해시 제약을 조정하고 탈퇴 이력 추가 후 같은 이메일로 재가입 | 기존 10번에 점포 1곳 보존, 신규 12번에 점포 0곳 |
+| 새 활성 계정의 이메일로 다시 가입 | 중복 오류 1062 |
+
+업무 외래 키를 바꾸지 않아도 DB에서 소유 기록을 분리할 수 있었습니다. 새 방식으로 인증·화면·예약 작업 전체를 연결한 검증은 남아 있습니다. 현행 서비스에 탈퇴와 동일 이메일 재가입은 제공하지 않습니다.
+
+<a id="qa-deferred-proposals"></a>
+
+#### 🗂️ 기존 사용자가 겪을 변화까지 살펴본 세 가지 제안
+
+수동 테스트에서 제가 제안한 다음 세 가지도 팀에서 검토하고 기존 동작을 유지했습니다. [팀의 피드백 분류 기준](#case-feedback-triage)과 각 결정의 근거를 함께 남겼습니다.
+
+| 제안 | 팀에서 보류한 이유 |
+|---|---|
+| [거래처·품목의 아이콘과 색상 선택](https://github.com/heebaek200/stockflow/issues/231#issuecomment-7929894409) | 등록과 수정, 선택값 저장, 관련 화면 전체에 같은 표시를 적용하는 범위에 비해 식별 개선 효과가 작았습니다. |
+| [추천 이력 오래된 순 정렬](https://github.com/heebaek200/stockflow/issues/236#issuecomment-7929965437) | 기존 기간·품목 검색으로 과거 이력을 찾을 수 있었습니다. 정렬을 추가하려면 서버가 검색 결과 전체를 정렬한 뒤 페이지를 나누는 조건까지 검증해야 했습니다. |
+| [점원 로그인 ID의 허용 문자 제한](https://github.com/heebaek200/stockflow/issues/248#issuecomment-7938119243) | 한글 ID로 인한 사용 문제가 확인되지 않았습니다. 허용 범위를 바꾸면 기존 계정의 로그인 호환성과 신규 등록 안내를 함께 관리해야 했습니다. |
+
+[↑ life-random의 사례](#toc-life-random) · [전체 목차](#case-index)
+
 <a id="member-yunah111111"></a>
 
 ## 💳 yunah111111 · 결제·재고 화면·공통 API
 
 [개인 기여](../contributions/yunah111111.md) · [팀원별 목차](#case-index) · [사례 목록](#toc-yunah111111)
 
-**🛠️ 트러블슈팅 · 6건**
+**🛠️ 트러블슈팅 · 8건**
+
+<a id="case-notification-read-switch"></a>
+
+### 🛠️ B점으로 이동했는데 알림은 왜 미열람일까?
+
+> [**yunah111111**](../contributions/yunah111111.md) [다른 점포에서만 발생한 증상 #244](https://github.com/heebaek200/stockflow/issues/244#issuecomment-8023383533) · [알림 제목으로 이동할 때 자동 읽음 #285](https://github.com/heebaek200/stockflow/pull/285)
+
+점주는 A점의 품목 화면에서 B점의 재고 부족 알림을 누를 수 있습니다. 알림 제목을 눌러 B점까지 이동했는데 다시 패널을 열면 같은 알림이 미열람으로 남았습니다. 목록을 열기만 한 경우에는 미열람이 맞지만, 제목을 눌러 내용을 확인한 경우는 달라야 했습니다.
+
+기존 [개별 읽음 API](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/docs/api-design.md#L2021)를 호출하는 위치만으로는 문제를 찾기 어려웠습니다. 실제 `App`의 점포 접근 검사에 모의 API를 연결하고 대상 점포만 바꿔 비교했습니다.
+
+| 수정 전 | 점포 접근 조회 | 읽음 PATCH | 미열람 수 |
+|---|---|---|---|
+| A점에서 A점 알림 선택 | 성공 | 전송 | 1 → 0 |
+| A점에서 B점 알림 선택 | 성공 | 미전송 | 1 → 1 |
+
+점포 선택이 먼저 바뀌면서 기존 화면에서 보내려던 요청이 취소됐습니다. [헤더 알림](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/src/components/layout/HeaderNotifications.jsx)에서 **대상 점포 접근 확인 → 미열람이면 읽음 처리 → 점포 선택과 이동** 순으로 바꿨습니다. 이미 읽었다면 요청을 생략하고 저장에 실패하면 기존 미열람 수를 유지합니다.
+
+[회귀 테스트](https://github.com/heebaek200/stockflow/blob/f5b8c1f6cffda1b684b4591b05cc09f2d99209c7/frontend/test/headerNotifications.test.js)에서는 다른 점포 알림의 읽음 처리와 이용권 알림의 결제 화면 이동을 확인했습니다. 도중에 다른 탭에서 점포를 바꾸면 이전 이동을 중단합니다. 패널을 닫아 이동이 취소돼도 이미 성공한 읽음 처리는 배지에 반영하고, 패널을 다시 열어 최신 수를 받았다면 뒤늦은 응답을 무시합니다.
+
+[수정과 검증](https://github.com/heebaek200/stockflow/pull/285#issuecomment-8025030537) · [리뷰 확인](https://github.com/heebaek200/stockflow/pull/285#pullrequestreview-6492890133) · [life-random의 패널 닫기 처리](#case-notification-navigation) · [a67286268-oss의 전체 읽음 범위](#case-notification-read-scope)
+
+[↑ yunah111111의 사례](#toc-yunah111111) · [전체 목차](#case-index)
 
 <a id="case-payment-history"></a>
 
@@ -1805,6 +2088,29 @@ A점과 B점에는 각각 원두가 6개씩 있었습니다. 부족 기준이 5�
 
 [↑ yunah111111의 사례](#toc-yunah111111) · [전체 목차](#case-index)
 
+<a id="case-entitlement-during-edit"></a>
+
+### 🛠️ 폼을 열 때는 유효했던 이용권이 저장 직전에 만료됐다면?
+
+> [**yunah111111**](../contributions/yunah111111.md) [만료 안내 #247](https://github.com/heebaek200/stockflow/issues/247) · [여러 업무 화면의 수정과 수동 검증 #271](https://github.com/heebaek200/stockflow/pull/271)
+
+점주가 품목 상세 창에 초기 재고를 입력하는 사이 이용권이 만료됐습니다. 화면에 진입할 때는 편집할 수 있었지만 저장 요청이 거절됐습니다. 처음에는 업무 화면에 공통 안내를 연결해도 상세 창 안에 들어가면 안내가 가려졌고, 일부 폼에는 다시 저장할 수 있는 버튼이 남았습니다.
+
+[수정한 화면을 다시 검토](https://github.com/heebaek200/stockflow/pull/271#issuecomment-8017259128)하면서 초기 재고 등록, 판매·실입고 정정과 취소에서 이 문제가 남아 있음을 확인했습니다. 저장이 거절된 위치에서 서버의 사유를 보존하고, 사용자에게 가능한 다음 행동을 안내했습니다.
+
+| 서버 응답과 확인 결과 | 화면의 다음 동작 |
+|---|---|
+| 점주에게 이용권 필요 응답, 계정 재조회로 만료 확인 | 만료 사유와 결제·환불 이동 링크 표시 |
+| 점원의 소속 점포에 유효한 이용권이 없음 | 점주에게 이용권 확인을 요청하도록 안내 |
+| 계정 상태를 다시 확인할 수 없음 | 만료로 단정하지 않고 확인할 수 없다는 안내 표시 |
+| 일반 접근 거절 | 권한 안내 표시. 결제를 유도하지 않음 |
+
+[회귀 시험](https://github.com/heebaek200/stockflow/pull/271#issuecomment-8018586758)은 이용권이 유효할 때 폼을 연 뒤 저장 시점에만 만료 응답을 돌려줬습니다. **작성값과 문의 ID가 남고, 같은 화면에서 추가 저장은 차단**되는지 확인했습니다. 수동 시험에서는 만료된 점주와 제한된 점원, 대시보드 권한이 없는 점원을 바꿔 가며 확인하고 유효한 점주로 새 품목을 저장했습니다.
+
+[최종 확인](https://github.com/heebaek200/stockflow/pull/271#pullrequestreview-6490308560) 뒤 a67286268-oss가 붙인 [수량 비교](#case-quantity-warning)와 [추천에서 발주로 이동](#case-recommendation-order-draft)에서도 저장보다 먼저 권한이 거절될 수 있었습니다. 두 경로에서 같은 안내와 재제출 차단을 검증했습니다.
+
+[↑ yunah111111의 사례](#toc-yunah111111) · [전체 목차](#case-index)
+
 **🧭 기술적 의사 결정 · 5건**
 
 <a id="case-refund-confirmation"></a>
@@ -1854,6 +2160,8 @@ A점과 B점에는 각각 원두가 6개씩 있었습니다. 부족 기준이 5�
 데모 화면에서 만료일이 한 번 줄어든 사실만으로는 결제사에 보낸 요청 횟수를 알 수 없습니다. 같은 키로 미확정 환불을 재확인하는 테스트에서는 결제사 대역의 `cancelPayment` 추가 호출이 **0회**인지 검사합니다.
 
 저장소 루트에서 `.\gradlew.bat test --tests "*PaymentTransactionsTest" --tests "*PaymentServiceTest"`를, `frontend`에서 `node --test test/refundAttemptStorage.test.js`를 실행하면 실결제 없이 위 단위 테스트를 확인할 수 있습니다. [서버 구현 #129](https://github.com/heebaek200/stockflow/pull/129) · [화면 구현 #132](https://github.com/heebaek200/stockflow/pull/132)
+
+[결제 목록의 상태 표시](https://github.com/heebaek200/stockflow/pull/283)도 정리했습니다. 환불한 건은 목록에 **환불 완료**를 먼저 표시하고, 상세에는 최초 승인과 환불 정보를 함께 남겼습니다. 상태 표시 테스트에서 같은 결제를 두 화면으로 확인했습니다.
 
 [↑ yunah111111의 사례](#toc-yunah111111) · [전체 목차](#case-index)
 
@@ -2168,7 +2476,7 @@ Amazon Corretto 21.0.13.1, Python 3.12.14, MySQL 8.4.13(2 CPU, 2GiB, 버퍼 풀 
 | P2 페이지 번호 상한 | 글·댓글 목록 모두 size=1에서 21,474,837과 Long.MAX_VALUE에 200을 반환했다. | 게시판 두 목록에 고정 상한을 적용했다. size 1과 100 각각에서 21,474,836은 200과 빈 목록, -1·21,474,837·Long.MAX_VALUE는 400과 VALIDATION_FAILED, page, OUT_OF_RANGE를 확인했다. |
 | P3 말머리 코드 | 기본 콜레이션에서 free, Free, Frée가 CHECK를 통과했다. | category에 utf8mb4_0900_bin을 적용했다. Hibernate 생성 DB, 신규 스키마, V007·V008 이후 V009를 적용한 DB에서 QUESTION·INFO·FREE 저장 성공과 free·Free·Frée·UNKNOWN 거절을 확인했다. |
 
-수정 후 작성자가 [API 테스트](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/src/test/java/com/stockflow/stockflow/board/OwnerBoardApiIntegrationTest.java) 2건과 [스키마 테스트](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/src/test/java/com/stockflow/stockflow/board/OwnerBoardSchemaIntegrationTest.java) 1건을 실행해 모두 통과했다. [V009](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/src/main/resources/db/migration/V009__owner_post_category_collation.sql)는 기존 행도 다시 검사한다. 격리 DB에 위반 값 free를 넣은 경우 적용에 실패하고 원래 값이 보존됐다. 기존 검증 전용 DB의 말머리 위반은 읽기 전용 확인 결과 0건이었다. 이 수정에 대한 팀장 재검토는 아직 진행되지 않았다.
+수정 후 작성자가 [API 테스트](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/src/test/java/com/stockflow/stockflow/board/OwnerBoardApiIntegrationTest.java) 2건과 [스키마 테스트](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/src/test/java/com/stockflow/stockflow/board/OwnerBoardSchemaIntegrationTest.java) 1건을 실행해 모두 통과했다. [V009](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/src/main/resources/db/migration/V009__owner_post_category_collation.sql)는 기존 행도 다시 검사한다. 격리 DB에 위반 값 free를 넣은 경우 적용에 실패하고 원래 값이 보존됐다. 기존 검증 전용 DB의 말머리 위반은 읽기 전용 확인 결과 0건이었다.
 
 [↑ 게시판 원자료](#점주-전체-게시판-트러블슈팅) · [전체 목차](#case-index)
 
