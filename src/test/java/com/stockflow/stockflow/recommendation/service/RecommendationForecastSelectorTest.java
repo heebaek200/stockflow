@@ -102,12 +102,18 @@ class RecommendationForecastSelectorTest {
         assertThat(forecast.dailyDemand(TODAY).display()).isEqualByComparingTo("3304.8");
     }
 
-    @Test
-    void missingEvidenceProducesAReasonInsteadOfAZeroForecast() {
-        RecommendationInputs.Data data = inputs(9, 7, ForecastBasis.DAILY_AVERAGE);
+    /** 기준값과 요청별 실적을 구분하고, 참조 기간이 달라도 실제 관측일을 안내하는지 확인한다. */
+    @ParameterizedTest
+    @CsvSource({"9,7,8", "10,6,7", "0,0,28"})
+    void missingEvidenceExplainsThresholdsAndActualHistory(long receipts, int days, short lookbackDays) {
+        RecommendationInputs.Data data = inputs(receipts, days, ForecastBasis.DAILY_AVERAGE, lookbackDays);
         when(lookup.findCandidates(data, KEY, null)).thenReturn(List.of());
         Unavailable result = assertInstanceOf(Unavailable.class, selectWithoutHistory(data));
-        assertThat(result.reason()).isNotBlank();
+        assertThat(result.reason()).contains(
+                "비교 가능한 상권 참고량이 없습니다",
+                "실입고 10회 이상", "소비 관측일 7일 이상",
+                "현재 실입고 " + receipts + "회",
+                "소비량 참조 기간 " + lookbackDays + "일 중 소비 관측일 " + days + "일");
     }
 
     @Test
@@ -127,7 +133,11 @@ class RecommendationForecastSelectorTest {
     }
 
     private static RecommendationInputs.Data inputs(long receipts, int days, ForecastBasis basis) {
-        Settings settings = new Settings((short) 28, (short) 3, null, null, basis,
+        return inputs(receipts, days, basis, (short) 28);
+    }
+
+    private static RecommendationInputs.Data inputs(long receipts, int days, ForecastBasis basis, short lookbackDays) {
+        Settings settings = new Settings(lookbackDays, (short) 3, null, null, basis,
                 SafetyStockBasis.DAILY_CONSUMPTION_PERCENT, new BigDecimal("0.40"), 1, 1);
         NavigableMap<LocalDate, BigDecimal> samples = new TreeMap<>();
         for (int day = 1; day <= days; day++) {

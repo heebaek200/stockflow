@@ -38,6 +38,7 @@ import java.util.Set;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -534,6 +535,31 @@ class RecommendationInputsIntegrationTest extends RecommendationIntegrationSuppo
                 """, Long.class, itemId)).isOne();
         assertThat(jdbc.queryForObject("SELECT ai_explanation FROM recommendation_snapshot WHERE item_id=?",
                 String.class, otherItem)).isEqualTo("OTHER_STORE_ONLY");
+    }
+
+    /** 실입고 또는 관측일이 하나 부족하면 요청에 적용한 값과 두 기준을 안내하고 이력을 저장하지 않는다. */
+    @ParameterizedTest
+    @CsvSource({"9,7,8", "10,6,7"})
+    void postExplainsInsufficientHistory(int receipts, int days, int lookbackDays) throws Exception {
+        long itemId = prepareFivePerDay(3);
+        jdbc.update("UPDATE item_reorder_setting SET lookback_days=? WHERE item_id=?", lookbackDays, itemId);
+        // 실입고 10회와 마감 7일 중 한쪽만 줄여 다른 조건은 충족한 상태로 유지한다.
+        if (receipts == 9) {
+            jdbc.update("DELETE FROM stock_receipt_line WHERE item_id=? LIMIT 1", itemId);
+        } else {
+            jdbc.update("DELETE FROM store_usage_day WHERE store_id=? AND business_date=?", storeId, TODAY.minusDays(7));
+        }
+
+        postRecommendation(storeId, requestBody(itemId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sourceType").value("NONE"))
+                .andExpect(jsonPath("$.data.recommendedQuantity").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.explanation").value(org.hamcrest.Matchers.stringContainsInOrder(
+                        "실입고 10회 이상", "소비 관측일 7일 이상", "현재 실입고 " + receipts + "회",
+                        "소비량 참조 기간 " + lookbackDays + "일 중 소비 관측일 " + days + "일")));
+        entityManager.flush();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM recommendation_snapshot WHERE item_id=?",
+                Long.class, itemId)).isZero();
     }
 
     /** 산출 불가는 필수 nullable 필드를 실제 null로 반환하고 스냅샷을 남기지 않는다. */
