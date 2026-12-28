@@ -39,21 +39,28 @@ test('추천 이동과 저장 전마다 계정과 품목을 다시 읽고 변경
   await signIn('owner', {})
   reads.length = 0
   const check = () => validateRecommendationTransfer(recommendation, '21')
-  assert.match(await validateRecommendationTransfer(null, '21'), /추천 결과/)
+  assert.match((await validateRecommendationTransfer(null, '21')).error, /추천 결과/)
   assert.equal(reads.length, 0)
-  assert.equal(await check(), null)
+  assert.deepEqual(await check(), { error: null })
   item = () => ok({ id: 2, baseUnit: 'ML' })
-  assert.match(await check(), /기준 단위/)
+  assert.match((await check()).error, /기준 단위/)
   const expected = [['GET', '/api/auth/me'], ['GET', '/api/stores/21/items/2']]
   assert.deepEqual(reads, [...expected, ...expected])
   item = () => ok({ id: 2, baseUnit: 'G' })
   account = { ...owner, ownerContext: { entitlementState: 'INACTIVE' } }
-  assert.match(await check(), /권한/)
+  assert.deepEqual((await check()).denied, { code: 'ENTITLEMENT_REQUIRED', account })
+  account = { accountId: 1, role: 'STAFF' }
+  assert.deepEqual((await check()).denied, { code: 'ACCESS_DENIED' })
   account = owner
-  for (const [status, code, reason] of [[404, 'RESOURCE_NOT_FOUND', /점포 또는 추천 품목/],
-    [403, 'ACCESS_DENIED', /권한/], [403, 'ENTITLEMENT_REQUIRED', /권한/], [500, 'INTERNAL_ERROR', /다시 시도/]]) {
+  for (const code of ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED']) {
+    item = () => Response.json({ code, message: code, traceId: 'qa-297' }, { status: 403 })
+    const { denied } = await check()
+    assert.equal(denied.code, code)
+    assert.equal(denied.traceId, 'qa-297')
+  }
+  for (const [status, code, reason] of [[404, 'RESOURCE_NOT_FOUND', /점포 또는 추천 품목/], [500, 'INTERNAL_ERROR', /다시 시도/]]) {
     item = () => Response.json({ code, message: code }, { status })
-    assert.match(await check(), reason)
+    assert.match((await check()).error, reason)
   }
 })
 
@@ -74,10 +81,10 @@ test('서버 상한을 넘는 전체 선택지는 부분 성공 대신 오류를
   }), /전체 목록을 불러올 수 없습니다/)
   assert.deepEqual(pages, [0])
 })
-async function mount(t, { orders = false, account = owner, handler, stock }) {
+async function mount(t, { orders = false, account = owner, handler, stock, readAccount = () => account }) {
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url.endsWith('/login')) return ok({ accessToken: `test.${Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')}.test`, expiresIn: 900 })
-    if (url === '/api/auth/me') return ok(account)
+    if (url === '/api/auth/me') return ok(readAccount())
     const parsed = new URL(url, location.origin)
     if (parsed.pathname.endsWith('/stock')) return stock ? stock(parsed.pathname) : ok({ quantity: 10, unit: 'G', version: 1 })
     return handler(parsed.pathname, parsed.searchParams, options)
@@ -482,12 +489,13 @@ function enterRecommendedOrder(t) {
   return token
 }
 
-async function mountRecommendedOrder(t, { listedUnit = 'G', listed = true } = {}) {
+async function mountRecommendedOrder(t, { listedUnit = 'G', listed = true, account = owner } = {}) {
   enterRecommendedOrder(t)
   const writes = []
   const item = { id: 2, name: '원두', baseUnit: 'G' }
   const detail = { read: () => ok(item), count: 0 }
-  await mount(t, { orders: true, handler(path, query, options) {
+  const current = { account }
+  await mount(t, { orders: true, readAccount: () => current.account, handler(path, query, options) {
     if (options.method !== 'GET') {
       writes.push({ method: options.method, path, body: JSON.parse(options.body) })
       return ok(order)
@@ -504,7 +512,7 @@ async function mountRecommendedOrder(t, { listedUnit = 'G', listed = true } = {}
     if (path.endsWith('/suppliers')) return ok({ items: [{ id: 1, name: '유통' }], totalElements: 1 })
     return ok({ items: [], totalElements: 0 })
   } })
-  return { writes, detail }
+  return { writes, detail, current }
 }
 
 async function confirmRecommendedOrder() {
@@ -527,7 +535,6 @@ test('최종 확인 후 원두를 재조회하고 수량 5,000g의 신규 발주
 for (const [scenario, read, reason] of [
   ['단위 변경', () => ok({ id: 2, baseUnit: 'ML' }), /기준 단위가 변경/],
   ['품목 삭제', () => Response.json({ code: 'RESOURCE_NOT_FOUND', message: '품목 없음' }, { status: 404 }), /점포 또는 추천 품목/],
-  ['권한 상실', () => Response.json({ code: 'ACCESS_DENIED', message: '접근 거절' }, { status: 403 }), /발주 등록 권한/],
   ['조회 실패', () => Response.json({ code: 'INTERNAL_ERROR', message: '서버 오류' }, { status: 500 }), /추천 정보를 확인하지 못했습니다/],
 ]) test(`최종 확인 시 ${scenario}이면 저장을 막고 수정값을 유지한다`, async t => {
   const { writes, detail } = await mountRecommendedOrder(t)
@@ -539,6 +546,52 @@ for (const [scenario, read, reason] of [
   assert.equal(point.querySelector('[name="items[0].quantity"]').value, '5000')
   assert.equal(point.querySelector('[name="orderedOn"]').value, '2026-12-14')
   assert.equal(point.querySelector('[name="supplierId"]').value, '1')
+  assert.equal(point.querySelector('.order-form button[type="submit"]').disabled, false)
+  detail.read = () => ok({ id: 2, baseUnit: 'G' })
+  await click('발주 저장')
+  await dialogs.accept('저장')
+  assert.equal(writes.length, 1)
+})
+
+test('추천을 받는 중 이용권이 만료되면 자동 입력을 중단하고 결제 경로를 안내한다', async t => {
+  const account = { ...owner, ownerContext: { entitlementState: 'INACTIVE' } }
+  const { writes } = await mountRecommendedOrder(t, { account })
+  assert.match(point.textContent, /이용권이 만료되어/)
+  assert.equal(point.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+  assert.ok(!point.querySelector('[name="items[0].quantity"]')?.value)
+  assert.deepEqual(writes, [])
+})
+
+for (const reason of ['INACTIVE', 'ENTITLEMENT_REQUIRED', 'ACCESS_DENIED']) test(`추천 저장 전 ${reason} 안내 후 초안을 유지하고 재요청을 차단한다`, async t => {
+  const { writes, detail, current } = await mountRecommendedOrder(t)
+  const traceId = 'qa-297-' + reason
+  if (reason === 'INACTIVE') current.account = { ...owner, ownerContext: { entitlementState: 'INACTIVE' } }
+  else detail.read = () => Response.json({ code: reason, message: '등록 제한', traceId }, { status: 403 })
+  await confirmRecommendedOrder()
+  assert.deepEqual(writes, [])
+  assert.doesNotMatch(point.textContent, /입력값을 확인해 주세요/)
+  if (reason === 'ACCESS_DENIED') {
+    assert.match(point.textContent, /접근할 권한이 없습니다/)
+    assert.doesNotMatch(point.textContent, /이용권이 만료/)
+    assert.equal(point.querySelector('a[href="/billing"]'), null)
+  } else {
+    assert.match(point.textContent, reason === 'INACTIVE' ? /이용권이 만료되어/ : /이용권 상태를 확인할 수 없어/)
+    assert.equal(point.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+  }
+  if (reason !== 'INACTIVE') assert.ok(point.textContent.includes(traceId))
+  const form = point.querySelector('.order-form')
+  for (const [name, value] of Object.entries({ supplierId: '1', orderedOn: '2026-12-14', 'items[0].itemId': '2', 'items[0].quantity': '5000' })) {
+    assert.equal(form.elements.namedItem(name).value, value)
+  }
+  const submit = form.querySelector('button[type="submit"]')
+  assert.equal(submit.disabled, true)
+  const count = fetch.mock.callCount()
+  await act(async () => {
+    submit.click()
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+  })
+  assert.equal(point.querySelector('dialog[open]'), null)
+  assert.equal(fetch.mock.callCount(), count)
 })
 
 test('품목 상세 조회에 성공해도 활성 목록에 추천 품목이 없으면 자동 입력을 중단한다', async t => {

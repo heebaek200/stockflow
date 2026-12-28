@@ -54,7 +54,11 @@ function ChoiceStatus({ label, choices }) {
     <Button secondary onClick={choices.retry}>{label} 다시 조회</Button></div>
 }
 
-function useRecommendationTransfer(orders, storeId) {
+/**
+ * 발주 화면에 진입할 때 토큰을 한 번만 소비하고 주소에서 제거한다.
+ * 검증이 끝날 때까지 신규 폼을 보류해 뒤늦은 응답이 작성 중인 값을 덮어쓰지 않도록 한다.
+ */
+function useRecommendationTransfer(orders, storeId, onWriteDenied) {
   const [token] = useState(() => orders
     ? new URLSearchParams(location.hash.slice(1)).get('recommendation')
     : null)
@@ -80,8 +84,13 @@ function useRecommendationTransfer(orders, storeId) {
           return
         }
 
-        const error = await validateRecommendationTransfer(recommendation, storeId, signal)
+        const { error, denied } = await validateRecommendationTransfer(recommendation, storeId, signal)
         if (signal.aborted) return
+        if (denied) {
+          onWriteDenied(denied)
+          setState({ pending: false })
+          return
+        }
         setState(error ? { pending: false, error } : { pending: false, recommendation })
       } catch {
         if (!signal.aborted) {
@@ -92,7 +101,7 @@ function useRecommendationTransfer(orders, storeId) {
 
     void receive()
     return () => controller.abort()
-  }, [token, storeId])
+  }, [token, storeId, onWriteDenied])
 
   return state
 }
@@ -123,7 +132,7 @@ function PurchaseWorkspace({ account, storeId, orders = false, managementStoreNo
   const loadItems = useCallback(query => listItems(storeId, query), [storeId])
   const items = useOrderChoices(orders, loadItems, choiceRevision)
   const suppliers = useOrderChoices(orders && canEdit, api.listSuppliers, choiceRevision)
-  const transfer = useRecommendationTransfer(orders, storeId)
+  const transfer = useRecommendationTransfer(orders, storeId, setWriteDenied)
 
   useEffect(() => {
     if (!selected) return
@@ -228,7 +237,7 @@ function PurchaseWorkspace({ account, storeId, orders = false, managementStoreNo
   </Button>
   const feedback = <>
     {notice && <StatusMessage kind="success">{notice}</StatusMessage>}
-    {writeDenied?.code === 'ENTITLEMENT_REQUIRED' && <EntitlementNotice account={account} error={writeDenied} />}
+    {writeDenied?.code === 'ENTITLEMENT_REQUIRED' && <EntitlementNotice account={writeDenied.account ?? account} error={writeDenied} />}
     {writeDenied?.code === 'ACCESS_DENIED' && <AccessErrorNotice error={writeDenied} account={account} />}
     {!writeDenied && !canEdit && account?.role === 'OWNER'
       ? <EntitlementNotice account={account} expired={account.ownerContext?.entitlementState === 'INACTIVE'} />
@@ -253,7 +262,7 @@ function PurchaseWorkspace({ account, storeId, orders = false, managementStoreNo
       {canEdit && <ChoiceStatus label="거래처" choices={suppliers} />}
       {canChangePurchase(account) && items.data && suppliers.data && (order || !transfer.pending) &&
         <OrderForm {...controls} order={order} storeId={storeId} suppliers={suppliers.data} items={items.data}
-          recommendation={transferError ? undefined : recommendation}
+          recommendation={transferError ? undefined : recommendation} onWriteDenied={setWriteDenied}
           disabled={controls.disabled || unavailable || (!order && Boolean(dialog))} />}
     </>
   }

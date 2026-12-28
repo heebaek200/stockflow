@@ -121,6 +121,8 @@ function Recommendations({ account, storeId }) {
     </EntryCard>
   </>
 }
+
+/** 추천 이력에는 이동 버튼이 표시되지 않도록 현재 산출한 결과에서만 같은 점포의 발주 화면으로 연결한다. */
 function RecommendationOrderAction({ result, storeId, accountId, disabled }) {
   const [error, setError] = useState('')
   const recommendation = createRecommendationTransfer(result, storeId, accountId)

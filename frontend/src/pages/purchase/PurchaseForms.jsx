@@ -65,6 +65,7 @@ export function SupplierForm({ supplier, onSave, onCancel, isMutationPending, di
   </form>
 }
 
+/** 추천 초안에는 품목과 수량만 채워 거래처와 실제 발주일을 점주가 직접 선택하도록 한다. */
 function orderDraft(order, recommendation) {
   if (!order && recommendation) {
     return {
@@ -83,7 +84,8 @@ function orderDraft(order, recommendation) {
 }
 
 /** 수정 중인 발주와 새 발주 초안을 별도로 유지한다. */
-export function OrderForm({ order, storeId, suppliers, items, onSave, onCancel, isMutationPending, disabled, deleteAction, recommendation }) {
+export function OrderForm({ order, storeId, suppliers, items, onSave, onCancel, isMutationPending, disabled, deleteAction,
+  recommendation, onWriteDenied }) {
   const [values, setValues] = useState(() => orderDraft(order, recommendation))
   const save = useRequestState()
   const confirm = useConfirmEntry(order?.id ?? storeId)
@@ -102,6 +104,7 @@ export function OrderForm({ order, storeId, suppliers, items, onSave, onCancel, 
     const previous = name === 'itemId' ? order?.items.find(item => String(item.itemId) === value && item.baseUnit == null) : undefined
     change('items', values.items.map((row, i) => {
       if (i !== index) return row
+      // 수정한 수량도 원래 추천 품목의 단위를 기준으로 하므로 다른 품목에 그대로 적용하지 않는다.
       if (name === 'itemId' && row.recommendation && row.itemId !== value) {
         return { itemId: value, quantity: '' }
       }
@@ -127,10 +130,14 @@ export function OrderForm({ order, storeId, suppliers, items, onSave, onCancel, 
         const controller = new AbortController()
         validationController.current = controller
         try {
-          const error = await validateRecommendationTransfer(
+          const { error, denied } = await validateRecommendationTransfer(
             recommendedRow.recommendation, storeId, controller.signal
           )
           if (controller.signal.aborted) return
+          if (denied) {
+            onWriteDenied(denied)
+            return
+          }
           if (error) invalid({ items: error })
         } finally {
           validationController.current = null
