@@ -50,6 +50,21 @@
     --scene-height: clamp(17rem, 45svh, 23rem);
     @apply grid gap-2;
   }
+  .store-focus-panel {
+    @apply absolute right-2.5 top-2.5 z-[3] grid w-max gap-1 rounded-panel border border-line bg-surface p-2.5 shadow-sm;
+    max-width: min(18rem, calc(100% - 1.25rem));
+  }
+  .store-focus-panel h2 { @apply line-clamp-2 text-sm font-semibold; }
+  .store-focus-area { @apply truncate text-xs text-muted; }
+  .store-focus-panel .action { @apply mt-1 min-h-10 justify-self-start px-3; }
+  @container (max-width: 32rem) {
+    .store-selection-scene :has(> .store-focus-panel) > .scene-frame .scene-block-controls {
+      top: auto;
+      bottom: 10px;
+    }
+    .store-selection-scene .scene-block-controls .action { @apply px-2 text-xs; }
+    .store-selection-scene .scene-overview { @apply px-2 text-xs; }
+  }
   :root[data-theme="dark"] .management-page .scene-frame:not(.scene-city) .scene-canvas { filter: brightness(.78); }
   .store-choices { @apply gap-2; }
   .store-choice { @apply flex min-w-0 flex-wrap items-center gap-1 rounded-panel border border-line pr-3; }

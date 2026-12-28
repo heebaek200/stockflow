@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
-// 행정안전부 KIKcd_H (2026-10-30, 말소 제외) https://www.mois.go.kr/frt/bbs/type001/commonSelectBoardArticle.do?bbsId=BBSMSTR_000000000052&nttId=130674
-import areas from './administrativeAreas.json'
+import { storeAreas as regions } from './storeAreas.js'
 import { TextField } from '../../components/forms/TextField.jsx'
 import { ApiError } from '../../api/ApiError.js'
 
@@ -34,10 +33,6 @@ const sales = {
 const sizes = {
   SMALL_TAKEOUT: '10평 미만', MEDIUM_STANDARD: '10평 이상 25평 미만', LARGE_BAKERY: '25평 이상',
 }
-
-// 전포제1동은 기존 추천 비교 자료의 키를 유지한다.
-const regions = Object.entries(areas).map(([code, name]) => code === '2623060000'
-  ? ['SIM_BUSAN_JEONPO1', '부산광역시 부산진구 전포1동'] : [code, name])
 
 // 세종은 중간 단계가 없고 일반구가 있는 시는 시·구를 한 단계로 묶는다.
 const regionTree = new Map()

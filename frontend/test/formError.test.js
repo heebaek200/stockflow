@@ -68,7 +68,7 @@ test('displays the retry wait time returned by the server', () => {
   assert.match(html, /잠시 뒤 다시 시도해 주세요\. \(17초\)/)
 })
 
-function fakeStoreApi(t, handleRequest) {
+function fakeStoreApi(t, handleRequest, { items = [] } = {}) {
   return t.mock.method(globalThis, 'fetch', async (url, options) => {
     const ok = data => Response.json({ code: 'SUCCESS', data })
     if (url.endsWith('/login')) {
@@ -76,7 +76,7 @@ function fakeStoreApi(t, handleRequest) {
       return ok({ accessToken: 'test.' + payload + '.test', expiresIn: 900 })
     }
     if (url === '/api/auth/me') return ok(account)
-    if (url.includes('/items?')) return ok({ items: [], totalElements: 0 })
+    if (url.includes('/items?')) return ok({ items, totalElements: items.length })
     if (url.endsWith('/stock-alerts')) return ok({ headerEnabled: false, emailEnabled: false, dailySendAt: '09:00' })
     return handleRequest(url, options)
   })
@@ -399,6 +399,56 @@ test('점포 카드 더보기에서 선택을 바꾸지 않고 삭제하며 마�
   assert.equal(getSelectedStoreId(account.accountId), null)
   assert.match(target.textContent, /등록된 점포가 없습니다/)
   assert.equal(target.querySelector('.store-selection-scene'), null)
+})
+
+test('포커스 정보창이 점포별 첫 설정과 재고 부족을 표시하고 이전 요청을 무효화한다', async t => {
+  const { StoreFocusPanel } = await vite.ssrLoadModule('/src/pages/stores/StoreFocusPanel.jsx')
+  const { onboardingSteps } = await vite.ssrLoadModule('/src/pages/stores/onboardingSteps.js')
+  const lateStock = Promise.withResolvers()
+  const completedSteps = onboardingSteps.map(({ code }) => ({ stepCode: code, completedAt: '2026-12-28T00:00:00Z' }))
+  const paths = []
+  const items = [{ id: 1, shortageThreshold: 10 }, { id: 2, shortageThreshold: 10 }]
+  fakeStoreApi(t, async url => {
+    paths.push(url)
+    const storeId = Number(url.split('/')[3])
+    if (url.endsWith('/onboarding')) {
+      if (storeId === 23) return Response.json({ code: 'INTERNAL_SERVER_ERROR' }, { status: 500 })
+      const steps = storeId === 22 ? completedSteps.slice(0, 3) : completedSteps
+      return Response.json({ data: { storeId, steps } })
+    }
+    const itemId = Number(url.split('/')[5])
+    if (storeId === 24) await lateStock.promise
+    if (storeId === 26) return Response.json({ code: 'INTERNAL_SERVER_ERROR' }, { status: 500 })
+    const quantity = storeId === 25 || itemId === 2 ? 10 : 9
+    return Response.json({ data: { itemId, quantity, version: 1 } })
+  }, { items })
+  await signIn('owner', {})
+  const opened = []
+  const panel = store => React.createElement(StoreFocusPanel, {
+    key: store.id, store, onOpen: () => opened.push(store.id),
+  })
+  const first = { id: 21, name: '전포점', areaCode: 'SIM_BUSAN_JEONPO1' }
+  const root = await mount(t, StoreFocusPanel, { key: first.id, store: first, onOpen: () => opened.push(first.id) })
+  assert.match(target.textContent, /전포점부산광역시 부산진구 전포1동재고 부족 1품목/)
+
+  const focus = store => act(async () => root.render(React.createElement(DialogProvider, null, panel(store))))
+  await focus({ id: 24, name: '느린 점포' })
+  assert.match(target.textContent, /재고 확인 중/)
+  await focus({ id: 22, name: '연남점' })
+  assert.match(target.textContent, /연남점첫 설정 2단계 남음/)
+  await act(async () => lateStock.resolve())
+  assert.doesNotMatch(target.textContent, /느린 점포|재고 부족/)
+  assert.deepEqual(paths.filter(path => path.startsWith('/api/stores/22/')), ['/api/stores/22/onboarding'])
+  await act(async () => target.querySelector('button').click())
+  assert.deepEqual(opened, [22])
+
+  await focus({ id: 25, name: '재고 정상' })
+  assert.match(target.textContent, /재고 부족 0품목/)
+  await focus({ id: 26, name: '재고 조회 실패' })
+  assert.match(target.textContent, /재고 상태를 확인할 수 없습니다/)
+  await focus({ id: 23, name: '첫 설정 조회 실패', areaCode: 'UNKNOWN' })
+  assert.match(target.textContent, /첫 설정 상태를 확인할 수 없습니다/)
+  assert.equal(target.querySelector('.store-focus-area'), null)
 })
 
 test('목록의 큰 점포 ID를 첫 설정 조회와 이동 경로까지 그대로 유지한다', async t => {

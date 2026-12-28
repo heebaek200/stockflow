@@ -11,6 +11,7 @@ import { ThreeStorePicker } from '../../components/three/ThreeStorePicker.jsx'
 import { toSceneStores } from '../../components/three/sceneLayout.js'
 import { STORES_PER_BLOCK } from '../../components/three/storeCityLayout.js'
 import { StoreCard } from './StoreCard.jsx'
+import { StoreFocusPanel } from './StoreFocusPanel.jsx'
 import { useStoreDeletion } from './useStoreDeletion.js'
 import { markStoreSelected } from './storeSelectionState.js'
 import { openStoreSelection } from './storeSelectionNavigation.js'
@@ -102,12 +103,17 @@ function StoreSelection({ account }) {
     <FormError error={selectionError} />
     <div className="store-selection">
       {showScene && <section className="store-selection-scene" aria-label="3D 점포 보기">
-        <ThreeStorePicker stores={sceneStores} focusedStoreId={focusedStoreId} cityLayout focusOnNavigationKeys
-          onSelect={openStore} onFocusStore={focusStore} onStatus={updateWebglStatus} />
+        <div className="relative min-w-0">
+          <ThreeStorePicker stores={sceneStores} focusedStoreId={focusedStoreId} cityLayout focusOnNavigationKeys
+            onSelect={openStore} onFocusStore={focusStore} onStatus={updateWebglStatus} />
+          {webglAvailable && focusedStore && <StoreFocusPanel key={focusedStoreId} store={focusedStore}
+            locked={locked} opening={selectingStoreId === focusedStoreId}
+            onOpen={() => { void openStore(focusedStore.id) }} />}
+        </div>
         <p id="store-keyboard-help" className="management-hint">
           모델을 누르거나 방향키·WASD·Home·End로 점포를 고를 수 있습니다. Esc로 전체 보기를 열 수 있습니다.
           {sceneStores.length > STORES_PER_BLOCK && ' 점포가 6곳을 넘으면 이전·다음 판 버튼으로도 이동할 수 있습니다.'}
-          점포를 고른 뒤 Enter·Space 또는 아래 ‘선택 점포 열기’를 누르세요.
+          점포를 고른 뒤 Enter·Space 또는 우측 상단 ‘점포 열기’를 누르세요.
         </p>
       </section>}
       <EntryCard heading="내 점포" icon="store" tools={ready && <span className="management-count">총 {stores.length}곳</span>}>
