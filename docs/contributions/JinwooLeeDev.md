@@ -8,17 +8,17 @@
 
 ## 🎯 대표 성과
 
-| 🔬 [목록 조회 뒤에 남은 건수 계산 비용](../troubleshooting/README.md#case-board-query-plan) | 📈 [늦게 등록한 입고까지 반영한 회전율](../troubleshooting/README.md#case-backdated-turnover) |
+| 🔬 [목록 조회 뒤에 남은 건수 계산 비용](../troubleshooting/README.md#case-board-query-plan) | 🌐 [다국어 번역 사전 검증](../troubleshooting/README.md#case-translation-validation) |
 | :--- | :--- |
-| 가상 게시글 30만 건을 단일 클라이언트로 조회했습니다. 전체 목록 첫 페이지 응답 중앙값이 **964.33ms**에서 작성자 조회와 건수 계산을 분리한 뒤 **365.80ms**, 복합 인덱스 3개를 적용한 뒤 **46.05ms**로 줄었습니다. | 실제 입고일을 기준으로 일별 마감 재고를 복원했습니다. 순판매 2개인 이틀간의 평균 재고가 10.5개에서 14개로 바로잡히면서 회전율도 **0.1905회 → 0.1429회**로 바뀌었습니다. |
+| 가상 게시글 30만 건을 단일 클라이언트로 조회했습니다. 전체 목록 첫 페이지 응답 중앙값이 **964.33ms**에서 작성자 조회와 건수 계산을 분리한 뒤 **365.80ms**, 복합 인덱스 3개를 적용한 뒤 **46.05ms**로 줄었습니다. | 합성 데이터로 Gemini를 **23회 호출**했습니다. 응답 필드 불일치를 보완하고 이미 성공한 번역을 보존한 채 실패한 작업을 재개해 **세 언어 21개 시나리오**를 마쳤습니다. |
 
 ## 🧰 트러블슈팅과 기술적 의사 결정
 
-🛠️ 트러블슈팅 **8건**　·　🧭 기술적 의사 결정 **4건**　·　[팀 전체 사례](../troubleshooting/README.md#case-index)
+🛠️ 트러블슈팅 **8건**　·　🧭 기술적 의사 결정 **5건**　·　[팀 전체 사례](../troubleshooting/README.md#case-index)
 
-| 📊 게시판과 인수인계 | 🔐 로그인과 점원 권한 |
+| 📊 게시판과 다국어 검증 | 🔐 로그인과 점원 권한 |
 | :--- | :--- |
-| 🛠️ [게시판 응답 중앙값 964.33ms → 46.05ms](../troubleshooting/README.md#case-board-query-plan)<br><br>🛠️ [조회 방식 변경 후 9시간 밀린 작성 시각](../troubleshooting/README.md#case-board-utc)<br><br>🛠️ [타 점포 접근 거절 후 사라진 복귀 메뉴](../troubleshooting/README.md#case-handover-access) | 🧭 [비밀번호 변경 후 다른 서버의 로그인 무효화](../troubleshooting/README.md#case-staff-token-version)<br><br>🧭 [같은 이메일로 만든 세 계정의 매장과 이용권 분리](../troubleshooting/README.md#case-social-identity)<br><br>🧭 [다른 탭에서 갱신한 뒤 도착한 인증 실패 처리](../troubleshooting/README.md#case-session-renewal) |
+| 🛠️ [게시판 응답 중앙값 964.33ms → 46.05ms](../troubleshooting/README.md#case-board-query-plan)<br><br>🛠️ [조회 방식 변경 후 9시간 밀린 작성 시각](../troubleshooting/README.md#case-board-utc)<br><br>🛠️ [타 점포 접근 거절 후 사라진 복귀 메뉴](../troubleshooting/README.md#case-handover-access)<br><br>🧭 [번역 한 건이 실패해도 이미 받은 결과를 지키는 방법](../troubleshooting/README.md#case-translation-validation) | 🧭 [비밀번호 변경 후 다른 서버의 로그인 무효화](../troubleshooting/README.md#case-staff-token-version)<br><br>🧭 [같은 이메일로 만든 세 계정의 매장과 이용권 분리](../troubleshooting/README.md#case-social-identity)<br><br>🧭 [다른 탭에서 갱신한 뒤 도착한 인증 실패 처리](../troubleshooting/README.md#case-session-renewal) |
 
 | 📦 거래처와 발주 | 📈 판매 분석과 발주 추천 |
 | :--- | :--- |
@@ -69,6 +69,8 @@
 | 배정 복원 후 실입고 정정만 허용 | 403 거절 | 200 허용 |
 | 대시보드 조회만 허용하도록 변경 | 200 허용 | 403 거절 |
 
+이후 heebaek200은 [숫자 ID를 재사용한 새 계정](../troubleshooting/README.md#case-account-identity)을 UUID로 구별했고, life-random은 [점주 비밀번호 변경](../troubleshooting/README.md#case-owner-password-recovery)에도 인증 버전 검사를 적용했습니다.
+
 ## 📦 발주와 실입고가 같은 두 품목을 처리한다면
 
 발주는 주문한 수량을 남기는 일이고 실입고는 실제 받은 만큼 재고를 늘리는 일입니다. [거래처·발주 #48](https://github.com/heebaek200/stockflow/issues/48)에서 주문 정보와 상세 품목을 한 트랜잭션으로 저장하고, 주문을 수정하거나 삭제해도 현재고와 실입고 기록은 유지했습니다.
@@ -111,11 +113,21 @@ a67286268-oss가 진행한 [교차 검증](https://github.com/heebaek200/stockfl
 
 a67286268-oss가 구현한 [추천량 산정 API](https://github.com/heebaek200/stockflow/pull/181)와 [AI 설명](https://github.com/heebaek200/stockflow/pull/194)을 화면에 연결했습니다. 다음 달 수요와 예정 입고일부터 필요한 발주량을 나눠 보여 주고, AI 설명이 없어도 서버가 계산한 수량과 근거는 남겼습니다. [응답의 단위가 선택 당시와 달라지면](https://github.com/heebaek200/stockflow/pull/207#issuecomment-7797570615) 품목 정보만 다시 조회해 이미 성공한 추천을 두 번 저장하지 않도록 했습니다.
 
+이후 a67286268-oss는 [추천을 산출할 수 없는 경우](https://github.com/heebaek200/stockflow/pull/293)에 유효 입고 횟수와 참조 기간, 실제 소비 관측일을 함께 표시하도록 서버 설명을 보완했습니다.
+
 ### 💾 품목 목록을 다시 읽어도 작성 중인 설정 유지
 
 [추천 설정과 소비 마감 화면](https://github.com/heebaek200/stockflow/pull/202)에서 회전율과 추천 설정이 같은 품목 목록을 사용합니다. 한쪽에서 삭제된 품목을 조회해 목록을 새로 읽는 동안 다른 쪽에서 입력한 참조 기간까지 기본값으로 돌아가는 경우가 있었습니다.
 
 [최초 로딩과 목록 갱신을 구분](https://github.com/heebaek200/stockflow/pull/202#issuecomment-7793555998)해 삭제된 품목만 정리하고 남은 품목의 입력과 저장 요청을 유지했습니다. [화면 테스트](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/test/recommendationReview.test.js)에서 참조 기간 35일을 저장하던 중 목록을 다시 조회한 뒤 확보 기간만 9일로 바꿔도, 참조 기간이 기본값 28일로 덮이지 않고 35일로 남는 것을 확인했습니다.
+
+## 🌐 번역 응답을 기다리는 동안 원문을 읽을 수 있을까?
+
+게시판을 열 때마다 같은 제목을 다시 번역하면 읽는 사람은 기다리고, 발주 추천과 함께 쓰는 외부 호출 한도도 소모됩니다. 저는 [합성 데이터로 일곱 단계의 검증](https://github.com/heebaek200/stockflow/issues/141#issuecomment-7938496326)을 진행한 뒤, 실제 모델의 응답 형식과 처리 시간을 확인하려고 [별도 무료 프로젝트로 Spring AI와 Gemini를 연결](https://github.com/heebaek200/stockflow/issues/141#issuecomment-8135039391)했습니다.
+
+영어·일본어·중국어 간체를 일곱 조건씩 시험했습니다. 성공한 21회의 평균 응답 시간은 **2,497ms**였습니다. 최초 JSON 필드 불일치는 응답 스키마를 지정해 바로잡았고, 일본어 목록 요청이 실패했을 때는 기존 성공 결과를 남겨 둔 채 재개했습니다. 후자의 HTTP 상태와 원인은 당시 기록에서 확인할 수 없었습니다.
+
+원문을 먼저 제공하고 번역은 비동기로 받아 재사용하는 안을 제안했습니다. [팀장과 합의한 초기 기준](https://github.com/heebaek200/stockflow/issues/141#issuecomment-8135167707)은 실패·재시도를 포함해 두 서버의 호출량을 합산하는 것입니다. 이 결과는 **사전 기술 검증**이며 실제 사용자 데이터나 서비스 운영 부하를 대상으로 측정하지 않았습니다.
 
 ## 🛠️ 설계와 구현 범위
 

@@ -8,17 +8,17 @@
 
 ## 🎯 대표 성과
 
-| 🔐 [동시 조회 중 DB 연결 고갈 해소](../troubleshooting/README.md#case-authorization-pool) | 🔔 [출고와 예약 재알림의 교착 해소](../troubleshooting/README.md#case-reminder-deadlock) |
+| 🔐 [동시 조회 중 DB 연결 고갈 해소](../troubleshooting/README.md#case-authorization-pool) | 🔑 [비밀번호 변경 중 인증 복구](../troubleshooting/README.md#case-owner-password-recovery) |
 | :--- | :--- |
-| 권한 검사를 마친 뒤 업무 트랜잭션을 시작하도록 바꿨습니다. 리뷰어가 DB 연결 5개로 현재고 20건을 다시 동시 조회한 결과, **실패가 18건에서 0건으로** 줄었습니다. | 점포 설정을 읽는 예약 작업에 공유 잠금을 적용했습니다. A점 출고와 예약 작업을 겹쳐 실행하자 **A점의 부족 알림과 B점의 과잉 재알림이 각각 1건** 생성됐습니다. |
+| 권한 검사를 마친 뒤 업무 트랜잭션을 시작하도록 바꿨습니다. 리뷰어가 DB 연결 5개로 현재고 20건을 다시 동시 조회한 결과, **실패가 18건에서 0건으로** 줄었습니다. | 점주 비밀번호를 바꾸다 인증이 만료되면 **인증만 갱신**하고 변경 요청은 자동 재전송하지 않습니다. 변경에 성공하면 이전 세션을 차단하고 변경한 브라우저에서만 로그인을 이어 갑니다. |
 
 ## 🧰 트러블슈팅과 기술적 의사 결정
 
-🛠️ 트러블슈팅 **8건**　·　🧭 기술적 의사 결정 **4건**　·　[팀 전체 사례](../troubleshooting/README.md#case-index)
+🛠️ 트러블슈팅 **9건**　·　🧭 기술적 의사 결정 **5건**　·　[팀 전체 사례](../troubleshooting/README.md#case-index)
 
-| 🏪 점포 선택과 첫 설정 | 🔐 공통 인가와 이용권 |
+| 🏪 점포 선택과 첫 설정 | 🔐 점주 계정과 공통 인가 |
 | :--- | :--- |
-| 🧭 [3D 로딩 중 첫 방향키와 선택한 점포 유지](../troubleshooting/README.md#case-store-selection)<br><br>🛠️ [점포 등록 성공 후 다시 눌리는 등록 버튼](../troubleshooting/README.md#case-store-create)<br><br>🧭 [재고 0개 입력과 미입력을 구분한 완료 기준](../troubleshooting/README.md#case-onboarding-zero-stock) | 🛠️ [동시 조회 20건 중 실패 18건 → 0건](../troubleshooting/README.md#case-authorization-pool)<br><br>🧭 [품목 잠금을 기다리는 사이 환불된 이용권](../troubleshooting/README.md#case-entitlement-after-lock)<br><br>🛠️ [로그인 주소에서 인증 오류와 메서드 오류 구분](../troubleshooting/README.md#case-public-auth-method) |
+| 🧭 [3D 로딩 중 첫 방향키와 선택한 점포 유지](../troubleshooting/README.md#case-store-selection)<br><br>🛠️ [점포 등록 성공 후 다시 눌리는 등록 버튼](../troubleshooting/README.md#case-store-create)<br><br>🧭 [재고 0개 입력과 미입력을 구분한 완료 기준](../troubleshooting/README.md#case-onboarding-zero-stock)<br><br>🧭 [탈퇴 뒤에도 점포 소유 기록을 보존하는 방법 검토](../troubleshooting/README.md#case-withdrawal-scope) | 🛠️ [동시 조회 20건 중 실패 18건 → 0건](../troubleshooting/README.md#case-authorization-pool)<br><br>🧭 [품목 잠금을 기다리는 사이 환불된 이용권](../troubleshooting/README.md#case-entitlement-after-lock)<br><br>🛠️ [로그인 주소에서 인증 오류와 메서드 오류 구분](../troubleshooting/README.md#case-public-auth-method)<br><br>🛠️ [비밀번호 변경 중 401과 응답 유실 구분](../troubleshooting/README.md#case-owner-password-recovery) |
 
 | 🔔 재고 알림과 메일 | 🔄 동시성 및 자동 테스트 |
 | :--- | :--- |
@@ -38,6 +38,8 @@
 [한 브라우저 세션에서 측정한 샘플 결과](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/docs/technical-validation/threejs-store-selection.md)입니다. 두 환경 모두 3D 화면이 나타나기 전에 목록을 조작할 수 있었습니다. 실제 서비스에는 [3D 장면](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/src/components/three/ThreeStorePicker.jsx)과 일반 카드를 함께 두고, 점포를 선택하는 동작과 여는 동작을 분리했습니다. Three.js를 불러오지 못하거나 WebGL을 사용할 수 없어도 점주는 카드로, 점원은 업무 메뉴로 진입할 수 있습니다.
 
 [팀장의 수동 테스트](https://github.com/heebaek200/stockflow/pull/218)에서 키보드로 점포를 고르려면 먼저 `Tab`을 눌러 3D 영역으로 이동해야 한다는 [피드백](https://github.com/heebaek200/stockflow/issues/228)이 나왔습니다. 다른 버튼이나 입력란에 포커스가 없으면 첫 방향키를 바로 처리하고, 장면 로딩이 끝날 때 이미 선택한 점포를 모델에 반영했습니다. [Chrome 1440px와 390px에서 모듈 응답을 지연](https://github.com/heebaek200/stockflow/pull/251)시켰을 때 **오른쪽 방향키 한 번으로 두 번째 카드가 선택**됐고, 로딩 후 `Enter`와 `Space`로 같은 점포에 진입했습니다.
+
+[테마 전환 위치를 헤더로 통일](https://github.com/heebaek200/stockflow/pull/279)할 때 상세 창의 중복 선택기와 전용 스타일을 제거했습니다. [리뷰어](https://github.com/heebaek200/stockflow/pull/279#issuecomment-8016729585)는 320·390·1440px에서 두 테마의 적용과 닫기 버튼 위치, 창을 닫은 뒤 원래 버튼으로 포커스가 돌아오는지 확인했습니다.
 
 ### 📋 초기 재고가 0개인 매장도 첫 설정을 마칠 수 있을까?
 
@@ -88,6 +90,8 @@
 
 설정 화면에서도 저장한 값과 작성 중인 값을 구분했습니다. [품목 기준을 편집하던 중 이용권이 만료되는 경우](https://github.com/heebaek200/stockflow/pull/195#issuecomment-7761717962)에는 상세 화면에 마지막 저장값을, 열린 폼에는 방금 입력한 값을 유지했습니다. 변경과 저장은 막되 점주가 입력 내용을 확인하고 폼을 닫을 수 있게 했습니다.
 
+[다른 매장의 제목을 눌렀을 때의 자동 읽음](../troubleshooting/README.md#case-notification-read-switch)은 이후 yunah111111이 보완했습니다. 접근 확인과 읽음 요청을 마친 뒤 점포를 전환해 이동 중에 읽음 요청이 취소되는 문제를 해결했습니다.
+
 ## 🔐 여러 기능이 같은 점포 접근 기준을 사용하도록
 
 점원이 대시보드 조회 권한만 잃은 경우와 해당 점포에서 배정이 해제된 경우에는 사용할 수 있는 기능이 다릅니다. [JinwooLeeDev가 구현한 점원 배정과 개별 권한 관리](https://github.com/heebaek200/stockflow/pull/117)를 바탕으로 [점포 접근 검사](https://github.com/heebaek200/stockflow/issues/134)를 정리했습니다. 당시 [REST API 101개 경로를 대조](https://github.com/heebaek200/stockflow/pull/214)해 22개는 검사를 공통화하고, 35개는 기존 공통 검사를 유지했습니다. 거래처처럼 점주 계정 단위로 관리하는 기능을 포함한 나머지 44개는 각각의 소유 범위와 역할 검사를 유지했습니다.
@@ -101,6 +105,18 @@
 | 점원 계정 삭제 | 기존 로그인 토큰으로 요청하면 `401 UNAUTHENTICATED`를 반환했습니다. |
 
 발주 추천 설정을 저장할 때는 품목 잠금을 기다리는 동안에도 이용권이 만료되거나 환불될 수 있습니다. 그래서 품목을 잠근 뒤 이용권 상태를 다시 확인했습니다. [잠금 대기 중에 만료·환불이 확정된 경우](https://github.com/heebaek200/stockflow/pull/214) 저장 요청은 `403 ENTITLEMENT_REQUIRED`로 거절됐고 기존 설정은 유지됐습니다. 환불은 내부 결제 기록으로 재현했습니다.
+
+### 🔑 점주가 한 브라우저에서 비밀번호를 바꾸면 다른 브라우저는?
+
+[내 계정 관리](https://github.com/heebaek200/stockflow/pull/284)에서 닉네임 저장 응답을 받지 못하면 계정을 다시 조회해 실제 값을 확인하도록 했습니다. 비밀번호는 저장된 값을 다시 볼 수 없어 다른 절차가 필요했습니다. [리뷰](https://github.com/heebaek200/stockflow/pull/284#issuecomment-8025456512)에서 401을 받았는데도 이전 로그인을 복원하는 문제를 확인하고 변경 자체를 다시 보내지 않도록 수정했습니다.
+
+먼저 쿠키 잠금을 풀고 인증만 갱신합니다. [변경이 확정된 상태와 응답이 끊긴 상태](https://github.com/heebaek200/stockflow/pull/284#pullrequestreview-6493453925)도 구분해 안내했습니다. 격리된 MySQL·Redis에서 새 비밀번호로 로그인이 되는지, 이전 세션은 거절되는지, 비밀번호를 바꾼 브라우저의 새 세션은 갱신되는지 검증했습니다.
+
+### 🗂️ 계정 정보가 사라져도 남아야 하는 기록
+
+[회원 탈퇴와 동일 이메일 재가입](https://github.com/heebaek200/stockflow/issues/286)을 제안하고 [시제품](https://github.com/heebaek200/stockflow/commit/25ff9a4f102fc05dbe6c367f6608042e307508b3)에서 로그인 계정과 업무 이력의 수명을 분리했습니다. 검토 과정에서 14개 업무 테이블의 외래 키 16개에 영향을 주고, 탈퇴한 점주의 예약 알림도 생성될 수 있다는 점이 드러났습니다.
+
+팀은 [탈퇴를 계정 관리 PR에서 분리](https://github.com/heebaek200/stockflow/pull/284#pullrequestreview-6493453925)했습니다. 후속 DB 실험에서는 기존 점주 행에 점포를 남기면서 재가입한 계정의 소유 점포를 0곳으로 유지했습니다. 팀은 인증·화면·예약 작업의 통합 검증을 남기고 탈퇴 도입을 보류했습니다.
 
 ### 🔌 권한 검사를 공통화한 뒤 현재고 조회가 멈춘 이유
 
@@ -154,6 +170,10 @@
 | [공통 UI 리뷰](https://github.com/heebaek200/stockflow/pull/209#issuecomment-7827113287) | [heebaek200](heebaek200.md)의 화면 개편을 Chrome 모의 응답 환경에서 검증했습니다. 320·390·768·1024·1440px에서 테마 전환, 입력값 유지와 키보드 포커스를 확인했습니다. 환불 확인창을 취소하거나 `Esc`로 닫으면 요청이 전송되지 않았습니다. |
 | [거래처·발주 QA](https://github.com/heebaek200/stockflow/pull/224) | [발주 기록](https://github.com/heebaek200/stockflow/pull/149)과 실입고가 분리되는지 확인했습니다. 레몬 파운드를 50개 발주하고 100개로 수정한 뒤 삭제하자 [월간 실제 발주량](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/docs/qa/purchase.md)은 154 → 204 → 254 → 154개로 바뀌었고 현재고는 계속 54개였습니다. 다품목 저장 도중 실패하는 상황은 재현하지 못했습니다. |
 | [결제·이용권 QA](https://github.com/heebaek200/stockflow/pull/240) | [yunah111111](yunah111111.md)이 구현한 결제 화면에서 토스페이 테스트 채널로 연장분을 환불했습니다. [화면의 만료일](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/docs/qa/billing.md)이 2027년 2월 20일에서 1월 21일로 돌아왔습니다. 해당 시연에서 결제·이용권·환불 DB 기록은 대조하지 않았습니다. |
+| [계정 UUID 검증](https://github.com/heebaek200/stockflow/pull/280#pullrequestreview-6491637487) | Redis에 세션이 있는 상태에서 계정을 삭제하고 같은 ID로 다시 만들었습니다. 이전 세션의 접근과 갱신은 거절되고 새 계정 로그인은 성공했습니다. |
+| [점포 등록 리뷰](https://github.com/heebaek200/stockflow/pull/289#issuecomment-8134432704) | 408과 점포 ID가 없는 201을 모의 응답으로 보내 두 오류를 재현했습니다. [수정 후](https://github.com/heebaek200/stockflow/pull/289#issuecomment-8135224898) 입력값과 목록 링크가 유지됐고 202 응답에 관한 남은 예외도 기록했습니다. |
+
+[수동 테스트에서 제안한 세 가지 변경](../troubleshooting/README.md#qa-deferred-proposals)도 팀과 검토했습니다. 아이콘 선택은 저장·표시 범위가 넓었고, 과거 추천은 기존 검색으로 찾을 수 있었습니다. 한글 ID는 구체적인 불편이 드러나지 않아 기존 사용자의 로그인 호환성을 유지했습니다.
 
 ### 📦 서버에는 입고가 저장됐지만 브라우저가 응답을 받지 못했을 때
 
