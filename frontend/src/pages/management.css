@@ -58,10 +58,6 @@
   .store-focus-area { @apply truncate text-xs text-muted; }
   .store-focus-panel .action { @apply mt-1 min-h-10 justify-self-start px-3; }
   @container (max-width: 32rem) {
-    .store-selection-scene :has(> .store-focus-panel) > .scene-frame .scene-block-controls {
-      top: auto;
-      bottom: 10px;
-    }
     .store-selection-scene .scene-block-controls .action { @apply px-2 text-xs; }
     .store-selection-scene .scene-overview { @apply px-2 text-xs; }
   }
@@ -205,4 +201,12 @@
   .auth-submit .action, .social-buttons .action { @apply flex-auto px-2; }
   .social-buttons { @apply border-t border-line pt-4; }
   .auth-entry .entry-fields form { @apply grid min-w-0 grid-cols-1 gap-4; }
+}
+
+/* 좁은 장면에서는 정보창 아래로 판 이동 버튼을 옮긴다. */
+@container (max-width: 32rem) {
+  .store-selection-scene > :has(> .store-focus-panel) .scene-block-controls {
+    top: auto;
+    bottom: 10px;
+  }
 }
