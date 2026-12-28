@@ -108,14 +108,24 @@ async function managementFixture({ page, origin, owner }) {
         let edges = 0;
         let backCorners = 0;
         let litPools = 0;
+        let sceneryWindows = 0;
+        let litSceneryWindows = 0;
+        const lit = material => material?.emissiveIntensity > 0 && material.emissive.getHex() !== 0;
         const scenerySizes = new Set();
+        const statueTypes = new Set();
         this.traverse(group => {
           if (group.name === 'store-city-block') blocks++;
           if (group.name === 'store-city-edge' && group.children.length > 1) edges++;
           if (group.name === 'store-city-back-corners' && group.children.some(part => part.position.x < 0)
             && group.children.some(part => part.position.x > 0)) backCorners++;
           if (group.name === 'store-city-lamp-pool' && group.material.visible) litPools++;
+          if (group.name === 'store-city-window') {
+            sceneryWindows++;
+            if (lit(group.material)) litSceneryWindows++;
+          }
           if (group.name === 'store-city-low-building') scenerySizes.add(group.userData.bays);
+          if (group.name === 'store-city-bird-statue') statueTypes.add('bird');
+          if (group.name === 'store-city-horse-statue') statueTypes.add('horse');
           if (group.userData.storeId) models.push(group);
           if (group.name === 'vacant-store-model') empty.push(group);
         });
@@ -127,16 +137,15 @@ async function managementFixture({ page, origin, owner }) {
           }]));
         function describe(group) {
           const roof = group.getObjectByName('roof').getWorldPosition(new Vector3()).project(camera);
-          const lit = material => material?.emissiveIntensity > 0 && material.emissive.getHex() !== 0;
           return { id: group.userData.storeId,
             worldX: group.getWorldPosition(new Vector3()).x,
             x: (roof.x + 1) / 2, y: (1 - roof.y) / 2,
             wall: group.getObjectByName('walls').material.color.getHexString(),
             lit: lit(group.getObjectByName('store-window').material),
-            litNeighbors: lit(group.parent.children.find(child => child.name === 'store-city-window')?.material),
             hasSign: group.children.some(child => child.material?.map) };
         }
         window.__storeCity = { blocks, edges, backCorners, litPools, scenerySizes: [...scenerySizes].sort(),
+          sceneryWindows, litSceneryWindows, statueTypes: [...statueTypes].sort(),
           models: models.map(describe), empty: empty.map(describe) };
       };
     ` })
@@ -312,6 +321,7 @@ async function checkStoreCity(page, origin, state, width, shot) {
       assert.equal(city.edges, 1)
       assert.equal(city.backCorners, 6)
       assert.deepEqual(city.scenerySizes, [2, 3])
+      assert.deepEqual(city.statueTypes, ['bird', 'horse'])
       assert.deepEqual(await page.locator('.scene-store-name:visible').allTextContents(), firstBlock.map(store => store.name))
       if (count === 3) await shot('store-city-day')
       assert.equal(city.empty.length, 6 - firstBlock.length)
@@ -374,8 +384,10 @@ async function checkStoreCity(page, origin, state, width, shot) {
         await setSceneTheme('dark')
         await page.waitForFunction(() => window.__storeCity?.litPools === 12)
         const night = await page.evaluate(() => window.__storeCity)
-        assert.ok(night.models.every(model => model.lit && model.litNeighbors))
-        assert.ok(night.empty.every(model => !model.lit && !model.litNeighbors))
+        assert.ok(night.models.every(model => model.lit))
+        assert.ok(night.empty.every(model => !model.lit))
+        assert.ok(night.sceneryWindows > 0)
+        assert.equal(night.litSceneryWindows, night.sceneryWindows)
         await lastStore.waitFor()
         await page.keyboard.press('Escape')
         await waitForOverview()
@@ -383,7 +395,8 @@ async function checkStoreCity(page, origin, state, width, shot) {
         await shot('store-city-night')
         await setSceneTheme('light')
         await page.waitForFunction(() => window.__storeCity?.litPools === 0
-          && window.__storeCity.models.every(model => !model.lit && !model.litNeighbors))
+          && window.__storeCity.litSceneryWindows === 0
+          && window.__storeCity.models.every(model => !model.lit))
       }
     }
   } finally {
