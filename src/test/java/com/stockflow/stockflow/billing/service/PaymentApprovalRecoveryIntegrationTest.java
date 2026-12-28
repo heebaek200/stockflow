@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -20,6 +21,7 @@ import com.stockflow.stockflow.billing.enums.PaymentProvider;
 import com.stockflow.stockflow.billing.repository.BillingOwnerOperations;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -91,7 +93,14 @@ class PaymentApprovalRecoveryIntegrationTest {
     @Autowired PaymentTransactions transactions;
     @MockitoSpyBean BillingOwnerOperations ownerOperations;
 
-    private enum Scenario { FIRST, CONCURRENT, RENEWAL }
+    private enum Scenario { FIRST, CONCURRENT, RENEWAL, RESPONSE_LOST }
+
+    /** 승인 조회 응답이 유실돼도 결제 실패로 확정하지 않고 동일 주문의 재조회로 복구한다. */
+    @ParameterizedTest
+    @EnumSource(value = PaymentProvider.class, names = {"KAKAOPAY", "TOSS_PAY"})
+    void 결제사_응답이_유실되면_미확정_상태를_유지하고_재확인으로_복구한다(PaymentProvider provider) throws Exception {
+        verifyRecovery(provider, Scenario.RESPONSE_LOST);
+    }
 
     /** 외부 승인 거래는 하나이며, 저장 실패 후 같은 거래를 재조회하고 확정 이후에는 DB 결과를 재사용한다. */
     @ParameterizedTest
@@ -142,16 +151,27 @@ class PaymentApprovalRecoveryIntegrationTest {
             assertThat(pending).isEqualTo(new PaymentState(paymentId, orderId, "PENDING", null, null,
                     paymentId, existingCount + 1, existingCount, null, null, null));
 
-            failOnceBeforeCommit(ownerId, paymentId, existingCount);
-            expectPaidLookup(orderId, paid, 1);
-            MvcResult failed = mvc.perform(post(path).header("Authorization", auth))
-                    .andExpect(status().isInternalServerError())
-                    .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
-                    .andExpect(jsonPath("$.message").value("문의해주세요.")).andReturn();
-            assertThat(failed.getResolvedException()).isInstanceOf(PaymentApprovalPersistenceException.class)
-                    .hasRootCauseMessage("BILLING-05 저장 실패");
+            if (scenario == Scenario.RESPONSE_LOST) {
+                server.expect(requestTo("https://api.portone.io/payments/" + orderId))
+                        .andExpect(method(HttpMethod.GET))
+                        .andExpect(request -> log.info("BILLING-05 결제사 대역 GET {} 응답 유실", request.getURI().getPath()))
+                        .andRespond(withException(new SocketTimeoutException("BILLING-05 응답 유실")));
+                mvc.perform(post(path).header("Authorization", auth))
+                        .andExpect(status().isServiceUnavailable())
+                        .andExpect(jsonPath("$.code").value("PAYMENT_RESULT_UNCONFIRMED"));
+            } else {
+                failOnceBeforeCommit(ownerId, paymentId, existingCount);
+                expectPaidLookup(orderId, paid, 1);
+                MvcResult failed = mvc.perform(post(path).header("Authorization", auth))
+                        .andExpect(status().isInternalServerError())
+                        .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                        .andExpect(jsonPath("$.message").value("문의해주세요.")).andReturn();
+                assertThat(failed.getResolvedException()).isInstanceOf(PaymentApprovalPersistenceException.class)
+                        .hasRootCauseMessage("BILLING-05 저장 실패");
+            }
             server.verify();
-            assertThat(readState(ownerId, paymentId, "500 롤백")).as("첫 승인 트랜잭션 롤백").isEqualTo(pending);
+            String stage = scenario == Scenario.RESPONSE_LOST ? "503 결과 미확정" : "500 롤백";
+            assertThat(readState(ownerId, paymentId, stage)).as(stage).isEqualTo(pending);
             if (previous != null) assertThat(readEntitlement(previous.paymentId())).isEqualTo(previous);
 
             server.reset();
