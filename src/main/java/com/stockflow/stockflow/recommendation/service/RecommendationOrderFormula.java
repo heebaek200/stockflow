@@ -8,11 +8,15 @@ import java.math.RoundingMode;
 /** 매장 이력 사용 기준과 권장 추가 발주량을 계산한다. */
 final class RecommendationOrderFormula {
 
+    /** 매장 소비 이력을 적용하기 위한 최소 실입고 횟수와 소비 관측일 수다. */
+    static final int MIN_RECEIPT_COUNT = 10;
+    static final int MIN_OBSERVED_DAYS = 7;
+
     private RecommendationOrderFormula() {}
 
     /** 같은 점포·품목의 실입고 횟수와 관측 일수가 모두 기준에 도달했는지 확인한다. */
     static boolean useStoreHistory(long receiptCount, long observedDays) {
-        return receiptCount >= 10 && observedDays >= 7;
+        return receiptCount >= MIN_RECEIPT_COUNT && observedDays >= MIN_OBSERVED_DAYS;
     }
 
     /** 기존 소수 입력도 같은 발주량 계산식을 사용한다. */
