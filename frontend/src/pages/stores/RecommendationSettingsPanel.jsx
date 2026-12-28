@@ -36,7 +36,7 @@ function IndependentRecommendationSettings(props) {
   return <RecommendationSettings {...props} itemCatalog={itemCatalog} />
 }
 
-function RecommendationSettings({ storeId, account, itemCatalog: items }) {
+function RecommendationSettings({ storeId, account, itemCatalog: items, onSeasonsSaved }) {
   const [selected, setSelected] = useState('')
   const item = items.data?.find(row => String(row.id) === selected)
   const entitlement = account.ownerContext?.entitlementState
@@ -69,7 +69,7 @@ function RecommendationSettings({ storeId, account, itemCatalog: items }) {
         </select></label>}
       {item && <ReorderEditor key={item.id} storeId={storeId} item={item} control={control} onMissingItem={items.refreshMissing} />}
     </EntryCard>
-    <SeasonEditor storeId={storeId} entitlement={entitlement} control={control} />
+    <SeasonEditor storeId={storeId} entitlement={entitlement} control={control} onSaved={onSeasonsSaved} />
   </>
 }
 
@@ -111,16 +111,22 @@ function SettingSelect({ label, options, error, ...props }) {
   return <label className="grid min-w-0 gap-1 text-sm font-semibold">{label}<select {...props} className="field" aria-invalid={Boolean(error)}>{options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select>{error && <span className="text-danger">{error}</span>}</label>
 }
 
-function SeasonEditor({ storeId, entitlement, control }) {
+function SeasonEditor({ storeId, entitlement, control, onSaved }) {
   const r = useSettingsResource(signal => getSeasons(storeId, { signal }), `seasons:${storeId}`)
   const editable = canEditOperations(entitlement) && control.canEdit && !r.denied
+  /** 저장이 끝나면 점포 삭제 조건도 다시 확인한다. */
+  async function persistSeasons() {
+    const result = await saveSeasons(storeId, r.data.seasons)
+    onSaved?.()
+    return result
+  }
   function rows(seasons) { if (editable && !control.isBusy()) r.change({ seasons }) }
   function change(index, name, value) { rows(r.data.seasons.map((row, i) => i === index ? { ...row, [name]: name === 'name' ? value : value === '' ? '' : Number(value) } : row)) }
   return <EntryCard heading="시즌 설정" aria-label="시즌 설정" id="season-settings" icon="calendar">
     <p className="management-hint">저장하면 시즌 목록 전체가 바뀝니다. 시작일과 종료일을 포함해 기간이 겹치지 않게 입력하세요. 연말을 넘는 기간과 2월 29일도 사용할 수 있습니다.</p>
     <ResourceStatus resource={r} />
     {!editable && !control.expired && !r.denied && <EntitlementNotice account={{ role: 'OWNER' }} />}
-    {r.data && <form className="entry-form" aria-label="시즌 편집" onSubmit={event => { event.preventDefault(); if (editable) void r.save(() => saveSeasons(storeId, r.data.seasons), control) }}>
+    {r.data && <form className="entry-form" aria-label="시즌 편집" onSubmit={event => { event.preventDefault(); if (editable) void r.save(persistSeasons, control) }}>
       {editable && !r.data.seasons.length && <StatusMessage>저장된 시즌이 없어 봄 3~5월 · 여름 6~8월 · 가을 9~11월 · 겨울 12~2월 기본 시즌을 사용합니다.</StatusMessage>}
       <fieldset disabled={!editable || control.pending} className="min-w-0 space-y-4">
         {r.data.seasons.map((row, index) => <div key={index} className="season-row">

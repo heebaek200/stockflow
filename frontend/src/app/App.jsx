@@ -212,14 +212,14 @@ export function App() {
   }, [auth.error, auth.generation, auth.recovery, auth.status, protectedPath])
   useEffect(() => { if (location.pathname !== path) history.replaceState(null, '', path) }, [path])
   useEffect(() => {
-    if (!['recommendations', 'recommendations/history'].includes(storeRoute?.screen)) return
-    // 방문 기록 캐시에서 복원하면 최초 진입 절차를 거치지 않아 이전 계정·점포의 추천이 남을 수 있다.
+    if (path !== routes.newStore && !['recommendations', 'recommendations/history'].includes(storeRoute?.screen)) return
+    // 방문 기록 캐시가 이전 계정의 추천이나 이미 처리한 점포 등록 입력을 되살리지 않도록 한다.
     function recheckAccess(event) {
       if (event.persisted) location.reload()
     }
     window.addEventListener('pageshow', recheckAccess)
     return () => window.removeEventListener('pageshow', recheckAccess)
-  }, [storeRoute?.screen])
+  }, [path, storeRoute?.screen])
   useLayoutEffect(() => {
     if (authenticatedLanding && auth.account?.role === 'OWNER' && requestedStoreRoute) {
       markStoreSelected(auth.account.accountId, requestedStoreRoute.storeId)
