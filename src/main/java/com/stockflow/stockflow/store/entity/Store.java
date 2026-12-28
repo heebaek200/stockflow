@@ -26,6 +26,7 @@ import org.hibernate.annotations.SourceType;
 @Entity
 @Table(name = "store")
 public class Store {
+    private static final LocalTime DEFAULT_ALERT_TIME = LocalTime.of(9, 0);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -50,7 +51,7 @@ public class Store {
 
     @ColumnDefault("'09:00:00'")
     @Column(name = "stock_alert_time", nullable = false, columnDefinition = "TIME")
-    private LocalTime stockAlertTime = LocalTime.of(9, 0);
+    private LocalTime stockAlertTime = DEFAULT_ALERT_TIME;
 
     @ColumnDefault("true")
     @Column(name = "stock_header_enabled", nullable = false)
@@ -85,6 +86,11 @@ public class Store {
         this.areaCode = areaCode;
         this.salesBand = salesBand;
         this.sizeBand = sizeBand;
+    }
+
+    /** 기본값으로 되돌린 점포도 새 점포와 동일한 기준으로 판정한다. */
+    public boolean hasDefaultStockAlerts() {
+        return DEFAULT_ALERT_TIME.equals(stockAlertTime) && stockHeaderEnabled && stockEmailEnabled;
     }
 
     /** 점포의 헤더·이메일 알림 여부와 한국 업무 시각을 저장한다. */

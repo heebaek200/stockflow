@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { Pagination } from '../../components/ui/Pagination.jsx'
 import { usePagedList } from '../../hooks/usePagedList.js'
+import { unitLabels } from '../items/itemDisplay.js'
 
 export const koreanTime = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'medium' })
 
@@ -33,6 +34,7 @@ export function HistoryItemSearch({ storeId, purpose, value, onSelect }) {
   }, [keyword, waiting, setFilters])
 
   const trend = purpose === 'TREND'
+  const unitLabel = unit => trend ? unitLabels[unit] ?? unit : unit
   const rows = waiting ? [] : data?.items ?? []
   const options = value && !rows.some(row => row.itemId === value.itemId) ? [value, ...rows] : rows
   return <div className="recommendation-search">
@@ -43,11 +45,11 @@ export function HistoryItemSearch({ storeId, purpose, value, onSelect }) {
         className="field truncate"
         onChange={event => onSelect(options.find(item => String(item.itemId) === event.target.value) ?? null)}>
         <option value="">{trend ? '추천 품목으로 보기' : '전체 품목'}</option>
-        {options.map(item => <option key={item.itemId} value={item.itemId}>{itemLabel(item)} · {item.baseUnit}</option>)}
+        {options.map(item => <option key={item.itemId} value={item.itemId}>{itemLabel(item)} · {unitLabel(item.baseUnit)}</option>)}
       </select>
     </label>
     {value?.itemDeletedAt && <p className="text-xs text-muted [overflow-wrap:anywhere]">
-      선택한 품목 · {itemLabel(value)} · {value.baseUnit}
+      선택한 품목 · {itemLabel(value)} · {unitLabel(value.baseUnit)}
     </p>}
     {waiting || pending ? <StatusMessage kind="loading">품목을 불러오는 중입니다.</StatusMessage>
       : error ? <><FormError error={error} /><Button secondary onClick={retry}>품목 다시 불러오기</Button></>

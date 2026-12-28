@@ -75,3 +75,27 @@ test('staff login uses the current cookie and logout revokes the mock session', 
   assert.equal(api('POST', '/api/auth/logout', {}, authorization).status, 204)
   assert.equal(api('GET', '/api/auth/me', {}, authorization).status, 401)
 })
+
+test('개발용 목 API는 저장된 닉네임과 새 비밀번호를 다음 로그인에도 적용한다', async () => {
+  const api = createAuthMock()
+  const login = password => api('POST', '/api/auth/owners/login', { email: mockOwner.email, password })
+  const original = login(mockOwner.password)
+  const originalCookie = new Headers({ Cookie: original.headers.get('Set-Cookie').split(';')[0] })
+  const { accessToken } = (await original.json()).data
+  const headers = new Headers({ Authorization: `Bearer ${accessToken}` })
+  const newPassword = crypto.randomUUID()
+
+  assert.equal(api('PUT', '/api/auth/owners/me/display-name', { displayName: '수정한 목 점주' }, headers).status, 200)
+  const changed = api('PUT', '/api/auth/owners/me/password', { currentPassword: mockOwner.password, newPassword }, headers)
+  assert.equal(changed.status, 204)
+  assert.equal(await changed.text(), '')
+  assert.equal(api('GET', '/api/auth/me', {}, headers).status, 401)
+  assert.equal(api('POST', '/api/auth/refresh', {}, originalCookie).status, 401)
+  const replacementCookie = new Headers({ Cookie: changed.headers.get('Set-Cookie').split(';')[0] })
+  assert.equal(api('POST', '/api/auth/refresh', {}, replacementCookie).status, 200)
+  assert.equal(login(mockOwner.password).status, 401)
+  const next = (await login(newPassword).json()).data
+  const account = await api('GET', '/api/auth/me', {}, new Headers({ Authorization: `Bearer ${next.accessToken}` })).json()
+  assert.equal(account.data.displayName, '수정한 목 점주')
+  assert.equal(account.data.ownerContext.canChangePassword, true)
+})

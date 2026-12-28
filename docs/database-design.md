@@ -19,7 +19,7 @@
 | 환경 | DBMS | Hibernate `ddl-auto` | 적용 순서 |
 |---|---|---|---|
 | 개인 개발·CI | Docker MySQL 8.4 | 폐기 가능한 DB에서만 `create` | Hibernate로 생성 → 공통 제약 SQL → 검증 |
-| 공용 개발 | Amazon RDS for MySQL 8.4 | `update` | Hibernate로 갱신 → 공통 제약 SQL → 검증 |
+| 공용 개발 | Amazon RDS for MySQL 8.4 | `update` | 기존 DB에 `account_uuid`가 없으면 앱 최초 기동 전 [V014 적용](deployment/db-schema-operations.md#신규-db-준비-및-기존-db-변경) → Hibernate로 갱신 → 공통 제약 SQL → 검증 |
 | 시연·운영 | 환경별 Amazon RDS for MySQL 8.4 | `validate` | 검토한 스키마 SQL → 공통 제약 SQL → 검증 → 앱 기동 |
 
 - 공용 개발·시연·운영 DB와 접속 계정은 환경별로 분리한다. H2를 사용하지 않는다.
@@ -155,17 +155,19 @@ erDiagram
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
+| `account_uuid` | 계정 생성 식별자 | `VARCHAR(36)` | 불가 | `UUID()` | UQ · 생성 후 불변 |
 | `email` | 이메일 | `VARCHAR(254)` | 불가 | — | — |
 | `signup_method` | 가입 방식 | `VARCHAR(32)` | 불가 | — | — |
 | `local_email` | 직접 가입 이메일 | `VARCHAR(254)` | 허용 | — | UQ · 생성 컬럼 |
 | `password_hash` | 비밀번호 해시 | `VARCHAR(255)` | 허용 | — | — |
+| `auth_version` | 인증 버전 | `BIGINT` | 불가 | `0` | — |
 | `display_name` | 표시 이름 | `VARCHAR(100)` | 불가 | — | — |
 | `pending_payment_id` | 결제 준비·결과 확인 중인 결제 | `BIGINT` | 허용 | — | FK `payment.id` |
 | `pending_refund_id` | 처리 중인 환불 | `BIGINT` | 허용 | — | FK `refund.id` |
 | `created_at` | 생성 시각 | `DATETIME(6)` | 불가 | — | — |
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
 
-`local_email`은 직접 가입일 때 `LOWER(TRIM(email))`, 나머지는 `NULL`을 생성한다. `password_hash`는 직접 가입만 필수다. 처리 중 참조는 이 점주 소유 건만 허용하며 둘 중 하나만 설정한다. 갱신은 [결제 처리 트랜잭션](#결제-처리-트랜잭션)을 따른다.
+`local_email`은 직접 가입일 때 `LOWER(TRIM(email))`, 나머지는 `NULL`을 생성한다. `password_hash`는 직접 가입만 필수다. 비밀번호를 변경할 때 `auth_version`을 같은 트랜잭션에서 증가시켜 이전 버전의 세션을 무효화한다. 처리 중 참조는 이 점주 소유 건만 허용하며 둘 중 하나만 설정한다. 갱신은 [결제 처리 트랜잭션](#결제-처리-트랜잭션)을 따른다.
 
 ### `owner_social_identity` · 점주 소셜 식별자
 
@@ -184,6 +186,7 @@ erDiagram
 | 물리명 | 논리명 | SQL 타입 | NULL | 기본값 | 제약 |
 |---|---|---|---|---|---|
 | `id` | 식별자 | `BIGINT` | 불가 | — | PK · AUTO_INCREMENT |
+| `account_uuid` | 계정 생성 식별자 | `VARCHAR(36)` | 불가 | `UUID()` | UQ · 생성 후 불변 |
 | `owner_id` | 소유 점주 | `BIGINT` | 불가 | — | FK `owner.id` |
 | `login_id` | 로그인 ID | `VARCHAR(64)` | 불가 | — | UQ |
 | `password_hash` | 비밀번호 해시 | `VARCHAR(255)` | 불가 | — | — |
@@ -192,6 +195,8 @@ erDiagram
 | `deleted_at` | 삭제 시각 | `DATETIME(6)` | 허용 | — | — |
 | `created_at` | 생성 시각 | `DATETIME(6)` | 불가 | — | — |
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
+
+<a id="store-columns"></a>
 
 ### `store` · 점포
 
@@ -210,6 +215,8 @@ erDiagram
 | `updated_at` | 수정 시각 | `DATETIME(6)` | 불가 | — | — |
 
 상권 매칭에는 지역·매출 수준·매장 규모가 모두 필요하다.
+
+[STR-001 삭제](business-rules.md#store-deletion)는 한 트랜잭션에서 소유 점포 행을 잠근 뒤 재고 알림 세 컬럼의 현재 값과 해당 `store_id`의 모든 기록을 검사한다. `store_onboarding_step`의 `STORE_REGISTRATION` 행만 허용하며, 다른 단계는 `completed_at`이 `NULL`이어도 삭제를 막는다. 등록 단계 행과 점포 행만 순서대로 삭제하고 동시 저장으로 조건이 깨지면 전체를 롤백한다.
 
 ### `staff_assignment` · 점원 배정
 

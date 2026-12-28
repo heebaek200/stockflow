@@ -28,6 +28,35 @@ const dialogs = await dialogHarness(vite, window)
 const mountPoint = document.getElementById('root')
 const ok = data => Response.json({ status: 200, code: 'SUCCESS', message: 'ok', data, errors: [], traceId: 'test' })
 
+test('실사 저장 중 이용권 만료를 받으면 결제 안내를 표시하고 추가 저장을 막는다', async context => {
+  const account = { accountId: 1, role: 'OWNER', ownerContext: { entitlementState: 'ACTIVE' } }
+  let writes = 0
+  await mount(context, account, async (url, options = {}) => {
+    const method = options.method ?? 'GET'
+    const path = new URL(url, window.location.origin).pathname
+    if (method === 'GET' && path === '/api/stores/21/items') return ok({
+      items: [{ id: 7, name: '원두', itemKind: 'INGREDIENT', baseUnit: 'G' }], totalElements: 1,
+    })
+    if (method === 'GET' && path === '/api/stores/21/items/7/stock') return ok({ itemId: 7, quantity: 10, unit: 'G', version: 2 })
+    if (method === 'GET' && path === '/api/stores/21/stocktakes') return ok({ page: 0, size: 20, totalElements: 0, items: [] })
+    if (method === 'POST' && path === '/api/stores/21/stocktakes') {
+      writes++
+      return Response.json({ code: 'ENTITLEMENT_REQUIRED', message: '이용권을 확인해 주세요.', traceId: 'qa-stocktake-denied' }, { status: 403 })
+    }
+    return undefined
+  })
+
+  await fill(mountPoint.querySelector('input[name="countedQuantity"]'), '9')
+  await click([...mountPoint.querySelectorAll('button')].find(button => button.textContent === '실사 저장'))
+  assert.match(mountPoint.textContent, /이용권 상태를 확인할 수 없어/)
+  assert.equal(mountPoint.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+  assert.match(mountPoint.textContent, /qa-stocktake-denied/)
+  assert.equal(mountPoint.querySelectorAll('[role="alert"]').length, 0)
+  assert.equal(mountPoint.querySelector('input[name="countedQuantity"]').disabled, true)
+  await act(async () => mountPoint.querySelector('form').requestSubmit())
+  assert.equal(writes, 1)
+})
+
 async function click(button) {
   assert.ok(button)
   const save = button.textContent === '실사 저장'

@@ -5,7 +5,9 @@ const publicErrors = {
   EMAIL_VERIFICATION_COOLDOWN: [429, '잠시 뒤 인증 코드를 다시 요청해 주세요.'],
   OWNER_EMAIL_DUPLICATE: [409, '이미 직접 가입한 이메일입니다.'],
   INVALID_CREDENTIALS: [401, '로그인 정보를 확인해 주세요.'],
+  CURRENT_PASSWORD_INVALID: [400, '현재 비밀번호를 확인해 주세요.'],
   UNAUTHENTICATED: [401, '로그인이 필요합니다.'],
+  ACCESS_DENIED: [403, '접근 권한이 없습니다.'],
   RESOURCE_NOT_FOUND: [404, '요청한 대상을 찾을 수 없습니다.'],
   INTERNAL_ERROR: [500, '요청을 처리하는 중 오류가 발생했습니다.'],
 }

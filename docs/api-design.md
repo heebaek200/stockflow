@@ -8,7 +8,7 @@
 | 백엔드 | 요청 타입·권한·업무 제약을 검사하고 아래 필드와 상태만 공개한다. 요청 범위의 권한과 적용되는 이용권 조건을 매번 확인한다. |
 | 전송 | 화면과 API는 동일 출처다. JSON 본문 요청과 응답은 `application/json`을 사용한다. 일반 보호 API에는 `Authorization: Bearer <token>`을 사용한다. |
 | 인증 | 액세스 JWT는 메모리에 보관하며 유효 시간은 15분(`900`초)이다. `local`만 활성화하면 기본 12시간(`43200`초)이며 `JWT_ACCESS_TOKEN_TTL`로 변경할 수 있다. `expiresIn`과 JWT의 `exp - iat`는 같은 발급 설정을 초 단위로 나타낸다. 갱신 토큰은 `stockflow_refresh` 쿠키(`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/auth`, `Domain` 생략)에 두고 갱신 시 교체한다. 로그인 및 토큰 갱신 성공 시 갱신 쿠키의 `Max-Age`는 7일로 설정한다. 로그아웃은 같은 속성으로 쿠키를 삭제한다. 갱신·로그아웃 요청의 `Origin`은 서비스 출처와 정확히 일치해야 한다. |
-| 로그인 유효성 | 두 AWS 서버는 동일 검증 키 집합과 Redis 로그인 상태를 사용한다. 직전 키는 기존 토큰 만료까지 검증에 사용한다. 로그인 유효성은 Redis 상태로 판단하며, 3시간 미활동 시 만료한다. 갱신과 자동 알림 조회는 활동 시간을 갱신하지 않는다. 같은 브라우저의 여러 탭은 갱신 요청을 한 번으로 합친다. 로그아웃은 해당 로그인을 무효화한다. Redis 확인에 실패하면 `500 INTERNAL_ERROR`를 반환한다. |
+| 로그인 유효성 | 두 AWS 서버는 동일 검증 키 집합과 Redis 로그인 상태를 사용한다. 직전 키는 기존 토큰 만료까지 검증에 사용한다. 점주·점원 로그인 시 인증한 계정의 `account_uuid`를 Redis 세션에 저장한다. 보호 API와 토큰 갱신은 현재 계정이 없거나 세션 UUID가 누락·불일치하면 401 `UNAUTHENTICATED`로 거절한다. Redis 세션은 3시간 미활동 시 만료한다. 갱신과 자동 알림 조회는 활동 시간을 갱신하지 않는다. 같은 브라우저의 여러 탭은 갱신 요청을 한 번으로 합친다. 로그아웃은 해당 로그인을 무효화한다. Redis 확인에 실패하면 `500 INTERNAL_ERROR`를 반환한다. |
 
 <a id="인증과-요청-보호"></a>
 
@@ -358,6 +358,7 @@
 | 응답 본문 | `data.ownerContext.onboardingComplete` | 불리언 | 필수 · `data.ownerContext`이 있는 경우 | true 또는 false · 첫 설정 체크리스트 완료 여부 |
 | 응답 본문 | `data.ownerContext.activeStoreIds` | 정수 배열 | 필수 · `data.ownerContext`이 있는 경우 | 64비트 양의 정수 · 해당 점주의 활성 점포 식별자 목록 |
 | 응답 본문 | `data.ownerContext.entitlementState` | 문자열 | 필수 · `data.ownerContext`이 있는 경우 | `NOT_PURCHASED`, `ACTIVE`, `INACTIVE` · 점주 이용권 상태 |
+| 응답 본문 | `data.ownerContext.canChangePassword` | 불리언 | 필수 · `data.ownerContext`이 있는 경우 | 이메일 가입 점주이면 true, 소셜 가입 점주이면 false |
 | 응답 본문 | `data.staffContext` | 객체 | 필수 · null 허용 | 점원 문맥. 점주 로그인에서는 null |
 | 응답 본문 | `data.staffContext.storeId` | 정수 | 필수 · `data.staffContext`이 있는 경우 | 64비트 양의 정수 · 대상 점포 식별자 |
 | 응답 본문 | `data.staffContext.storeName` | 문자열 | 필수 · null 허용 · `data.staffContext`이 있는 경우 | `entitlementActive=true`이면 배정 점포명(1~100자), false이면 null. 대시보드 권한과 무관하다. |
@@ -373,6 +374,80 @@
 | 401 | `UNAUTHENTICATED` | 필요한 인증 정보가 없거나 만료·무효임 |
 | 403 | `ACCESS_DENIED` | 점포 배정이 회수됐거나 활성 배정이 없는 점원 |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
+
+---
+
+<a id="put-api-auth-owners-me-display-name"></a>
+
+### `PUT /api/auth/owners/me/display-name`
+
+로그인한 점주 본인의 닉네임을 변경한다.
+
+기능 ACC-001 · 접근 점주 본인.
+
+#### 요청 필드
+
+| 위치 | 필드 | 타입 | 입력 조건 | 제약과 의미 |
+|---|---|---|---|---|
+| 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
+| 요청 본문 | `displayName` | 문자열 | 필수 | 앞뒤 공백 제거 후 1~100자 |
+
+#### 응답 필드
+
+| 위치 | 필드 | 타입 | 반환 조건 | 값과 의미 |
+|---|---|---|---|---|
+| 응답 상태 | 200 | 정수 | 필수 | 변경 완료 |
+| 응답 본문 | `data.displayName` | 문자열 | 필수 | 저장된 닉네임 |
+
+#### 실패 코드
+
+| HTTP 상태 | 공개 코드 | 발생 조건 |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | 요청 본문이 없거나 JSON 형식이 잘못됨 |
+| 400 | `VALIDATION_FAILED` | 닉네임이 입력 조건을 충족하지 않음 |
+| 401 | `UNAUTHENTICATED` | 인증 정보가 없거나 만료·무효임 |
+| 403 | `ACCESS_DENIED` | 요청 계정이 점주가 아님 |
+| 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
+
+---
+
+<a id="put-api-auth-owners-me-password"></a>
+
+### `PUT /api/auth/owners/me/password`
+
+이메일 가입 점주 본인의 비밀번호를 변경한다.
+
+기능 ACC-001 · 접근 이메일 가입 점주 본인.
+
+#### 요청 필드
+
+| 위치 | 필드 | 타입 | 입력 조건 | 제약과 의미 |
+|---|---|---|---|---|
+| 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
+| 요청 본문 | `currentPassword` | 문자열 | 필수 | 현재 비밀번호 |
+| 요청 본문 | `newPassword` | 문자열 | 필수 | 8자 이상, UTF-8로 72바이트 이하. 현재 비밀번호와 달라야 한다. |
+
+#### 응답 필드
+
+| 위치 | 필드 | 타입 | 반환 조건 | 값과 의미 |
+|---|---|---|---|---|
+| 응답 상태 | 204 | 정수 | 필수 | 변경 완료 · 본문 없음 |
+| 응답 헤더 | `Set-Cookie` | 문자열 | 필수 | 요청 브라우저에 새 갱신 쿠키 발급 |
+
+#### 실패 코드
+
+| HTTP 상태 | 공개 코드 | 발생 조건 |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | 요청 본문이 없거나 JSON 형식이 잘못됨 |
+| 400 | `VALIDATION_FAILED` | 현재 비밀번호 또는 새 비밀번호가 입력 조건을 충족하지 않음 |
+| 400 | `CURRENT_PASSWORD_INVALID` | 현재 비밀번호가 일치하지 않음 |
+| 401 | `UNAUTHENTICATED` | 인증 정보가 없거나 만료·무효임 |
+| 403 | `ACCESS_DENIED` | 요청 계정이 이메일 가입 점주가 아님 |
+| 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
+
+#### 처리 규칙
+
+비밀번호 변경 시 기존 액세스·갱신 토큰을 무효화한다. 요청 브라우저는 새 갱신 쿠키로 [`POST /api/auth/refresh`](#post-api-auth-refresh)를 호출하여 액세스 토큰을 발급받는다.
 
 ---
 
@@ -1093,6 +1168,100 @@
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
 
 ---
+
+<a id="post-api-stores-storeid-receipts-quantity-check"></a>
+
+### `POST /api/stores/{storeId}/receipts/quantity-check`
+
+신규 실입고 저장 전 여러 품목의 입력 수량을 과거 유효 입고량과 일괄 비교한다.
+
+기능 INV-002 · 접근 유효한 이용권이 있는 소유 점주 또는 소속 점원.
+
+[이상 수량 감지 업무 규칙](business-rules.md#이상-수량-감지-및-저장-전-확인)을 적용한다.
+비교 결과는 재고와 이력을 변경하지 않으며 요청 키를 사용하지 않는다.
+
+#### 요청 필드
+
+| 위치 | 필드 | 타입 | 입력 조건 | 제약과 의미 |
+|---|---|---|---|---|
+| 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
+| 경로 | `storeId` | 정수 | 필수 | 64비트 양의 정수 · 대상 점포 식별자 |
+| 요청 헤더 | `Content-Type` | 문자열 | 필수 | `application/json` |
+| 요청 본문 | `items` | 객체 배열 | 필수 | 최소 한 항목 · 동일 품목 중복 불가 |
+| 요청 본문 | `items[].itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
+| 요청 본문 | `items[].quantity` | 정수 | 필수 | 64비트 양의 정수 · 입력한 입고 수량 |
+
+#### 응답 필드
+
+[공통 응답](#공통-응답)을 적용한다.
+
+| 위치 | 필드 | 타입 | 반환 조건 | 값과 의미 |
+|---|---|---|---|---|
+| 응답 상태 | 200 | 정수 | 필수 | 비교 완료 |
+| 응답 본문 | `data.warnings` | 객체 배열 | 필수 | 경고 대상만 요청 순서대로 반환한다. 대상이 없으면 빈 배열이다. |
+| 응답 본문 | `data.warnings[].itemId` | 정수 | 필수 | 품목 식별자 |
+| 응답 본문 | `data.warnings[].medianQuantity` | 숫자 | 필수 | 최근 유효 입고량 중앙값 |
+| 응답 본문 | `data.warnings[].multiple` | 숫자 | 필수 | 입력량을 중앙값으로 나눈 표시용 배수 · 소수 첫째 자리 반올림 |
+
+#### 실패 코드
+
+| HTTP 상태 | 공개 코드 | 발생 조건 |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | JSON이나 요청 형식을 해석할 수 없거나 입력 타입이 맞지 않음 |
+| 400 | `VALIDATION_FAILED` | 필수 필드·허용 범위 위반, 빈 배열, 중복 품목, 다른 점포 또는 삭제된 품목 |
+| 401 | `UNAUTHENTICATED` | 인증 정보가 없거나 만료·무효임 |
+| 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
+| 403 | `ENTITLEMENT_REQUIRED` | 유효한 이용권이 없음 |
+| 404 | `RESOURCE_NOT_FOUND` | 대상 점포가 없거나 접근 범위를 벗어남 |
+| 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
+
+<a id="post-api-stores-storeid-sales-quantity-check"></a>
+
+### `POST /api/stores/{storeId}/sales/quantity-check`
+
+신규 판매 저장 전 입력 수량을 과거 유효 판매량과 비교한다.
+
+기능 INV-003 · 접근 유효한 이용권이 있는 소유 점주 또는 소속 점원.
+
+[이상 수량 감지 업무 규칙](business-rules.md#이상-수량-감지-및-저장-전-확인)을 적용한다.
+EA 단위만 판정하며 G·ML 단위이거나 유효 이력이 5건 미만이면 경고하지 않는다.
+비교 결과는 재고와 이력을 변경하지 않으며 요청 키를 사용하지 않는다.
+
+#### 요청 필드
+
+| 위치 | 필드 | 타입 | 입력 조건 | 제약과 의미 |
+|---|---|---|---|---|
+| 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
+| 경로 | `storeId` | 정수 | 필수 | 64비트 양의 정수 · 대상 점포 식별자 |
+| 요청 헤더 | `Content-Type` | 문자열 | 필수 | `application/json` |
+| 요청 본문 | `itemId` | 정수 | 필수 | 64비트 양의 정수 · 품목 식별자 |
+| 요청 본문 | `quantity` | 정수 | 필수 | 64비트 양의 정수 · 입력한 판매 수량 |
+
+#### 응답 필드
+
+[공통 응답](#공통-응답)을 적용한다.
+
+| 위치 | 필드 | 타입 | 반환 조건 | 값과 의미 |
+|---|---|---|---|---|
+| 응답 상태 | 200 | 정수 | 필수 | 비교 완료 |
+| 응답 본문 | `data.warning` | Boolean | 필수 | 이상 수량 경고 여부 |
+| 응답 본문 | `data.medianQuantity` | 숫자 | 점주이며 경고 대상인 경우 | 최근 유효 판매량 중앙값 |
+| 응답 본문 | `data.multiple` | 숫자 | 점주이며 경고 대상인 경우 | 입력량을 중앙값으로 나눈 표시용 배수 · 소수 첫째 자리 반올림 |
+
+점원에게는 `data.warning`만 반환한다. 판매 이력·중앙값·배수·경고 기준값은 응답 필드에서 제외한다.
+
+#### 실패 코드
+
+| HTTP 상태 | 공개 코드 | 발생 조건 |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | JSON이나 요청 형식을 해석할 수 없거나 입력 타입이 맞지 않음 |
+| 400 | `VALIDATION_FAILED` | 필수 필드 또는 허용 범위 위반 |
+| 401 | `UNAUTHENTICATED` | 인증 정보가 없거나 만료·무효임 |
+| 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
+| 403 | `ENTITLEMENT_REQUIRED` | 유효한 이용권이 없음 |
+| 404 | `RESOURCE_NOT_FOUND` | 점포·품목이 없거나 삭제됐거나 접근 범위를 벗어남 |
+| 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
+
 
 <a id="post-api-stores-storeid-receipts"></a>
 
@@ -3289,7 +3458,24 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 - 점포·품목·초기 재고를 처음 저장할 때 대응 단계의 완료 시각을 기록한다. 추천·알림은 기본값 사용 또는 설정 변경 후 확인 요청을 받으면 완료한다. 같은 확인 요청은 완료 시각을 유지한다.
 - `INITIAL_STOCK` 단계는 해당 점포에서 최초 한 품목의 초기 재고 저장에 성공하면 완료한다.
 - 단계 완료 시각은 초기 재고 저장과 같은 트랜잭션에서 기록하며, 이후 추가 저장에 의해 변경되지 않는다.
-- 점포 목록은 등록 최신순이다. 상권 정보는 선택이며 체크리스트 완료 여부에 영향을 주지 않는다. 첫 결제 전 계정의 허용 범위는 접근 표의 `설정 점주`를 적용한다.
+- 점포 목록은 등록 최신순이다. 상권 정보는 선택이며 체크리스트 완료 여부에 영향을 주지 않는다. 등록·수정과 첫 설정 단계 확인 요청은 접근 표의 `설정 점주`를 적용한다.
+
+<a id="store-area-codes"></a>
+
+### 상권 선택 코드
+
+등록·수정 시 `name`은 앞뒤 공백을 제거한 뒤 비어 있으면 안 된다. 상권 세 필드는 각각 선택하며 비교 자료가 없는 조합도 허용한다. 아래 값은 화면의 선택 기준이며 기존 문자열 코드도 저장·조회할 수 있다. 수정 시 생략하거나 `null`로 보낸 상권 필드는 비운다.
+
+| 필드 | 선택 범위 | 전송 코드 |
+|---|---|---|
+| `areaCode` | 부산광역시 부산진구 전포1동 | `SIM_BUSAN_JEONPO1` |
+| `areaCode` | 그 외 전국 행정동 | 행정안전부 행정동 코드 원문 문자열 |
+| `salesBand` | 일매출 50만 원 미만 | `TIER_LOW` |
+| `salesBand` | 일매출 50만 원 이상 120만 원 미만 | `TIER_MID` |
+| `salesBand` | 일매출 120만 원 이상 | `TIER_HIGH` |
+| `sizeBand` | 10평 미만 | `SMALL_TAKEOUT` |
+| `sizeBand` | 10평 이상 25평 미만 | `MEDIUM_STANDARD` |
+| `sizeBand` | 25평 이상 | `LARGE_BAKERY` |
 
 <a id="get-api-stores"></a>
 
@@ -3322,6 +3508,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.items[].areaCode` | 문자열 | 필수 · null 허용 | 1~64자 · 상권 지역 코드 |
 | 응답 본문 | `data.items[].salesBand` | 문자열 | 필수 · null 허용 | 1~32자 · 매출 수준 구간 코드 |
 | 응답 본문 | `data.items[].sizeBand` | 문자열 | 필수 · null 허용 | 1~32자 · 점포 규모 구간 코드 |
+| 응답 본문 | `data.items[].deletable` | 불리언 | 필수 | 응답 시점에 [점포 삭제 조건](business-rules.md#store-deletion)을 충족하면 `true` |
 | 응답 본문 | `data.page` | 정수 | 필수 | 64비트 정수 · 0 이상 · 0부터 시작하는 페이지 번호 |
 | 응답 본문 | `data.size` | 정수 | 필수 | 64비트 정수 · 0 이상 · 페이지당 항목 수 |
 | 응답 본문 | `data.totalElements` | 정수 | 필수 | 64비트 정수 · 0 이상 · 조건에 해당하는 전체 건수 |
@@ -3344,7 +3531,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 
 ### `POST /api/stores`
 
-점포 기본 정보와 선택한 상권 정보를 등록한다.
+점포 기본 정보와 선택한 상권 정보를 등록한다. 같은 입력으로 다시 요청해도 별도 점포가 생성된다.
 
 기능 STR-001 · 접근 첫 결제 전이거나 유효한 이용권이 있는 소유 점주.
 
@@ -3373,6 +3560,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.areaCode` | 문자열 | 필수 · null 허용 | 1~64자 · 상권 지역 코드 |
 | 응답 본문 | `data.salesBand` | 문자열 | 필수 · null 허용 | 1~32자 · 매출 수준 구간 코드 |
 | 응답 본문 | `data.sizeBand` | 문자열 | 필수 · null 허용 | 1~32자 · 점포 규모 구간 코드 |
+| 응답 본문 | `data.deletable` | 불리언 | 필수 | 응답 시점에 [점포 삭제 조건](business-rules.md#store-deletion)을 충족하면 `true` |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -3418,6 +3606,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.areaCode` | 문자열 | 필수 · null 허용 | 1~64자 · 상권 지역 코드 |
 | 응답 본문 | `data.salesBand` | 문자열 | 필수 · null 허용 | 1~32자 · 매출 수준 구간 코드 |
 | 응답 본문 | `data.sizeBand` | 문자열 | 필수 · null 허용 | 1~32자 · 점포 규모 구간 코드 |
+| 응답 본문 | `data.deletable` | 불리언 | 필수 | 응답 시점에 [점포 삭제 조건](business-rules.md#store-deletion)을 충족하면 `true` |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -3468,6 +3657,7 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 응답 본문 | `data.areaCode` | 문자열 | 필수 · null 허용 | 1~64자 · 상권 지역 코드 |
 | 응답 본문 | `data.salesBand` | 문자열 | 필수 · null 허용 | 1~32자 · 매출 수준 구간 코드 |
 | 응답 본문 | `data.sizeBand` | 문자열 | 필수 · null 허용 | 1~32자 · 점포 규모 구간 코드 |
+| 응답 본문 | `data.deletable` | 불리언 | 필수 | 응답 시점에 [점포 삭제 조건](business-rules.md#store-deletion)을 충족하면 `true` |
 | 응답 본문 | `errors` | 배열 | 필수 | 성공 응답은 빈 배열 |
 | 응답 본문 | `traceId` | 문자열 | 필수 | 서버 요청 추적 식별자 |
 
@@ -3481,6 +3671,41 @@ PortOne 취소 응답의 `cancellation.status`가 `SUCCEEDED`인 경우 해당 �
 | 403 | `ACCESS_DENIED` | 계정의 역할·권한·요청 출처가 요구 규칙을 충족하지 못함 |
 | 403 | `ENTITLEMENT_REQUIRED` | 유효한 이용권이 필요한 기능을 활성 이용권 없이 요청함 |
 | 404 | `RESOURCE_NOT_FOUND` | 경로 또는 리소스가 없거나 현재 계정의 소유 범위를 벗어남 |
+| 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
+
+---
+
+<a id="delete-api-stores-storeid"></a>
+
+### `DELETE /api/stores/{storeId}`
+
+기능 [STR-001](business-rules.md#store-deletion) · 접근 소유 점주. 이용권 검사를 적용하지 않는다.
+
+#### 요청 필드
+
+| 위치 | 필드 | 타입 | 입력 조건 | 제약과 의미 |
+|---|---|---|---|---|
+| 요청 헤더 | `Authorization` | 문자열 | 필수 | `Bearer <accessToken>` |
+| 경로 | `storeId` | 정수 | 필수 | 64비트 양의 정수 · 대상 점포 식별자 |
+| 요청 본문 | 없음 | — | — | 본문 없이 요청한다. |
+
+#### 응답 필드
+
+| 위치 | 필드 | 타입 | 반환 조건 | 값과 의미 |
+|---|---|---|---|---|
+| 응답 상태 | 204 | 정수 | 필수 | 삭제 완료 |
+| 응답 본문 | 없음 | — | — | JSON 본문을 반환하지 않는다. |
+
+#### 실패 코드
+
+| HTTP 상태 | 공개 코드 | 발생 조건 |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | `storeId`를 정수로 해석할 수 없음 |
+| 400 | `VALIDATION_FAILED` | `storeId`가 양수가 아님 |
+| 401 | `UNAUTHENTICATED` | 인증 정보가 없거나 만료·무효임 |
+| 403 | `ACCESS_DENIED` | 점주가 아님 |
+| 404 | `RESOURCE_NOT_FOUND` | 이미 삭제됐거나 존재하지 않는 점포 또는 다른 점주의 점포 |
+| 409 | `CONFLICT` | 동시 저장을 포함해 [삭제 조건](business-rules.md#store-deletion)을 충족하지 못함. `message`에 재고 알림 기본값 불일치 또는 남아 있는 기록의 종류를 안내한다. |
 | 500 | `INTERNAL_ERROR` | 서버 내부에서 예상하지 못한 오류가 발생함 |
 
 ---

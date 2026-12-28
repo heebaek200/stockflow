@@ -55,7 +55,7 @@ export function SupplierForm({ supplier, onSave, onCancel, isMutationPending, di
     <fieldset disabled={save.pending || disabled} className="entry-form">
       <TextField label="이름" name="name" required maxLength={150} value={values.name} onChange={change} error={save.error?.fields?.name} />
       <TextField label="연락처" name="contact" placeholder="전화번호, 이메일 또는 담당자" ref={contactInput} maxLength={255} value={values.contact} onChange={change} error={save.error?.fields?.contact} />
-    </fieldset><FormError error={save.error} />
+    </fieldset>{!['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(save.error?.code) && <FormError error={save.error} />}
     <div className="purchase-actions">
       {deleteAction}
       <Button secondary disabled={save.pending || isMutationPending?.()} onClick={onCancel}>취소</Button>
@@ -130,10 +130,10 @@ export function OrderForm({ order, storeId, suppliers, items, onSave, onCancel, 
         const unknown = order?.items.some(item => String(item.itemId) === row.itemId && item.baseUnit == null)
         return <fieldset key={index} className="receipt-line items-start">
           <legend className="sr-only">발주 품목 {index + 1}</legend>
-          <PurchaseSelect label={`품목 ${index + 1}`} name={field + '.itemId'} required value={row.itemId}
+          <PurchaseSelect label="품목" name={field + '.itemId'} required value={row.itemId}
             options={itemOptions.map(item => ({ ...item, disabled: values.items.some((other, i) => i !== index && other.itemId === String(item.id)) }))}
             onChange={event => changeRow(index, 'itemId', event.target.value)} error={save.error?.fields?.[field + '.itemId']} />
-          <TextField label={selected?.baseUnit ? `수량 ${index + 1} (${unitLabels[selected.baseUnit]})` : `수량 ${index + 1}`}
+          <TextField label={selected?.baseUnit ? `수량 (${unitLabels[selected.baseUnit]})` : '수량'}
             name={field + '.quantity'} required inputMode="numeric" value={row.quantity} disabled={Boolean(unknown)}
             onChange={event => changeRow(index, 'quantity', event.target.value)} error={save.error?.fields?.[field + '.quantity']} />
           <Button secondary disabled={values.items.length === 1} onClick={() => change('items', values.items.filter((_, i) => i !== index))}>
@@ -153,7 +153,7 @@ export function OrderForm({ order, storeId, suppliers, items, onSave, onCancel, 
       </div>
       {save.error?.fields?.items && <StatusMessage error>{save.error.fields.items}</StatusMessage>}
     </fieldset>
-    <FormError error={save.error} />
+    {!['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(save.error?.code) && <FormError error={save.error} />}
     {order ? <div className="purchase-actions">
       {deleteAction}
       <Button secondary disabled={save.pending || isMutationPending?.()} onClick={onCancel}>취소</Button>

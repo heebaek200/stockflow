@@ -8,11 +8,12 @@ public record StoreResponse(
         String name,
         String areaCode,
         String salesBand,
-        String sizeBand) {
+        String sizeBand,
+        boolean deletable) {
 
     /** 영속 점포에서 API 응답을 만든다. */
-    public static StoreResponse from(Store store) {
+    public static StoreResponse from(Store store, boolean deletable) {
         return new StoreResponse(store.getId(), store.getName(), store.getAreaCode(),
-                store.getSalesBand(), store.getSizeBand());
+                store.getSalesBand(), store.getSizeBand(), deletable);
     }
 }

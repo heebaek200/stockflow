@@ -4,7 +4,7 @@ import com.stockflow.stockflow.inventory.entity.Item;
 import com.stockflow.stockflow.inventory.entity.StockBalance;
 import com.stockflow.stockflow.inventory.repository.ItemRepository;
 import com.stockflow.stockflow.inventory.repository.StockBalanceRepository;
-import com.stockflow.stockflow.inventory.service.StockAlertState;
+import com.stockflow.stockflow.inventory.enums.StockAlertState;
 import com.stockflow.stockflow.notification.enums.NotificationType;
 import com.stockflow.stockflow.notification.entity.StockMailSnapshot;
 import com.stockflow.stockflow.store.entity.Store;

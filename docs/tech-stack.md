@@ -347,7 +347,8 @@ Redis의 해시(Hash)는 하나의 키 아래 여러 필드를 보관하는 자�
 | `hash` | 제출된 갱신 쿠키 안의 비밀값이 현재 유효한 값과 일치하나요? 비교용 해시를 저장합니다. |
 | `version` | 이 세션의 갱신 토큰을 몇 번 교체했나요? 처음은 0입니다. |
 | `activity` | 마지막으로 활동으로 인정한 요청이 언제였나요? |
-| `authVersion` | 점원 로그인 당시의 인증 버전이 [DB의 현재 점원 인증 버전](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/account/security/StaffAuthentication.java)과 같나요? |
+| `accountUuid` | 로그인한 계정의 UUID가 현재 DB 계정과 같나요? |
+| `authVersion` | 점원 로그인 당시의 인증 버전이 [DB의 현재 점원 인증 버전](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/account/security/AccountAuthentication.java)과 같나요? |
 
 갱신 횟수와 점원 인증 버전은 목적이 다릅니다. 갱신 횟수는 같은 로그인에서 토큰이 바뀔 때 증가합니다. 점원 인증 버전은 이전 인증 정보로 만들어진 로그인을 계속 허용할지 확인할 때 씁니다. 점포별 실제 작업 권한은 [인가 검사](#security)에서 다시 읽습니다.
 
@@ -368,6 +369,7 @@ Redis의 해시(Hash)는 하나의 키 아래 여러 필드를 보관하는 자�
 if redis.call('HGET', KEYS[1], 'hash') ~= ARGV[1] then return nil end
 if redis.call('HGET', KEYS[1], 'id') ~= ARGV[3]
     or redis.call('HGET', KEYS[1], 'role') ~= ARGV[4] then return nil end
+if redis.call('HGET', KEYS[1], 'accountUuid') ~= ARGV[6] then return nil end
 if ARGV[4] == 'STAFF' and redis.call('HGET', KEYS[1], 'authVersion') ~= ARGV[5] then return nil end
 redis.call('HSET', KEYS[1], 'hash', ARGV[2])
 redis.call('HINCRBY', KEYS[1], 'version', 1)

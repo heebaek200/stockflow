@@ -80,6 +80,17 @@ export function createSale(storeId, { itemId, quantity, amount }, requestKey) {
     })
 }
 
+export function checkSaleQuantity(storeId, { itemId, quantity }, { signal } = {}) {
+    return requestInventory(`${deductionsPath(storeId)}/sales/quantity-check`, {
+        method: 'POST',
+        signal,
+        body: {
+            itemId: inventoryJsonInteger(itemId),
+            quantity: inventoryJsonInteger(quantity),
+        },
+    })
+}
+
 /** 점포의 소비 또는 폐기·분실 출고를 기록한다. */
 export function createIssue(storeId, { itemId, quantity, loss = false }, requestKey) {
     return requestInventory(`${deductionsPath(storeId)}/issues`, {

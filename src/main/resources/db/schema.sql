@@ -2,9 +2,11 @@
 
 CREATE TABLE owner (
     id                 BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY
+  , account_uuid       VARCHAR(36)  NOT NULL DEFAULT (UUID()) UNIQUE
   , email              VARCHAR(254) NOT NULL
   , signup_method      VARCHAR(32)  NOT NULL
   , password_hash      VARCHAR(255) NULL
+  , auth_version       BIGINT       NOT NULL DEFAULT 0
   , display_name       VARCHAR(100) NOT NULL
   , pending_payment_id BIGINT       NULL
   , pending_refund_id  BIGINT       NULL
@@ -24,6 +26,7 @@ CREATE TABLE owner_social_identity (
 
 CREATE TABLE staff (
     id            BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY
+  , account_uuid  VARCHAR(36)  NOT NULL DEFAULT (UUID()) UNIQUE
   , owner_id      BIGINT       NOT NULL
   , login_id      VARCHAR(64)  NOT NULL
   , password_hash VARCHAR(255) NOT NULL

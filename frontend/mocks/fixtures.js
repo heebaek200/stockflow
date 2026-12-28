@@ -9,7 +9,7 @@ export const mockOwner = {
     role: 'OWNER',
     displayName: '견본 카페 점주',
     entitlementActive: false,
-    ownerContext: { onboardingComplete: false, activeStoreIds: [], entitlementState: 'NOT_PURCHASED' },
+    ownerContext: { onboardingComplete: false, activeStoreIds: [], entitlementState: 'NOT_PURCHASED', canChangePassword: true },
     staffContext: null,
   },
 }

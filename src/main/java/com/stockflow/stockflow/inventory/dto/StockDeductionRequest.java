@@ -15,6 +15,17 @@ public final class StockDeductionRequest {
     /** 검증된 출고 품목, 기준 단위 수량, 폐기·분실 여부다. */
     public record Issue(long itemId, long quantity, boolean loss) {}
 
+    /** 판매 수량 비교에는 품목과 입력 수량만 사용한다. */
+    public record QuantityCheck(long itemId, long quantity) {}
+
+    /** 판매 등록과 같은 양의 64비트 정수 검증을 적용한다. */
+    public static QuantityCheck quantityCheck(JsonNode body) {
+        JsonInput.object(body);
+        return new QuantityCheck(
+                integer(body.get("itemId"), "itemId", 1),
+                integer(body.get("quantity"), "quantity", 1));
+    }
+
     /** 판매 입력을 검증하고 금액 생략 또는 null을 0원으로 저장한다. */
     public static Sale sale(JsonNode body) {
         JsonInput.object(body);

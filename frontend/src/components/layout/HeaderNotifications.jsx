@@ -94,18 +94,20 @@ function displayName(names, key, label) {
   return name || `${label} 이름 확인 불가`
 }
 
-/** 재고 알림은 대상 점포를 검증한 뒤 이동하고 이용권 알림은 결제 화면으로 연결한다. */
-function NotificationTitle({ item, disabled, onOpenStore }) {
+/** 재고 알림은 대상 점포를 검증하고 이용권 알림은 읽음 처리 뒤 결제 화면으로 이동한다. */
+function NotificationTitle({ item, disabled, onOpenStore, onOpenBilling }) {
   const title = notificationTitle(item.type)
-  if (item.type === 'ENTITLEMENT_EXPIRY') return <a className={titleStyle} href={routes.billing}>{title}</a>
+  if (item.type === 'ENTITLEMENT_EXPIRY') {
+    return <button type="button" className={titleStyle} disabled={disabled} onClick={() => onOpenBilling(item)}>{title}</button>
+  }
   if ((item.type === 'STOCK_SHORTAGE' || item.type === 'STOCK_EXCESS') && /^[1-9]\d*$/.test(String(item.storeId))) {
-    return <button type="button" className={titleStyle} disabled={disabled} onClick={() => onOpenStore(String(item.storeId))}>{title}</button>
+    return <button type="button" className={titleStyle} disabled={disabled} onClick={() => onOpenStore(String(item.storeId), item)}>{title}</button>
   }
   return <p className="font-semibold">{title}</p>
 }
 
 /** 품목명은 조회가 끝난 항목부터 아이콘에 반영하고 읽음 상태와 점포 이동을 분리한다. */
-function NotificationRow({ item, names, store, currentStoreId, busy, openStore, markRead }) {
+function NotificationRow({ item, names, store, currentStoreId, busy, openStore, openBilling, markRead }) {
   const unread = item.readAt == null
   const itemKey = `item:${item.storeId}:${item.itemId}`
   const storeName = item.storeId == null ? '전체 점포' : String(item.storeId) === currentStoreId
@@ -114,7 +116,7 @@ function NotificationRow({ item, names, store, currentStoreId, busy, openStore, 
     {item.itemId != null ? <ItemGlyph name={names?.get(itemKey)} />
       : <span className="item-glyph"><Icon name={item.type === 'ENTITLEMENT_EXPIRY' ? 'wallet' : 'bell'} size={16} /></span>}
     <div className="min-w-0">
-      <NotificationTitle item={item} disabled={busy} onOpenStore={openStore} />
+      <NotificationTitle item={item} disabled={busy} onOpenStore={openStore} onOpenBilling={openBilling} />
       <p>{storeName}{item.itemId != null && ` · ${displayName(names, itemKey, '품목')}`}</p>
       <time dateTime={item.notifiedAt}>{dateTime.format(new Date(item.notifiedAt))}</time>
     </div>
@@ -131,6 +133,7 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
   const container = useRef(null)
   const trigger = useRef(null)
   const pending = useRef(null)
+  const listRequestVersion = useRef(0)
   const pageRequest = useMemo(() => createPageRequest(listNotifications), [account.accountId])
   const view = useSyncExternalStore(pageRequest.subscribe, pageRequest.getSnapshot, pageRequest.getSnapshot)
   const navigationController = useRef(null)
@@ -145,7 +148,7 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
 
   /** 패널을 닫을 때 진행 중인 점포 이동의 응답을 무시하도록 한다. */
   const closePanel = useCallback(() => {
-    if (pending.current?.kind === 'storeNavigation') {
+    if (pending.current?.kind === 'notificationNavigation') {
       navigationController.current?.abort()
       navigationController.current = null
       pending.current = null
@@ -155,6 +158,7 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
   }, [])
 
   const loadPage = useCallback(async page => {
+    const version = ++listRequestVersion.current
     const operation = Symbol()
     pending.current = operation
     setRequestedPage(page)
@@ -221,9 +225,48 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
     }
   }
 
-  async function openStore(storeId) {
+  /** 이미 읽은 알림은 건너뛰고, 실패해도 미열람 상태를 유지한 채 이동은 계속한다. */
+  async function readBeforeNavigation(notification, isCurrent) {
+    if (notification?.readAt != null || !view.data) return true
+    const version = listRequestVersion.current
+    try {
+      const result = await markNotificationRead(notification.id)
+      const current = isCurrent()
+      if (!current && (pending.current !== null || listRequestVersion.current !== version)) return false
+      setUnreadCount(result.unreadCount)
+      if (!current) return false
+    } catch (error) {
+      if (!isCurrent()) return false
+      if (['REQUEST_ABORTED', 'SESSION_CHANGED'].includes(error?.code)) return false
+      setWriteError(error)
+    }
+    return true
+  }
+
+  async function openBilling(notification) {
     if (pending.current) return
-    const operation = { kind: 'storeNavigation' }
+    const operation = { kind: 'notificationNavigation' }
+    pending.current = operation
+    setBusy(true)
+    setNavigationError(null)
+    setWriteError('')
+    try {
+      if (!await readBeforeNavigation(notification, () => pending.current === operation)) return
+      if (pending.current !== operation) return
+      navigate(routes.billing)
+    } catch (error) {
+      if (pending.current === operation) setNavigationError(error)
+    } finally {
+      if (pending.current === operation) {
+        pending.current = null
+        setBusy(false)
+      }
+    }
+  }
+
+  async function openStore(storeId, notification) {
+    if (pending.current) return
+    const operation = { kind: 'notificationNavigation' }
     const controller = new AbortController()
     navigationController.current = controller
     pending.current = operation
@@ -235,6 +278,8 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
       if (pending.current !== operation || controller.signal.aborted) return
       if (String(target?.id) !== storeId) throw new Error('이동할 점포를 확인할 수 없습니다.')
       const previousStoreId = getSelectedStoreId(account.accountId)
+      if (!await readBeforeNavigation(notification, () => pending.current === operation && !controller.signal.aborted)) return
+      if (pending.current !== operation || controller.signal.aborted) return
       markStoreSelected(account.accountId, storeId)
       if (getSelectedStoreId(account.accountId) !== storeId) throw new Error('점포 선택을 저장할 수 없습니다.')
       try {
@@ -298,7 +343,7 @@ export function HeaderNotifications({ account, store, navigate = navigateTo }) {
             ? <StatusMessage kind="empty">표시할 알림이 없습니다.</StatusMessage>
             : <ul aria-label="알림 목록" className="notification-list">
               {data.items.map(item => <NotificationRow key={item.id} item={item} store={store} names={names}
-                currentStoreId={currentStoreId} busy={busy} openStore={openStore} markRead={markRead} />)}
+                currentStoreId={currentStoreId} busy={busy} openStore={openStore} openBilling={openBilling} markRead={markRead} />)}
             </ul>)}
           {data && <Pagination result={data} label="알림 페이지" className="notification-pages"
             container="div" control={NotificationPageButton} disabled={busy} onPage={changePage}

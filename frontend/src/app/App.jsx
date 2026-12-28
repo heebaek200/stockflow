@@ -12,7 +12,7 @@ import { Button } from '../components/ui/Button.jsx'
 import { AccountPage } from '../pages/account/AccountPage.jsx'
 import { getCurrentAccount } from '../api/accountApi.js'
 import { AccessErrorPage } from '../pages/AccessErrorPage.jsx'
-import { StaffPasswordPage } from '../pages/account/StaffPasswordPage.jsx'
+import { AccountPasswordPage } from '../pages/account/AccountPasswordPage.jsx'
 import { BillingPage } from '../pages/billing/BillingPage.jsx'
 import { LoginPage } from '../pages/login/LoginPage.jsx'
 import { SocialAuthPanel } from '../pages/login/SocialAuthPanel.jsx'
@@ -45,7 +45,7 @@ const pages = {
   [routes.login]: LoginPage,
   [routes.signup]: SignupPage,
   [routes.account]: AccountPage,
-  [routes.accountPassword]: StaffPasswordPage,
+  [routes.accountPassword]: AccountPasswordPage,
   [routes.stores]: StoresPage,
   [routes.newStore]: StoreCreatePage,
   [routes.billing]: BillingPage,
@@ -212,14 +212,14 @@ export function App() {
   }, [auth.error, auth.generation, auth.recovery, auth.status, protectedPath])
   useEffect(() => { if (location.pathname !== path) history.replaceState(null, '', path) }, [path])
   useEffect(() => {
-    if (!['recommendations', 'recommendations/history'].includes(storeRoute?.screen)) return
-    // 방문 기록 캐시에서 복원하면 최초 진입 절차를 거치지 않아 이전 계정·점포의 추천이 남을 수 있다.
+    if (path !== routes.newStore && !['recommendations', 'recommendations/history'].includes(storeRoute?.screen)) return
+    // 방문 기록 캐시가 이전 계정의 추천이나 이미 처리한 점포 등록 입력을 되살리지 않도록 한다.
     function recheckAccess(event) {
       if (event.persisted) location.reload()
     }
     window.addEventListener('pageshow', recheckAccess)
     return () => window.removeEventListener('pageshow', recheckAccess)
-  }, [storeRoute?.screen])
+  }, [path, storeRoute?.screen])
   useLayoutEffect(() => {
     if (authenticatedLanding && auth.account?.role === 'OWNER' && requestedStoreRoute) {
       markStoreSelected(auth.account.accountId, requestedStoreRoute.storeId)
@@ -232,6 +232,7 @@ export function App() {
   const Page = isBillingReturnPath && path === pathname ? BillingPage
     : boardRoute ? OwnerBoardPage
     : storeRoute ? storePages[storeRoute.screen] ?? NotFoundPage : pages[path] ?? NotFoundPage
+  const confirmedHandoverDenial = storeRoute?.screen === 'handover' && auth.error?.code === 'ACCESS_DENIED'
   const checking = auth.status === 'checking' || (protectedPath && auth.status !== 'authenticated')
     || (isStoreBusinessPath && auth.account?.role === 'STAFF'
       && (staffAccountCheck?.routeKey !== staffRouteKey || staffAccountCheck.status === 'loading'))
@@ -261,11 +262,11 @@ export function App() {
       store={managementStore.store}
       path={path} storeId={storeRoute?.storeId} wide={Boolean(boardRoute) || Page === BillingPage || path === routes.stores || path === routes.staff || path === routes.suppliers}>
       {auth.notice && <StatusMessage error={['failed', 'expired'].includes(auth.notice.kind)}
-        warning={auth.notice.kind === 'uncertain'} traceId={auth.notice.traceId}>
+        warning={auth.notice.kind === 'uncertain'} kind={auth.notice.kind === 'success' ? 'success' : 'info'} traceId={auth.notice.traceId}>
         {auth.notice.message}
       </StatusMessage>}
       {auth.status === 'social' ? <SocialAuthPanel auth={auth} /> : <>
-        {checking && <><StatusMessage>{isStoreBusinessPath && auth.account?.role === 'STAFF' ? '최신 이용권 및 점원 권한을 확인하는 중입니다.' : '계정 정보를 확인하는 중입니다.'}</StatusMessage><FormError error={auth.error} />
+        {checking && <>{!confirmedHandoverDenial && <StatusMessage>{isStoreBusinessPath && auth.account?.role === 'STAFF' ? '최신 이용권 및 점원 권한을 확인하는 중입니다.' : '계정 정보를 확인하는 중입니다.'}</StatusMessage>}<FormError error={auth.error} />
           {auth.error && <Button onClick={() => { void restoreSession().catch(() => {}) }}>다시 확인</Button>}</>}
         <div hidden={checking} inert={checking ? true : undefined}>
           {!checking && Page !== LoginPage && <FormError error={auth.error} />}

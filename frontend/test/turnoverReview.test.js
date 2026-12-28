@@ -29,7 +29,8 @@ const owner = { accountId: 1, role: 'OWNER', ownerContext: { entitlementState: '
 const catalog = [{ id: 1, name: '품목 A', baseUnit: 'EA' }, { id: 2, name: '품목 B', baseUnit: 'G' }]
 const original = { templateCode: 'CUSTOM', customFormula: 'NET_SALES / 3' }
 const ok = data => Response.json({ data })
-const fail = (code, status = 403, traceId) => Response.json({ code, message: code, errors: [], traceId }, { status })
+const fail = (code, status = 403, traceId) =>
+    Response.json({ code, message: code, errors: [], traceId }, { status })
 const field = label => [...target.querySelectorAll('label')].find(node => node.textContent.trim().startsWith(label))?.control
 const button = text => [...target.querySelectorAll('button')].find(node => node.textContent === text)
 async function fill(label, value) {
@@ -102,14 +103,16 @@ test('저장 실패 시 기존 수식·편집값·오류를 보존하고 품목 
 })
 test('저장 시 이용권 만료는 값을 보존하고 다른 품목에서도 반복 PUT을 차단한다', async t => {
   let puts = 0
-  await mount(t, { settings: true, save: () => { puts++; return fail('ENTITLEMENT_REQUIRED') } })
+  await mount(t, { settings: true, save: () => { puts++; return fail('ENTITLEMENT_REQUIRED', 403, 'qa-turnover-trace') } })
   await fill('편집 중인 사용자 수식', 'NET_SALES / 2')
   await submit()
   assert.equal(field('편집 중인 사용자 수식').value, 'NET_SALES / 2')
   assert.match(target.querySelector('[aria-label="저장된 회전율 설정"]').textContent, /NET_SALES \/ 3/)
   for (const label of ['편집 중인 수식 템플릿', '편집 중인 사용자 수식']) assert.equal(field(label).disabled, true)
   assert.equal(button('회전율 설정 저장').disabled, true)
-  assert.match(target.textContent, /유효한 이용권이 필요/)
+  assert.match(target.textContent, /이용권 상태를 확인할 수 없어/)
+  assert.match(target.textContent, /qa-turnover-trace/)
+  assert.equal(target.querySelectorAll('[role="alert"]').length, 0)
   await submit()
   await fill('회전율 품목', '2')
   assert.equal(field('편집 중인 사용자 수식').disabled, true)
@@ -125,13 +128,14 @@ for (const source of ['목록', '회전율']) for (const expired of [false, true
       turnover: () => source === '회전율' && !rejected ? ok({ turnover: 0, unit: 'EA', averageClosingStock: 10, netSales: 0, consumptionIssues: 0, numerator: 0 }) : fail('ACCESS_DENIED'),
     })
     assert.match(target.textContent, /123,456/)
-    state.account({ ...state.current(), entitlementActive: !expired, staffContext: { storeId: 21, canViewDashboard: false } })
+    state.account({ ...state.current(), entitlementActive: !expired,
+      staffContext: { storeId: 21, canViewDashboard: false } })
     rejected = true
     if (source === '목록') {
       await act(async () => releaseList())
     } else await openRate(1)
     assert.doesNotMatch(target.textContent, /123,456/)
-    assert.match(target.textContent, expired ? /이용권 만료/ : /권한 없음/)
+    assert.match(target.textContent, expired ? /이용권 확인 필요/ : /권한 없음/)
     assert.equal(button('회전율 다시 시도'), undefined)
   })
 }
@@ -249,7 +253,7 @@ for (const staff of [false, true]) {
       assert.doesNotMatch(target.textContent, /123,456/)
       assert.equal(rateButtons().length, 0)
       assert.match(target.textContent, code === 'ACCESS_DENIED' ? /권한 없음/
-        : code === 'RESOURCE_NOT_FOUND' ? /화면을 찾을 수 없음/ : staff ? /이용권 만료/ : /이용권 확인 필요/)
+        : code === 'RESOURCE_NOT_FOUND' ? /화면을 찾을 수 없음/ : /이용권 확인 필요/)
     })
   }
   test(`품목404 ${role}: 재조회 오류에도 추적 ID와 지표를 유지하고 재시도로 복구한다`, async t => {

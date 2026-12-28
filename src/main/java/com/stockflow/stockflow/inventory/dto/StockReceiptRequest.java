@@ -14,6 +14,7 @@ import tools.jackson.databind.JsonNode;
 
 /** 실입고 등록 요청의 JSON 타입과 필수값을 검사한다. */
 public final class StockReceiptRequest {
+
     private StockReceiptRequest() {
     }
 
@@ -22,6 +23,13 @@ public final class StockReceiptRequest {
         /** 시각과 모든 품목을 검증한 뒤 서비스에 전달할 값을 만든다. */
         public Create validated() {
             Instant received = parseReceivedAt(receivedAt);
+            return new Create(received, new QuantityCheck(items).validated());
+        }
+    }
+
+    /** 입고 시각 없이도 등록과 동일한 품목 배열 검증을 수행한다. */
+    public record QuantityCheck(JsonNode items) {
+        public List<Line> validated() {
             // 품목 배열의 누락, null, 잘못된 JSON 자료형을 검사한다.
             JsonInput.requiredArray(items, "items", "입고 품목을 입력해 주세요.");
             if (items.isEmpty()) {
@@ -40,7 +48,7 @@ public final class StockReceiptRequest {
                         positiveInteger(item.get("itemId"), field + ".itemId"),
                         positiveInteger(item.get("quantity"), field + ".quantity")));
             }
-            return new Create(received, List.copyOf(lines));
+            return List.copyOf(lines);
         }
     }
 

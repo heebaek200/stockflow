@@ -44,7 +44,7 @@ export function useSettingsResource(load, scopeKey) {
     } catch (failure) {
       if (alive.current && Object.is(currentScope.current, saveScope)) {
         setError(failure); setDenied(writeAccessMessage(failure))
-        if (failure.code === 'ENTITLEMENT_REQUIRED') control?.deny()
+        if (failure.code === 'ENTITLEMENT_REQUIRED') control?.deny(failure)
       }
     } finally {
       busy.current = false
@@ -69,9 +69,10 @@ export function useSettingsResource(load, scopeKey) {
 }
 
 /** 편집기보다 상위에서 잠금과 확인된 만료 상태를 유지한다. */
-export function useSettingsWriteControl(allowed) {
+export function useSettingsWriteControl(allowed, expiredInitially = false) {
   const [pending, setPending] = useState(false)
-  const [expired, setExpired] = useState(false)
+  const [expired, setExpired] = useState(expiredInitially)
+  const [denialError, setDenialError] = useState()
   const busy = useRef(false)
   const denied = useRef(false)
   return {
@@ -83,6 +84,7 @@ export function useSettingsWriteControl(allowed) {
       return true
     },
     finish() { busy.current = false; setPending(false) },
-    deny() { denied.current = true; setExpired(true) },
+    denialError,
+    deny(error) { denied.current = true; setExpired(true); setDenialError(error) },
   }
 }

@@ -36,7 +36,7 @@ const owner = { accountId: 1, role: 'OWNER', ownerContext: { entitlementState: '
 const staff = { accountId: 2, role: 'STAFF', entitlementActive: true, staffContext: { storeId: 21, canViewDashboard: false } }
 const stock = (version, quantity) => ({ itemId: item.id, unit: item.baseUnit, version, quantity })
 const ok = data => Response.json({ code: 'SUCCESS', data })
-const rejected = (status, code, message = code) => Response.json({ code, message }, { status })
+const rejected = (status, code, message = code, traceId) => Response.json({ code, message, traceId }, { status })
 const list = () => ok({ items: [item], totalElements: 1 })
 const mountPoint = document.getElementById('root')
 
@@ -185,6 +185,24 @@ test('늦게 도착한 버전 0은 최신 이력의 현재고를 되돌리거나
   assert.equal(button('초기 재고 입력'), undefined)
 })
 
+test('만료된 점주가 품목 상세를 열어도 만료 사유와 결제 링크를 확인할 수 있다', async context => {
+  const expiredOwner = { ...owner, ownerContext: { entitlementState: 'INACTIVE' } }
+  const render = await mount(context, { inventory(path) {
+    if (path === itemsPath) return list()
+    if (path === itemsPath + '/7') return ok(item)
+    if (path.endsWith('/stock')) return ok(stock(0, 0))
+    if (path.endsWith('/movements')) return ok({ stock: stock(0, 0), items: [] })
+  } })
+
+  await click('원두')
+  await render(expiredOwner)
+
+  assert.match(mountPoint.textContent, /이용권이 만료되어 이 업무의 등록·수정이 제한됩니다/)
+  assert.equal(mountPoint.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+  assert.equal(button('품목 수정'), undefined)
+  assert.equal(button('초기 재고 입력'), undefined)
+})
+
 test('상세 현재고 재조회 성공으로 앞서 실패한 목록 행을 복구한다', async context => {
   let stockReads = 0
   const traceId = '00-0123456789abcdef0123456789abcdef-0123456789abcdef-02'
@@ -249,6 +267,41 @@ test('열린 빈 이력이 초기 재고 0 저장 직후 사라지고 재조회�
   assert.deepEqual(requests, ['0', '0'])
 })
 
+test('화면을 연 뒤 초기 재고 저장이 이용권 만료로 거절되면 안내·결제 링크·추적 ID를 보이고 재저장을 막는다', async context => {
+  let currentAccount = owner
+  let writes = 0
+  const render = await mount(context, { currentAccount: () => currentAccount, inventory(path, query, options) {
+    if (path === itemsPath) return list()
+    if (path === itemsPath + '/7') return ok(item)
+    if (path.endsWith('/stock')) return ok(stock(0, 0))
+    if (path.endsWith('/movements')) return ok({ stock: stock(0, 0), items: [] })
+    if (path.endsWith('/initial-stock')) {
+      writes++
+      currentAccount = { ...owner, ownerContext: { entitlementState: 'INACTIVE' } }
+      return rejected(403, 'ENTITLEMENT_REQUIRED', '이용권을 확인해 주세요.', 'qa-initial-stock-expired')
+    }
+  } })
+
+  await click('원두')
+  await click('초기 재고 입력')
+  const input = initialQuantity()
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, '8')
+    input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+  await click('초기 재고 저장')
+  await new Promise(resolve => setTimeout(resolve, 0))
+
+  assert.match(mountPoint.textContent, /이용권이 만료되어/)
+  assert.equal(mountPoint.querySelector('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+  assert.match(mountPoint.textContent, /qa-initial-stock-expired/)
+  assert.equal(input.value, '8')
+  assert.equal(input.disabled, true)
+  assert.equal(button('초기 재고 저장').disabled, true)
+  await act(async () => mountPoint.querySelector('form').requestSubmit())
+  assert.equal(writes, 1)
+})
+
 test('점원 품목 현재고 변경 이력에 실사 조정과 다른 재고 변동을 표시한다', async context => {
   await mount(context, { account: staff, inventory(path) {
     if (path === itemsPath) return list()
@@ -286,7 +339,8 @@ test('화면 진입 후 이용권이 만료되면 이력 조회 거절이 공통
   let expired = false
   await mount(context, {
     account: staff,
-    currentAccount: () => ({ ...staff, entitlementActive: !expired }),
+    currentAccount: () => ({ ...staff, entitlementActive: !expired,
+      staffContext: { ...staff.staffContext } }),
     inventory(path) {
       if (path === itemsPath) return list()
       if (path === itemsPath + '/7') return ok(item)
@@ -297,7 +351,7 @@ test('화면 진입 후 이용권이 만료되면 이력 조회 거절이 공통
 
   expired = true
   await click('원두')
-  assert.equal(mountPoint.querySelector('h1')?.textContent, '이용권 만료')
+  assert.equal(mountPoint.querySelector('h1')?.textContent, '이용권 확인 필요')
   assert.equal(button('원두'), undefined)
 })
 
@@ -394,7 +448,7 @@ test('품목 수정 저장이 이용권 만료로 거절되면 기존 상세와 
     if (path === itemsPath + '/7') {
       if (options.method === 'PUT') {
         writes++
-        return rejected(403, 'ENTITLEMENT_REQUIRED', '이용권을 확인해 주세요.')
+        return rejected(403, 'ENTITLEMENT_REQUIRED', '이용권을 확인해 주세요.', 'qa-trace-id')
       }
       return ok({ ...item, shortageThreshold: 10, overstockThreshold: 30 })
     }
@@ -407,15 +461,16 @@ test('품목 수정 저장이 이용권 만료로 거절되면 기존 상세와 
   await act(async () => form.requestSubmit())
 
   assert.equal(writes, 1)
-  assert.match(mountPoint.textContent, /이용권을 확인해 주세요/)
+  assert.match(mountPoint.textContent, /이용권 상태를 확인할 수 없어/)
   assert.match(mountPoint.textContent, /부족 기준10g/)
   assert.match(mountPoint.textContent, /과잉 기준30g/)
   assert.equal(button('품목 등록'), undefined)
   assert.equal(button('품목 수정'), undefined)
   assert.equal(button('품목 삭제'), undefined)
   assert.ok(mountPoint.contains(form), '저장이 거절돼도 수정 폼이 표시되어야 한다')
-  assert.match(form.querySelector('[role="alert"]')?.textContent ?? '', /이용권을 확인해 주세요/)
-  assert.equal(mountPoint.querySelectorAll('[role="alert"]').length, 1)
+  assert.match(form.textContent, /이용권 상태를 확인할 수 없어/)
+  assert.match(form.textContent, /요청 추적 ID: qa-trace-id/)
+  assert.equal(mountPoint.querySelectorAll('[role="alert"]').length, 0)
   assert.equal(form.elements.namedItem('shortageThreshold').value, '12')
   assert.equal(form.elements.namedItem('overstockThreshold').value, '36')
   assert.equal(form.querySelector('fieldset').disabled, true)
@@ -449,10 +504,10 @@ test('품목 등록 저장이 이용권 만료로 거절되면 작성값을 유�
   assert.equal(writes[0].name, '사과 주스')
   assert.equal(writes[0].shortageThreshold, 4)
   assert.equal(writes[0].overstockThreshold, 30)
-  assert.match(mountPoint.textContent, /이용권을 확인해 주세요/)
+  assert.match(mountPoint.textContent, /이용권 상태를 확인할 수 없어/)
   assert.ok(mountPoint.contains(form), '저장이 거절돼도 등록 폼이 표시되어야 한다')
-  assert.match(form.querySelector('[role="alert"]')?.textContent ?? '', /이용권을 확인해 주세요/)
-  assert.equal(mountPoint.querySelectorAll('[role="alert"]').length, 1)
+  assert.match(form.textContent, /이용권 상태를 확인할 수 없어/)
+  assert.equal(mountPoint.querySelectorAll('[role="alert"]').length, 0)
   assert.equal(form.elements.namedItem('name').value, '사과 주스')
   assert.equal(form.elements.namedItem('shortageThreshold').value, '4')
   assert.equal(form.elements.namedItem('overstockThreshold').value, '30')

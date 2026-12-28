@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Button } from '../../components/ui/Button.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
@@ -17,14 +18,24 @@ function OrderLines({ items }) {
   </ul>
 }
 
-/** 발주일은 한국 업무일 원문을 유지하고 이력 필터와 페이지 이동은 재고 화면과 공유한다. */
+/** 적용된 조회 품목으로 목록의 표시 행만 좁히고 발주별 원본과 페이지는 유지한다. */
 export function OrderHistory({ list, items, onSearch, selected, onSelect, locked }) {
+  const [onlyMatched, setOnlyMatched] = useState(false)
+  const itemId = list.filters?.itemId
+  function search(filters) {
+    if (!filters.itemId) setOnlyMatched(false)
+    onSearch(filters)
+  }
   return <EntryHistory title="발주" listing={list} page={list.page} items={items} columns={['수량', '거래처']}
-    onSearch={onSearch} onPage={list.setPage} onRetry={list.retry} empty="조건에 맞는 발주 기록이 없습니다."
+    onSearch={search} onPage={list.setPage} onRetry={list.retry} empty="조건에 맞는 발주 기록이 없습니다."
+    subtitle={<label className="inline-flex items-center gap-2">
+      <input type="checkbox" disabled={!itemId} checked={onlyMatched} onChange={event => setOnlyMatched(event.target.checked)} />
+      검색한 품목만 표시
+    </label>}
     itemLabel="조회 품목" retryLabel="다시 조회">
     {list.result?.items.map(order => <tr key={order.id} className="order-record">
       <th scope="row" colSpan={2}>
-        <OrderLines items={order.items} />
+        <OrderLines items={onlyMatched ? order.items.filter(line => String(line.itemId) === String(itemId)) : order.items} />
         <time dateTime={order.orderedOn}>{order.orderedOn}</time>
       </th>
       <td className="order-supplier">{order.supplierName}</td>

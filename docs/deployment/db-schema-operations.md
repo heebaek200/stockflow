@@ -5,6 +5,8 @@
 시연·운영의 신규 DB에는 [초기 스키마](../../src/main/resources/db/schema.sql)와 [공통 제약 SQL](../../src/main/resources/db/constraints/)을 순서대로 적용한 뒤
 애플리케이션을 기동합니다. [DB 환경과 스키마 관리](../database-design.md#db-환경과-스키마-관리)
 
+기존 DB는 인증 요청을 중단한 뒤 [V014](../../src/main/resources/db/migration/V014__account_uuid.sql)를 적용합니다. `owner`와 `staff` 각각 전체 행 수와 서로 다른 `account_uuid` 수가 같고 [컬럼 제약](../database-design.md#컬럼과-제약)이 일치하는지 확인합니다. 중단 시 완료된 구문을 제외하고 재개합니다. 전체 인증 서버를 교체한 뒤 요청을 재개합니다. UUID가 없는 기존 세션은 재로그인이 필요합니다.
+
 점원 인증 버전 `staff.auth_version`은 신규 DB의 `schema.sql`에 포함되어 있으므로 신규 DB에는 `migration/V004`를 추가 적용하지 않습니다.
 기존 DB에 해당 컬럼이 없다면 [migration/V004](../../src/main/resources/db/migration/V004__staff_auth_version.sql)를 한 번 수동 적용합니다.
 `ddl-auto=validate` 환경은 애플리케이션 기동 전에 선적용해야 합니다.

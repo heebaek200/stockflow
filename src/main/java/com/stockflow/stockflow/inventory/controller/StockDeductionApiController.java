@@ -7,8 +7,10 @@ import com.stockflow.stockflow.inventory.dto.StockRequestKey;
 import org.springframework.web.bind.annotation.RequestHeader;
 import com.stockflow.stockflow._core.pagination.PaginationRequest;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
+import com.stockflow.stockflow.inventory.dto.QuantityCheckResponse;
 import com.stockflow.stockflow.inventory.dto.StockDeductionRequest;
 import com.stockflow.stockflow.inventory.dto.StockDeductionResponse;
+import com.stockflow.stockflow.inventory.service.QuantityCheckService;
 import com.stockflow.stockflow.inventory.service.StockDeductionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -30,6 +32,7 @@ import tools.jackson.databind.JsonNode;
 public class StockDeductionApiController {
 
     private final StockDeductionService deductions;
+    private final QuantityCheckService quantityChecks;
 
     /** 판매를 등록하고 변동 ID와 차감 직후 현재고를 반환한다. */
     @PostMapping(path = "/sales", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -44,6 +47,21 @@ public class StockDeductionApiController {
         StockDeductionRequest.Sale request = StockDeductionRequest.sale(body);
         return created(deductions.createSale(principal, storeId,
                 StockRequestKey.parse(requestKey), request));
+    }
+
+    /** 판매 저장 전에 이상 수량을 확인하고 권한별 비교 결과를 반환한다. */
+    @PostMapping(path = "/sales/quantity-check", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiResponse<QuantityCheckResponse.Sale> checkSaleQuantity(
+            @AuthenticationPrincipal AccountPrincipal principal,
+            @PathVariable long storeId,
+            @RequestBody JsonNode body) {
+        requireRange("storeId", storeId, 1, Long.MAX_VALUE);
+
+        StockDeductionRequest.QuantityCheck request =
+                StockDeductionRequest.quantityCheck(body);
+
+        return ApiResponse.success(200,
+                quantityChecks.checkSale(principal, storeId, request));
     }
 
     /** 소비·폐기·분실 출고를 등록하고 변동 ID와 차감 직후 현재고를 반환한다. */

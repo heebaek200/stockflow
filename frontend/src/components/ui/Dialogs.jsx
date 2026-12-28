@@ -75,7 +75,7 @@ function Dialog({ request, finish }) {
   const cancel = useRef(null)
   const accept = useRef(null)
   const id = useId()
-  const { title, message, danger, confirm, confirmLabel, opener } = request
+  const { title, message, danger, confirm, confirmLabel, cancelLabel, opener } = request
   useLayoutEffect(() => {
     const element = dialog.current
     element.showModal()
@@ -106,7 +106,7 @@ function Dialog({ request, finish }) {
     <h2 id={id} className="text-xl font-bold">{title ?? (confirm ? '확인' : '안내')}</h2>
     <p id={id + '-message'} className="mt-3 whitespace-pre-wrap text-muted">{message}</p>
     <div className="mt-6 flex justify-end gap-3">
-      {confirm && <Button ref={cancel} secondary onClick={() => finish(request)}>취소</Button>}
+      {confirm && <Button ref={cancel} secondary onClick={() => finish(request)}>{cancelLabel ?? '취소'}</Button>}
       <Button ref={accept} danger={danger} onClick={() => finish(request, true)}>{confirmLabel ?? '확인'}</Button>
     </div>
   </dialog>

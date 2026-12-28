@@ -98,7 +98,7 @@ for (const code of ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED']) {
     const render = await mount(context, options => {
       if (options.method === 'PUT') {
         writes++
-        return Response.json({ code, message: '저장 권한이 없습니다.' }, { status: 403 })
+        return Response.json({ code, message: '저장 권한이 없습니다.', traceId: 'qa-trace-id' }, { status: 403 })
       }
       return Response.json({ data: { headerEnabled: true, emailEnabled: true, dailySendAt: '09:00' } })
     })
@@ -106,7 +106,9 @@ for (const code of ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED']) {
     await act(async () => find('[name=emailEnabled]').click())
     await act(async () => find('button').click())
 
-    assert.match(document.body.textContent, code === 'ENTITLEMENT_REQUIRED' ? /이용권을 확인해 주세요/ : /변경 권한이 없습니다/)
+    assert.match(document.body.textContent, code === 'ENTITLEMENT_REQUIRED' ? /이용권 상태를 확인할 수 없어/ : /권한이 없습니다/)
+    assert.equal(find('a[href="/billing"]')?.textContent, code === 'ENTITLEMENT_REQUIRED' ? '결제·환불로 이동' : undefined)
+    assert.match(document.body.textContent, /qa-trace-id/)
     assert.equal(find('[name=emailEnabled]').checked, false)
     assert.ok(find('fieldset').disabled)
     assert.equal(find('button'), null)
@@ -114,6 +116,15 @@ for (const code of ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED']) {
     assert.equal(writes, 1)
   })
 }
+
+test('이미 만료된 상태로 재고 알림 화면에 진입하면 재결제 안내와 링크가 보인다', async context => {
+  const render = await mount(context, () => Response.json({ data: { headerEnabled: true, emailEnabled: true, dailySendAt: '09:00' } }))
+  await render(1, 'INACTIVE')
+  assert.match(document.body.textContent, /이용권이 만료되어/)
+  assert.equal(find('a[href="/billing"]')?.textContent, '결제·환불로 이동')
+  assert.ok(find('fieldset').disabled)
+  assert.equal(find('button'), null)
+})
 
 test('알림 설정 폼을 빠르게 두 번 제출해도 PUT 요청을 한 번만 보낸다', async context => {
   const pending = Promise.withResolvers()

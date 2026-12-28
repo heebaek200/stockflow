@@ -8,6 +8,7 @@ import { Icon } from '../../components/ui/Icon.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { validateInitialStock } from './itemForm.js'
+import { AccessErrorNotice, EntitlementNotice } from '../AccessErrorPage.jsx'
 
 import { StockBadge } from './ItemList.jsx'
 import { formatAmount, kindLabels, stockState, unitLabels } from './itemDisplay.js'
@@ -34,7 +35,7 @@ function Overview({ item, stock, owner }) {
 }
 
 /** 선택 품목의 현재고와 변동을 조회하고, 초기 재고를 한 번 저장한다. */
-export function ItemStockPanel({ storeId, item, owner, canInitialize, canRecord, onStockChanged, onReadError,
+export function ItemStockPanel({ storeId, item, account, owner, canInitialize, canRecord, onStockChanged, onReadError,
     onSaving, busy, onEdit, onDelete }) {
     const itemId = String(item.id)
     const [stock, setStock] = useState()
@@ -45,6 +46,7 @@ export function ItemStockPanel({ storeId, item, owner, canInitialize, canRecord,
     const [alreadyRecorded, setAlreadyRecorded] = useState(false)
     const [history, setHistory] = useState()
     const save = useRequestState()
+    const writeDenied = ['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED'].includes(save.error?.code)
     const [cursor, setCursor] = useState({ version: 0 })
     const movementRequest = useMemo(() => createLatestRequest(
         signal => listItemMovements(storeId, itemId, cursor.version, {signal}),
@@ -121,7 +123,7 @@ export function ItemStockPanel({ storeId, item, owner, canInitialize, canRecord,
 
     function submit(event) {
         event.preventDefault()
-        if (busy || saving.current || loading || !canSetInitial) return
+        if (busy || saving.current || loading || !canSetInitial || writeDenied) return
         saving.current = true
         onSaving(true)
         return save.run(async () => {
@@ -155,16 +157,24 @@ export function ItemStockPanel({ storeId, item, owner, canInitialize, canRecord,
         {saved && <StatusMessage kind="success">초기 재고를 기록했습니다.</StatusMessage>}
         {canSetInitial && initialForm && <form className="mt-4 grid gap-3" onSubmit={submit}>
             <TextField label={`초기 재고 수량 (${unitLabels[stock.unit] ?? stock.unit})`} name="quantity"
-                type="text" inputMode="numeric" pattern="[0-9]+" required disabled={busy}
+                type="text" inputMode="numeric" pattern="[0-9]+" required disabled={busy || writeDenied}
                 value={quantity} error={save.error?.fields?.quantity} autoFocus
                 onChange={event => { setQuantity(event.target.value); save.clearError() }} />
             <p className="text-sm text-muted">0도 저장할 수 있습니다. 첫 기록 이후에는 실사로 수량을 조정합니다.</p>
             <div className="flex flex-wrap justify-end gap-2">
                 <Button secondary disabled={busy} onClick={() => { setInitialForm(false); save.clearError() }}>취소</Button>
-                <Button type="submit" disabled={busy || loading}>{save.pending ? '저장 중…' : '초기 재고 저장'}</Button>
+                <Button type="submit" disabled={busy || loading || writeDenied}>{save.pending ? '저장 중…' : '초기 재고 저장'}</Button>
             </div>
         </form>}
-        <FormError error={save.error} />
+        {!['ENTITLEMENT_REQUIRED', 'ACCESS_DENIED'].includes(save.error?.code) && (
+            <FormError error={save.error} />
+        )}
+        {save.error?.code === 'ENTITLEMENT_REQUIRED' && (
+            <EntitlementNotice account={account} error={save.error} />
+        )}
+        {save.error?.code === 'ACCESS_DENIED' && (
+            <AccessErrorNotice account={account} error={save.error} />
+        )}
 
         <MovementHistory history={history} pending={loading} error={historyError} unit={stock?.unit ?? item.baseUnit}
             disabled={busy} onRefresh={() => setCursor({ version: history?.version ?? 0 })} />

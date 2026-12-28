@@ -11,6 +11,7 @@ import { routes } from '../../app/routes.js'
 import { EntryCard, EntryLayout } from '../inventory/EntryLayout.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { AccessErrorPage } from '../AccessErrorPage.jsx'
+import { AccessErrorNotice, EntitlementNotice } from '../AccessErrorPage.jsx'
 import { OrderForm, SupplierForm } from './PurchaseForms.jsx'
 import { canChangePurchase } from './purchaseForm.js'
 import { OrderHistory, PurchaseDetail, SupplierList } from './PurchaseHistory.jsx'
@@ -142,7 +143,7 @@ function PurchaseWorkspace({ account, storeId, orders = false, managementStoreNo
       else list.refresh(0)
       if (orders) setChoiceRevision(current => current + 1)
     } catch (error) {
-      if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(error.code)) setWriteDenied(true)
+      if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(error.code)) setWriteDenied(error)
       if (orders) setChoiceRevision(value => value + 1)
       throw error
     } finally {
@@ -162,7 +163,7 @@ function PurchaseWorkspace({ account, storeId, orders = false, managementStoreNo
     try {
       const success = await remove.run(async () => {
         try { await (orders ? api.deleteOrder(storeId, selected) : api.deleteSupplier(selected)); return true }
-        catch (error) { if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(error.code)) setWriteDenied(true); throw error }
+        catch (error) { if (['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(error.code)) setWriteDenied(error); throw error }
       })
       if (success) {
         close()
@@ -181,7 +182,11 @@ function PurchaseWorkspace({ account, storeId, orders = false, managementStoreNo
   </Button>
   const feedback = <>
     {notice && <StatusMessage kind="success">{notice}</StatusMessage>}
-    {!canEdit && <StatusMessage>현재 조회만 가능합니다. 기록 변경에는 유효한 이용권과 점주 권한이 필요합니다.</StatusMessage>}
+    {writeDenied?.code === 'ENTITLEMENT_REQUIRED' && <EntitlementNotice account={account} error={writeDenied} />}
+    {writeDenied?.code === 'ACCESS_DENIED' && <AccessErrorNotice error={writeDenied} account={account} />}
+    {!writeDenied && !canEdit && account?.role === 'OWNER'
+      ? <EntitlementNotice account={account} expired={account.ownerContext?.entitlementState === 'INACTIVE'} />
+      : !writeDenied && !canEdit && <StatusMessage>현재 조회만 가능합니다. 기록 변경에는 유효한 이용권과 점주 권한이 필요합니다.</StatusMessage>}
   </>
   const controls = {
     disabled: locked || !canEdit, onSave: save, isMutationPending, deleteAction,
@@ -237,7 +242,7 @@ function PurchaseWorkspace({ account, storeId, orders = false, managementStoreNo
           : <SupplierForm {...controls} supplier={value} />)}
         {!editor && value && <PurchaseDetail value={value} orders={orders} label={label} canEdit={canEdit}
           locked={locked} onEdit={edit} deleteAction={deleteAction} />}
-        <FormError error={remove.error} />
+        {!['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(remove.error?.code) && <FormError error={remove.error} />}
       </div>
     </DetailDialog>}
   </>

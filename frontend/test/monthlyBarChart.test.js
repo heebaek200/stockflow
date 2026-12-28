@@ -26,3 +26,11 @@ test('Chart.js 좌표만 숫자로 변환하고 툴팁은 64비트 원본과 현
   assert.equal(options.options.scales.x.beginAtZero, true)
   assert.equal(options.options.responsive, true)
 })
+
+test('차트 축의 소수 눈금은 과학적 표기 대신 일반 숫자로 표시한다', () => {
+  const options = monthlyBarOptions({ labels: ['2026-12'], values: ['0'], title: '실제 발주량', unit: '개' })
+  const formatTick = options.options.scales.x.ticks.callback
+  assert.equal(formatTick(0), '0')
+  assert.equal(formatTick(0.5), '0.5')
+  assert.equal(formatTick(1), '1')
+})

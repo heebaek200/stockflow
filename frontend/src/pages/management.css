@@ -14,6 +14,16 @@
   .management-hint { @apply text-[13px] font-normal leading-relaxed text-muted; word-break: keep-all; }
   .management-fields { @apply grid min-w-0 grid-cols-1 items-start gap-3; }
   .management-fields > * { @apply min-w-0; }
+  /* 좁은 등록·설정 카드에서는 지역 단계별로 한 줄씩 표시한다. */
+  .store-region-fields { @apply grid grid-cols-1 auto-cols-fr gap-3; container-type: inline-size; }
+  .store-region-fields label { @apply min-w-0 text-sm font-semibold; }
+  @container (min-width: 22rem) {
+    .store-region-fields label:nth-child(2) { grid-column: 2; }
+    .store-region-fields label:last-child { grid-column: 1 / 3; }
+  }
+  @container (min-width: 36rem) {
+    .store-region-fields label:last-child { grid-column: 3; }
+  }
   .management-actions { @apply flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4; }
   .management-actions .action { @apply px-3; }
   .management-options { @apply grid min-w-0 grid-cols-2 gap-2; }
@@ -42,9 +52,14 @@
   }
   :root[data-theme="dark"] .management-page .scene-canvas { filter: brightness(.78); }
   .store-choices { @apply gap-2; }
-  .store-choice { @apply flex min-w-0 items-center gap-2 rounded-panel border border-line pr-3; }
+  .store-choice { @apply flex min-w-0 flex-wrap items-center gap-1 rounded-panel border border-line pr-3; }
+  /* 더보기 버튼은 아이콘 주변에 자체 여백이 있다. */
+  .store-choice:has(> .store-choice-more) { @apply pr-1; }
   .store-choice[data-selected=true] { @apply border-accent bg-highlight; }
-  .store-choice-name { @apply flex min-w-0 flex-1 items-center gap-3 rounded-control p-3 text-left text-sm hover:text-accent hover:no-underline; }
+  .store-choice-name { @apply flex min-w-0 flex-1 items-center gap-2 rounded-control p-3 pr-1 text-left text-sm hover:text-accent hover:no-underline; }
+  @container (max-width: 310px) {
+    .store-choice .store-choice-name .item-glyph { display: none; }
+  }
   .store-choice .action { @apply shrink-0 gap-1 px-2.5; }
   .store-choice .item-glyph, .task-tiles .item-glyph { @apply size-10; }
   .store-choice[data-selected=true] .item-glyph { @apply bg-surface; }
