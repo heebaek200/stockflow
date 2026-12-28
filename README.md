@@ -98,7 +98,7 @@ StockFlow는 이 질문을 둘로 나눕니다. **다음 달에 얼마나 쓸지
 
 ## 🎬 주요 기능과 사용자 시나리오
 
-[**▶ 48초 종합 영상 받기 · 1080p**](docs/assets/scenarios/stockflow-demo.mp4?raw=true) · 로그인 없이 볼 수 있습니다.
+[**▶ 48초 종합 영상 받기 · 1080p**](docs/assets/scenarios/stockflow-demo.mp4?raw=true) · [**🎞️ 업무별 추가 시연 6편**](#more-demos) · 로그인 없이 볼 수 있습니다.
 
 아래 다섯 편의 시연을 한 영상으로 엮었습니다. 점주는 **판매 순위**와 **점포별 발주 추천량**을 확인합니다. 점원은 주문한 수량 중 실제로 도착한 만큼만 입고로 기록하고, 마감 재고와 미도착 수량을 다음 근무자에게 전합니다.
 
@@ -199,6 +199,66 @@ StockFlow는 발주와 실입고를 따로 기록합니다. 점원은 [인수인
 패널만 열어 보면 미열람 상태가 유지됩니다. 다른 점포의 재고 알림을 누르면 [접근 권한을 확인하고 읽음 처리를 마친 뒤 점포를 전환](docs/troubleshooting/README.md#case-notification-read-switch)합니다.
 
 마감 점원은 **인수인계 게시판**에 주문한 24개 중 절반만 받았다고 적고, **남은 12개**가 도착하면 따로 실입고로 등록해 달라고 요청합니다. 다음 근무자는 마감 재고 15개를 확인했고 내일 오전에 미도착분을 거래처에 문의하겠다고 댓글을 남깁니다.
+
+<a id="more-demos"></a>
+
+### 🎞️ 업무별 추가 시연
+
+질문을 펼쳐 장면을 보고, 영상을 눌러 **1080p MP4**를 받으세요.
+
+<details>
+<summary><strong>📊 쿠키가 작년보다 더 팔렸을까?</strong> · 18초</summary>
+
+전포 로스터리의 월별 매출 차트를 **버터 쿠키 순판매량**으로 바꿉니다. 11월 막대에 마우스를 올리면 순판매량 731개와 전년 동월 733개가 함께 표시됩니다. 상세 표에서는 다른 달의 수량도 확인할 수 있습니다.
+
+[![월별 매출 차트를 버터 쿠키 순판매량으로 바꾸고 11월 판매량과 전년 동월 판매량을 상세 표에서 확인하는 과정](docs/assets/scenarios/monthly-sales-detail.gif)](docs/assets/scenarios/monthly-sales-detail.mp4?raw=true)
+
+</details>
+
+<details>
+<summary><strong>🧋 발주 0개와 산출 불가의 차이는?</strong> · 22초</summary>
+
+노을 본점의 테이크아웃 컵은 **959개**가 남아 14일 예상 소모량과 안전재고를 충당합니다. 테라스점의 말차 파우더는 소비 기록이 부족하고 참고할 상권 자료도 없어 권장량을 제시하지 않습니다.
+
+[![테이크아웃 컵은 추가 발주 0개, 말차 파우더는 산출 불가로 표시되는 이유를 두 점포의 추천 결과에서 확인하는 과정](docs/assets/scenarios/recommendation-zero-vs-unavailable.gif)](docs/assets/scenarios/recommendation-zero-vs-unavailable.mp4?raw=true)
+
+</details>
+
+<details>
+<summary><strong>📝 발주 초안을 초기화하면?</strong> · 25초</summary>
+
+노을 본점 점주가 원두 추천량 **7,800g**을 발주서에 옮기고 거래처와 발주일을 선택합니다. 수량을 7,500g으로 고친 뒤 저장 전에 **초기화**하면 발주 이력은 30건 그대로입니다.
+
+[![추천받은 원두 7,800g을 새 발주서에서 7,500g으로 바꾼 뒤 초기화해 발주 건수가 유지되는 과정](docs/assets/scenarios/recommendation-order-draft.gif)](docs/assets/scenarios/recommendation-order-draft.mp4?raw=true)
+
+</details>
+
+<details>
+<summary><strong>🔎 우유 발주량만 보려면?</strong> · 20초</summary>
+
+발주 이력에서 흰 우유를 조회하고 **검색한 품목만 표시**를 켭니다. 목록 첫 줄에는 우유 4,022mL만 보이지만, 상세 화면을 열면 함께 주문한 원두 872g과 시럽 125mL도 확인할 수 있습니다.
+
+[![흰 우유를 포함한 발주 10건에서 우유만 표시한 뒤 첫 발주서의 상세 화면에서 세 품목을 확인하는 과정](docs/assets/scenarios/order-item-filter.gif)](docs/assets/scenarios/order-item-filter.mp4?raw=true)
+
+</details>
+
+<details>
+<summary><strong>🔐 누가 입고 수량을 고칠 수 있을까?</strong> · 19초</summary>
+
+노을 본점 점원 두 명이 버터 쿠키 **12개**를 받은 기록을 엽니다. 두 사람 모두 입고 수량을 볼 수 있지만 **실입고 정정 권한**이 있는 점원에게만 수량과 사유를 입력하는 메뉴가 보입니다.
+
+[![대시보드 담당과 입고 정정 담당이 같은 입고 기록을 열고 정정 권한이 있는 점원이 수량과 사유 입력란을 펼치는 과정](docs/assets/scenarios/receipt-permissions.gif)](docs/assets/scenarios/receipt-permissions.mp4?raw=true)
+
+</details>
+
+<details>
+<summary><strong>⚠️ 폐기 수량을 잘못 입력하면?</strong> · 24초</summary>
+
+버터 쿠키가 15개 남았을 때 점원이 **16개**를 입력하면 저장 버튼이 비활성화됩니다. **8개**를 입력하면 재고가 53.3% 줄어든다는 경고가 뜹니다. 점원은 수량을 1개로 고쳐 예상 재고 14개를 확인합니다.
+
+[![쿠키 15개 중 16개 폐기는 저장이 차단되고 8개 폐기는 경고가 뜨며 1개로 고치면 예상 재고가 14개로 바뀌는 과정](docs/assets/scenarios/disposal-warning.gif)](docs/assets/scenarios/disposal-warning.mp4?raw=true)
+
+</details>
 
 ### 🗂️ 개점부터 교대까지
 
