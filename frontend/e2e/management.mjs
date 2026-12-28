@@ -113,19 +113,26 @@ async function managementFixture({ page, origin, owner }) {
         const lit = material => material?.emissiveIntensity > 0 && material.emissive.getHex() !== 0;
         const scenerySizes = new Set();
         const statueTypes = new Set();
+        const statueColors = new Set();
+        let joinedParks = 0;
         this.traverse(group => {
           if (group.name === 'store-city-block') blocks++;
           if (group.name === 'store-city-edge' && group.children.length > 1) edges++;
-          if (group.name === 'store-city-back-corners' && group.children.some(part => part.position.x < 0)
-            && group.children.some(part => part.position.x > 0)) backCorners++;
+          if (group.name === 'store-city-back-corners') {
+            const scenery = [...group.children, ...group.parent.children.filter(part => part.name === 'store-city-joined-park')];
+            if (scenery.some(part => part.position.x < 0) && scenery.some(part => part.position.x > 0)) backCorners++;
+          }
           if (group.name === 'store-city-lamp-pool' && group.material.visible) litPools++;
           if (group.name === 'store-city-window') {
             sceneryWindows++;
             if (lit(group.material)) litSceneryWindows++;
           }
           if (group.name === 'store-city-low-building') scenerySizes.add(group.userData.bays);
-          if (group.name === 'store-city-bird-statue') statueTypes.add('bird');
-          if (group.name === 'store-city-horse-statue') statueTypes.add('horse');
+          if (group.name === 'store-city-joined-park' && group.parent.name === 'store-city-plot') joinedParks++;
+          if (group.name === 'store-city-bird-statue' || group.name === 'store-city-horse-statue') {
+            statueTypes.add(group.name.split('-')[2]);
+            group.traverse(part => { if (part.isMesh) statueColors.add(part.material.color.getHexString()); });
+          }
           if (group.userData.storeId) models.push(group);
           if (group.name === 'vacant-store-model') empty.push(group);
         });
@@ -145,7 +152,7 @@ async function managementFixture({ page, origin, owner }) {
             hasSign: group.children.some(child => child.material?.map) };
         }
         window.__storeCity = { blocks, edges, backCorners, litPools, scenerySizes: [...scenerySizes].sort(),
-          sceneryWindows, litSceneryWindows, statueTypes: [...statueTypes].sort(),
+          sceneryWindows, litSceneryWindows, joinedParks, statueTypes: [...statueTypes].sort(), statueColors: [...statueColors],
           models: models.map(describe), empty: empty.map(describe) };
       };
     ` })
@@ -322,6 +329,8 @@ async function checkStoreCity(page, origin, state, width, shot) {
       assert.equal(city.backCorners, 6)
       assert.deepEqual(city.scenerySizes, [2, 3])
       assert.deepEqual(city.statueTypes, ['bird', 'horse'])
+      assert.deepEqual(city.statueColors, ['8b8b8b'])
+      assert.ok(city.joinedParks >= 2)
       assert.deepEqual(await page.locator('.scene-store-name:visible').allTextContents(), firstBlock.map(store => store.name))
       if (count === 3) await shot('store-city-day')
       assert.equal(city.empty.length, 6 - firstBlock.length)

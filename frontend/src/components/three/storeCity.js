@@ -20,7 +20,7 @@ export function buildStoreCity(THREE, storeCount, resources, addStore) {
   const bench = surface(0xa58761)
   const path = surface(0xd0c5ac)
   const water = surface(0x61929d)
-  const bronze = new THREE.MeshStandardMaterial({ color: 0x95704c, metalness: 0.36, roughness: 0.55 })
+  const stone = surface(0x8b8b8b)
   const verge = surface(0x8eab83)
   const lamp = surface(0xf8e9c3)
   lamp.emissive.setHex(0xffb24e)
@@ -39,7 +39,7 @@ export function buildStoreCity(THREE, storeCount, resources, addStore) {
   const poolSurface = new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false })
   poolSurface.visible = false
   const poolGeometry = new THREE.PlaneGeometry(2.75, 2.6).rotateX(-Math.PI / 2)
-  resources.push(geometry, ground, base, road, stripe, wall, roof, buildingWindow, lawn, leaves, bench, path, water, bronze,
+  resources.push(geometry, ground, base, road, stripe, wall, roof, buildingWindow, lawn, leaves, bench, path, water, stone,
     verge, lamp, glow, poolSurface, poolGeometry)
 
   function box(parent, material, width, height, depth, x, y, z, name = '') {
@@ -87,44 +87,53 @@ export function buildStoreCity(THREE, storeCount, resources, addStore) {
     }
   }
 
-  function gardenStatue(parent, x, z, bird) {
+  function gardenStatue(parent, bird) {
     const statue = new THREE.Group()
     statue.name = bird ? 'store-city-bird-statue' : 'store-city-horse-statue'
-    statue.position.set(x, 0, z)
+    statue.rotation.y = -parent.rotation.y
     parent.add(statue)
-    box(statue, roof, 0.81, 0.13, 0.58, 0, 0.18, 0)
-    box(statue, wall, 0.65, 0.12, 0.44, 0, 0.305, 0)
+    box(statue, stone, 0.81, 0.13, 0.58, 0, 0.18, 0)
+    box(statue, stone, 0.65, 0.12, 0.44, 0, 0.305, 0)
     if (bird) {
-      box(statue, bronze, 0.11, 0.19, 0.12, 0, 0.43, 0)
-      box(statue, bronze, 0.28, 0.18, 0.39, 0, 0.57, 0)
-      box(statue, bronze, 0.15, 0.15, 0.16, 0, 0.68, 0.17)
-      box(statue, bronze, 0.09, 0.06, 0.12, 0, 0.65, 0.28)
+      const figure = new THREE.Group()
+      figure.position.y = 0.365
+      figure.scale.setScalar(0.7)
+      statue.add(figure)
+      box(figure, stone, 0.11, 0.19, 0.12, 0, 0.065, 0)
+      box(figure, stone, 0.28, 0.18, 0.39, 0, 0.205, 0)
+      box(figure, stone, 0.15, 0.15, 0.16, 0, 0.315, 0.17)
+      box(figure, stone, 0.09, 0.06, 0.12, 0, 0.285, 0.28)
       for (const side of [-1, 1]) {
-        const wing = box(statue, bronze, 0.54, 0.06, 0.24, side * 0.34, 0.67, -0.07)
+        const wing = box(figure, stone, 0.54, 0.06, 0.24, side * 0.34, 0.305, -0.07)
         wing.rotation.z = side * 0.42
       }
       return
     }
-    box(statue, bronze, 0.55, 0.2, 0.24, 0, 0.59, 0)
-    box(statue, bronze, 0.16, 0.28, 0.17, 0.21, 0.7, 0).rotation.z = -0.37
-    box(statue, bronze, 0.24, 0.13, 0.15, 0.32, 0.82, 0).rotation.z = -0.28
-    box(statue, bronze, 0.07, 0.21, 0.09, -0.29, 0.52, 0).rotation.z = -0.37
+    box(statue, stone, 0.55, 0.2, 0.24, 0, 0.59, 0)
+    box(statue, stone, 0.16, 0.28, 0.17, 0.21, 0.7, 0).rotation.z = -0.37
+    box(statue, stone, 0.24, 0.13, 0.15, 0.32, 0.82, 0).rotation.z = -0.28
+    box(statue, stone, 0.07, 0.21, 0.09, -0.29, 0.52, 0).rotation.z = -0.37
     for (const side of [-1, 1]) {
-      box(statue, bronze, 0.065, 0.18, 0.065, -0.19, 0.46, side * 0.083)
-      box(statue, bronze, 0.065, 0.18, 0.065, 0.19, 0.46, side * 0.083)
-      box(statue, bronze, 0.045, 0.095, 0.04, 0.28, 0.91, side * 0.05)
+      box(statue, stone, 0.065, 0.18, 0.065, -0.19, 0.46, side * 0.083)
+      box(statue, stone, 0.065, 0.18, 0.065, 0.19, 0.46, side * 0.083)
+      box(statue, stone, 0.045, 0.095, 0.04, 0.28, 0.91, side * 0.05)
     }
   }
 
-  function garden(parent, x, z, pond) {
-    box(parent, lawn, 4.1, 0.07, 1.39, x, 0.035, z)
-    box(parent, path, 3.72, 0.03, 0.98, x, 0.08, z)
-    box(parent, pond ? water : leaves, pond ? 2.5 : 1.84, 0.05, 0.62, x, 0.1, z)
+  function garden(parent, x, z, pond, alongPlot = false) {
+    const grounds = new THREE.Group()
+    grounds.name = alongPlot ? 'store-city-joined-park' : 'store-city-garden'
+    grounds.position.set(x, 0, z)
+    grounds.rotation.y = alongPlot ? Math.PI / 2 : 0
+    parent.add(grounds)
+    box(grounds, lawn, 4.1, 0.07, 1.39, 0, 0.035, 0)
+    box(grounds, path, 3.72, 0.03, 0.98, 0, 0.08, 0)
+    box(grounds, pond ? water : leaves, pond ? 2.5 : 1.84, 0.05, 0.62, 0, 0.1, 0)
     for (const offset of [-1.55, 1.55]) {
-      box(parent, bench, 0.1, 0.23, 0.1, x + offset, 0.15, z - 0.24)
-      box(parent, leaves, 0.36, 0.34, 0.36, x + offset, 0.36, z - 0.24)
+      box(grounds, bench, 0.1, 0.23, 0.1, offset, 0.15, -0.24)
+      box(grounds, leaves, 0.36, 0.34, 0.36, offset, 0.36, -0.24)
     }
-    gardenStatue(parent, x, z, pond)
+    gardenStatue(grounds, pond)
   }
 
   function streetlight(parent, x, z) {
@@ -178,22 +187,27 @@ export function buildStoreCity(THREE, storeCount, resources, addStore) {
       plot.position.set(x, 0, z)
       box(plot, ground, PLOT_WIDTH, 0.08, PLOT_DEPTH, 0, 0, 0)
       const index = blockIndex * STORES_PER_BLOCK + slotIndex
-      if (index % 4 === 2) park(plot, -2.37, 0.6)
+      const backParkOnRight = slotIndex % 3 === 0
+      const joinLeftParks = !backParkOnRight && index % 4 === 2
+      const joinRightParks = backParkOnRight && index % 4 === 0
+      if (joinLeftParks) garden(plot, -2.37, -0.68, false, true)
+      else if (index % 4 === 2) park(plot, -2.37, 0.6)
       else building(plot, -2.37, 0.55, false, index % 2 === 0)
-      if (index % 4 === 0) park(plot, 2.36, 0.49)
+      if (joinRightParks) garden(plot, 2.36, -0.74, true, true)
+      else if (index % 4 === 0) park(plot, 2.36, 0.49)
       else building(plot, 2.36, 0.35, false, index % 3 === 0)
       const backCorners = new THREE.Group()
       backCorners.name = 'store-city-back-corners'
       plot.add(backCorners)
       if (slotIndex % 3 === 0) {
         lowBuilding(backCorners, -1.43, -1.94, 3)
-        park(backCorners, 2.38, -1.98)
+        if (!joinRightParks) park(backCorners, 2.38, -1.98)
       } else if (slotIndex % 3 === 1) {
-        park(backCorners, -2.38, -1.98)
+        if (!joinLeftParks) park(backCorners, -2.38, -1.98)
         lowBuilding(backCorners, 1.62, -1.94, 2)
       } else {
         building(plot, 0.45, -1.64, true, index % 2 !== 0)
-        park(backCorners, -2.38, -1.98)
+        if (!joinLeftParks) park(backCorners, -2.38, -1.98)
         building(backCorners, 2.38, -1.98, false, false)
       }
       streetlight(plot, -3.16, 2.12)
