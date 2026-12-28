@@ -10,10 +10,22 @@ export function listStores({page = 0, size = 100, signal} = {}) {
     }), {signal})
 }
 
-/** 로그인 세션으로 점포를 등록한다. */
+/** 등록 성공 판정에 쓰는 ID는 양의 64비트 정수 토큰만 허용하고 큰 값은 원문으로 보존한다. */
+function parseStoreCreation(text) {
+    return JSON.parse(text, (key, value, context) => {
+        if (key !== 'id') return value
+        // 큰 정수가 문자열로 변환된 뒤에는 서버가 처음부터 문자열을 보낸 경우와 구분할 수 없다.
+        if (typeof value !== 'number') return undefined
+        const token = context?.source ?? (Number.isSafeInteger(value) ? String(value) : '')
+        if (!/^[1-9]\d{0,18}$/.test(token) || BigInt(token) > 9_223_372_036_854_775_807n) return undefined
+        return Number.isSafeInteger(value) ? value : token
+    })
+}
+
+/** 로그인 세션으로 점포를 등록한다. 응답 ID가 없으면 등록 결과가 미확정이다. */
 export function createStore(body) {
     return requestWithSession(accessToken => request('/api/stores', {
-        method: 'POST', body, accessToken, parseJson: parseInventoryJson,
+        method: 'POST', body, accessToken, parseJson: parseStoreCreation,
     }))
 }
 

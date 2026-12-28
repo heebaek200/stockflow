@@ -265,6 +265,78 @@ test('지역 검색은 코드만 저장하고 응답 누락 후 재진입은 재
   assert.equal(sessionStorage.getItem('stockflow.store-registration'), null)
 })
 
+/** 모의 등록 응답을 처리한 뒤 추가 요청과 재진입 시의 화면을 검증할 수 있게 한다. */
+async function submitRegistration(t, response) {
+  const calls = []
+  fakeStoreApi(t, (url, options) => {
+    calls.push([options.method, url])
+    if (url.startsWith('/api/stores?')) return Response.json({ data: { totalElements: 1 } })
+    return response
+  })
+  await signIn('owner', {})
+  markStoreSelected(account.accountId, '31')
+  t.after(() => markStoreSelected(account.accountId, null))
+  const root = await mount(t, StoreCreatePage, { account })
+  await changeField('[name=name]', '전포점')
+  await changeField('[name=salesBand]', 'TIER_MID')
+  await act(async () => target.querySelector('form').requestSubmit())
+  return { calls, root }
+}
+
+/** 큰 정수가 테스트 데이터 생성 중 반올림되지 않도록 JSON 토큰을 직접 넣는다. */
+function createdStoreResponse(idToken) {
+  return new Response(`{"data":{"id":${idToken}}}`, { status: 201, headers: { 'Content-Type': 'application/json' } })
+}
+
+for (const [description, response] of [
+  ['HTML 408', new Response('<html>Timeout</html>', { status: 408, headers: { 'Content-Type': 'text/html' } })],
+  ['JSON 408', Response.json({ code: 'REQUEST_TIMEOUT', message: '시간 초과' }, { status: 408 })],
+  ['HTML 400', new Response('Bad Request', { status: 400, headers: { 'Content-Type': 'text/html' } })],
+  ['오류 코드가 다른 400', Response.json({ code: 'UNKNOWN', message: '잘못된 응답' }, { status: 400 })],
+  ['ID가 없는 201', Response.json({ data: {} }, { status: 201 })],
+  ...['null', '0', '-1', '1.5', '"21"', '[1]', '9223372036854775808'].map(id =>
+    [`ID가 ${id}인 201`, createdStoreResponse(id)]),
+]) {
+  test(`점포 등록 결과 미확정(${description}) 시 재진입까지 입력과 목록 확인 안내를 유지한다`, async t => {
+    const { calls, root } = await submitRegistration(t, response)
+    function assertUncertain() {
+      assert.equal(target.querySelector('[name=name]').value, '전포점')
+      assert.equal(target.querySelector('[name=salesBand]').value, 'TIER_MID')
+      assert.match(target.textContent, /등록 결과를 확인하지 못했습니다/)
+      assert.equal(target.querySelector('a[href="/stores"]')?.textContent, '점포 목록')
+      assert.doesNotMatch(target.textContent, /점포를 등록했습니다/)
+      assert.equal(getSelectedStoreId(account.accountId), '31')
+      assert.deepEqual(calls, [['POST', '/api/stores']])
+    }
+    assertUncertain()
+    await act(async () => root.render(null))
+    await act(async () => root.render(React.createElement(StoreCreatePage, { account })))
+    assertUncertain()
+  })
+}
+
+for (const [status, code] of [[400, 'VALIDATION_FAILED'], [403, 'ENTITLEMENT_REQUIRED']]) {
+  test(`점포 등록 거절(${code}) 시 미확정 안내 없이 입력만 복원한다`, async t => {
+    const { root } = await submitRegistration(t, Response.json({ code, message: '등록 거절' }, { status }))
+    assert.match(target.textContent, /등록 거절/)
+    assert.equal(target.querySelector('a[href="/stores"]'), null)
+    await act(async () => root.render(null))
+    await act(async () => root.render(React.createElement(StoreCreatePage, { account })))
+    assert.equal(target.querySelector('[name=name]').value, '전포점')
+    assert.equal(target.querySelector('a[href="/stores"]'), null)
+  })
+}
+
+for (const id of ['21', '9223372036854775807']) {
+  test(`점포 등록 성공 시 입력을 지우고 첫 점포를 정확히 선택한다 (ID ${id})`, async t => {
+    const { calls } = await submitRegistration(t, createdStoreResponse(id))
+    assert.match(target.textContent, /점포를 등록했습니다/)
+    assert.equal(sessionStorage.getItem('stockflow.store-registration'), null)
+    assert.equal(getSelectedStoreId(account.accountId), id)
+    assert.deepEqual(calls, [['POST', '/api/stores'], ['GET', '/api/stores?page=0&size=100']])
+  })
+}
+
 test('기존 코드 보존과 개별 선택 해제', async t => {
   const writes = []
   const store = { id: 21, name: '점포', areaCode: 'legacy', salesBand: 'LOW', sizeBand: 'SMALL' }

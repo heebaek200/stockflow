@@ -11,6 +11,13 @@ import { Button } from '../../components/ui/Button.jsx'
 import { useRequestState } from '../../hooks/useRequestState.js'
 import { markStoreSelected } from './storeSelectionState.js'
 
+/** 등록 API가 명시한 상태와 오류 코드가 일치할 때만 등록 거절로 확정한다. */
+function isRegistrationRejected({ status, code }) {
+  return (status === 400 && ['INVALID_REQUEST', 'VALIDATION_FAILED'].includes(code))
+    || (status === 401 && code === 'UNAUTHENTICATED')
+    || (status === 403 && ['ACCESS_DENIED', 'ENTITLEMENT_REQUIRED'].includes(code))
+}
+
 /** 첫 점포 등록 후 첫 설정으로, 추가 점포 등록 후 점포 선택으로 이동한다. */
 export function StoreCreatePage({ account }) {
   const generation = getSessionSnapshot().generation
@@ -46,11 +53,11 @@ function Registration({ account, generation }) {
       try {
         return await createStore(storePayload(name, draft.fields))
       } catch (failure) {
-        if (failure.status >= 400 && failure.status < 500) remember({ ...draft, uncertain: false })
+        if (isRegistrationRejected(failure)) remember({ ...draft, uncertain: false })
         throw failure
       }
     })
-    if (!result) return
+    if (result?.id == null) return
     saveStoreDraft(null)
     setCreated(true)
     try {
