@@ -77,10 +77,18 @@ class RecommendationForecastSelector {
                 referenceId.orElse(null));
 
         // 매장 이력과 비교 가능한 상권 자료가 모두 부족한 경우다.
-        // 권장 발주량을 임의로 0으로 만들지 않고 산출 불가 사유를 반환한다.
+        // 판정에 사용한 기준과 실제 값을 함께 안내해 부족한 조건을 확인할 수 있도록 한다.
         if (candidates.isEmpty()) {
             return new Unavailable(
-                    "매장 소비 이력이 부족하고 비교 가능한 상권 참고량이 없습니다.");
+                    ("매장 소비 이력이 부족하고 비교 가능한 상권 참고량이 없습니다. "
+                            + "매장 이력 적용 기준은 실입고 %d회 이상, 소비 관측일 %d일 이상입니다. "
+                            + "현재 실입고 %d회, 소비량 참조 기간 %d일 중 소비 관측일 %d일입니다.")
+                            .formatted(
+                                    RecommendationOrderFormula.MIN_RECEIPT_COUNT,
+                                    RecommendationOrderFormula.MIN_OBSERVED_DAYS,
+                                    data.receiptCount(),
+                                    data.settings().lookbackDays(),
+                                    data.consumption().size()));
         }
 
         // 집계 기간이나 출처가 다른 후보가 여러 건이면
