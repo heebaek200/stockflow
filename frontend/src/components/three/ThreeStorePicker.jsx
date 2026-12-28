@@ -33,15 +33,22 @@ export function ThreeStorePicker({
   focusOnNavigationKeys = false,
   forceUnavailable = false,
   focusedStoreId,
+  selectionLocked = false,
+  focusPanel,
 }) {
   const hostRef = useRef(null)
   const overviewButtonRef = useRef(null)
   const blockControlsRef = useRef(null)
-  const syncCitySelectionRef = useRef(null)
+  const syncCityStateRef = useRef(null)
   const focusedStoreIdRef = useRef(focusedStoreId)
+  const selectionLockedRef = useRef(selectionLocked)
+  const hasFocusPanel = Boolean(focusPanel)
+  const hasFocusPanelRef = useRef(hasFocusPanel)
   // Keep callback state changes from restarting the renderer and dropping keyboard focus.
   const onSelectRef = useRef(onSelect)
   focusedStoreIdRef.current = focusedStoreId
+  selectionLockedRef.current = selectionLocked
+  hasFocusPanelRef.current = hasFocusPanel
   onSelectRef.current = onSelect
 
   useEffect(() => {
@@ -73,7 +80,7 @@ export function ThreeStorePicker({
         handleSceneKey(event)
         return
       }
-      if (event.shiftKey || !canTakeKeyboardFocus()) return
+      if (selectionLockedRef.current || event.shiftKey || !canTakeKeyboardFocus()) return
       const index = navigationIndex(event.key, selectedIndex(), stores.length)
       if (index === undefined) return
       event.preventDefault()
@@ -89,7 +96,7 @@ export function ThreeStorePicker({
       inputListeners.abort()
       if (overviewButton) overviewButton.hidden = true
       if (blockControls) blockControls.hidden = true
-      syncCitySelectionRef.current = null
+      syncCityStateRef.current = null
       blockTransition?.cancel()
       sceneResources.forEach(resource => resource.dispose())
       sceneResources = []
@@ -150,6 +157,7 @@ export function ThreeStorePicker({
         const desiredLookTarget = overviewLookTarget.clone()
         const currentLookTarget = overviewLookTarget.clone()
         let cameraFollowsFocus = false
+        let keepOverview = false
         let aspect = 1
         let overviewHeight = 1
         let frontHeight = 1
@@ -233,6 +241,8 @@ export function ThreeStorePicker({
           renderer.setSize(width, height, false)
           aspect = width / height
           if (cityLayout) {
+            keepOverview = getComputedStyle(hostRef.current).getPropertyValue('--scene-keep-overview').trim() === '1'
+            if (keepOverview && cameraFollowsFocus) showOverview()
             const layout = getStoreCityLayout(aspect)
             overviewHeight = layout.height
             hostRef.current.style.setProperty('--scene-name-width', `${(PLOT_WIDTH + ROAD_WIDTH) * height / overviewHeight - 8}px`)
@@ -241,6 +251,7 @@ export function ThreeStorePicker({
             camera.far = distance * 3
             if (cameraFollowsFocus) frameSelectedStore()
             else currentOffset.copy(overviewOffset)
+            updateOverviewButton()
           } else {
             const span = sceneWidth + sceneDepth
             overviewHeight = Math.max(span / Math.sqrt(2) / aspect, span / Math.sqrt(6) + 0.7) * 1.08
@@ -254,7 +265,7 @@ export function ThreeStorePicker({
         resize()
 
         function pick(event) {
-          if (!selectable) return
+          if (!selectable || selectionLockedRef.current) return
           const bounds = renderer.domElement.getBoundingClientRect()
           const pointer = new THREE.Vector2(
             ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
@@ -281,8 +292,8 @@ export function ThreeStorePicker({
         function updateBlockControls() {
           if (!city || city.blocks.length < 2 || !blockControls) return
           blockControls.hidden = false
-          previousBlock.disabled = activeBlock === 0
-          nextBlock.disabled = activeBlock === city.blocks.length - 1
+          previousBlock.disabled = selectionLockedRef.current || activeBlock === 0
+          nextBlock.disabled = selectionLockedRef.current || activeBlock === city.blocks.length - 1
           blockNumber.textContent = `${activeBlock + 1} / ${city.blocks.length} 판`
         }
         function switchCityBlock(index) {
@@ -308,11 +319,16 @@ export function ThreeStorePicker({
           }
         }
         function frameSelectedStore() {
+          // 좁은 장면에서는 정보창이 열린 동안에도 현재 판의 점포를 모두 고를 수 있다.
+          if (keepOverview) return
           const store = stores[focusIndex]
           storeGroups.get(store.id).getWorldPosition(desiredLookTarget)
           desiredLookTarget.y = 0.83
           cameraFollowsFocus = true
-          overviewButton.hidden = false
+          updateOverviewButton()
+        }
+        function updateOverviewButton() {
+          if (overviewButton) overviewButton.hidden = !(cameraFollowsFocus || (keepOverview && hasFocusPanelRef.current))
         }
         function focusStore(index, framing, notify = true) {
           clearTimeout(focusTimer)
@@ -329,13 +345,13 @@ export function ThreeStorePicker({
           if (notify) selectStore(store)
           // 정면 보기에서는 현재 각도와 배율을 유지한 채 다음 점포로 평행 이동한다.
           if (cameraFollowsFocus || framing === 'immediate') frameSelectedStore()
-          else if (framing === 'settle') focusTimer = setTimeout(frameSelectedStore, 700)
+          else if (!keepOverview && framing === 'settle') focusTimer = setTimeout(frameSelectedStore, 700)
         }
         function showOverview() {
           clearTimeout(focusTimer)
           desiredLookTarget.copy(overviewLookTarget)
           cameraFollowsFocus = false
-          overviewButton.hidden = true
+          updateOverviewButton()
         }
         function returnToOverview() {
           showOverview()
@@ -370,12 +386,17 @@ export function ThreeStorePicker({
           }
           if (hasSceneFocus && (key === 'Enter' || key === ' ' || key === 'Spacebar')) {
             event.preventDefault()
+            if (selectionLockedRef.current) return
             const store = stores[Math.max(0, focusIndex)]
             if (store) onSelectRef.current?.(store.id, 'keyboard')
             return
           }
           const nextIndex = navigationIndex(key, hasSceneFocus ? focusIndex : selectedIndex(), stores.length)
           if (nextIndex === undefined) return
+          if (selectionLockedRef.current) {
+            if (hasSceneFocus) event.preventDefault()
+            return
+          }
 
           if (!hasSceneFocus) {
             // 포커스 이벤트에서 기본 점포를 다시 선택하지 않고 첫 키의 결과만 반영한다.
@@ -386,7 +407,7 @@ export function ThreeStorePicker({
           focusStore(nextIndex, 'settle')
         }
         function onFocus() {
-          if (transferringFocus) return
+          if (transferringFocus || selectionLockedRef.current) return
           const index = selectedIndex()
           if (index >= 0) focusStore(index, 'settle')
           else if (focusIndex < 0) focusStore(0)
@@ -397,6 +418,7 @@ export function ThreeStorePicker({
           if (cityLayout) {
             updateBlockControls()
             function turnBlock(direction) {
+              if (selectionLockedRef.current) return
               const target = direction > 0 ? (activeBlock + 1) * STORES_PER_BLOCK : activeBlock * STORES_PER_BLOCK - 1
               if (target < 0 || target >= stores.length) return
               focusCanvas()
@@ -404,9 +426,11 @@ export function ThreeStorePicker({
             }
             previousBlock?.addEventListener('click', () => turnBlock(-1), { signal })
             nextBlock?.addEventListener('click', () => turnBlock(1), { signal })
-            syncCitySelectionRef.current = () => {
+            syncCityStateRef.current = () => {
               const index = selectedIndex()
               if (index >= 0 && index !== focusIndex) focusStore(index, undefined, false)
+              updateBlockControls()
+              updateOverviewButton()
             }
             // Only a hit on a registered model should transfer pointer focus to the canvas.
             canvas.addEventListener('pointerdown', event => event.preventDefault(), { signal })
@@ -426,7 +450,7 @@ export function ThreeStorePicker({
           const takeFocus = focusAfterLoading && canTakeKeyboardFocus()
           if (takeFocus) focusCanvas()
           const index = selectedIndex()
-          if (index >= 0) focusStore(index, takeFocus ? 'settle' : undefined)
+          if (index >= 0) focusStore(index, takeFocus ? 'settle' : undefined, false)
         }
 
         let previousFrameTime
@@ -512,7 +536,7 @@ export function ThreeStorePicker({
       }
     }
   }, [cityLayout, forceUnavailable, focusOnNavigationKeys, onFocusStore, onOverview, onLifecycle, onStatus, selectable, stores])
-  useEffect(() => { syncCitySelectionRef.current?.() }, [focusedStoreId])
+  useEffect(() => { syncCityStateRef.current?.() }, [focusedStoreId, hasFocusPanel, selectionLocked])
 
   return <div className={cityLayout ? 'scene-frame scene-city' : 'scene-frame'}>
     <div className="scene-content" ref={hostRef} />
@@ -523,5 +547,6 @@ export function ThreeStorePicker({
     </div>}
     {selectable && <button ref={overviewButtonRef} className="scene-overview action action-secondary"
       type="button" hidden>전체 보기</button>}
+    {focusPanel}
   </div>
 }

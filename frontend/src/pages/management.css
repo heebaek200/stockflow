@@ -203,10 +203,41 @@
   .auth-entry .entry-fields form { @apply grid min-w-0 grid-cols-1 gap-4; }
 }
 
-/* 좁은 장면에서는 정보창 아래로 판 이동 버튼을 옮긴다. */
+/* 좁은 장면에서는 정보창 높이에 맞춰 캔버스 영역을 확보한다. */
 @container (max-width: 32rem) {
-  .store-selection-scene > :has(> .store-focus-panel) .scene-block-controls {
-    top: auto;
-    bottom: 10px;
+  .store-selection-scene .scene-city { --scene-keep-overview: 1; }
+  .store-selection-scene .scene-city:has(> .store-focus-panel) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(11rem, 1fr) auto;
+    height: auto;
+    min-height: var(--scene-height);
+  }
+  .store-selection-scene .scene-city > .store-focus-panel {
+    position: relative;
+    inset: auto;
+    grid-area: 1 / 1 / 2 / -1;
+    justify-self: end;
+    margin: 10px 10px 0;
+  }
+  .store-selection-scene .scene-city:has(> .store-focus-panel) > .scene-content {
+    position: relative;
+    grid-area: 2 / 1 / 3 / -1;
+    height: auto;
+    contain: size;
+  }
+  .store-selection-scene .scene-city:has(> .store-focus-panel) > :is(.scene-block-controls, .scene-overview) {
+    position: relative;
+    inset: auto;
+    grid-row: 3;
+    align-self: center;
+    margin: 0 10px 10px;
+  }
+  .store-selection-scene .scene-city:has(> .store-focus-panel) > .scene-block-controls {
+    grid-column: 1;
+    justify-self: start;
+  }
+  .store-selection-scene .scene-city:has(> .store-focus-panel) > .scene-overview {
+    grid-column: 2;
   }
 }

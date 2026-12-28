@@ -36,6 +36,7 @@ function StoreSelection({ account }) {
   const [focusedStoreId, setFocusedStoreId] = useState('')
   const [focusPanelOpen, setFocusPanelOpen] = useState(false)
   const [selectingStoreId, setSelectingStoreId] = useState('')
+  const openingStoreRef = useRef(false)
   const sceneRef = useRef(null)
   const removal = useStoreDeletion(account.accountId, account.accountId)
   const locked = Boolean(selectingStoreId) || removal.pending
@@ -62,10 +63,13 @@ function StoreSelection({ account }) {
   }, [])
   const closeFocusPanel = useCallback(() => setFocusPanelOpen(false), [])
   const openStore = useCallback(async storeId => {
-    if (locked) return
+    if (locked || openingStoreRef.current) return
     const store = stores.find(candidate => String(candidate.id) === String(storeId))
     if (!store) return
-    setSelectingStoreId(String(store.id))
+    openingStoreRef.current = true
+    const targetId = String(store.id)
+    setFocusedStoreId(targetId)
+    setSelectingStoreId(targetId)
     setSelectionError(undefined)
     try {
       await openStoreSelection(store.id, account.accountId, {
@@ -77,6 +81,7 @@ function StoreSelection({ account }) {
     } catch (failure) {
       setSelectionError(failure)
     } finally {
+      openingStoreRef.current = false
       setSelectingStoreId('')
     }
   }, [account.accountId, locked, onboardingComplete, stores])
@@ -110,16 +115,18 @@ function StoreSelection({ account }) {
     {account.ownerContext?.entitlementState === 'INACTIVE' && <StatusMessage>이용권 만료로 점포 등록이 제한됩니다. <a className="underline" href={routes.billing}>이용권 재결제</a></StatusMessage>}
     <FormError error={selectionError} />
     <div className="store-selection" onBlur={event => {
+      if (openingStoreRef.current && !event.relatedTarget && event.target.disabled) return
       if (!sceneRef.current?.contains(event.relatedTarget)) closeFocusPanel()
     }}>
       {showScene && <section className="store-selection-scene" aria-label="3D 점포 보기">
         <div className="relative min-w-0" ref={sceneRef}>
           <ThreeStorePicker stores={sceneStores} focusedStoreId={focusedStoreId} cityLayout focusOnNavigationKeys
-            onSelect={openStore} onFocusStore={focusStore} onOverview={closeFocusPanel} onStatus={updateWebglStatus} />
-          {webglAvailable && focusPanelOpen && focusedStore && <StoreFocusPanel key={focusedStoreId} store={focusedStore}
-            onboardingComplete={onboardingComplete}
-            locked={locked} opening={selectingStoreId === focusedStoreId}
-            onOpen={() => { void openStore(focusedStore.id) }} />}
+            selectionLocked={locked} onSelect={openStore} onFocusStore={focusStore} onOverview={closeFocusPanel}
+            onStatus={updateWebglStatus}
+            focusPanel={webglAvailable && focusPanelOpen && focusedStore && <StoreFocusPanel key={focusedStoreId}
+              store={focusedStore} onboardingComplete={onboardingComplete}
+              locked={locked} opening={selectingStoreId === focusedStoreId}
+              onOpen={() => { void openStore(focusedStore.id) }} />} />
         </div>
         <p id="store-keyboard-help" className="management-hint">
           모델을 누르거나 방향키·WASD·Home·End로 점포를 고를 수 있습니다. Esc로 전체 보기를 열 수 있습니다.

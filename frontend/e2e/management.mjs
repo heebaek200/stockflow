@@ -52,7 +52,8 @@ async function managementFixture({ page, origin, owner }) {
       return reply(stores[0])
     }
     if (method === 'GET' && pathname === '/api/stores/22') return reply(stores[1])
-    if (method === 'GET' && pathname === '/api/stores/22/onboarding') return reply({ storeId: 22, steps })
+    const checklistStore = stores.find(store => pathname === `/api/stores/${store.id}/onboarding`)
+    if (method === 'GET' && checklistStore) return reply({ storeId: checklistStore.id, steps })
     if (pathname.startsWith(storePath + '/onboarding')) {
       if (method === 'PUT') steps.find(row => row.stepCode === pathname.split('/')[5]).completedAt = '2026-12-17T06:30:00Z'
       return reply({ storeId: 21, steps })
@@ -200,7 +201,10 @@ async function checkLoadingStoreKeyboard(page, origin, state, openKey) {
     await page.keyboard.press('d')
     await selected(1).waitFor()
     assert.equal(await scene.count(), 0)
-    if (openKey === 'Space') await register.focus()
+    if (openKey === 'Space') {
+      await selected(1).click()
+      await register.focus()
+    }
   } finally {
     load.resolve()
     delete state.sceneLoad
@@ -208,10 +212,14 @@ async function checkLoadingStoreKeyboard(page, origin, state, openKey) {
 
   await scene.waitFor()
   assert.match(await scene.getAttribute('aria-label'), /점포 ID 22/)
+  const panel = page.getByRole('complementary', { name: '선택한 점포 정보' })
   if (openKey === 'Space') {
     assert.ok(await hasFocus(register))
+    await page.locator('.scene-store-name[data-selected]:visible').waitFor()
+    assert.equal(await panel.count(), 0)
     await scene.focus()
   }
+  await panel.getByRole('heading', { name: state.stores[1].name, exact: true }).waitFor()
   assert.ok(await hasFocus(scene))
   await selected(1).waitFor()
   await page.keyboard.press(openKey)
@@ -220,7 +228,7 @@ async function checkLoadingStoreKeyboard(page, origin, state, openKey) {
 }
 
 /** 장면 바깥의 첫 이동 키와 장면 안의 이동·열기 키를 실제 포커스로 확인한다. */
-async function checkStoreKeyboard(page, scene, stores) {
+async function checkStoreKeyboard(page, scene, stores, width) {
   const selected = index => page.getByRole('button', { name: stores[index].name + ' 선택', exact: true })
     .evaluate(node => node.getAttribute('aria-pressed') === 'true')
   const hasSceneFocus = () => scene.evaluate(node => node === document.activeElement)
@@ -263,22 +271,27 @@ async function checkStoreKeyboard(page, scene, stores) {
   const settleOn = index => page.waitForFunction(x => Math.abs(window.__storeCamera.position[0] - x - 1.25) < 0.001,
     positions[index])
   await overview.waitFor()
-  await settleOn(0)
-  const front = await page.evaluate(() => {
-    window.__storeCameraTrace = []
-    return window.__storeCamera
-  })
-  await pressAndCheck('ArrowRight', 1)
-  await settleOn(1)
+  if (width >= 768) {
+    await settleOn(0)
+    const front = await page.evaluate(() => {
+      window.__storeCameraTrace = []
+      return window.__storeCamera
+    })
+    await pressAndCheck('ArrowRight', 1)
+    await settleOn(1)
+    const travel = await page.evaluate(() => {
+      const frames = window.__storeCameraTrace
+      delete window.__storeCameraTrace
+      return frames
+    })
+    assert.ok(travel.length > 1)
+    assert.ok(travel.every(frame => frame.direction.every((component, i) => Math.abs(component - front.direction[i]) < 0.003)
+      && Math.abs(frame.height - front.height) < 0.005))
+  } else {
+    await pressAndCheck('ArrowRight', 1)
+    assert.equal(await page.locator('.scene-store-name:visible').count(), stores.length)
+  }
   await panel.getByRole('heading', { name: stores[1].name }).waitFor()
-  const travel = await page.evaluate(() => {
-    const frames = window.__storeCameraTrace
-    delete window.__storeCameraTrace
-    return frames
-  })
-  assert.ok(travel.length > 1)
-  assert.ok(travel.every(frame => frame.direction.every((component, i) => Math.abs(component - front.direction[i]) < 0.003)
-    && Math.abs(frame.height - front.height) < 0.005))
   await page.keyboard.press('Escape')
   await panel.waitFor({ state: 'hidden' })
   await overview.waitFor({ state: 'hidden' })
@@ -305,8 +318,10 @@ async function checkStoreCity(page, origin, state, width, shot) {
   const original = [...state.stores]
   const scene = page.locator('.scene-canvas')
   const overview = page.getByRole('button', { name: '전체 보기', exact: true })
+  const panel = page.getByRole('complementary', { name: '선택한 점포 정보' })
   const selected = page.locator('.store-choice[data-selected="true"]')
-  const touch = width === 390 && await page.context().newCDPSession(page)
+  const touch = width <= 390 && await page.context().newCDPSession(page)
+  const viewport = page.viewportSize()
   async function waitForOverview() {
     const bounds = await scene.boundingBox()
     const height = getStoreCityLayout(bounds.width / bounds.height).height
@@ -328,7 +343,10 @@ async function checkStoreCity(page, origin, state, width, shot) {
     }
   }
   try {
-    if (touch) await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    if (touch) {
+      await page.setViewportSize({ width, height: 667 })
+      await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    }
     for (const count of [1, 3, 6, 7]) {
       const stores = Array.from({ length: count }, (_, index) =>
         original[index] ?? { id: 21 + index, name: '배치 테스트점 ' + (index + 1) })
@@ -423,9 +441,105 @@ async function checkStoreCity(page, origin, state, width, shot) {
           && window.__storeCity.models.every(model => !model.lit))
       }
     }
+    if (touch) state.stores[0] = { ...state.stores[0], name: '모닝베이크 성수역 부근에서 가장 긴 이름의 직영 점포 이름 확인용 성수점' }
+    const [first, second, third] = state.stores
+    await page.goto(origin + '/stores')
+    await scene.waitFor()
+    await waitForOverview()
+    const originalCanvas = await scene.boundingBox()
+    const select = store => page.getByRole('button', { name: store.name + ' 선택', exact: true })
+    const showStatus = store => panel.getByRole('heading', { name: store.name, exact: true }).waitFor()
+    const models = () => page.evaluate(() => window.__storeCity.models)
+    await select(first).click()
+    await panel.getByText('첫 설정 2단계 남음', { exact: true }).waitFor()
+    if (touch) {
+      await scene.scrollIntoViewIfNeeded()
+      await waitForOverview()
+      const firstPanel = await panel.boundingBox()
+      const canvas = await scene.boundingBox()
+      assert.ok(firstPanel.y + firstPanel.height <= canvas.y)
+      for (const name of await page.locator('.scene-store-name:visible').all()) {
+        assert.ok((await name.boundingBox()).y >= firstPanel.y + firstPanel.height)
+      }
+      await pointAt((await models()).find(model => model.id === String(third.id)))
+      await showStatus(third)
+      assert.equal(new URL(page.url()).pathname, '/stores')
+      assert.ok((await panel.boundingBox()).height < firstPanel.height)
+      await waitForOverview()
+      await pointAt((await models()).find(model => model.id === String(second.id)))
+      await showStatus(second)
+      await overview.click()
+      await panel.waitFor({ state: 'hidden' })
+      await waitForOverview()
+      assert.equal((await scene.boundingBox()).height, originalCanvas.height)
+      await select(first).click()
+      await panel.getByText('첫 설정 2단계 남음', { exact: true }).waitFor()
+    }
+    const next = page.getByRole('button', { name: '다음 판' })
+    const previous = page.getByRole('button', { name: '이전 판' })
+    const canvas = await scene.elementHandle()
+    const checklistUrl = origin + `/api/stores/${first.id}/onboarding`
+    const unavailable = { status: 503, url: checklistUrl }
+    // 정보창의 상태 조회가 완료된 뒤 진입 요청만 지연시킨다.
+    const release = Promise.withResolvers()
+    let requests = 0
+    const delayedChecklist = async route => {
+      requests += 1
+      await release.promise
+      await route.fulfill({ status: unavailable.status, json: { code: 'UNAVAILABLE', message: '점포 조회 지연 검사' } })
+    }
+    await page.route(checklistUrl, delayedChecklist)
+    try {
+      await Promise.all([
+        page.waitForRequest(checklistUrl),
+        panel.getByRole('button', { name: '점포 열기', exact: true }).click(),
+      ])
+      await scene.focus()
+      for (const key of ['ArrowRight', 'ArrowDown', 'd', 's', 'End', 'Home', 'Enter', 'Space']) {
+        await page.keyboard.press(key)
+        assert.equal(await select(first).getAttribute('aria-pressed'), 'true', key)
+      }
+      assert.ok(await next.isDisabled())
+      assert.ok(await previous.isDisabled())
+      assert.ok(await select(second).isDisabled())
+      await scene.scrollIntoViewIfNeeded()
+      const otherModel = (await models()).find(model => model.id === String(second.id))
+      await pointAt(otherModel)
+      await showStatus(first)
+      assert.equal(await select(first).getAttribute('aria-pressed'), 'true')
+      assert.equal(await page.locator('.scene-store-name[data-selected]').textContent(), first.name)
+      assert.equal(await page.locator('.scene-block-controls [role="status"]').textContent(), '1 / 2 판')
+      assert.match(await scene.getAttribute('aria-label'), /점포 ID 21/)
+      assert.equal(new URL(page.url()).pathname, '/stores')
+    } finally { release.resolve() }
+    await page.getByRole('alert').filter({ hasText: '점포 조회 지연 검사' }).waitFor()
+    await page.unroute(checklistUrl, delayedChecklist)
+    assert.equal(requests, 1)
+    assert.ok(await canvas.evaluate(node => node.isConnected))
+    assert.ok(await next.isEnabled())
+    assert.equal(await select(first).getAttribute('aria-pressed'), 'true')
+    // 다른 점포가 선택된 상태에서 카드로 재시도해도 실제 열기 대상과 선택이 일치한다.
+    await select(second).click()
+    await showStatus(second)
+    const retry = Promise.withResolvers()
+    await page.route(checklistUrl, async route => {
+      await retry.promise
+      await route.fallback()
+    }, { times: 1 })
+    try {
+      await Promise.all([
+        page.waitForRequest(checklistUrl),
+        page.getByRole('button', { name: first.name + ' 열기', exact: true }).click(),
+      ])
+      assert.equal(await select(first).getAttribute('aria-pressed'), 'true')
+      assert.equal(await page.locator('.scene-store-name[data-selected]').textContent(), first.name)
+    } finally { retry.resolve() }
+    await page.waitForURL('**/stores/21/onboarding')
+    return unavailable
   } finally {
     state.stores.splice(0, state.stores.length, ...original)
     if (touch) {
+      await page.setViewportSize(viewport)
       await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false })
       await touch.detach()
     }
@@ -436,6 +550,7 @@ async function checkStoreCity(page, origin, state, width, shot) {
 export async function checkManagement(context) {
   const { page, origin, shot, noOverflow, staff, width } = context
   const state = await managementFixture(context)
+  const expectedErrors = []
   const button = name => page.getByRole('button', { name, exact: true })
   const field = name => page.locator('main [name="' + name + '"]')
   const visit = path => page.goto(origin + path)
@@ -482,7 +597,7 @@ export async function checkManagement(context) {
     assert.equal(state.stores.at(-1).name, '모닝베이크 잠실점')
     if (process.env.UI_TEST_THREE_BUILD) {
       state.scene = true
-      if (width === 1440 || width === 390) await checkStoreCity(page, origin, state, width, shot)
+      if ([1440, 390, 320].includes(width)) expectedErrors.push(await checkStoreCity(page, origin, state, width, shot))
       await checkLoadingStoreKeyboard(page, origin, state, 'Enter')
       await checkLoadingStoreKeyboard(page, origin, state, 'Space')
       await visit('/stores')
@@ -507,7 +622,7 @@ export async function checkManagement(context) {
       await button('라이트 모드').click()
       assert.equal(await background(), day)
       await button('라이트 모드').evaluate(node => node.blur())
-      await checkStoreKeyboard(page, scene, state.stores)
+      await checkStoreKeyboard(page, scene, state.stores, width)
       await page.keyboard.press('Space')
       await page.waitForURL('**/stores/21/onboarding')
       await visit('/stores')
@@ -720,6 +835,6 @@ export async function checkManagement(context) {
     await field('email').waitFor()
     await button('라이트 모드').click()
     await capture('login-owner')
-    return [denied]
+    return [...expectedErrors, denied]
   } finally { await state.dispose() }
 }
