@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mockPurchase } from './purchase.mjs'
 
-/** 같은 점주의 두 번째 탭에서 점포 카드와 첫 설정 조회를 거쳐 다른 점포를 연다. */
+/** 첫 설정을 마친 점주의 두 번째 탭에서 다른 점포의 대시보드를 연다. */
 async function switchStore(page, origin) {
   const other = await page.context().newPage()
   const stores = [{ id: 21, name: '모닝베이크 성수점' }, { id: 22, name: '모닝베이크 연남점' }]
@@ -11,15 +11,16 @@ async function switchStore(page, origin) {
     switch (new URL(route.request().url()).pathname) {
       case '/api/stores': return reply({ items: stores, page: 0, size: 100, totalElements: stores.length })
       case '/api/stores/22': return reply(stores[1])
-      case '/api/stores/22/onboarding': return reply({ storeId: 22, steps: [] })
+      case '/api/stores/22/items': return reply({ items: [], page: 0, size: 100, totalElements: 0 })
+      case '/api/stores/22/dashboard': return reply({ months: [] })
       default: return route.fallback()
     }
   })
   try {
     await other.goto(origin + '/stores')
     await other.getByRole('button', { name: '모닝베이크 연남점 열기' }).click()
-    await other.getByRole('heading', { name: '첫 설정', exact: true }).waitFor()
-    assert.equal(other.url(), origin + '/stores/22/onboarding')
+    await other.getByRole('heading', { name: '모닝베이크 연남점 점포 대시보드', exact: true }).waitFor()
+    assert.equal(other.url(), origin + '/stores/22/dashboard')
     await page.getByRole('heading', { name: '점포 선택', exact: true }).waitFor()
     assert.equal(page.url(), origin + '/stores')
     assert.equal(await page.evaluate(() => localStorage.getItem('stockflow.selected-store.12')), '22')

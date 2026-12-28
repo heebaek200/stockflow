@@ -1,6 +1,6 @@
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { routes } from '../../app/routes.js'
 import { getStoreOnboarding, listStores } from '../../api/storeApi.js'
 import { createLatestRequest } from '../../async/createLatestRequest.js'
@@ -9,7 +9,9 @@ import { FormError } from '../../components/forms/FormError.jsx'
 import { StatusMessage } from '../../components/ui/StatusMessage.jsx'
 import { ThreeStorePicker } from '../../components/three/ThreeStorePicker.jsx'
 import { toSceneStores } from '../../components/three/sceneLayout.js'
+import { STORES_PER_BLOCK } from '../../components/three/storeCityLayout.js'
 import { StoreCard } from './StoreCard.jsx'
+import { StoreFocusPanel } from './StoreFocusPanel.jsx'
 import { useStoreDeletion } from './useStoreDeletion.js'
 import { markStoreSelected } from './storeSelectionState.js'
 import { openStoreSelection } from './storeSelectionNavigation.js'
@@ -32,9 +34,13 @@ function StoreSelection({ account }) {
   const [reloadKey, setReloadKey] = useState(0)
   const [webglAvailable, setWebglAvailable] = useState(null)
   const [focusedStoreId, setFocusedStoreId] = useState('')
+  const [focusPanelOpen, setFocusPanelOpen] = useState(false)
   const [selectingStoreId, setSelectingStoreId] = useState('')
+  const selectionRef = useRef(null)
+  const openingStoreRef = useRef(false)
   const removal = useStoreDeletion(account.accountId, account.accountId)
   const locked = Boolean(selectingStoreId) || removal.pending
+  const onboardingComplete = account.ownerContext?.onboardingComplete === true
   const request = useMemo(() => createLatestRequest(fetchStores, {
     initialStatus: 'loading',
     isEmpty: stores => stores.length === 0,
@@ -51,15 +57,33 @@ function StoreSelection({ account }) {
   }, [request])
 
   const updateWebglStatus = useCallback(available => setWebglAvailable(available), [])
-  const focusStore = useCallback(storeId => setFocusedStoreId(String(storeId ?? '')), [])
+  const focusStore = useCallback(storeId => {
+    setFocusedStoreId(String(storeId ?? ''))
+    setFocusPanelOpen(storeId != null)
+  }, [])
+  const closeFocusPanel = useCallback(() => setFocusPanelOpen(false), [])
+  useEffect(() => {
+    if (webglAvailable !== null) return
+    // 로딩 중 이동 키로 선택하면 초점이 body에 남아 선택 영역의 blur가 발생하지 않는다.
+    function closeOnExternalFocus(event) {
+      if (!selectionRef.current?.contains(event.target)) closeFocusPanel()
+    }
+    document.addEventListener('focusin', closeOnExternalFocus)
+    return () => document.removeEventListener('focusin', closeOnExternalFocus)
+  }, [webglAvailable, closeFocusPanel])
+
   const openStore = useCallback(async storeId => {
-    if (locked) return
+    if (locked || openingStoreRef.current) return
     const store = stores.find(candidate => String(candidate.id) === String(storeId))
     if (!store) return
-    setSelectingStoreId(String(store.id))
+    openingStoreRef.current = true
+    const targetId = String(store.id)
+    setFocusedStoreId(targetId)
+    setSelectingStoreId(targetId)
     setSelectionError(undefined)
     try {
       await openStoreSelection(store.id, account.accountId, {
+        onboardingComplete,
         loadChecklist: getStoreOnboarding,
         markSelected: markStoreSelected,
         navigate: path => window.location.assign(path),
@@ -67,9 +91,10 @@ function StoreSelection({ account }) {
     } catch (failure) {
       setSelectionError(failure)
     } finally {
+      openingStoreRef.current = false
       setSelectingStoreId('')
     }
-  }, [account, locked, stores])
+  }, [account.accountId, locked, onboardingComplete, stores])
 
   /** 확인한 카드만 목록에서 제거해 다른 점포의 초점과 3D 보기를 유지한다. */
   async function removeStore(store) {
@@ -99,13 +124,25 @@ function StoreSelection({ account }) {
     </header>
     {account.ownerContext?.entitlementState === 'INACTIVE' && <StatusMessage>이용권 만료로 점포 등록이 제한됩니다. <a className="underline" href={routes.billing}>이용권 재결제</a></StatusMessage>}
     <FormError error={selectionError} />
-    <div className="store-selection">
+    <div ref={selectionRef} className="store-selection" onBlur={event => {
+      if (openingStoreRef.current && !event.relatedTarget && event.target.disabled) return
+      // 카드의 열기 버튼으로 초점을 옮길 때 정보창을 유지해 누르는 도중 카드 위치가 바뀌지 않게 한다.
+      if (!event.currentTarget.contains(event.relatedTarget)) closeFocusPanel()
+    }}>
       {showScene && <section className="store-selection-scene" aria-label="3D 점포 보기">
-        <ThreeStorePicker stores={sceneStores} focusedStoreId={focusedStoreId} focusOnNavigationKeys
-          onSelect={openStore} onFocusStore={focusStore} onStatus={updateWebglStatus} />
+        <div className="relative min-w-0">
+          <ThreeStorePicker stores={sceneStores} focusedStoreId={focusedStoreId} cityLayout focusOnNavigationKeys
+            selectionLocked={locked} onSelect={openStore} onFocusStore={focusStore} onOverview={closeFocusPanel}
+            onStatus={updateWebglStatus}
+            focusPanel={webglAvailable && focusPanelOpen && focusedStore && <StoreFocusPanel key={focusedStoreId}
+              store={focusedStore} onboardingComplete={onboardingComplete}
+              locked={locked} opening={selectingStoreId === focusedStoreId}
+              onOpen={() => { void openStore(focusedStore.id) }} />} />
+        </div>
         <p id="store-keyboard-help" className="management-hint">
-          모델을 누르거나 방향키·WASD·Home·End로 점포를 고를 수 있습니다. Esc로 전체 보기를 열 수 있습니다.
-          점포를 고른 뒤 Enter·Space 또는 아래 ‘선택 점포 열기’를 누르세요.
+          전체 보기에서 모델을 눌러 점포를 고르세요. 확대하면 좌우 버튼이나 스와이프로 점포를 바꿀 수 있습니다.
+          {sceneStores.length > STORES_PER_BLOCK && ' 점포가 6곳을 넘으면 이전·다음 판 버튼으로도 이동할 수 있습니다.'}
+          {' 방향키·WASD·Home·End로 점포를 고르고 Esc로 전체 보기를 열 수 있습니다. 점포를 고른 뒤 Enter·Space 또는 장면 아래 ‘점포 열기’를 누르세요.'}
         </p>
       </section>}
       <EntryCard heading="내 점포" icon="store" tools={ready && <span className="management-count">총 {stores.length}곳</span>}>

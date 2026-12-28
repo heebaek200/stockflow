@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getScenePositions, getStoreAccent } from '../src/components/three/sceneLayout.js'
+import { getStoreAccent } from '../src/components/three/sceneLayout.js'
+import { getStoreCityLayout, OVERVIEW_ELEVATION } from '../src/components/three/storeCityLayout.js'
 import { mockItems } from './items.mjs'
 
 const storePath = '/api/stores/21'
 const codes = ['STORE_REGISTRATION', 'ITEM_SETUP', 'INITIAL_STOCK', 'REORDER_SETTINGS', 'ALERT_SETTINGS']
+const overviewSlope = Math.tan(OVERVIEW_ELEVATION)
 
 /** 점포·권한 변경은 브라우저 검사 한 건의 메모리에만 적용한다. 비밀번호는 기록하지 않는다. */
 async function managementFixture({ page, origin, owner }) {
   const stores = [
-    { id: 21, name: '모닝베이크 성수점', areaCode: 'SEOUL-1120', salesBand: '3천만~5천만', sizeBand: '20~30평' },
+    { id: 21, name: '모닝베이크 성수점', areaCode: '1120065000', salesBand: '3천만~5천만', sizeBand: '20~30평' },
     { id: 22, name: '모닝베이크 연남점' }, { id: 23, name: '모닝베이크 한남점' },
   ]
   const staff = [
@@ -49,8 +51,10 @@ async function managementFixture({ page, origin, owner }) {
       if (method === 'PUT') Object.assign(stores[0], request.postDataJSON())
       return reply(stores[0])
     }
-    if (method === 'GET' && pathname === '/api/stores/22') return reply(stores[1])
-    if (method === 'GET' && pathname === '/api/stores/22/onboarding') return reply({ storeId: 22, steps })
+    const store = stores.find(candidate => pathname === `/api/stores/${candidate.id}`)
+    if (method === 'GET' && store) return reply(store)
+    const checklistStore = stores.find(store => pathname === `/api/stores/${store.id}/onboarding`)
+    if (method === 'GET' && checklistStore) return reply({ storeId: checklistStore.id, steps })
     if (pathname.startsWith(storePath + '/onboarding')) {
       if (method === 'PUT') steps.find(row => row.stepCode === pathname.split('/')[5]).completedAt = '2026-12-17T06:30:00Z'
       return reply({ storeId: 21, steps })
@@ -100,14 +104,68 @@ async function managementFixture({ page, origin, owner }) {
           orthographic: camera.isOrthographicCamera };
         window.__storeCamera = frame;
         window.__storeCameraTrace?.push(frame);
-        if (window.__storeMaterials) return;
-        window.__storeMaterials = Object.fromEntries(this.children
-          .filter(group => group.userData.storeId)
+        const models = [];
+        const empty = [];
+        const plots = [];
+        let blocks = 0;
+        let edges = 0;
+        let backCorners = 0;
+        let litPools = 0;
+        let litSceneryWindows = 0;
+        const lit = material => material?.emissiveIntensity > 0 && material.emissive.getHex() !== 0;
+        const scenerySizes = new Set();
+        const statueTypes = new Set();
+        const statueColors = new Set();
+        let joinedParks = 0;
+        this.traverse(group => {
+          if (group.name === 'store-city-block') blocks++;
+          if (group.name === 'store-city-edge' && group.children.length > 1) edges++;
+          if (group.name === 'store-city-back-corners') {
+            const scenery = [...group.children, ...group.parent.children.filter(part => part.name === 'store-city-joined-park')];
+            if (scenery.some(part => part.position.x < 0) && scenery.some(part => part.position.x > 0)) backCorners++;
+          }
+          if (group.name === 'store-city-lamp-pool' && group.material.visible) litPools++;
+          if (group.name === 'store-city-window' && lit(group.material)) litSceneryWindows++;
+          if (group.name === 'store-city-plot') {
+            const plot = { occupied: group.children.some(child => child.userData.storeId),
+              windows: 0, litWindows: 0, litLamps: 0, litPools: 0 };
+            group.traverse(part => {
+              if (part.name === 'store-city-window') {
+                plot.windows++;
+                if (lit(part.material)) plot.litWindows++;
+              }
+              if (part.name === 'store-city-lamp' && lit(part.material)) plot.litLamps++;
+              if (part.name === 'store-city-lamp-pool' && part.material.visible) plot.litPools++;
+            });
+            plots.push(plot);
+          }
+          if (group.name === 'store-city-low-building') scenerySizes.add(group.userData.bays);
+          if (group.name === 'store-city-joined-park' && group.parent.name === 'store-city-plot') joinedParks++;
+          if (group.name === 'store-city-bird-statue' || group.name === 'store-city-horse-statue') {
+            statueTypes.add(group.name.split('-')[2]);
+            group.traverse(part => { if (part.isMesh) statueColors.add(part.material.color.getHexString()); });
+          }
+          if (group.userData.storeId) models.push(group);
+          if (group.name === 'vacant-store-model') empty.push(group);
+        });
+        window.__storeMaterials ??= Object.fromEntries(models
           .map(group => [group.userData.storeId, {
             wall: group.getObjectByName('walls').material.color.getHexString(),
             platform: group.getObjectByName('platform').material.color.getHexString(),
             platformShape: group.getObjectByName('platform').geometry.type,
           }]));
+        function describe(group) {
+          const roof = group.getObjectByName('roof').getWorldPosition(new Vector3()).project(camera);
+          return { id: group.userData.storeId,
+            worldX: group.getWorldPosition(new Vector3()).x,
+            x: (roof.x + 1) / 2, y: (1 - roof.y) / 2,
+            wall: group.getObjectByName('walls').material.color.getHexString(),
+            lit: lit(group.getObjectByName('store-window').material),
+            hasSign: group.children.some(child => child.material?.map) };
+        }
+        window.__storeCity = { blocks, edges, backCorners, litPools, scenerySizes: [...scenerySizes].sort(),
+          plots, litSceneryWindows, joinedParks, statueTypes: [...statueTypes].sort(), statueColors: [...statueColors],
+          models: models.map(describe), empty: empty.map(describe) };
       };
     ` })
   }
@@ -154,7 +212,10 @@ async function checkLoadingStoreKeyboard(page, origin, state, openKey) {
     await page.keyboard.press('d')
     await selected(1).waitFor()
     assert.equal(await scene.count(), 0)
-    if (openKey === 'Space') await register.focus()
+    if (openKey === 'Space') {
+      await selected(1).click()
+      await register.focus()
+    }
   } finally {
     load.resolve()
     delete state.sceneLoad
@@ -162,15 +223,59 @@ async function checkLoadingStoreKeyboard(page, origin, state, openKey) {
 
   await scene.waitFor()
   assert.match(await scene.getAttribute('aria-label'), /점포 ID 22/)
+  const panel = page.getByRole('complementary', { name: '선택한 점포 정보' })
   if (openKey === 'Space') {
     assert.ok(await hasFocus(register))
+    await page.locator('.scene-store-name[data-selected]:visible').waitFor()
+    assert.equal(await panel.count(), 0)
     await scene.focus()
   }
+  await panel.getByRole('heading', { name: state.stores[1].name, exact: true }).waitFor()
   assert.ok(await hasFocus(scene))
   await selected(1).waitFor()
   await page.keyboard.press(openKey)
   await page.waitForURL('**/stores/22/onboarding')
   await page.getByText('3/5 완료').waitFor()
+}
+
+/** 3D 응답 전 첫 키보드 선택과 외부 초점 이동을 확인한다. */
+async function checkLoadingStoreKeyboardFocus(page, origin, state, leaveSelection) {
+  const load = Promise.withResolvers()
+  state.sceneLoad = load.promise
+  const scene = page.locator('.scene-canvas')
+  const store = state.stores.at(-1)
+  const selected = page.getByRole('button', { name: store.name + ' 선택', exact: true, pressed: true })
+  const register = page.getByRole('link', { name: '점포 등록', exact: true })
+  const hasFocus = locator => locator.evaluate(node => node === document.activeElement)
+  try {
+    await page.goto(origin + '/stores')
+    await page.locator('#store-keyboard-help').waitFor()
+    assert.ok(await page.evaluate(() => document.activeElement === document.body))
+    await page.keyboard.press('End')
+    await selected.waitFor()
+    if (leaveSelection) {
+      for (let tabs = 0; tabs < 20 && !await hasFocus(register); tabs++) {
+        await page.keyboard.press('Tab')
+      }
+      assert.ok(await hasFocus(register), 'Tab으로 점포 등록 링크에 초점을 옮긴다')
+    }
+    assert.equal(await scene.count(), 0)
+  } finally {
+    load.resolve()
+    delete state.sceneLoad
+  }
+
+  await scene.waitFor()
+  await selected.waitFor()
+  assert.ok((await scene.getAttribute('aria-label')).includes('점포 ID ' + store.id))
+  const panel = page.getByRole('complementary', { name: '선택한 점포 정보' })
+  if (leaveSelection) {
+    assert.ok(await hasFocus(register))
+    assert.equal(await panel.count(), 0, '외부로 초점을 옮기면 로딩 후에도 정보창이 닫혀 있다')
+  } else {
+    await panel.getByRole('heading', { name: store.name, exact: true }).waitFor()
+    assert.ok(await hasFocus(scene))
+  }
 }
 
 /** 장면 바깥의 첫 이동 키와 장면 안의 이동·열기 키를 실제 포커스로 확인한다. */
@@ -212,9 +317,10 @@ async function checkStoreKeyboard(page, scene, stores) {
   }
 
   const overview = page.getByRole('button', { name: '전체 보기', exact: true })
-  const positions = getScenePositions(stores.length)
+  const panel = page.getByRole('complementary', { name: '선택한 점포 정보' })
+  const positions = await page.evaluate(() => window.__storeCity.models.map(model => model.worldX))
   const settleOn = index => page.waitForFunction(x => Math.abs(window.__storeCamera.position[0] - x - 1.25) < 0.001,
-    positions[index].x)
+    positions[index])
   await overview.waitFor()
   await settleOn(0)
   const front = await page.evaluate(() => {
@@ -231,19 +337,391 @@ async function checkStoreKeyboard(page, scene, stores) {
   assert.ok(travel.length > 1)
   assert.ok(travel.every(frame => frame.direction.every((component, i) => Math.abs(component - front.direction[i]) < 0.003)
     && Math.abs(frame.height - front.height) < 0.005))
+  await panel.getByRole('heading', { name: stores[1].name }).waitFor()
   await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
   await overview.waitFor({ state: 'hidden' })
-  await page.waitForFunction(() => {
+  await page.waitForFunction(slope => {
     const { orthographic, direction } = window.__storeCamera
-    return orthographic && Math.abs(direction[0] - direction[1]) < 0.005 && Math.abs(direction[1] - direction[2]) < 0.005
-  })
+    return orthographic && Math.abs(direction[0]) < 0.005 && Math.abs(direction[1] - slope * direction[2]) < 0.005
+  }, overviewSlope)
   await pressAndCheck('Home', 0)
+  await panel.getByRole('heading', { name: stores[0].name }).waitFor()
+  await panel.getByRole('button', { name: '점포 열기' }).focus()
+  await panel.waitFor()
+  await register.focus()
+  await panel.waitFor({ state: 'hidden' })
+  await register.blur()
+  await page.getByRole('button', { name: stores[1].name + ' 선택', exact: true }).click()
+  await panel.getByRole('heading', { name: stores[1].name }).waitFor()
+  assert.equal(await page.locator('.scene-store-name[data-selected]').textContent(), stores[1].name)
+  await scene.focus()
+  await pressAndCheck('Home', 0)
+}
+
+/** Projects actual model roofs to canvas coordinates and uses browser pointer input. */
+async function checkStoreCity(page, origin, state, width, shot) {
+  const original = [...state.stores]
+  const scene = page.locator('.scene-canvas')
+  const overview = page.getByRole('button', { name: '전체 보기', exact: true })
+  const panel = page.getByRole('complementary', { name: '선택한 점포 정보' })
+  const selected = page.locator('.store-choice[data-selected="true"]')
+  const touch = width <= 390 && await page.context().newCDPSession(page)
+  const viewport = page.viewportSize()
+  async function waitForOverview() {
+    const bounds = await scene.boundingBox()
+    const height = getStoreCityLayout(bounds.width / bounds.height).height
+    return page.waitForFunction(({ expectedHeight, slope }) => {
+      const direction = window.__storeCamera?.direction
+      return direction && Math.abs(direction[0]) < 0.005 && Math.abs(direction[1] - slope * direction[2]) < 0.005
+        && Math.abs(window.__storeCamera.height - expectedHeight) < 0.01
+    }, { expectedHeight: height, slope: overviewSlope })
+  }
+  async function pointAt({ x, y }) {
+    assert.ok(x > 0 && x < 1 && y > 0 && y < 1, '모델이 캔버스 전체 보기 안에 있다')
+    const bounds = await scene.boundingBox()
+    const point = { x: bounds.x + x * bounds.width, y: bounds.y + y * bounds.height }
+    if (touch) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } else {
+      await page.mouse.click(point.x, point.y)
+    }
+  }
+  async function checkZoomTouch(width, height) {
+    await page.setViewportSize({ width, height })
+    const [first, second, third] = state.stores
+    const previous = page.getByRole('button', { name: '이전 점포', exact: true })
+    const next = page.getByRole('button', { name: '다음 점포', exact: true })
+    const open = panel.getByRole('button', { name: '점포 열기', exact: true })
+    const positionOf = store => page.evaluate(id => window.__storeCity.models.find(model => model.id === id), String(store.id))
+    const cameraHeight = () => page.evaluate(() => window.__storeCamera.height)
+    const centerScene = () => scene.evaluate(node => node.scrollIntoView({ block: 'center' }))
+    async function expectSelection({ id, name }) {
+      await panel.getByRole('heading', { name, exact: true }).waitFor()
+      await page.getByRole('button', { name: name + ' 선택', exact: true, pressed: true }).waitFor()
+      assert.match(await scene.getAttribute('aria-label'), new RegExp(`점포 ID ${id}$`))
+      assert.equal(new URL(page.url()).pathname, '/stores')
+    }
+    async function drag(points) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [points[0]] })
+      for (const point of points.slice(1)) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] })
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    async function tapControl(control) {
+      await control.scrollIntoViewIfNeeded()
+      const bounds = await control.boundingBox()
+      assert.ok(bounds.width >= 44 && bounds.height >= 44)
+      const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
+      assert.ok(await control.evaluate((node, { x, y }) => node.contains(document.elementFromPoint(x, y)), point))
+      await drag([point])
+    }
+    async function swipe(dx, dy) {
+      await centerScene()
+      const bounds = await scene.boundingBox()
+      const x = bounds.x + bounds.width / 2
+      const y = bounds.y + bounds.height / 2
+      await drag(Array.from({ length: 7 }, (_, step) => ({ x: x + dx * step / 6, y: y + dy * step / 6 })))
+    }
+
+    await page.goto(origin + '/stores')
+    await scene.waitFor()
+    await centerScene()
+    await waitForOverview()
+    const wideHeight = await cameraHeight()
+    await next.waitFor({ state: 'hidden' })
+    await pointAt(await positionOf(first))
+    await expectSelection(first)
+    await panel.getByText('서울특별시 성동구 성수1가제1동', { exact: true }).waitFor()
+    await panel.getByText('첫 설정 2단계 남음', { exact: true }).waitFor()
+    await next.waitFor()
+    assert.ok(await previous.isDisabled())
+    await page.waitForFunction(wide => window.__storeCamera.height < wide * 0.6, wideHeight)
+    const assertSeparate = async () => {
+      const frame = await scene.boundingBox()
+      const button = await open.boundingBox()
+      assert.ok(button.y >= frame.y + frame.height, `${width}×${height} 점포 열기와 장면 분리`)
+    }
+    await assertSeparate()
+    // 확대된 첫 점포와 같은 열의 앞쪽 점포 지붕을 눌러도 선택은 유지된다.
+    const focusedX = (await positionOf(first)).worldX + 1.25
+    await page.waitForFunction(x => Math.abs(window.__storeCamera.position[0] - x) < 0.001, focusedX)
+    await pointAt(await positionOf(state.stores[3]))
+    await expectSelection(first)
+    await tapControl(next)
+    await expectSelection(second)
+    await swipe(-112, 0)
+    await expectSelection(third)
+    await assertSeparate()
+    assert.equal(await panel.locator('.store-focus-area').count(), 0)
+    assert.ok(await cameraHeight() < wideHeight * 0.6)
+    await tapControl(previous)
+    await expectSelection(second)
+    await swipe(-112, 0)
+    await expectSelection(third)
+    await swipe(112, 0)
+    await expectSelection(second)
+    await swipe(16, 0)
+    await expectSelection(second)
+
+    const scrollY = await page.evaluate(() => window.scrollY)
+    await swipe(0, -100)
+    await page.waitForFunction(y => window.scrollY > y + 10, scrollY)
+    await expectSelection(second)
+
+    // 장면에서 시작한 드래그가 장면 아래의 열기 버튼에서 끝나도 진입하지 않는다.
+    await open.scrollIntoViewIfNeeded()
+    const button = await open.boundingBox()
+    const bottom = await scene.boundingBox()
+    const destination = { x: button.x + button.width / 2, y: button.y + button.height / 2 }
+    const start = { x: destination.x - 110, y: bottom.y + bottom.height - 14 }
+    assert.ok(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.matches('.scene-canvas'), start))
+    await drag([start, { x: start.x + 50, y: start.y }, { x: destination.x, y: start.y }, destination])
+    await expectSelection(first)
+
+    if (width === 600) {
+      await page.keyboard.press('End')
+      await expectSelection(state.stores[6])
+      assert.ok(await next.isDisabled())
+      await swipe(112, 0)
+      await expectSelection(state.stores[5])
+      assert.equal(await page.locator('.scene-block-controls [role="status"]').textContent(), '1 / 2 판')
+      assert.ok(await cameraHeight() < wideHeight * 0.6)
+    }
+
+    await overview.click()
+    await panel.waitFor({ state: 'hidden' })
+    await next.waitFor({ state: 'hidden' })
+    await centerScene()
+    await waitForOverview()
+    await pointAt(await positionOf(third))
+    await expectSelection(third)
+    await assertSeparate()
+    await open.click()
+    await page.waitForURL(`**/stores/${third.id}/onboarding`)
+    await page.getByText('3/5 완료', { exact: true }).waitFor()
+    console.log(`${width}×${height} 지붕 터치·확대·화살표·스와이프·점포 열기 검증 통과`)
+  }
+  const createStores = count => Array.from({ length: count }, (_, index) =>
+    original[index] ?? { id: 21 + index, name: '배치 테스트점 ' + (index + 1) })
+  try {
+    if (touch) {
+      await page.setViewportSize({ width, height: 667 })
+      await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    }
+    if (width === 390) {
+      state.stores.splice(0, state.stores.length, ...createStores(7))
+      await checkZoomTouch(600, 667)
+      state.stores[0] = { ...original[0], name: '모닝베이크 성수역 부근에서 가장 긴 이름의 직영 점포 이름 확인용 성수점' }
+      await checkZoomTouch(640, 667)
+      await checkZoomTouch(568, 320)
+      await page.setViewportSize({ width, height: 667 })
+    }
+    for (const count of [1, 3, 6, 7]) {
+      const stores = createStores(count)
+      state.stores.splice(0, state.stores.length, ...stores)
+      await page.goto(origin + '/stores')
+      await scene.waitFor()
+      await waitForOverview()
+      const city = await page.evaluate(() => window.__storeCity)
+      const firstBlock = stores.slice(0, 6)
+      assert.equal(city.blocks, 1)
+      assert.equal(city.edges, 1)
+      assert.equal(city.backCorners, 6)
+      assert.deepEqual(city.scenerySizes, [2, 3])
+      assert.deepEqual(city.statueTypes, ['bird', 'horse'])
+      assert.deepEqual(city.statueColors, ['8b8b8b'])
+      assert.ok(city.joinedParks >= 2)
+      assert.deepEqual(await page.locator('.scene-store-name:visible').allTextContents(), firstBlock.map(store => store.name))
+      if (count === 3) await shot('store-city-day')
+      assert.equal(city.empty.length, 6 - firstBlock.length)
+      assert.deepEqual(city.models.map(model => model.id), firstBlock.map(store => String(store.id)))
+      for (const vacant of city.empty) {
+        assert.equal(vacant.wall, '989fa8')
+        assert.equal(vacant.hasSign, false)
+        await pointAt(vacant)
+      }
+      assert.equal(await selected.count(), 0)
+      if (count === 7) {
+        const panel = page.getByRole('complementary', { name: '선택한 점포 정보' })
+        await page.getByRole('button', { name: '다음 판' }).click()
+        await page.waitForFunction(() => window.__storeCity.empty.length === 5)
+        assert.equal(await selected.count(), 0)
+        assert.equal(await panel.count(), 0)
+        await page.keyboard.press('Enter')
+        await page.keyboard.press('Space')
+        assert.equal(new URL(page.url()).pathname, '/stores')
+        assert.equal(await panel.count(), 0)
+        await page.getByRole('button', { name: '이전 판' }).click()
+        await page.waitForFunction(() => window.__storeCity.empty.length === 0)
+        await page.locator('.scene-content').evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
+      }
+      for (const [index, model] of city.models.entries()) {
+        await pointAt(model)
+        await page.getByRole('button', { name: stores[index].name + ' 선택', pressed: true, exact: true }).waitFor()
+        await overview.click()
+        await page.getByRole('complementary', { name: '선택한 점포 정보' }).waitFor({ state: 'hidden' })
+        await waitForOverview()
+      }
+      await scene.focus()
+      const lastStore = page.getByRole('button', { name: stores.at(-1).name + ' 선택', pressed: true, exact: true })
+      if (count === 7) {
+        const next = page.getByRole('button', { name: '다음 판' })
+        const previous = page.getByRole('button', { name: '이전 판' })
+        const sixth = page.getByRole('button', { name: stores[5].name + ' 선택', exact: true })
+        const seventh = page.getByRole('button', { name: stores[6].name + ' 선택', exact: true })
+        const panel = page.getByRole('complementary', { name: '선택한 점포 정보' })
+        async function checkBlock(index) {
+          assert.equal(await page.locator('.scene-block-controls [role="status"]').textContent(), `${index + 1} / 2 판`)
+          await page.waitForFunction(({ firstId, modelCount }) => window.__storeCity.blocks === 1
+            && window.__storeCity.models.length === modelCount && window.__storeCity.models[0].id === firstId,
+          { firstId: String(stores[index * 6].id), modelCount: index === 0 ? 6 : 1 })
+          await waitForOverview()
+          assert.equal(await page.locator('.scene-store-name:visible').count(), index === 0 ? 6 : 1)
+        }
+        assert.equal(await sixth.getAttribute('aria-pressed'), 'true')
+        await page.keyboard.press('ArrowRight')
+        await lastStore.waitFor()
+        await checkBlock(1)
+        await page.keyboard.press('ArrowLeft')
+        await checkBlock(0)
+        assert.equal(await sixth.getAttribute('aria-pressed'), 'true')
+        await panel.waitFor()
+        await next.click()
+        await checkBlock(1)
+        assert.equal(await selected.count(), 0)
+        assert.equal(await panel.count(), 0)
+        assert.equal(await page.locator('.scene-store-name[data-selected]').count(), 0)
+        const secondBlock = await page.evaluate(() => window.__storeCity)
+        assert.equal(secondBlock.empty.length, 5)
+        await page.locator('.scene-content').evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
+        await pointAt(secondBlock.models[0])
+        await lastStore.waitFor()
+        await panel.waitFor()
+        await overview.click()
+        await previous.click()
+        await checkBlock(0)
+        await seventh.click()
+        await checkBlock(1)
+      }
+      await scene.focus()
+      await page.keyboard.press('End')
+      await lastStore.waitFor()
+      if (count === 3) {
+        const setSceneTheme = theme => page.evaluate(mode => {
+          document.documentElement.dataset.theme = mode
+          window.dispatchEvent(new Event('stockflow:theme'))
+        }, theme)
+        await setSceneTheme('dark')
+        await page.waitForFunction(() => window.__storeCity?.litPools === 6)
+        const night = await page.evaluate(() => window.__storeCity)
+        assert.ok(night.models.every(model => model.lit))
+        assert.ok(night.empty.every(model => !model.lit))
+        assert.equal(night.plots.filter(plot => plot.occupied).length, 3)
+        for (const plot of night.plots) {
+          assert.ok(plot.windows > 0)
+          assert.equal(plot.litWindows, plot.occupied ? plot.windows : 0)
+          assert.equal(plot.litLamps, plot.occupied ? 2 : 0)
+          assert.equal(plot.litPools, plot.occupied ? 2 : 0)
+        }
+        await lastStore.waitFor()
+        await page.keyboard.press('Escape')
+        await waitForOverview()
+        assert.equal(await page.locator('.scene-store-name[data-selected]').textContent(), stores.at(-1).name)
+        await shot('store-city-night')
+        await setSceneTheme('light')
+        await page.waitForFunction(() => window.__storeCity?.litPools === 0
+          && window.__storeCity.litSceneryWindows === 0
+          && window.__storeCity.models.every(model => !model.lit))
+      }
+    }
+    const [first, second] = state.stores
+    await page.goto(origin + '/stores')
+    await scene.waitFor()
+    await waitForOverview()
+    const select = store => page.getByRole('button', { name: store.name + ' 선택', exact: true })
+    const showStatus = store => panel.getByRole('heading', { name: store.name, exact: true }).waitFor()
+    const models = () => page.evaluate(() => window.__storeCity.models)
+    await select(first).click()
+    await panel.getByText('첫 설정 2단계 남음', { exact: true }).waitFor()
+    const next = page.getByRole('button', { name: '다음 판' })
+    const previous = page.getByRole('button', { name: '이전 판' })
+    const canvas = await scene.elementHandle()
+    const checklistUrl = origin + `/api/stores/${first.id}/onboarding`
+    const unavailable = { status: 503, url: checklistUrl }
+    // 정보창의 상태 조회가 완료된 뒤 진입 요청만 지연시킨다.
+    const release = Promise.withResolvers()
+    let requests = 0
+    const delayedChecklist = async route => {
+      requests += 1
+      await release.promise
+      await route.fulfill({ status: unavailable.status, json: { code: 'UNAVAILABLE', message: '점포 조회 지연 검사' } })
+    }
+    await page.route(checklistUrl, delayedChecklist)
+    try {
+      await Promise.all([
+        page.waitForRequest(checklistUrl),
+        panel.getByRole('button', { name: '점포 열기', exact: true }).click(),
+      ])
+      await scene.focus()
+      for (const key of ['ArrowRight', 'ArrowDown', 'd', 's', 'End', 'Home', 'Enter', 'Space']) {
+        await page.keyboard.press(key)
+        assert.equal(await select(first).getAttribute('aria-pressed'), 'true', key)
+      }
+      assert.ok(await next.isDisabled())
+      assert.ok(await previous.isDisabled())
+      assert.ok(await select(second).isDisabled())
+      await scene.scrollIntoViewIfNeeded()
+      const otherModel = (await models()).find(model => model.id === String(second.id))
+      await pointAt(otherModel)
+      await showStatus(first)
+      assert.equal(await select(first).getAttribute('aria-pressed'), 'true')
+      assert.equal(await page.locator('.scene-store-name[data-selected]').textContent(), first.name)
+      assert.equal(await page.locator('.scene-block-controls [role="status"]').textContent(), '1 / 2 판')
+      assert.match(await scene.getAttribute('aria-label'), /점포 ID 21/)
+      assert.equal(new URL(page.url()).pathname, '/stores')
+    } finally { release.resolve() }
+    await page.getByRole('alert').filter({ hasText: '점포 조회 지연 검사' }).waitFor()
+    await page.unroute(checklistUrl, delayedChecklist)
+    assert.equal(requests, 1)
+    assert.ok(await canvas.evaluate(node => node.isConnected))
+    assert.ok(await next.isEnabled())
+    assert.equal(await select(first).getAttribute('aria-pressed'), 'true')
+    // 다른 점포가 선택된 상태에서 카드로 재시도해도 실제 열기 대상과 선택이 일치한다.
+    await select(second).click()
+    await showStatus(second)
+    const retry = Promise.withResolvers()
+    await page.route(checklistUrl, async route => {
+      await retry.promise
+      await route.fallback()
+    }, { times: 1 })
+    try {
+      await Promise.all([
+        page.waitForRequest(checklistUrl),
+        page.getByRole('button', { name: first.name + ' 열기', exact: true }).click(),
+      ])
+      assert.equal(await select(first).getAttribute('aria-pressed'), 'true')
+      assert.equal(await page.locator('.scene-store-name[data-selected]').textContent(), first.name)
+    } finally { retry.resolve() }
+    await page.waitForURL('**/stores/21/onboarding')
+    return unavailable
+  } finally {
+    state.stores.splice(0, state.stores.length, ...original)
+    if (touch) {
+      await page.setViewportSize(viewport)
+      await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+      await touch.detach()
+    }
+  }
 }
 
 /** 점포·설정·점원·계정 흐름을 검증하고 의도적으로 거절한 API 응답만 반환한다. */
 export async function checkManagement(context) {
-  const { page, origin, shot, noOverflow, staff } = context
+  const { page, origin, shot, noOverflow, staff, width } = context
   const state = await managementFixture(context)
+  const expectedErrors = []
   const button = name => page.getByRole('button', { name, exact: true })
   const field = name => page.locator('main [name="' + name + '"]')
   const visit = path => page.goto(origin + path)
@@ -268,7 +746,6 @@ export async function checkManagement(context) {
     await page.getByText('3/5 완료').waitFor()
     assert.equal(page.url(), origin + '/stores/21/onboarding')
     assert.equal(await page.evaluate(() => localStorage.getItem('stockflow.selected-store.12')), '21')
-    state.account.ownerContext = ownerContext
     await visit('/stores')
     await page.getByText(/3D 표시를 사용할 수 없습니다/).waitFor()
     await page.keyboard.press('End')
@@ -291,6 +768,11 @@ export async function checkManagement(context) {
     assert.equal(state.stores.at(-1).name, '모닝베이크 잠실점')
     if (process.env.UI_TEST_THREE_BUILD) {
       state.scene = true
+      if ([390, 1440].includes(width)) {
+        await checkLoadingStoreKeyboardFocus(page, origin, state, true)
+        await checkLoadingStoreKeyboardFocus(page, origin, state, false)
+      }
+      if ([1440, 390, 320].includes(width)) expectedErrors.push(await checkStoreCity(page, origin, state, width, shot))
       await checkLoadingStoreKeyboard(page, origin, state, 'Enter')
       await checkLoadingStoreKeyboard(page, origin, state, 'Space')
       await visit('/stores')
@@ -328,6 +810,7 @@ export async function checkManagement(context) {
       await button('모닝베이크 성수점 열기').click()
     }
     await page.getByText('3/5 완료').waitFor()
+    state.account.ownerContext = ownerContext
     await capture('onboarding-light')
     const step = page.locator('.setup-steps li').filter({ hasText: '알림 기준 설정' })
     await step.getByRole('link').click()
@@ -527,6 +1010,6 @@ export async function checkManagement(context) {
     await field('email').waitFor()
     await button('라이트 모드').click()
     await capture('login-owner')
-    return [denied]
+    return [...expectedErrors, denied]
   } finally { await state.dispose() }
 }
