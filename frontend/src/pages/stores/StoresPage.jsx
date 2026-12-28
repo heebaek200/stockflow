@@ -36,8 +36,8 @@ function StoreSelection({ account }) {
   const [focusedStoreId, setFocusedStoreId] = useState('')
   const [focusPanelOpen, setFocusPanelOpen] = useState(false)
   const [selectingStoreId, setSelectingStoreId] = useState('')
+  const selectionRef = useRef(null)
   const openingStoreRef = useRef(false)
-  const sceneRef = useRef(null)
   const removal = useStoreDeletion(account.accountId, account.accountId)
   const locked = Boolean(selectingStoreId) || removal.pending
   const onboardingComplete = account.ownerContext?.onboardingComplete === true
@@ -62,6 +62,16 @@ function StoreSelection({ account }) {
     setFocusPanelOpen(storeId != null)
   }, [])
   const closeFocusPanel = useCallback(() => setFocusPanelOpen(false), [])
+  useEffect(() => {
+    if (webglAvailable !== null) return
+    // 로딩 중 이동 키로 선택하면 초점이 body에 남아 선택 영역의 blur가 발생하지 않는다.
+    function closeOnExternalFocus(event) {
+      if (!selectionRef.current?.contains(event.target)) closeFocusPanel()
+    }
+    document.addEventListener('focusin', closeOnExternalFocus)
+    return () => document.removeEventListener('focusin', closeOnExternalFocus)
+  }, [webglAvailable, closeFocusPanel])
+
   const openStore = useCallback(async storeId => {
     if (locked || openingStoreRef.current) return
     const store = stores.find(candidate => String(candidate.id) === String(storeId))
@@ -114,12 +124,13 @@ function StoreSelection({ account }) {
     </header>
     {account.ownerContext?.entitlementState === 'INACTIVE' && <StatusMessage>이용권 만료로 점포 등록이 제한됩니다. <a className="underline" href={routes.billing}>이용권 재결제</a></StatusMessage>}
     <FormError error={selectionError} />
-    <div className="store-selection" onBlur={event => {
+    <div ref={selectionRef} className="store-selection" onBlur={event => {
       if (openingStoreRef.current && !event.relatedTarget && event.target.disabled) return
-      if (!sceneRef.current?.contains(event.relatedTarget)) closeFocusPanel()
+      // 카드의 열기 버튼으로 초점을 옮길 때 정보창을 유지해 누르는 도중 카드 위치가 바뀌지 않게 한다.
+      if (!event.currentTarget.contains(event.relatedTarget)) closeFocusPanel()
     }}>
       {showScene && <section className="store-selection-scene" aria-label="3D 점포 보기">
-        <div className="relative min-w-0" ref={sceneRef}>
+        <div className="relative min-w-0">
           <ThreeStorePicker stores={sceneStores} focusedStoreId={focusedStoreId} cityLayout focusOnNavigationKeys
             selectionLocked={locked} onSelect={openStore} onFocusStore={focusStore} onOverview={closeFocusPanel}
             onStatus={updateWebglStatus}
@@ -129,9 +140,9 @@ function StoreSelection({ account }) {
               onOpen={() => { void openStore(focusedStore.id) }} />} />
         </div>
         <p id="store-keyboard-help" className="management-hint">
-          모델을 누르거나 방향키·WASD·Home·End로 점포를 고를 수 있습니다. Esc로 전체 보기를 열 수 있습니다.
+          전체 보기에서 모델을 눌러 점포를 고르세요. 확대하면 좌우 버튼이나 스와이프로 점포를 바꿀 수 있습니다.
           {sceneStores.length > STORES_PER_BLOCK && ' 점포가 6곳을 넘으면 이전·다음 판 버튼으로도 이동할 수 있습니다.'}
-          점포를 고른 뒤 Enter·Space 또는 우측 상단 ‘점포 열기’를 누르세요.
+          {' 방향키·WASD·Home·End로 점포를 고르고 Esc로 전체 보기를 열 수 있습니다. 점포를 고른 뒤 Enter·Space 또는 장면 아래 ‘점포 열기’를 누르세요.'}
         </p>
       </section>}
       <EntryCard heading="내 점포" icon="store" tools={ready && <span className="management-count">총 {stores.length}곳</span>}>

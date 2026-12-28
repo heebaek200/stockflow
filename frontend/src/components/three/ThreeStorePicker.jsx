@@ -3,11 +3,14 @@ import { getScenePositions } from './sceneLayout.js'
 import { buildStoreCity } from './storeCity.js'
 import { getStoreCityLayout, OVERVIEW_ELEVATION, PLOT_WIDTH, ROAD_WIDTH, STORES_PER_BLOCK } from './storeCityLayout.js'
 import { buildStoreModel } from './storeModel.js'
+import { Icon } from '../ui/Icon.jsx'
 import './threeStorePicker.css'
 
 const THREE_MODULE = 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js'
 const ARROW_STEPS = new Map([['ArrowLeft', -1], ['ArrowUp', -1], ['ArrowRight', 1], ['ArrowDown', 1]])
 const WASD_DIRECTIONS = new Map([['w', 'ArrowUp'], ['a', 'ArrowLeft'], ['s', 'ArrowDown'], ['d', 'ArrowRight']])
+const SWIPE_DISTANCE = 44
+const TAP_DISTANCE = 12
 
 function navigationIndex(key, index, count) {
   if (key === 'Home') return 0
@@ -39,6 +42,8 @@ export function ThreeStorePicker({
   const hostRef = useRef(null)
   const overviewButtonRef = useRef(null)
   const blockControlsRef = useRef(null)
+  const storeControlsRef = useRef(null)
+  const leaveCityRef = useRef(null)
   const syncCityStateRef = useRef(null)
   const focusedStoreIdRef = useRef(focusedStoreId)
   const selectionLockedRef = useRef(selectionLocked)
@@ -63,6 +68,8 @@ export function ThreeStorePicker({
     let blockTransition
     const overviewButton = overviewButtonRef.current
     const blockControls = blockControlsRef.current
+    const storeControls = storeControlsRef.current
+    const [previousStore, nextStore] = storeControls?.children ?? []
     const inputListeners = new AbortController()
 
     function selectedIndex() {
@@ -96,7 +103,9 @@ export function ThreeStorePicker({
       inputListeners.abort()
       if (overviewButton) overviewButton.hidden = true
       if (blockControls) blockControls.hidden = true
+      if (storeControls) storeControls.hidden = true
       syncCityStateRef.current = null
+      leaveCityRef.current = null
       blockTransition?.cancel()
       sceneResources.forEach(resource => resource.dispose())
       sceneResources = []
@@ -157,7 +166,7 @@ export function ThreeStorePicker({
         const desiredLookTarget = overviewLookTarget.clone()
         const currentLookTarget = overviewLookTarget.clone()
         let cameraFollowsFocus = false
-        let keepOverview = false
+        let focusIndex = -1
         let aspect = 1
         let overviewHeight = 1
         let frontHeight = 1
@@ -241,8 +250,6 @@ export function ThreeStorePicker({
           renderer.setSize(width, height, false)
           aspect = width / height
           if (cityLayout) {
-            keepOverview = getComputedStyle(hostRef.current).getPropertyValue('--scene-keep-overview').trim() === '1'
-            if (keepOverview && cameraFollowsFocus) showOverview()
             const layout = getStoreCityLayout(aspect)
             overviewHeight = layout.height
             hostRef.current.style.setProperty('--scene-name-width', `${(PLOT_WIDTH + ROAD_WIDTH) * height / overviewHeight - 8}px`)
@@ -251,7 +258,7 @@ export function ThreeStorePicker({
             camera.far = distance * 3
             if (cameraFollowsFocus) frameSelectedStore()
             else currentOffset.copy(overviewOffset)
-            updateOverviewButton()
+            updateViewControls()
           } else {
             const span = sceneWidth + sceneDepth
             overviewHeight = Math.max(span / Math.sqrt(2) / aspect, span / Math.sqrt(6) + 0.7) * 1.08
@@ -288,7 +295,6 @@ export function ThreeStorePicker({
 
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
         const [previousBlock, blockNumber, nextBlock] = blockControls?.children ?? []
-        let focusIndex = -1
         function updateBlockControls() {
           if (!city || city.blocks.length < 2 || !blockControls) return
           blockControls.hidden = false
@@ -296,18 +302,20 @@ export function ThreeStorePicker({
           nextBlock.disabled = selectionLockedRef.current || activeBlock === city.blocks.length - 1
           blockNumber.textContent = `${activeBlock + 1} / ${city.blocks.length} 판`
         }
-        function switchCityBlock(block) {
+        function switchCityBlock(block, stayZoomed = false) {
           if (!city || block === activeBlock) return
           const direction = Math.sign(block - activeBlock)
           scene.remove(city.blocks[activeBlock])
           activeBlock = block
           scene.add(city.blocks[activeBlock])
           for (const { name } of overviewNames) name.hidden = true
-          showOverview()
-          currentLookTarget.copy(overviewLookTarget)
-          currentOffset.copy(overviewOffset)
-          currentHeight = overviewHeight
-          updateProjection()
+          if (!stayZoomed) {
+            showOverview()
+            currentLookTarget.copy(overviewLookTarget)
+            currentOffset.copy(overviewOffset)
+            currentHeight = overviewHeight
+            updateProjection()
+          }
           updateBlockControls()
           blockTransition?.cancel()
           if (!reducedMotion) {
@@ -318,21 +326,26 @@ export function ThreeStorePicker({
           }
         }
         function frameSelectedStore() {
-          // 좁은 장면에서는 정보창이 열린 동안에도 현재 판의 점포를 모두 고를 수 있다.
-          if (keepOverview) return
           const store = stores[focusIndex]
           storeGroups.get(store.id).getWorldPosition(desiredLookTarget)
           desiredLookTarget.y = 0.83
           cameraFollowsFocus = true
-          updateOverviewButton()
+          updateViewControls()
         }
-        function updateOverviewButton() {
-          if (overviewButton) overviewButton.hidden = !(cameraFollowsFocus || (keepOverview && hasFocusPanelRef.current))
+        function updateViewControls() {
+          if (overviewButton) overviewButton.hidden = !(cameraFollowsFocus || hasFocusPanelRef.current)
+          if (!storeControls) return
+          canvas.toggleAttribute('data-zoomed', cameraFollowsFocus)
+          storeControls.hidden = !cameraFollowsFocus || stores.length < 2
+          previousStore.disabled = selectionLockedRef.current || focusIndex <= 0
+          nextStore.disabled = selectionLockedRef.current || focusIndex >= stores.length - 1
         }
         function focusStore(index, framing, notify = true) {
           clearTimeout(focusTimer)
           focusIndex = Math.max(0, Math.min(index, stores.length - 1))
-          switchCityBlock(Math.floor(focusIndex / STORES_PER_BLOCK))
+          const block = Math.floor(focusIndex / STORES_PER_BLOCK)
+          const changedBlock = block !== activeBlock
+          switchCityBlock(block, cameraFollowsFocus)
           const store = stores[focusIndex]
           focusOutlines.forEach((outline, storeId) => { outline.visible = storeId === store.id })
           for (const { group, name } of overviewNames) {
@@ -343,21 +356,22 @@ export function ThreeStorePicker({
           canvas.setAttribute('aria-label', `3D 점포 초점: ${store.name}, 점포 ID ${store.id}`)
           if (notify) selectStore(store)
           // 정면 보기에서는 현재 각도와 배율을 유지한 채 다음 점포로 평행 이동한다.
-          if (cameraFollowsFocus || framing === 'immediate') frameSelectedStore()
-          else if (!keepOverview && framing === 'settle') focusTimer = setTimeout(frameSelectedStore, 700)
+          if (cameraFollowsFocus || framing === 'immediate') {
+            frameSelectedStore()
+            if (city && changedBlock) currentLookTarget.copy(desiredLookTarget)
+          } else if (framing === 'settle') focusTimer = setTimeout(frameSelectedStore, 700)
         }
         function showOverview() {
           clearTimeout(focusTimer)
           desiredLookTarget.copy(overviewLookTarget)
           cameraFollowsFocus = false
-          updateOverviewButton()
+          updateViewControls()
         }
         function returnToOverview() {
           showOverview()
           onOverview?.()
         }
-        function leaveScene(event) {
-          if (event.relatedTarget === overviewButton) return
+        function leaveScene() {
           const focusedStore = stores[focusIndex]
           if (focusedStore) {
             canvas.setAttribute('aria-label', `선택된 점포: ${focusedStore.name}, 점포 ID ${focusedStore.id}. 다시 초점을 두고 Enter 또는 Space로 엽니다.`)
@@ -371,6 +385,68 @@ export function ThreeStorePicker({
           transferringFocus = true
           canvas.focus({ preventScroll: true })
           transferringFocus = false
+        }
+
+        function moveFocusedStore(step) {
+          if (!cameraFollowsFocus || selectionLockedRef.current) return
+          const nextIndex = focusIndex + step
+          if (nextIndex < 0 || nextIndex >= stores.length) return
+          focusCanvas()
+          focusStore(nextIndex, 'immediate')
+        }
+
+        function registerStoreControl(button, step, signal) {
+          let press
+          let handledTap = false
+          button.addEventListener('pointerdown', event => {
+            handledTap = false
+            if (event.pointerType === 'touch' && event.isPrimary) {
+              press = { id: event.pointerId, x: event.clientX, y: event.clientY }
+            }
+          }, { signal })
+          button.addEventListener('pointerup', event => {
+            if (press?.id !== event.pointerId) return
+            const distance = Math.hypot(event.clientX - press.x, event.clientY - press.y)
+            press = undefined
+            if (distance > TAP_DISTANCE) return
+            // Chrome can omit the synthesized click immediately after a swipe.
+            handledTap = true
+            moveFocusedStore(step)
+          }, { signal })
+          button.addEventListener('pointercancel', () => { press = undefined }, { signal })
+          button.addEventListener('click', event => {
+            if (!handledTap || event.detail === 0) moveFocusedStore(step)
+            handledTap = false
+          }, { signal })
+        }
+
+        function registerCityPointerInput(signal) {
+          let press
+          const clearPress = event => {
+            if (press?.id === event.pointerId) press = undefined
+          }
+          canvas.addEventListener('pointerdown', event => {
+            if (!event.isPrimary || event.button !== 0 || selectionLockedRef.current) return
+            // 모델이나 스와이프로 점포를 선택했을 때만 캔버스로 초점을 옮긴다.
+            event.preventDefault()
+            press = { id: event.pointerId, x: event.clientX, y: event.clientY, zoomed: cameraFollowsFocus }
+            canvas.setPointerCapture(event.pointerId)
+          }, { signal })
+          canvas.addEventListener('pointerup', event => {
+            if (press?.id !== event.pointerId) return
+            const { x, y, zoomed } = press
+            clearPress(event)
+            if (selectionLockedRef.current || zoomed !== cameraFollowsFocus) return
+            const dx = event.clientX - x
+            const dy = event.clientY - y
+            if (zoomed && Math.abs(dx) >= SWIPE_DISTANCE && Math.abs(dx) > Math.abs(dy) * 1.25) {
+              moveFocusedStore(dx < 0 ? 1 : -1)
+            } else if (!zoomed && Math.hypot(dx, dy) <= TAP_DISTANCE) {
+              pick(event)
+            }
+          }, { signal })
+          canvas.addEventListener('pointercancel', clearPress, { signal })
+          canvas.addEventListener('lostpointercapture', clearPress, { signal })
         }
 
         function onSceneKeyDown(event) {
@@ -433,24 +509,29 @@ export function ThreeStorePicker({
             }
             previousBlock?.addEventListener('click', () => turnBlock(-1), { signal })
             nextBlock?.addEventListener('click', () => turnBlock(1), { signal })
+            registerStoreControl(previousStore, -1, signal)
+            registerStoreControl(nextStore, 1, signal)
+            leaveCityRef.current = leaveScene
             syncCityStateRef.current = () => {
               const index = selectedIndex()
               if (index >= 0 && index !== focusIndex) focusStore(index, undefined, false)
               updateBlockControls()
-              updateOverviewButton()
+              updateViewControls()
             }
-            // Only a hit on a registered model should transfer pointer focus to the canvas.
-            canvas.addEventListener('pointerdown', event => event.preventDefault(), { signal })
+            registerCityPointerInput(signal)
+          } else {
+            canvas.addEventListener('pointerup', pick, { signal })
+            canvas.addEventListener('blur', event => {
+              if (event.relatedTarget !== overviewButton) leaveScene()
+            }, { signal })
+            overviewButton.addEventListener('blur', event => {
+              if (event.relatedTarget !== canvas) showOverview()
+            }, { signal })
           }
-          canvas.addEventListener('pointerup', pick, { signal })
           canvas.addEventListener('focus', onFocus, { signal })
-          canvas.addEventListener('blur', leaveScene, { signal })
           overviewButton.addEventListener('click', () => {
-            canvas.focus({ preventScroll: true })
+            focusCanvas()
             returnToOverview()
-          }, { signal })
-          overviewButton.addEventListener('blur', event => {
-            if (event.relatedTarget !== canvas) showOverview()
           }, { signal })
           handleSceneKey = onSceneKeyDown
           if (!focusOnNavigationKeys) canvas.addEventListener('keydown', onKeyDown, { signal })
@@ -545,7 +626,8 @@ export function ThreeStorePicker({
   }, [cityLayout, forceUnavailable, focusOnNavigationKeys, onFocusStore, onOverview, onLifecycle, onStatus, selectable, stores])
   useEffect(() => { syncCityStateRef.current?.() }, [focusedStoreId, hasFocusPanel, selectionLocked])
 
-  return <div className={cityLayout ? 'scene-frame scene-city' : 'scene-frame'}>
+  const citySelection = cityLayout && selectable
+  const scene = <div className={cityLayout ? 'scene-frame scene-city' : 'scene-frame'}>
     <div className="scene-content" ref={hostRef} />
     {cityLayout && selectable && <div className="scene-block-controls" ref={blockControlsRef} hidden>
       <button className="action action-secondary" type="button">이전 판</button>
@@ -554,6 +636,18 @@ export function ThreeStorePicker({
     </div>}
     {selectable && <button ref={overviewButtonRef} className="scene-overview action action-secondary"
       type="button" hidden>전체 보기</button>}
+    {citySelection && <div ref={storeControlsRef} className="scene-store-controls" hidden>
+      <button className="action action-secondary" type="button" aria-label="이전 점포"><Icon name="left" size={22} /></button>
+      <button className="action action-secondary" type="button" aria-label="다음 점포"><Icon name="right" size={22} /></button>
+    </div>}
+    {!citySelection && focusPanel}
+  </div>
+  if (!citySelection) return scene
+  return <div className="store-city-picker" onBlur={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)
+      && !(selectionLocked && !event.relatedTarget && event.target.disabled)) leaveCityRef.current?.()
+  }}>
+    {scene}
     {focusPanel}
   </div>
 }

@@ -46,9 +46,11 @@ function OnboardingStatus({ storeId }) {
 export function StoreFocusPanel({ store, onboardingComplete, locked, opening, onOpen }) {
   const area = storeAreaName(store.areaCode)
   return <aside aria-label="선택한 점포 정보" className="store-focus-panel">
-    <h2 title={store.name}>{store.name}</h2>
-    {area && <p className="store-focus-area" title={area}>{area}</p>}
-    {onboardingComplete ? <StockShortageStatus storeId={store.id} /> : <OnboardingStatus storeId={store.id} />}
+    <div className="store-focus-copy">
+      <h2 title={store.name}>{store.name}</h2>
+      {area && <p className="store-focus-area" title={area}>{area}</p>}
+      {onboardingComplete ? <StockShortageStatus storeId={store.id} /> : <OnboardingStatus storeId={store.id} />}
+    </div>
     <Button disabled={locked} onClick={onOpen}>{opening ? '설정 확인 중…' : '점포 열기'}</Button>
   </aside>
 }
