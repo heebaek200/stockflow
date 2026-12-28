@@ -32,6 +32,19 @@ test('does not navigate when checklist retrieval fails', async () => {
   )
 })
 
+test('an owner who completed setup at another store opens the selected dashboard directly', async () => {
+  const events = []
+  const path = await openStoreSelection('8', 'owner-3', {
+    onboardingComplete: true,
+    loadChecklist: async () => assert.fail('account completion already covers this store'),
+    markSelected: (accountId, storeId) => events.push(`select:${accountId}:${storeId}`),
+    navigate: nextPath => events.push(`navigate:${nextPath}`),
+  })
+
+  assert.equal(path, '/stores/8/dashboard')
+  assert.deepEqual(events, ['select:owner-3:8', 'navigate:/stores/8/dashboard'])
+})
+
 test('the completed-store entry checks its checklist before recording selection and navigating', async () => {
   const events = []
   const path = await openStoreSelection('7', 'owner-3', {

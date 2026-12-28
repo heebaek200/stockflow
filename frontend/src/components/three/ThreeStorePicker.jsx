@@ -27,6 +27,7 @@ export function ThreeStorePicker({
   onStatus,
   onLifecycle,
   onFocusStore,
+  onOverview,
   selectable = true,
   cityLayout = false,
   focusOnNavigationKeys = false,
@@ -36,7 +37,7 @@ export function ThreeStorePicker({
   const hostRef = useRef(null)
   const overviewButtonRef = useRef(null)
   const blockControlsRef = useRef(null)
-  const syncCityBlockRef = useRef(null)
+  const syncCitySelectionRef = useRef(null)
   const focusedStoreIdRef = useRef(focusedStoreId)
   // Keep callback state changes from restarting the renderer and dropping keyboard focus.
   const onSelectRef = useRef(onSelect)
@@ -88,7 +89,7 @@ export function ThreeStorePicker({
       inputListeners.abort()
       if (overviewButton) overviewButton.hidden = true
       if (blockControls) blockControls.hidden = true
-      syncCityBlockRef.current = null
+      syncCitySelectionRef.current = null
       blockTransition?.cancel()
       sceneResources.forEach(resource => resource.dispose())
       sceneResources = []
@@ -336,6 +337,10 @@ export function ThreeStorePicker({
           cameraFollowsFocus = false
           overviewButton.hidden = true
         }
+        function returnToOverview() {
+          showOverview()
+          onOverview?.()
+        }
         function leaveScene(event) {
           if (event.relatedTarget === overviewButton) return
           const focusedStore = stores[focusIndex]
@@ -360,7 +365,7 @@ export function ThreeStorePicker({
           const { key } = event
           if (hasSceneFocus && key === 'Escape') {
             event.preventDefault()
-            showOverview()
+            returnToOverview()
             return
           }
           if (hasSceneFocus && (key === 'Enter' || key === ' ' || key === 'Spacebar')) {
@@ -399,9 +404,9 @@ export function ThreeStorePicker({
             }
             previousBlock?.addEventListener('click', () => turnBlock(-1), { signal })
             nextBlock?.addEventListener('click', () => turnBlock(1), { signal })
-            syncCityBlockRef.current = () => {
+            syncCitySelectionRef.current = () => {
               const index = selectedIndex()
-              if (index >= 0 && Math.floor(index / STORES_PER_BLOCK) !== activeBlock) focusStore(index, undefined, false)
+              if (index >= 0 && index !== focusIndex) focusStore(index, undefined, false)
             }
             // Only a hit on a registered model should transfer pointer focus to the canvas.
             canvas.addEventListener('pointerdown', event => event.preventDefault(), { signal })
@@ -411,7 +416,7 @@ export function ThreeStorePicker({
           canvas.addEventListener('blur', leaveScene, { signal })
           overviewButton.addEventListener('click', () => {
             canvas.focus({ preventScroll: true })
-            showOverview()
+            returnToOverview()
           }, { signal })
           overviewButton.addEventListener('blur', event => {
             if (event.relatedTarget !== canvas) showOverview()
@@ -506,8 +511,8 @@ export function ThreeStorePicker({
         onLifecycle?.({ event: 'disposed', at: disposedAt, resourceCount })
       }
     }
-  }, [cityLayout, forceUnavailable, focusOnNavigationKeys, onFocusStore, onLifecycle, onStatus, selectable, stores])
-  useEffect(() => { syncCityBlockRef.current?.() }, [focusedStoreId])
+  }, [cityLayout, forceUnavailable, focusOnNavigationKeys, onFocusStore, onOverview, onLifecycle, onStatus, selectable, stores])
+  useEffect(() => { syncCitySelectionRef.current?.() }, [focusedStoreId])
 
   return <div className={cityLayout ? 'scene-frame scene-city' : 'scene-frame'}>
     <div className="scene-content" ref={hostRef} />

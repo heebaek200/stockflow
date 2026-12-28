@@ -1,6 +1,6 @@
 import { EntryCard } from '../inventory/EntryLayout.jsx'
 import { Icon } from '../../components/ui/Icon.jsx'
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { routes } from '../../app/routes.js'
 import { getStoreOnboarding, listStores } from '../../api/storeApi.js'
 import { createLatestRequest } from '../../async/createLatestRequest.js'
@@ -34,9 +34,12 @@ function StoreSelection({ account }) {
   const [reloadKey, setReloadKey] = useState(0)
   const [webglAvailable, setWebglAvailable] = useState(null)
   const [focusedStoreId, setFocusedStoreId] = useState('')
+  const [focusPanelOpen, setFocusPanelOpen] = useState(false)
   const [selectingStoreId, setSelectingStoreId] = useState('')
+  const sceneRef = useRef(null)
   const removal = useStoreDeletion(account.accountId, account.accountId)
   const locked = Boolean(selectingStoreId) || removal.pending
+  const onboardingComplete = account.ownerContext?.onboardingComplete === true
   const request = useMemo(() => createLatestRequest(fetchStores, {
     initialStatus: 'loading',
     isEmpty: stores => stores.length === 0,
@@ -53,7 +56,11 @@ function StoreSelection({ account }) {
   }, [request])
 
   const updateWebglStatus = useCallback(available => setWebglAvailable(available), [])
-  const focusStore = useCallback(storeId => setFocusedStoreId(String(storeId ?? '')), [])
+  const focusStore = useCallback(storeId => {
+    setFocusedStoreId(String(storeId ?? ''))
+    setFocusPanelOpen(true)
+  }, [])
+  const closeFocusPanel = useCallback(() => setFocusPanelOpen(false), [])
   const openStore = useCallback(async storeId => {
     if (locked) return
     const store = stores.find(candidate => String(candidate.id) === String(storeId))
@@ -62,6 +69,7 @@ function StoreSelection({ account }) {
     setSelectionError(undefined)
     try {
       await openStoreSelection(store.id, account.accountId, {
+        onboardingComplete,
         loadChecklist: getStoreOnboarding,
         markSelected: markStoreSelected,
         navigate: path => window.location.assign(path),
@@ -71,7 +79,7 @@ function StoreSelection({ account }) {
     } finally {
       setSelectingStoreId('')
     }
-  }, [account, locked, stores])
+  }, [account.accountId, locked, onboardingComplete, stores])
 
   /** 확인한 카드만 목록에서 제거해 다른 점포의 초점과 3D 보기를 유지한다. */
   async function removeStore(store) {
@@ -101,12 +109,15 @@ function StoreSelection({ account }) {
     </header>
     {account.ownerContext?.entitlementState === 'INACTIVE' && <StatusMessage>이용권 만료로 점포 등록이 제한됩니다. <a className="underline" href={routes.billing}>이용권 재결제</a></StatusMessage>}
     <FormError error={selectionError} />
-    <div className="store-selection">
+    <div className="store-selection" onBlur={event => {
+      if (!sceneRef.current?.contains(event.relatedTarget)) closeFocusPanel()
+    }}>
       {showScene && <section className="store-selection-scene" aria-label="3D 점포 보기">
-        <div className="relative min-w-0">
+        <div className="relative min-w-0" ref={sceneRef}>
           <ThreeStorePicker stores={sceneStores} focusedStoreId={focusedStoreId} cityLayout focusOnNavigationKeys
-            onSelect={openStore} onFocusStore={focusStore} onStatus={updateWebglStatus} />
-          {webglAvailable && focusedStore && <StoreFocusPanel key={focusedStoreId} store={focusedStore}
+            onSelect={openStore} onFocusStore={focusStore} onOverview={closeFocusPanel} onStatus={updateWebglStatus} />
+          {webglAvailable && focusPanelOpen && focusedStore && <StoreFocusPanel key={focusedStoreId} store={focusedStore}
+            onboardingComplete={onboardingComplete}
             locked={locked} opening={selectingStoreId === focusedStoreId}
             onOpen={() => { void openStore(focusedStore.id) }} />}
         </div>

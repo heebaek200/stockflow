@@ -424,14 +424,15 @@ test('포커스 정보창이 점포별 첫 설정과 재고 부족을 표시하�
   }, { items })
   await signIn('owner', {})
   const opened = []
-  const panel = store => React.createElement(StoreFocusPanel, {
-    key: store.id, store, onOpen: () => opened.push(store.id),
+  const panel = (store, onboardingComplete) => React.createElement(StoreFocusPanel, {
+    key: store.id, store, onboardingComplete, onOpen: () => opened.push(store.id),
   })
   const first = { id: 21, name: '전포점', areaCode: 'SIM_BUSAN_JEONPO1' }
   const root = await mount(t, StoreFocusPanel, { key: first.id, store: first, onOpen: () => opened.push(first.id) })
   assert.match(target.textContent, /전포점부산광역시 부산진구 전포1동재고 부족 1품목/)
 
-  const focus = store => act(async () => root.render(React.createElement(DialogProvider, null, panel(store))))
+  const focus = (store, onboardingComplete) => act(async () => root.render(
+    React.createElement(DialogProvider, null, panel(store, onboardingComplete))))
   await focus({ id: 24, name: '느린 점포' })
   assert.match(target.textContent, /재고 확인 중/)
   await focus({ id: 22, name: '연남점' })
@@ -442,8 +443,15 @@ test('포커스 정보창이 점포별 첫 설정과 재고 부족을 표시하�
   await act(async () => target.querySelector('button').click())
   assert.deepEqual(opened, [22])
 
-  await focus({ id: 25, name: '재고 정상' })
-  assert.match(target.textContent, /재고 부족 0품목/)
+  paths.length = 0
+  await focus({ id: 22, name: '연남점' }, true)
+  assert.match(target.textContent, /연남점재고 부족 1품목/)
+  assert.doesNotMatch(target.textContent, /단계 남음/)
+  assert.ok(paths.length > 0 && paths.every(path => path.startsWith('/api/stores/22/items/')))
+
+  await focus({ id: 25, name: '재고 정상' }, true)
+  assert.equal(target.querySelector('.store-focus-panel [role="status"]'), null)
+  assert.match(target.textContent, /재고 정상점포 열기/)
   await focus({ id: 26, name: '재고 조회 실패' })
   assert.match(target.textContent, /재고 상태를 확인할 수 없습니다/)
   await focus({ id: 23, name: '첫 설정 조회 실패', areaCode: 'UNKNOWN' })

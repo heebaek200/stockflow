@@ -10,16 +10,15 @@ export function remainingOnboardingSteps(storeId, checklist) {
   return onboardingProgress(checklist.steps).filter(step => !step.completedAt).length
 }
 
-/** 점포별 서버 체크리스트를 확인해 선택 후 이동할 경로를 반환한다. */
-export async function resolveStoreSelectionPath(storeId, loadChecklist) {
-  const checklist = await loadChecklist(storeId)
-  const onboardingComplete = remainingOnboardingSteps(storeId, checklist) === 0
-  return routes.storeSelectionPath(storeId, { onboardingComplete })
+/** 계정의 첫 설정이 미완료일 때 점포별 서버 체크리스트를 확인한다. */
+export async function resolveStoreSelectionPath(storeId, loadChecklist, onboardingComplete = false) {
+  const complete = onboardingComplete || remainingOnboardingSteps(storeId, await loadChecklist(storeId)) === 0
+  return routes.storeSelectionPath(storeId, { onboardingComplete: complete })
 }
 
-/** 점포별 서버 상태를 확인하고 선택 기록을 남긴 뒤, 유일한 진입 동작을 실행한다. */
-export async function openStoreSelection(storeId, accountId, { loadChecklist, markSelected, navigate }) {
-  const path = await resolveStoreSelectionPath(storeId, loadChecklist)
+/** 진입 경로를 정한 뒤 점포 선택을 기록하고 이동한다. */
+export async function openStoreSelection(storeId, accountId, { onboardingComplete, loadChecklist, markSelected, navigate }) {
+  const path = await resolveStoreSelectionPath(storeId, loadChecklist, onboardingComplete)
   markSelected(accountId, storeId)
   navigate(path)
   return path

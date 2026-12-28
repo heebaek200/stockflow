@@ -258,6 +258,7 @@ async function checkStoreKeyboard(page, scene, stores) {
   }
 
   const overview = page.getByRole('button', { name: '전체 보기', exact: true })
+  const panel = page.getByRole('complementary', { name: '선택한 점포 정보' })
   const positions = await page.evaluate(() => window.__storeCity.models.map(model => model.worldX))
   const settleOn = index => page.waitForFunction(x => Math.abs(window.__storeCamera.position[0] - x - 1.25) < 0.001,
     positions[index])
@@ -269,6 +270,7 @@ async function checkStoreKeyboard(page, scene, stores) {
   })
   await pressAndCheck('ArrowRight', 1)
   await settleOn(1)
+  await panel.getByRole('heading', { name: stores[1].name }).waitFor()
   const travel = await page.evaluate(() => {
     const frames = window.__storeCameraTrace
     delete window.__storeCameraTrace
@@ -278,11 +280,23 @@ async function checkStoreKeyboard(page, scene, stores) {
   assert.ok(travel.every(frame => frame.direction.every((component, i) => Math.abs(component - front.direction[i]) < 0.003)
     && Math.abs(frame.height - front.height) < 0.005))
   await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
   await overview.waitFor({ state: 'hidden' })
   await page.waitForFunction(slope => {
     const { orthographic, direction } = window.__storeCamera
     return orthographic && Math.abs(direction[0]) < 0.005 && Math.abs(direction[1] - slope * direction[2]) < 0.005
   }, overviewSlope)
+  await pressAndCheck('Home', 0)
+  await panel.getByRole('heading', { name: stores[0].name }).waitFor()
+  await panel.getByRole('button', { name: '점포 열기' }).focus()
+  await panel.waitFor()
+  await register.focus()
+  await panel.waitFor({ state: 'hidden' })
+  await register.blur()
+  await page.getByRole('button', { name: stores[1].name + ' 선택', exact: true }).click()
+  await panel.getByRole('heading', { name: stores[1].name }).waitFor()
+  assert.equal(await page.locator('.scene-store-name[data-selected]').textContent(), stores[1].name)
+  await scene.focus()
   await pressAndCheck('Home', 0)
 }
 
@@ -345,6 +359,7 @@ async function checkStoreCity(page, origin, state, width, shot) {
         await pointAt(model)
         await page.getByRole('button', { name: stores[index].name + ' 선택', pressed: true, exact: true }).waitFor()
         await overview.click()
+        await page.getByRole('complementary', { name: '선택한 점포 정보' }).waitFor({ state: 'hidden' })
         await waitForOverview()
       }
       await scene.focus()
@@ -445,7 +460,6 @@ export async function checkManagement(context) {
     await page.getByText('3/5 완료').waitFor()
     assert.equal(page.url(), origin + '/stores/21/onboarding')
     assert.equal(await page.evaluate(() => localStorage.getItem('stockflow.selected-store.12')), '21')
-    state.account.ownerContext = ownerContext
     await visit('/stores')
     await page.getByText(/3D 표시를 사용할 수 없습니다/).waitFor()
     await page.keyboard.press('End')
@@ -506,6 +520,7 @@ export async function checkManagement(context) {
       await button('모닝베이크 성수점 열기').click()
     }
     await page.getByText('3/5 완료').waitFor()
+    state.account.ownerContext = ownerContext
     await capture('onboarding-light')
     const step = page.locator('.setup-steps li').filter({ hasText: '알림 기준 설정' })
     await step.getByRole('link').click()
