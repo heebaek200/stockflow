@@ -186,6 +186,38 @@ class PurchaseReviewIntegrationTest {
         assertThat(json.readTree(failed).get("errors").get(0).get("field").asString()).isEqualTo("items[1].itemId");
     }
 
+    /** 추천 수량을 수정해 등록해도 산정 이력과 현재고는 그대로 두고 실제 발주만 기록한다. */
+    @Test
+    void recordsAdjustedOrderWithoutChangingRecommendationOrStock() throws Exception {
+        jdbc.update("UPDATE item SET name='원두' WHERE id=?", low);
+        jdbc.update("UPDATE stock_balance SET quantity=700 WHERE item_id=?", low);
+        jdbc.update("""
+                INSERT INTO recommendation_snapshot(item_id,calculated_at,expected_receipt_on,target_month,
+                        recommended_quantity,source_type,calculation_input,result_details)
+                VALUES (?,UTC_TIMESTAMP(6),'2026-12-20','2027-01-01',5600,'STORE_HISTORY',JSON_OBJECT('unit','G'),JSON_OBJECT())
+                """, low);
+        String historyQuery = "SELECT * FROM recommendation_snapshot WHERE item_id=?";
+        String stockQuery = "SELECT * FROM stock_balance WHERE item_id=?";
+        List<Map<String, Object>> history = jdbc.queryForList(historyQuery, low);
+        Map<String, Object> stock = jdbc.queryForMap(stockQuery, low);
+
+        String input = """
+                {"supplierId":%d,"orderedOn":"2026-12-14","items":[{"itemId":%d,"quantity":5000}]}
+                """.formatted(supplierA, low);
+        assertThat(request("POST", path(), input)).isEqualTo(201);
+
+        // 발주 헤더와 상세를 각각 확인해 중복 생성 및 예정 입고일의 오사용을 검출한다.
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM purchase_order WHERE store_id=?", Long.class, store))
+                .isEqualTo(1L);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM purchase_order o JOIN purchase_order_line l ON l.purchase_order_id=o.id
+                WHERE o.store_id=? AND o.supplier_id=? AND o.ordered_on='2026-12-14'
+                  AND l.item_id=? AND l.quantity=5000 AND l.base_unit='G'
+                """, Long.class, store, supplierA, low)).isEqualTo(1L);
+        assertThat(jdbc.queryForList(historyQuery, low)).isEqualTo(history);
+        assertThat(jdbc.queryForMap(stockQuery, low)).isEqualTo(stock);
+    }
+
     @Test
     void unitsSnapshotAfterItemChangeAndDeletion() throws Exception {
         String input = "{\"supplierId\":%d,\"orderedOn\":\"2026-12-08\",\"items\":[{\"itemId\":%d,\"quantity\":500}]}".formatted(supplierA, low);

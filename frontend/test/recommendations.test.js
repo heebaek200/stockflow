@@ -115,6 +115,37 @@ test('서버의 큰 정수·소수 정밀도와 단위를 보존하고 수요 �
   assert.ok(state.calls.every(call => !/history|dashboard/.test(call.url)))
   assert.equal(state.calls.filter(call => call.url.includes('/items/9007199254740993/order-trend?')).length, 1)
 })
+test('현재 추천 원두 5,600g에서 같은 점포의 발주 화면으로 이동하고 발주는 저장하지 않는다', async t => {
+  const { calls } = await mount(t, { route: url => url.endsWith('/recommendations')
+    ? ok(result({ recommendedQuantity: 5600 }), 201) : undefined })
+  const original = location
+  let destination
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { assign: url => { destination = url } } })
+  t.after(() => Object.defineProperty(globalThis, 'location', { configurable: true, value: original }))
+  assert.equal(button('발주 등록으로 이동'), undefined)
+  await fill('추천 품목', '1')
+  await submit()
+  const count = calls.length
+  await click('발주 등록으로 이동')
+  assert.equal(calls.length, count)
+  assert.match(destination, /^\/stores\/21\/orders#recommendation=[\da-f-]+$/)
+  const { consumeRecommendationTransfer } = await import('../src/pages/purchase/recommendationTransfer.js')
+  assert.deepEqual(consumeRecommendationTransfer(destination.split('=')[1]), {
+    accountId: '1', storeId: '21', itemId: '1', unit: 'G', recommendedQuantity: '5600',
+  })
+})
+
+test('양수인 추천 이력 상세에는 발주 등록 이동 버튼이 없다', async t => {
+  const saved = result({ itemName: catalog[0].name, itemDeletedAt: null })
+  await mount(t, { Page: RecommendationHistoryPage, route: url => {
+    if (url.includes('/recommendations?')) return historyPage([saved])
+    if (url.endsWith('/recommendations/1')) return ok(saved)
+  } })
+  await click('상세 보기')
+  assert.ok(target.querySelector('[aria-label="발주 추천 결과"]'))
+  assert.equal(button('발주 등록으로 이동'), undefined)
+})
+
 for (const unavailable of [false, true]) test(`추천 수량 ${unavailable ? '산출 불가' : '0'}를 구분하고 서버 사유를 표시한다`, async t => {
   await mount(t, { route: (url, options) => url.endsWith('/recommendations') && options.method === 'POST'
     ? ok(result(unavailable ? { id: null, recommendedQuantity: null, sourceType: 'NONE', dayTypeDemands: [], warnings: [], calculation: null, explanation: '매장 이력과 상권 자료가 부족합니다.' } : { recommendedQuantity: 0 }), unavailable ? 200 : 201) : undefined })
@@ -122,6 +153,7 @@ for (const unavailable of [false, true]) test(`추천 수량 ${unavailable ? '�
   const quantity = target.querySelector('[aria-label="권장 추가 발주량"]').textContent
   assert.equal(quantity, unavailable ? '—' : '0 g')
   assert.match(target.textContent, unavailable ? /매장 이력과 상권 자료가 부족/ : /추가 발주가 필요하지 않습니다/)
+  assert.equal(button('발주 등록으로 이동'), undefined)
   assert.equal(Boolean(target.querySelector('[aria-label="서버 계산 근거"]')), !unavailable)
 })
 test('AI 설명은 텍스트로 표시하며 상권 출처·경고와 기본 설명도 유지한다', async t => {
