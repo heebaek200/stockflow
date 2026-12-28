@@ -50,7 +50,7 @@
     --scene-height: clamp(17rem, 45svh, 23rem);
     @apply grid gap-2;
   }
-  :root[data-theme="dark"] .management-page .scene-canvas { filter: brightness(.78); }
+  :root[data-theme="dark"] .management-page .scene-frame:not(.scene-city) .scene-canvas { filter: brightness(.78); }
   .store-choices { @apply gap-2; }
   .store-choice { @apply flex min-w-0 flex-wrap items-center gap-1 rounded-panel border border-line pr-3; }
   /* 더보기 버튼은 아이콘 주변에 자체 여백이 있다. */

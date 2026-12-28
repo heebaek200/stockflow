@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { getScenePositions } from './sceneLayout.js'
+import { buildStoreCity } from './storeCity.js'
+import { getStoreCityLayout, OVERVIEW_ELEVATION, PLOT_WIDTH, ROAD_WIDTH, STORES_PER_BLOCK } from './storeCityLayout.js'
 import { buildStoreModel } from './storeModel.js'
 import './threeStorePicker.css'
 
@@ -26,12 +28,15 @@ export function ThreeStorePicker({
   onLifecycle,
   onFocusStore,
   selectable = true,
+  cityLayout = false,
   focusOnNavigationKeys = false,
   forceUnavailable = false,
   focusedStoreId,
 }) {
   const hostRef = useRef(null)
   const overviewButtonRef = useRef(null)
+  const blockControlsRef = useRef(null)
+  const syncCityBlockRef = useRef(null)
   const focusedStoreIdRef = useRef(focusedStoreId)
   // Keep callback state changes from restarting the renderer and dropping keyboard focus.
   const onSelectRef = useRef(onSelect)
@@ -47,7 +52,9 @@ export function ThreeStorePicker({
     let focusTimer
     let handleSceneKey
     let focusAfterLoading = false
+    let blockTransition
     const overviewButton = overviewButtonRef.current
+    const blockControls = blockControlsRef.current
     const inputListeners = new AbortController()
 
     function selectedIndex() {
@@ -80,6 +87,9 @@ export function ThreeStorePicker({
       clearTimeout(focusTimer)
       inputListeners.abort()
       if (overviewButton) overviewButton.hidden = true
+      if (blockControls) blockControls.hidden = true
+      syncCityBlockRef.current = null
+      blockTransition?.cancel()
       sceneResources.forEach(resource => resource.dispose())
       sceneResources = []
       renderer?.dispose()
@@ -121,14 +131,14 @@ export function ThreeStorePicker({
         focusLabel.setAttribute('aria-hidden', 'true')
         hostRef.current.append(focusLabel)
 
-        const positions = getScenePositions(stores.length)
-        const minX = Math.min(...positions.map(position => position.x))
-        const maxX = Math.max(...positions.map(position => position.x))
-        const minZ = Math.min(...positions.map(position => position.z))
-        const maxZ = Math.max(...positions.map(position => position.z))
+        const positions = cityLayout ? [] : getScenePositions(stores.length)
+        const minX = Math.min(0, ...positions.map(position => position.x))
+        const maxX = Math.max(0, ...positions.map(position => position.x))
+        const minZ = Math.min(0, ...positions.map(position => position.z))
+        const maxZ = Math.max(0, ...positions.map(position => position.z))
         const sceneWidth = maxX - minX + 4.0
         const sceneDepth = maxZ - minZ + 4.0
-        const modelScale = Math.min(1, 3.2 / Math.sqrt(stores.length))
+        const modelScale = cityLayout ? 1 : Math.min(1, 3.2 / Math.sqrt(stores.length))
 
         const scene = new THREE.Scene()
         const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 64)
@@ -143,32 +153,70 @@ export function ThreeStorePicker({
         let overviewHeight = 1
         let frontHeight = 1
         let currentHeight = 1
-        scene.add(new THREE.HemisphereLight(0xf4f8ff, 0x83919b, 1.65))
+        const fillLight = new THREE.HemisphereLight(0xf4f8ff, 0x83919b, 1.65)
         const keyLight = new THREE.DirectionalLight(0xffffff, 1.55)
         keyLight.position.set(-3, 7, 4)
-        scene.add(keyLight)
+        scene.add(fillLight, keyLight)
 
-        const floorMaterial = new THREE.MeshStandardMaterial({ color: 0xaab7c0, roughness: 0.95 })
-        const floorGeometry = new THREE.BoxGeometry(sceneWidth, 0.20, sceneDepth)
-        const floor = new THREE.Mesh(floorGeometry, floorMaterial)
-        floor.position.set(overviewLookTarget.x, -0.12, overviewLookTarget.z)
-        scene.add(floor)
-        sceneResources.push(floorGeometry, floorMaterial)
-
-        const pickables = []
+        const hitMeshesByBlock = [[]]
+        let activeBlock = 0
         const focusOutlines = new Map()
         const storeGroups = new Map()
-        stores.forEach((store, index) => {
+        const overviewNames = []
+        function addStore(parent, index, { x, y = 0, z }) {
+          const store = stores[index]
           const group = new THREE.Group()
-          group.position.set(positions[index].x, 0, positions[index].z)
+          group.name = store ? 'store-model' : 'vacant-store-model'
+          group.position.set(x, y, z)
           group.scale.setScalar(modelScale)
-          group.userData.storeId = store.id
-          const { hitMeshes, outline } = buildStoreModel(THREE, group, store, sceneResources)
-          focusOutlines.set(store.id, outline)
-          storeGroups.set(store.id, group)
-          pickables.push(...hitMeshes)
-          scene.add(group)
-        })
+          parent.add(group)
+          const model = buildStoreModel(THREE, group, store, sceneResources, cityLayout)
+          if (store) {
+            group.userData.storeId = store.id
+            focusOutlines.set(store.id, model.outline)
+            storeGroups.set(store.id, group)
+            const block = cityLayout ? Math.floor(index / STORES_PER_BLOCK) : 0
+            hitMeshesByBlock[block] ??= []
+            hitMeshesByBlock[block].push(...model.hitMeshes)
+            if (cityLayout) {
+              const name = document.createElement('span')
+              name.className = 'scene-store-name'
+              name.textContent = store.name
+              name.setAttribute('aria-hidden', 'true')
+              name.hidden = true
+              hostRef.current.append(name)
+              overviewNames.push({ group, name, glass: model.glass, block })
+            }
+          }
+        }
+
+        let city
+        if (cityLayout) {
+          city = buildStoreCity(THREE, stores.length, sceneResources,
+            (plot, index) => addStore(plot, index, { x: 0, y: 0.04, z: 0.62 }))
+          scene.add(city.blocks[activeBlock])
+          function updateLighting() {
+            const night = document.documentElement.dataset.theme === 'dark'
+            city.setNight(night)
+            fillLight.color.setHex(night ? 0xc1d9ff : 0xf4f8ff)
+            fillLight.intensity = night ? 1.4 : 1.65
+            keyLight.intensity = night ? 0.92 : 1.55
+            for (const { glass } of overviewNames) {
+              glass.emissive.setHex(0xffb756)
+              glass.emissiveIntensity = night ? 1.25 : 0
+            }
+          }
+          updateLighting()
+          window.addEventListener('stockflow:theme', updateLighting, { signal: inputListeners.signal })
+        } else {
+          const floorMaterial = new THREE.MeshStandardMaterial({ color: 0xaab7c0, roughness: 0.95 })
+          const floorGeometry = new THREE.BoxGeometry(sceneWidth, 0.20, sceneDepth)
+          const floor = new THREE.Mesh(floorGeometry, floorMaterial)
+          floor.position.set(overviewLookTarget.x, -0.12, overviewLookTarget.z)
+          scene.add(floor)
+          sceneResources.push(floorGeometry, floorMaterial)
+          stores.forEach((_, index) => addStore(scene, index, positions[index]))
+        }
 
         function updateProjection() {
           camera.top = currentHeight / 2
@@ -183,8 +231,19 @@ export function ThreeStorePicker({
           if (!width || !height) return
           renderer.setSize(width, height, false)
           aspect = width / height
-          const span = sceneWidth + sceneDepth
-          overviewHeight = Math.max(span / Math.sqrt(2) / aspect, span / Math.sqrt(6) + 0.7) * 1.08
+          if (cityLayout) {
+            const layout = getStoreCityLayout(aspect)
+            overviewHeight = layout.height
+            hostRef.current.style.setProperty('--scene-name-width', `${(PLOT_WIDTH + ROAD_WIDTH) * height / overviewHeight - 8}px`)
+            const distance = Math.hypot(layout.width, layout.depth)
+            overviewOffset.set(0, distance * Math.sin(OVERVIEW_ELEVATION), distance * Math.cos(OVERVIEW_ELEVATION))
+            camera.far = distance * 3
+            if (cameraFollowsFocus) frameSelectedStore()
+            else currentOffset.copy(overviewOffset)
+          } else {
+            const span = sceneWidth + sceneDepth
+            overviewHeight = Math.max(span / Math.sqrt(2) / aspect, span / Math.sqrt(6) + 0.7) * 1.08
+          }
           frontHeight = Math.max(3.65, 3.45 / aspect)
           currentHeight = cameraFollowsFocus ? frontHeight : overviewHeight
           updateProjection()
@@ -202,7 +261,7 @@ export function ThreeStorePicker({
           )
           const raycaster = new THREE.Raycaster()
           raycaster.setFromCamera(pointer, camera)
-          const hit = raycaster.intersectObjects(pickables, false)[0]
+          const hit = raycaster.intersectObjects(hitMeshesByBlock[activeBlock], false)[0]
           if (!hit) return
           let object = hit.object
           while (object && !object.userData.storeId) object = object.parent
@@ -215,23 +274,58 @@ export function ThreeStorePicker({
           }
         }
 
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        const [previousBlock, blockNumber, nextBlock] = blockControls?.children ?? []
         let focusIndex = -1
+        function updateBlockControls() {
+          if (!city || city.blocks.length < 2 || !blockControls) return
+          blockControls.hidden = false
+          previousBlock.disabled = activeBlock === 0
+          nextBlock.disabled = activeBlock === city.blocks.length - 1
+          blockNumber.textContent = `${activeBlock + 1} / ${city.blocks.length} 판`
+        }
+        function switchCityBlock(index) {
+          const block = Math.floor(index / STORES_PER_BLOCK)
+          if (!city || block === activeBlock) return
+          const direction = Math.sign(block - activeBlock)
+          scene.remove(city.blocks[activeBlock])
+          activeBlock = block
+          scene.add(city.blocks[activeBlock])
+          for (const { name } of overviewNames) name.hidden = true
+          showOverview()
+          currentLookTarget.copy(overviewLookTarget)
+          currentOffset.copy(overviewOffset)
+          currentHeight = overviewHeight
+          updateProjection()
+          updateBlockControls()
+          blockTransition?.cancel()
+          if (!reducedMotion) {
+            blockTransition = hostRef.current.animate([
+              { opacity: 0, transform: `translateX(${direction * 32}px)` },
+              { opacity: 1, transform: 'translateX(0)' },
+            ], { duration: 220, easing: 'ease-out' })
+          }
+        }
         function frameSelectedStore() {
           const store = stores[focusIndex]
-          desiredLookTarget.copy(storeGroups.get(store.id).position)
+          storeGroups.get(store.id).getWorldPosition(desiredLookTarget)
           desiredLookTarget.y = 0.83
           cameraFollowsFocus = true
           overviewButton.hidden = false
         }
-        function focusStore(index, framing) {
+        function focusStore(index, framing, notify = true) {
           clearTimeout(focusTimer)
           focusIndex = Math.max(0, Math.min(index, stores.length - 1))
+          switchCityBlock(focusIndex)
           const store = stores[focusIndex]
           focusOutlines.forEach((outline, storeId) => { outline.visible = storeId === store.id })
+          for (const { group, name } of overviewNames) {
+            name.toggleAttribute('data-selected', group.userData.storeId === store.id)
+          }
           focusLabel.textContent = store.name
           focusLabel.hidden = false
           canvas.setAttribute('aria-label', `3D 점포 초점: ${store.name}, 점포 ID ${store.id}`)
-          selectStore(store)
+          if (notify) selectStore(store)
           // 정면 보기에서는 현재 각도와 배율을 유지한 채 다음 점포로 평행 이동한다.
           if (cameraFollowsFocus || framing === 'immediate') frameSelectedStore()
           else if (framing === 'settle') focusTimer = setTimeout(frameSelectedStore, 700)
@@ -295,6 +389,23 @@ export function ThreeStorePicker({
 
         if (selectable) {
           const { signal } = inputListeners
+          if (cityLayout) {
+            updateBlockControls()
+            function turnBlock(direction) {
+              const target = direction > 0 ? (activeBlock + 1) * STORES_PER_BLOCK : activeBlock * STORES_PER_BLOCK - 1
+              if (target < 0 || target >= stores.length) return
+              focusCanvas()
+              focusStore(target)
+            }
+            previousBlock?.addEventListener('click', () => turnBlock(-1), { signal })
+            nextBlock?.addEventListener('click', () => turnBlock(1), { signal })
+            syncCityBlockRef.current = () => {
+              const index = selectedIndex()
+              if (index >= 0 && Math.floor(index / STORES_PER_BLOCK) !== activeBlock) focusStore(index, undefined, false)
+            }
+            // Only a hit on a registered model should transfer pointer focus to the canvas.
+            canvas.addEventListener('pointerdown', event => event.preventDefault(), { signal })
+          }
           canvas.addEventListener('pointerup', pick, { signal })
           canvas.addEventListener('focus', onFocus, { signal })
           canvas.addEventListener('blur', leaveScene, { signal })
@@ -313,11 +424,11 @@ export function ThreeStorePicker({
           if (index >= 0) focusStore(index, takeFocus ? 'settle' : undefined)
         }
 
-        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
         let previousFrameTime
         let frameCount = 0
         let fpsWindowStart = performance.now()
         let fpsWindowFrames = 0
+        const namePosition = new THREE.Vector3()
         renderer.setAnimationLoop(time => {
           frameCount += 1
           fpsWindowFrames += 1
@@ -339,13 +450,24 @@ export function ThreeStorePicker({
           camera.position.copy(currentLookTarget).add(currentOffset)
           camera.lookAt(currentLookTarget)
           renderer.render(scene, camera)
+          const showCityNames = !cameraFollowsFocus && Math.abs(currentHeight - overviewHeight) < 0.05
+          const frameWidth = canvas.clientWidth
+          const frameHeight = canvas.clientHeight
+          for (const { group, name, block } of overviewNames) {
+            name.hidden = !showCityNames || block !== activeBlock
+            if (name.hidden) continue
+            group.getWorldPosition(namePosition)
+            namePosition.y += 1.82
+            namePosition.project(camera)
+            name.style.left = `${(namePosition.x + 1) * frameWidth / 2}px`
+            name.style.top = `${(1 - namePosition.y) * frameHeight / 2}px`
+          }
           if (!focusLabel.hidden) {
+            focusLabel.style.visibility = showCityNames && cityLayout ? 'hidden' : ''
             const focusedStore = stores[focusIndex]
             const labelPosition = storeGroups.get(focusedStore.id).getWorldPosition(new THREE.Vector3())
             labelPosition.y += 2.07 * modelScale
             labelPosition.project(camera)
-            const frameWidth = renderer.domElement.clientWidth
-            const frameHeight = renderer.domElement.clientHeight
             const halfLabelWidth = focusLabel.offsetWidth / 2
             const labelX = (labelPosition.x * 0.5 + 0.5) * frameWidth
             const labelY = (-labelPosition.y * 0.5 + 0.5) * frameHeight
@@ -384,10 +506,16 @@ export function ThreeStorePicker({
         onLifecycle?.({ event: 'disposed', at: disposedAt, resourceCount })
       }
     }
-  }, [forceUnavailable, focusOnNavigationKeys, onFocusStore, onLifecycle, onStatus, selectable, stores])
+  }, [cityLayout, forceUnavailable, focusOnNavigationKeys, onFocusStore, onLifecycle, onStatus, selectable, stores])
+  useEffect(() => { syncCityBlockRef.current?.() }, [focusedStoreId])
 
-  return <div className="scene-frame">
+  return <div className={cityLayout ? 'scene-frame scene-city' : 'scene-frame'}>
     <div className="scene-content" ref={hostRef} />
+    {cityLayout && selectable && <div className="scene-block-controls" ref={blockControlsRef} hidden>
+      <button className="action action-secondary" type="button">이전 판</button>
+      <span role="status" />
+      <button className="action action-secondary" type="button">다음 판</button>
+    </div>}
     {selectable && <button ref={overviewButtonRef} className="scene-overview action action-secondary"
       type="button" hidden>전체 보기</button>}
   </div>

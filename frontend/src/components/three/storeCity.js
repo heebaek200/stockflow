@@ -1,0 +1,184 @@
+import {
+  BLOCK_DEPTH, BLOCK_WIDTH, CITY_EDGE, CITY_PLOTS, PLOT_DEPTH, PLOT_WIDTH, ROAD_WIDTH, STORES_PER_BLOCK,
+} from './storeCityLayout.js'
+
+/** Builds the roads and scenery shared by the six plots in each city block. */
+export function buildStoreCity(THREE, storeCount, resources, addStore) {
+  const geometry = new THREE.BoxGeometry(1, 1, 1)
+  const surface = color => new THREE.MeshStandardMaterial({ color, roughness: 0.95 })
+  const ground = surface(0xb8bfc4)
+  const base = surface(0x788a96)
+  const road = surface(0x485969)
+  const stripe = surface(0xb8c5c7)
+  const wall = surface(0x9299a3)
+  const roof = surface(0xa6aeb6)
+  const window = surface(0x65727c)
+  const occupiedWindow = surface(0x65727c)
+  occupiedWindow.emissive.setHex(0xffb14d)
+  occupiedWindow.emissiveIntensity = 0
+  const lawn = surface(0x779961)
+  const leaves = surface(0x4e7849)
+  const bench = surface(0xa58761)
+  const path = surface(0xd0c5ac)
+  const water = surface(0x61929d)
+  const verge = surface(0x8eab83)
+  const lamp = surface(0xf8e9c3)
+  lamp.emissive.setHex(0xffb24e)
+  lamp.emissiveIntensity = 0
+  const glowCanvas = document.createElement('canvas')
+  glowCanvas.width = glowCanvas.height = 64
+  const context = glowCanvas.getContext('2d')
+  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32)
+  gradient.addColorStop(0, 'rgba(255, 216, 143, 0.82)')
+  gradient.addColorStop(0.42, 'rgba(255, 202, 113, 0.44)')
+  gradient.addColorStop(1, 'rgba(255, 202, 113, 0)')
+  context.fillStyle = gradient
+  context.fillRect(0, 0, 64, 64)
+  const glow = new THREE.CanvasTexture(glowCanvas)
+  glow.colorSpace = THREE.SRGBColorSpace
+  const poolSurface = new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false })
+  poolSurface.visible = false
+  const poolGeometry = new THREE.PlaneGeometry(2.75, 2.6).rotateX(-Math.PI / 2)
+  resources.push(geometry, ground, base, road, stripe, wall, roof, window, occupiedWindow, lawn, leaves, bench, path, water,
+    verge, lamp, glow, poolSurface, poolGeometry)
+
+  function box(parent, material, width, height, depth, x, y, z, name = '') {
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.scale.set(width, height, depth)
+    mesh.position.set(x, y, z)
+    mesh.name = name
+    parent.add(mesh)
+  }
+
+  function building(parent, x, z, wide, tall, glazing = window) {
+    const width = wide ? 1.6 : 0.95
+    const height = tall ? 1.03 : 0.72
+    const depth = wide ? 0.82 : 1.12
+    box(parent, wall, width, height, depth, x, height / 2, z)
+    box(parent, roof, width + 0.08, 0.08, depth + 0.08, x, height, z)
+    for (const side of [-1, 1]) {
+      box(parent, glazing, 0.26, 0.23, 0.02, x + side * width * 0.23, height * 0.62,
+        z + depth / 2, 'store-city-window')
+    }
+  }
+
+  function park(parent, x, z) {
+    box(parent, lawn, 1.13, 0.07, 1.45, x, 0.035, z)
+    box(parent, bench, 0.13, 0.45, 0.13, x, 0.23, z - 0.32)
+    box(parent, leaves, 0.54, 0.55, 0.54, x, 0.61, z - 0.32)
+    box(parent, bench, 0.62, 0.14, 0.23, x, 0.12, z + 0.38)
+  }
+
+  function lowBuilding(parent, x, z, bays, glazing = window) {
+    const building = new THREE.Group()
+    building.name = 'store-city-low-building'
+    building.userData.bays = bays
+    building.position.set(x, 0, z)
+    parent.add(building)
+    const width = bays * 1.12
+    box(building, wall, width, 0.64, 1.13, 0, 0.34, 0)
+    box(building, roof, width + 0.12, 0.1, 1.21, 0, 0.68, 0)
+    box(building, wall, width * 0.56, 0.18, 0.64, 0, 0.78, -0.12)
+    box(building, roof, width * 0.59, 0.07, 0.71, 0, 0.89, -0.12)
+    for (let bay = 0; bay < bays; bay++) {
+      const offset = (bay - (bays - 1) / 2) * 1.12
+      box(building, glazing, 0.73, 0.26, 0.025, offset, 0.38, 0.57, 'store-city-window')
+    }
+  }
+
+  function garden(parent, x, z, pond) {
+    box(parent, lawn, 4.1, 0.07, 1.39, x, 0.035, z)
+    box(parent, path, 3.72, 0.03, 0.98, x, 0.08, z)
+    box(parent, pond ? water : leaves, pond ? 2.5 : 1.84, 0.05, 0.62, x, 0.1, z)
+    for (const offset of [-1.55, 1.55]) {
+      box(parent, bench, 0.1, 0.23, 0.1, x + offset, 0.15, z - 0.24)
+      box(parent, leaves, 0.36, 0.34, 0.36, x + offset, 0.36, z - 0.24)
+    }
+  }
+
+  function streetlight(parent, x, z) {
+    const pool = new THREE.Mesh(poolGeometry, poolSurface)
+    pool.name = 'store-city-lamp-pool'
+    pool.position.set(x, 0.052, z)
+    parent.add(pool)
+    box(parent, road, 0.08, 1.32, 0.08, x, 0.66, z)
+    box(parent, lamp, 0.27, 0.09, 0.14, x, 1.3, z)
+  }
+
+  const blocks = Array.from({ length: Math.ceil(storeCount / STORES_PER_BLOCK) }, (_, blockIndex) => {
+    const block = new THREE.Group()
+    block.name = 'store-city-block'
+    const totalWidth = BLOCK_WIDTH + 2 * CITY_EDGE
+    const totalDepth = BLOCK_DEPTH + 2 * CITY_EDGE
+    box(block, base, totalWidth, 0.24, totalDepth, 0, -0.16, 0)
+    const edge = new THREE.Group()
+    edge.name = 'store-city-edge'
+    block.add(edge)
+    box(edge, verge, totalWidth, 0.06, totalDepth, 0, -0.046, 0)
+    const side = (BLOCK_WIDTH + CITY_EDGE) / 2
+    const end = (BLOCK_DEPTH + CITY_EDGE) / 2
+    for (const x of [-side, side]) {
+      building(edge, x, -3.3, false, true)
+      park(edge, x, 0)
+      building(edge, x, 3.3, false, false)
+    }
+    lowBuilding(edge, -PLOT_WIDTH, -end, 3)
+    garden(edge, 0, -end, blockIndex % 2 !== 0)
+    lowBuilding(edge, PLOT_WIDTH, -end, 2)
+    garden(edge, -PLOT_WIDTH, end, blockIndex % 2 === 0)
+    park(edge, 0, end)
+    garden(edge, PLOT_WIDTH, end, blockIndex % 2 !== 0)
+    box(block, road, BLOCK_WIDTH, 0.04, BLOCK_DEPTH, 0, -0.021, 0, 'store-city-roads')
+
+    for (let x = -BLOCK_WIDTH / 2 + 0.52; x < BLOCK_WIDTH / 2 - 0.32; x += 1.04) {
+      box(block, stripe, 0.52, 0.004, 0.045, x, 0, 0)
+    }
+    const roadCenter = (PLOT_WIDTH + ROAD_WIDTH) / 2
+    for (const x of [-roadCenter, roadCenter]) {
+      for (let z = 0.78; z < BLOCK_DEPTH / 2 - 0.24; z += 0.93) {
+        box(block, stripe, 0.045, 0.004, 0.46, x, 0, z)
+        box(block, stripe, 0.045, 0.004, 0.46, x, 0, -z)
+      }
+    }
+
+    CITY_PLOTS.forEach(({ x, z }, slotIndex) => {
+      const plot = new THREE.Group()
+      plot.name = 'store-city-plot'
+      plot.position.set(x, 0, z)
+      box(plot, ground, PLOT_WIDTH, 0.08, PLOT_DEPTH, 0, 0, 0)
+      const index = blockIndex * STORES_PER_BLOCK + slotIndex
+      const glazing = index < storeCount ? occupiedWindow : window
+      if (index % 4 === 2) park(plot, -2.37, 0.6)
+      else building(plot, -2.37, 0.55, false, index % 2 === 0, glazing)
+      if (index % 4 === 0) park(plot, 2.36, 0.49)
+      else building(plot, 2.36, 0.35, false, index % 3 === 0, glazing)
+      const backCorners = new THREE.Group()
+      backCorners.name = 'store-city-back-corners'
+      plot.add(backCorners)
+      if (slotIndex % 3 === 0) {
+        lowBuilding(backCorners, -1.43, -1.94, 3, glazing)
+        park(backCorners, 2.38, -1.98)
+      } else if (slotIndex % 3 === 1) {
+        park(backCorners, -2.38, -1.98)
+        lowBuilding(backCorners, 1.62, -1.94, 2, glazing)
+      } else {
+        building(plot, 0.45, -1.64, true, index % 2 !== 0, glazing)
+        park(backCorners, -2.38, -1.98)
+        building(backCorners, 2.38, -1.98, false, false, glazing)
+      }
+      streetlight(plot, -3.16, 2.12)
+      streetlight(plot, 3.16, 2.12)
+      addStore(plot, index)
+      block.add(plot)
+    })
+    return block
+  })
+  return {
+    blocks,
+    setNight(night) {
+      lamp.emissiveIntensity = night ? 1.25 : 0
+      occupiedWindow.emissiveIntensity = night ? 0.95 : 0
+      poolSurface.visible = night
+    },
+  }
+}
