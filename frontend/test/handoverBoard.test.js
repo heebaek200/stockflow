@@ -131,6 +131,20 @@ test('점원 직접 진입은 현재 계정 점포명만 사용하고 상세 API
   assert.equal(env.calls.some(c => /^\/api\/stores\/\d+$/.test(c.url)), false)
 })
 
+test('두 게시판 새 글은 기본 말머리를 선택하고 수정 화면은 저장된 말머리를 유지한다', async t => {
+  const env = await mount(t, { role: 'OWNER', path: '/owner-posts/new', request: url => {
+    if (url === '/api/owner-posts/1') return ok({ ...post, category: 'QUESTION', mine: true })
+    if (url === '/api/stores/21/handover-posts/1') return ok({ ...post, category: 'FACILITY', mine: true })
+  } })
+  assert.equal(target.querySelector('select[name=category]').value, 'FREE')
+  await env.render('/owner-posts/1/edit')
+  assert.equal(target.querySelector('select[name=category]').value, 'QUESTION')
+  await env.render('/stores/21/handover-posts/new')
+  assert.equal(target.querySelector('select[name=category]').value, 'GENERAL')
+  await env.render('/stores/21/handover-posts/1/edit')
+  assert.equal(target.querySelector('select[name=category]').value, 'FACILITY')
+})
+
 test('이용권이 없는 점주도 점포명 확인 후 작성 폼에 진입한다', async t => {
   const env = await mount(t, { role: 'OWNER', path: '/stores/21/handover-posts/new' })
   assert.match(target.textContent, /테스트 가게/)
