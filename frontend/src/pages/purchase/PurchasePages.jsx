@@ -13,9 +13,11 @@ import { useRequestState } from '../../hooks/useRequestState.js'
 import { AccessErrorPage } from '../AccessErrorPage.jsx'
 import { AccessErrorNotice, EntitlementNotice } from '../AccessErrorPage.jsx'
 import { OrderForm, SupplierForm } from './PurchaseForms.jsx'
-import { canChangePurchase } from './purchaseForm.js'
+import { canChangePurchase, recommendationTransferError } from './purchaseForm.js'
 import { OrderHistory, PurchaseDetail, SupplierList } from './PurchaseHistory.jsx'
 import { usePagedList } from '../../hooks/usePagedList.js'
+import { consumeRecommendationTransfer } from './recommendationTransfer.js'
+import { validateRecommendationTransfer } from './recommendationValidation.js'
 export function SuppliersPage(props) { return <PurchasePage {...props} /> }
 export function OrdersPage(props) { return <PurchasePage {...props} orders /> }
 
@@ -52,6 +54,49 @@ function ChoiceStatus({ label, choices }) {
     <Button secondary onClick={choices.retry}>{label} 다시 조회</Button></div>
 }
 
+function useRecommendationTransfer(orders, storeId) {
+  const [token] = useState(() => orders
+    ? new URLSearchParams(location.hash.slice(1)).get('recommendation')
+    : null)
+  const [state, setState] = useState({ pending: Boolean(token) })
+  const received = useRef()
+
+  useEffect(() => {
+    if (!token) return
+
+    const controller = new AbortController()
+    const { signal } = controller
+
+    async function receive() {
+      try {
+        if (received.current === undefined) {
+          received.current = consumeRecommendationTransfer(token) ?? null
+          history.replaceState(history.state, '', location.pathname + location.search)
+        }
+
+        const recommendation = received.current
+        if (!recommendation) {
+          setState({ pending: false, error: '이미 사용했거나 유효하지 않은 추천 정보입니다.' })
+          return
+        }
+
+        const error = await validateRecommendationTransfer(recommendation, storeId, signal)
+        if (signal.aborted) return
+        setState(error ? { pending: false, error } : { pending: false, recommendation })
+      } catch {
+        if (!signal.aborted) {
+          setState({ pending: false, error: '추천 정보를 불러오지 못했습니다.' })
+        }
+      }
+    }
+
+    void receive()
+    return () => controller.abort()
+  }, [token, storeId])
+
+  return state
+}
+
 /** 거래처와 발주의 목록·상세·편집 생명주기를 같은 규칙으로 유지한다. */
 function PurchaseWorkspace({ account, storeId, orders = false, managementStoreNotice }) {
   const label = orders ? '발주' : '거래처'
@@ -78,6 +123,7 @@ function PurchaseWorkspace({ account, storeId, orders = false, managementStoreNo
   const loadItems = useCallback(query => listItems(storeId, query), [storeId])
   const items = useOrderChoices(orders, loadItems, choiceRevision)
   const suppliers = useOrderChoices(orders && canEdit, api.listSuppliers, choiceRevision)
+  const transfer = useRecommendationTransfer(orders, storeId)
 
   useEffect(() => {
     if (!selected) return
@@ -195,11 +241,19 @@ function PurchaseWorkspace({ account, storeId, orders = false, managementStoreNo
   /** 선택지 재조회 중에는 폼을 유지해 실패한 요청의 입력값을 보존한다. */
   function orderFields(order) {
     const unavailable = items.pending || suppliers.pending || Boolean(items.error || suppliers.error)
+    const recommendation = order ? undefined : transfer.recommendation
+    const recommendedItem = recommendation && items.data?.find(item => String(item.id) === recommendation.itemId)
+    const transferError = transfer.error || (recommendation && items.data
+      ? recommendationTransferError(recommendation, storeId, account, recommendedItem)
+      : null)
     return <>
+      {!order && transfer.pending && <StatusMessage kind="loading">추천 정보를 확인하는 중입니다.</StatusMessage>}
+      {!order && transferError && <StatusMessage error>{transferError}</StatusMessage>}
       <ChoiceStatus label="품목" choices={items} />
       {canEdit && <ChoiceStatus label="거래처" choices={suppliers} />}
-      {canChangePurchase(account) && items.data && suppliers.data &&
+      {canChangePurchase(account) && items.data && suppliers.data && (order || !transfer.pending) &&
         <OrderForm {...controls} order={order} storeId={storeId} suppliers={suppliers.data} items={items.data}
+          recommendation={transferError ? undefined : recommendation}
           disabled={controls.disabled || unavailable || (!order && Boolean(dialog))} />}
     </>
   }
@@ -210,7 +264,8 @@ function PurchaseWorkspace({ account, storeId, orders = false, managementStoreNo
         onSearch={list.setFilters} selected={selected} onSelect={select} />
     }>
       <EntryCard title="발주" icon="cart" tools={<div className="ml-auto flex flex-wrap items-center gap-x-2">
-        <a className="purchase-link" href={routes.storeRecommendations(storeId)}>
+        <a className="purchase-link" href={routes.storeRecommendations(storeId)}
+          target="_blank" rel="noopener noreferrer" aria-label="발주 추천 (새 탭)">
           <Icon name="spark" size={16} />발주 추천</a>
         <a className="purchase-link" href={routes.storeManagement(routes.suppliers, storeId)}><Icon name="truck" size={16} />거래처 관리</a>
       </div>}>

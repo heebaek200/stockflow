@@ -20,6 +20,8 @@ import { createRecommendationRequest } from './recommendationRequest.js'
 import { RecommendationResult } from './RecommendationResult.jsx'
 import { HistoryItemSearch, itemLabel } from './HistoryItemSearch.jsx'
 import { OrderTrend } from './OrderTrend.jsx'
+import { createRecommendationTransfer } from '../purchase/purchaseForm.js'
+import { saveRecommendationTransfer } from '../purchase/recommendationTransfer.js'
 
 /** 점주 전용 페이지는 계정·점포가 달라지면 입력과 모든 요청 수명을 새로 시작한다. */
 export function RecommendationsPage(props) {
@@ -66,7 +68,11 @@ function Recommendations({ account, storeId }) {
     <EntryLayout title="발주 추천" history={
       <EntryCard heading="추천 결과" icon="spark" tools={<a className="purchase-link" href={routes.storeRecommendationHistory(storeId)}>
         <Icon name="list" size={16} />추천 이력</a>}>
-        {state.data ? <RecommendationResult result={state.data} itemName={selected?.name} />
+        {state.data ? <>
+          <RecommendationResult result={state.data} itemName={selected?.name} />
+          <RecommendationOrderAction result={state.data} storeId={storeId} accountId={account.accountId}
+            disabled={!allowed || catalogBusy || Boolean(items.error)} />
+        </>
           : <div className="recommendation-empty">
             <span className="item-glyph"><Icon name="spark" size={26} /></span>
             {state.pending ? <StatusMessage kind="loading">추천 결과를 산정하는 중입니다.</StatusMessage>
@@ -114,6 +120,28 @@ function Recommendations({ account, storeId }) {
       <TrendSelection key={selected?.id ?? ''} storeId={storeId} selected={selected} result={state.data} />
     </EntryCard>
   </>
+}
+function RecommendationOrderAction({ result, storeId, accountId, disabled }) {
+  const [error, setError] = useState('')
+  const recommendation = createRecommendationTransfer(result, storeId, accountId)
+
+  if (!recommendation) return null
+
+  function moveToOrder() {
+    try {
+      const token = saveRecommendationTransfer(recommendation)
+      location.assign(`/stores/${storeId}/orders#recommendation=${token}`)
+    } catch {
+      setError('추천 정보를 전달할 수 없습니다. 브라우저 저장소 설정을 확인해 주세요.')
+    }
+  }
+
+  return <div className="grid gap-2">
+    <Button disabled={disabled} onClick={moveToOrder}>
+      <Icon name="cart" size={16} />발주 등록으로 이동
+    </Button>
+    {error && <StatusMessage error>{error}</StatusMessage>}
+  </div>
 }
 
 const percent = new Intl.NumberFormat('ko-KR', { style: 'percent', maximumFractionDigits: 2 })

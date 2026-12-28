@@ -9,8 +9,9 @@ import { StockHint } from '../inventory/StockHint.jsx'
 import { formatAmount, unitLabels } from '../items/itemDisplay.js'
 import { koreaBusinessDate } from '../stores/recommendationSettingsState.js'
 import { useRequestState } from '../../hooks/useRequestState.js'
-import { referenceOptions, validateOrder, validateSupplier } from './purchaseForm.js'
+import { invalid, referenceOptions, validateOrder, validateSupplier } from './purchaseForm.js'
 import { editSupplierContact, formatSupplierContact } from './supplierContact.js'
+import { validateRecommendationTransfer } from './recommendationValidation.js'
 
 /** 선택할 수 없게 된 대상도 새로 고른 값과 혼동하지 않도록 표시한다. */
 export function PurchaseSelect({ label, options, error, ...props }) {
@@ -64,18 +65,33 @@ export function SupplierForm({ supplier, onSave, onCancel, isMutationPending, di
   </form>
 }
 
-/** 기존 기록은 당시 수량과 단위를 유지하며 신규 발주는 한국 업무일로 시작한다. */
-function orderDraft(order) {
+function orderDraft(order, recommendation) {
+  if (!order && recommendation) {
+    return {
+      supplierId: '',
+      orderedOn: '',
+      items: [{
+        itemId: recommendation.itemId,
+        quantity: recommendation.recommendedQuantity,
+        recommendation,
+      }],
+    }
+  }
   return { supplierId: String(order?.supplierId ?? ''), orderedOn: order?.orderedOn ?? koreaBusinessDate(),
     items: order ? order.items.map(row => ({ itemId: String(row.itemId), quantity: String(row.quantity) }))
       : [{ itemId: '', quantity: '' }] }
 }
 
 /** 수정 중인 발주와 새 발주 초안을 별도로 유지한다. */
-export function OrderForm({ order, storeId, suppliers, items, onSave, onCancel, isMutationPending, disabled, deleteAction }) {
-  const [values, setValues] = useState(() => orderDraft(order))
+export function OrderForm({ order, storeId, suppliers, items, onSave, onCancel, isMutationPending, disabled, deleteAction, recommendation }) {
+  const [values, setValues] = useState(() => orderDraft(order, recommendation))
   const save = useRequestState()
   const confirm = useConfirmEntry(order?.id ?? storeId)
+  const validationController = useRef(null)
+
+  useLayoutEffect(() => {
+    return () => validationController.current?.abort()
+  }, [])
   const supplierOptions = referenceOptions(suppliers, order ? [{ id: order.supplierId, name: order.supplierName }] : [])
   const itemOptions = referenceOptions(items, order?.items.map(row => ({ id: row.itemId, name: row.itemName })) ?? []).map(item => {
     const previous = order?.items.find(row => String(row.itemId) === String(item.id))
@@ -84,8 +100,13 @@ export function OrderForm({ order, storeId, suppliers, items, onSave, onCancel, 
   function change(name, value) { setValues(current => ({ ...current, [name]: value })); save.clearError() }
   function changeRow(index, name, value) {
     const previous = name === 'itemId' ? order?.items.find(item => String(item.itemId) === value && item.baseUnit == null) : undefined
-    change('items', values.items.map((row, i) => i === index
-      ? { ...row, [name]: value, ...(previous ? { quantity: String(previous.quantity) } : {}) } : row))
+    change('items', values.items.map((row, i) => {
+      if (i !== index) return row
+      if (name === 'itemId' && row.recommendation && row.itemId !== value) {
+        return { itemId: value, quantity: '' }
+      }
+      return { ...row, [name]: value, ...(previous ? { quantity: String(previous.quantity) } : {}) }
+    }))
   }
   /** 확인창에 표시한 거래처와 품목·수량으로만 저장한다. */
   async function submit(event) {
@@ -101,6 +122,20 @@ export function OrderForm({ order, storeId, suppliers, items, onSave, onCancel, 
     const target = supplier.name + (supplier.contact ? ' · ' + formatSupplierContact(supplier.contact) : '')
     if (!await confirm(order ? '발주 수정' : '발주', [['거래처', target], ['발주일', body.orderedOn], ...lines])) return
     await save.run(async () => {
+      const recommendedRow = values.items.find(row => row.recommendation)
+      if (recommendedRow) {
+        const controller = new AbortController()
+        validationController.current = controller
+        try {
+          const error = await validateRecommendationTransfer(
+            recommendedRow.recommendation, storeId, controller.signal
+          )
+          if (controller.signal.aborted) return
+          if (error) invalid({ items: error })
+        } finally {
+          validationController.current = null
+        }
+      }
       await onSave(body)
       if (!order) reset()
     })

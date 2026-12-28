@@ -9,6 +9,42 @@ export function invalid(fields) {
 function positive(value) {
   return /^[0-9]+$/.test(String(value)) && BigInt(value) > 0n && BigInt(value) <= maxLong
 }
+export function canTransferRecommendation(result) {
+  return positive(result?.itemId)
+    && positive(result?.recommendedQuantity)
+    && ['EA', 'G', 'ML'].includes(result?.unit)
+}
+export function createRecommendationTransfer(result, storeId, accountId) {
+  if (!canTransferRecommendation(result)) return null
+  return {
+    accountId: String(accountId),
+    storeId: String(storeId),
+    itemId: String(result.itemId),
+    recommendedQuantity: String(result.recommendedQuantity),
+    unit: result.unit,
+  }
+}
+export function recommendationTransferError(recommendation, storeId, account, item) {
+  if (!canChangePurchase(account)) {
+    return '발주 등록 권한이 없습니다.'
+  }
+  if (!canTransferRecommendation(recommendation)) {
+    return '발주에 사용할 수 없는 추천 결과입니다.'
+  }
+  if (String(recommendation.accountId) !== String(account.accountId)) {
+    return '추천을 산출한 계정과 현재 계정이 다릅니다.'
+  }
+  if (String(recommendation.storeId) !== String(storeId)) {
+    return '추천을 산출한 점포와 현재 점포가 다릅니다.'
+  }
+  if (!item || String(item.id) !== String(recommendation.itemId)) {
+    return '추천 품목을 더 이상 사용할 수 없습니다.'
+  }
+  if (item.baseUnit !== recommendation.unit) {
+    return '품목의 기준 단위가 변경되었습니다. 다시 추천을 산출해 주세요.'
+  }
+  return null
+}
 export function validDate(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && value.slice(0, 4) !== '0000'
     && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
