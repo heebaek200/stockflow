@@ -209,6 +209,7 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             reportAccessError(result.error)
             throw result.error
         }
+        return result?.data
     }, [historyRequest, reportAccessError])
 
     useEffect(() => historyRequest.cancel, [historyRequest])
@@ -274,6 +275,28 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
                     await refreshPage(0, { preserveFeedback: true })
                 } catch {
                     // 목록 조회가 실패해도 원래의 미확정 오류와 재확인 안내를 유지한다.
+                }
+            } else if (requestError.status === 500) {
+                try {
+                    let payment
+                    try {
+                        const payments = await refreshPage(0, { preserveFeedback: true })
+                        payment = payments?.items?.find(item => String(item.paymentId) === String(paymentId))
+                    } catch {
+                        // 목록 조회가 실패해도 상세 조회로 기존 결제의 상태를 확인한다.
+                    }
+                    if (!payment) payment = await getPayment(paymentId)
+                    if (payment.status === 'APPROVED' || payment.status === 'FAILED') {
+                        clearPrepareAttempt(paymentId, account?.accountId)
+                    }
+                    setSelectedPayment(payment)
+                    setMessage(payment.status === 'PENDING'
+                        ? '결제 결과를 확인 중입니다. 잠시 후 같은 결제 건을 다시 확인해 주세요.'
+                        : `서버 결제 상태: ${getPaymentStatus(payment.status, payment.failureCode)}`)
+                } catch (refreshError) {
+                    // 후속 조회가 실패해도 최초 승인 오류와 요청 추적 ID를 유지한다.
+                    setSelectedPayment(null)
+                    reportAccessError(refreshError)
                 }
             }
             return null
