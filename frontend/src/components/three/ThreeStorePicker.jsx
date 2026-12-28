@@ -70,8 +70,8 @@ export function ThreeStorePicker({
     }
 
     function selectStore(store) {
-      focusedStoreIdRef.current = store.id
-      onFocusStore?.(store.id)
+      focusedStoreIdRef.current = store?.id
+      onFocusStore?.(store?.id)
     }
 
     function onKeyDown(event) {
@@ -296,8 +296,7 @@ export function ThreeStorePicker({
           nextBlock.disabled = selectionLockedRef.current || activeBlock === city.blocks.length - 1
           blockNumber.textContent = `${activeBlock + 1} / ${city.blocks.length} 판`
         }
-        function switchCityBlock(index) {
-          const block = Math.floor(index / STORES_PER_BLOCK)
+        function switchCityBlock(block) {
           if (!city || block === activeBlock) return
           const direction = Math.sign(block - activeBlock)
           scene.remove(city.blocks[activeBlock])
@@ -333,7 +332,7 @@ export function ThreeStorePicker({
         function focusStore(index, framing, notify = true) {
           clearTimeout(focusTimer)
           focusIndex = Math.max(0, Math.min(index, stores.length - 1))
-          switchCityBlock(focusIndex)
+          switchCityBlock(Math.floor(focusIndex / STORES_PER_BLOCK))
           const store = stores[focusIndex]
           focusOutlines.forEach((outline, storeId) => { outline.visible = storeId === store.id })
           for (const { group, name } of overviewNames) {
@@ -387,11 +386,13 @@ export function ThreeStorePicker({
           if (hasSceneFocus && (key === 'Enter' || key === ' ' || key === 'Spacebar')) {
             event.preventDefault()
             if (selectionLockedRef.current) return
-            const store = stores[Math.max(0, focusIndex)]
+            const store = stores[focusIndex]
             if (store) onSelectRef.current?.(store.id, 'keyboard')
             return
           }
-          const nextIndex = navigationIndex(key, hasSceneFocus ? focusIndex : selectedIndex(), stores.length)
+          const index = hasSceneFocus ? focusIndex : selectedIndex()
+          const startIndex = index < 0 && activeBlock > 0 ? activeBlock * STORES_PER_BLOCK : index
+          const nextIndex = navigationIndex(key, startIndex, stores.length)
           if (nextIndex === undefined) return
           if (selectionLockedRef.current) {
             if (hasSceneFocus) event.preventDefault()
@@ -410,7 +411,7 @@ export function ThreeStorePicker({
           if (transferringFocus || selectionLockedRef.current) return
           const index = selectedIndex()
           if (index >= 0) focusStore(index, 'settle')
-          else if (focusIndex < 0) focusStore(0)
+          else if (focusIndex < 0) focusStore(activeBlock * STORES_PER_BLOCK)
         }
 
         if (selectable) {
@@ -419,10 +420,16 @@ export function ThreeStorePicker({
             updateBlockControls()
             function turnBlock(direction) {
               if (selectionLockedRef.current) return
-              const target = direction > 0 ? (activeBlock + 1) * STORES_PER_BLOCK : activeBlock * STORES_PER_BLOCK - 1
-              if (target < 0 || target >= stores.length) return
+              const block = activeBlock + direction
+              if (block < 0 || block >= city.blocks.length) return
               focusCanvas()
-              focusStore(target)
+              focusIndex = -1
+              focusOutlines.forEach(outline => { outline.visible = false })
+              for (const { name } of overviewNames) name.removeAttribute('data-selected')
+              focusLabel.hidden = true
+              canvas.setAttribute('aria-label', '3D 점포 선택')
+              switchCityBlock(block)
+              selectStore()
             }
             previousBlock?.addEventListener('click', () => turnBlock(-1), { signal })
             nextBlock?.addEventListener('click', () => turnBlock(1), { signal })

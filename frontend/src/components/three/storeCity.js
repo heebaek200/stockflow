@@ -12,7 +12,8 @@ export function buildStoreCity(THREE, storeCount, resources, addStore) {
   const stripe = surface(0xb8c5c7)
   const wall = surface(0x9299a3)
   const roof = surface(0xa6aeb6)
-  const buildingWindow = surface(0x65727c)
+  const unlitWindow = surface(0x65727c)
+  const buildingWindow = unlitWindow.clone()
   buildingWindow.emissive.setHex(0xffb14d)
   buildingWindow.emissiveIntensity = 0
   const lawn = surface(0x779961)
@@ -22,6 +23,7 @@ export function buildStoreCity(THREE, storeCount, resources, addStore) {
   const water = surface(0x61929d)
   const stone = surface(0x8b8b8b)
   const verge = surface(0x8eab83)
+  const unlitLamp = surface(0x969da3)
   const lamp = surface(0xf8e9c3)
   lamp.emissive.setHex(0xffb24e)
   lamp.emissiveIntensity = 0
@@ -39,8 +41,8 @@ export function buildStoreCity(THREE, storeCount, resources, addStore) {
   const poolSurface = new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false })
   poolSurface.visible = false
   const poolGeometry = new THREE.PlaneGeometry(2.75, 2.6).rotateX(-Math.PI / 2)
-  resources.push(geometry, ground, base, road, stripe, wall, roof, buildingWindow, lawn, leaves, bench, path, water, stone,
-    verge, lamp, glow, poolSurface, poolGeometry)
+  resources.push(geometry, ground, base, road, stripe, wall, roof, buildingWindow, unlitWindow, lawn, leaves, bench, path, water, stone,
+    verge, lamp, unlitLamp, glow, poolSurface, poolGeometry)
 
   function box(parent, material, width, height, depth, x, y, z, name = '') {
     const mesh = new THREE.Mesh(geometry, material)
@@ -51,14 +53,14 @@ export function buildStoreCity(THREE, storeCount, resources, addStore) {
     return mesh
   }
 
-  function building(parent, x, z, wide, tall) {
+  function building(parent, x, z, wide, tall, windows = buildingWindow) {
     const width = wide ? 1.6 : 0.95
     const height = tall ? 1.03 : 0.72
     const depth = wide ? 0.82 : 1.12
     box(parent, wall, width, height, depth, x, height / 2, z)
     box(parent, roof, width + 0.08, 0.08, depth + 0.08, x, height, z)
     for (const side of [-1, 1]) {
-      box(parent, buildingWindow, 0.26, 0.23, 0.02, x + side * width * 0.23, height * 0.62,
+      box(parent, windows, 0.26, 0.23, 0.02, x + side * width * 0.23, height * 0.62,
         z + depth / 2, 'store-city-window')
     }
   }
@@ -70,7 +72,7 @@ export function buildStoreCity(THREE, storeCount, resources, addStore) {
     box(parent, bench, 0.62, 0.14, 0.23, x, 0.12, z + 0.38)
   }
 
-  function lowBuilding(parent, x, z, bays) {
+  function lowBuilding(parent, x, z, bays, windows = buildingWindow) {
     const building = new THREE.Group()
     building.name = 'store-city-low-building'
     building.userData.bays = bays
@@ -83,7 +85,7 @@ export function buildStoreCity(THREE, storeCount, resources, addStore) {
     box(building, roof, width * 0.59, 0.07, 0.71, 0, 0.89, -0.12)
     for (let bay = 0; bay < bays; bay++) {
       const offset = (bay - (bays - 1) / 2) * 1.12
-      box(building, buildingWindow, 0.73, 0.26, 0.025, offset, 0.38, 0.57, 'store-city-window')
+      box(building, windows, 0.73, 0.26, 0.025, offset, 0.38, 0.57, 'store-city-window')
     }
   }
 
@@ -136,13 +138,15 @@ export function buildStoreCity(THREE, storeCount, resources, addStore) {
     gardenStatue(grounds, pond)
   }
 
-  function streetlight(parent, x, z) {
-    const pool = new THREE.Mesh(poolGeometry, poolSurface)
-    pool.name = 'store-city-lamp-pool'
-    pool.position.set(x, 0.052, z)
-    parent.add(pool)
+  function streetlight(parent, x, z, occupied) {
+    if (occupied) {
+      const pool = new THREE.Mesh(poolGeometry, poolSurface)
+      pool.name = 'store-city-lamp-pool'
+      pool.position.set(x, 0.052, z)
+      parent.add(pool)
+    }
     box(parent, road, 0.08, 1.32, 0.08, x, 0.66, z)
-    box(parent, lamp, 0.27, 0.09, 0.14, x, 1.3, z)
+    box(parent, occupied ? lamp : unlitLamp, 0.27, 0.09, 0.14, x, 1.3, z, 'store-city-lamp')
   }
 
   const blocks = Array.from({ length: Math.ceil(storeCount / STORES_PER_BLOCK) }, (_, blockIndex) => {
@@ -187,31 +191,33 @@ export function buildStoreCity(THREE, storeCount, resources, addStore) {
       plot.position.set(x, 0, z)
       box(plot, ground, PLOT_WIDTH, 0.08, PLOT_DEPTH, 0, 0, 0)
       const index = blockIndex * STORES_PER_BLOCK + slotIndex
+      const occupied = index < storeCount
+      const windows = occupied ? buildingWindow : unlitWindow
       const backParkOnRight = slotIndex % 3 === 0
       const joinLeftParks = !backParkOnRight && index % 4 === 2
       const joinRightParks = backParkOnRight && index % 4 === 0
       if (joinLeftParks) garden(plot, -2.37, -0.68, false, true)
       else if (index % 4 === 2) park(plot, -2.37, 0.6)
-      else building(plot, -2.37, 0.55, false, index % 2 === 0)
+      else building(plot, -2.37, 0.55, false, index % 2 === 0, windows)
       if (joinRightParks) garden(plot, 2.36, -0.74, true, true)
       else if (index % 4 === 0) park(plot, 2.36, 0.49)
-      else building(plot, 2.36, 0.35, false, index % 3 === 0)
+      else building(plot, 2.36, 0.35, false, index % 3 === 0, windows)
       const backCorners = new THREE.Group()
       backCorners.name = 'store-city-back-corners'
       plot.add(backCorners)
       if (slotIndex % 3 === 0) {
-        lowBuilding(backCorners, -1.43, -1.94, 3)
+        lowBuilding(backCorners, -1.43, -1.94, 3, windows)
         if (!joinRightParks) park(backCorners, 2.38, -1.98)
       } else if (slotIndex % 3 === 1) {
         if (!joinLeftParks) park(backCorners, -2.38, -1.98)
-        lowBuilding(backCorners, 1.62, -1.94, 2)
+        lowBuilding(backCorners, 1.62, -1.94, 2, windows)
       } else {
-        building(plot, 0.45, -1.64, true, index % 2 !== 0)
+        building(plot, 0.45, -1.64, true, index % 2 !== 0, windows)
         if (!joinLeftParks) park(backCorners, -2.38, -1.98)
-        building(backCorners, 2.38, -1.98, false, false)
+        building(backCorners, 2.38, -1.98, false, false, windows)
       }
-      streetlight(plot, -3.16, 2.12)
-      streetlight(plot, 3.16, 2.12)
+      streetlight(plot, -3.16, 2.12, occupied)
+      streetlight(plot, 3.16, 2.12, occupied)
       addStore(plot, index)
       block.add(plot)
     })

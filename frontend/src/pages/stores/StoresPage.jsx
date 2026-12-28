@@ -59,7 +59,7 @@ function StoreSelection({ account }) {
   const updateWebglStatus = useCallback(available => setWebglAvailable(available), [])
   const focusStore = useCallback(storeId => {
     setFocusedStoreId(String(storeId ?? ''))
-    setFocusPanelOpen(true)
+    setFocusPanelOpen(storeId != null)
   }, [])
   const closeFocusPanel = useCallback(() => setFocusPanelOpen(false), [])
   const openStore = useCallback(async storeId => {

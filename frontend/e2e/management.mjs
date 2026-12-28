@@ -105,11 +105,11 @@ async function managementFixture({ page, origin, owner }) {
         window.__storeCameraTrace?.push(frame);
         const models = [];
         const empty = [];
+        const plots = [];
         let blocks = 0;
         let edges = 0;
         let backCorners = 0;
         let litPools = 0;
-        let sceneryWindows = 0;
         let litSceneryWindows = 0;
         const lit = material => material?.emissiveIntensity > 0 && material.emissive.getHex() !== 0;
         const scenerySizes = new Set();
@@ -124,9 +124,19 @@ async function managementFixture({ page, origin, owner }) {
             if (scenery.some(part => part.position.x < 0) && scenery.some(part => part.position.x > 0)) backCorners++;
           }
           if (group.name === 'store-city-lamp-pool' && group.material.visible) litPools++;
-          if (group.name === 'store-city-window') {
-            sceneryWindows++;
-            if (lit(group.material)) litSceneryWindows++;
+          if (group.name === 'store-city-window' && lit(group.material)) litSceneryWindows++;
+          if (group.name === 'store-city-plot') {
+            const plot = { occupied: group.children.some(child => child.userData.storeId),
+              windows: 0, litWindows: 0, litLamps: 0, litPools: 0 };
+            group.traverse(part => {
+              if (part.name === 'store-city-window') {
+                plot.windows++;
+                if (lit(part.material)) plot.litWindows++;
+              }
+              if (part.name === 'store-city-lamp' && lit(part.material)) plot.litLamps++;
+              if (part.name === 'store-city-lamp-pool' && part.material.visible) plot.litPools++;
+            });
+            plots.push(plot);
           }
           if (group.name === 'store-city-low-building') scenerySizes.add(group.userData.bays);
           if (group.name === 'store-city-joined-park' && group.parent.name === 'store-city-plot') joinedParks++;
@@ -153,7 +163,7 @@ async function managementFixture({ page, origin, owner }) {
             hasSign: group.children.some(child => child.material?.map) };
         }
         window.__storeCity = { blocks, edges, backCorners, litPools, scenerySizes: [...scenerySizes].sort(),
-          sceneryWindows, litSceneryWindows, joinedParks, statueTypes: [...statueTypes].sort(), statueColors: [...statueColors],
+          plots, litSceneryWindows, joinedParks, statueTypes: [...statueTypes].sort(), statueColors: [...statueColors],
           models: models.map(describe), empty: empty.map(describe) };
       };
     ` })
@@ -373,6 +383,20 @@ async function checkStoreCity(page, origin, state, width, shot) {
         await pointAt(vacant)
       }
       assert.equal(await selected.count(), 0)
+      if (count === 7) {
+        const panel = page.getByRole('complementary', { name: '선택한 점포 정보' })
+        await page.getByRole('button', { name: '다음 판' }).click()
+        await page.waitForFunction(() => window.__storeCity.empty.length === 5)
+        assert.equal(await selected.count(), 0)
+        assert.equal(await panel.count(), 0)
+        await page.keyboard.press('Enter')
+        await page.keyboard.press('Space')
+        assert.equal(new URL(page.url()).pathname, '/stores')
+        assert.equal(await panel.count(), 0)
+        await page.getByRole('button', { name: '이전 판' }).click()
+        await page.waitForFunction(() => window.__storeCity.empty.length === 0)
+        await page.locator('.scene-content').evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
+      }
       for (const [index, model] of city.models.entries()) {
         await pointAt(model)
         await page.getByRole('button', { name: stores[index].name + ' 선택', pressed: true, exact: true }).waitFor()
@@ -387,6 +411,7 @@ async function checkStoreCity(page, origin, state, width, shot) {
         const previous = page.getByRole('button', { name: '이전 판' })
         const sixth = page.getByRole('button', { name: stores[5].name + ' 선택', exact: true })
         const seventh = page.getByRole('button', { name: stores[6].name + ' 선택', exact: true })
+        const panel = page.getByRole('complementary', { name: '선택한 점포 정보' })
         async function checkBlock(index) {
           assert.equal(await page.locator('.scene-block-controls [role="status"]').textContent(), `${index + 1} / 2 판`)
           await page.waitForFunction(({ firstId, modelCount }) => window.__storeCity.blocks === 1
@@ -402,13 +427,18 @@ async function checkStoreCity(page, origin, state, width, shot) {
         await page.keyboard.press('ArrowLeft')
         await checkBlock(0)
         assert.equal(await sixth.getAttribute('aria-pressed'), 'true')
+        await panel.waitFor()
         await next.click()
         await checkBlock(1)
+        assert.equal(await selected.count(), 0)
+        assert.equal(await panel.count(), 0)
+        assert.equal(await page.locator('.scene-store-name[data-selected]').count(), 0)
         const secondBlock = await page.evaluate(() => window.__storeCity)
         assert.equal(secondBlock.empty.length, 5)
         await page.locator('.scene-content').evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
         await pointAt(secondBlock.models[0])
         await lastStore.waitFor()
+        await panel.waitFor()
         await overview.click()
         await previous.click()
         await checkBlock(0)
@@ -424,12 +454,17 @@ async function checkStoreCity(page, origin, state, width, shot) {
           window.dispatchEvent(new Event('stockflow:theme'))
         }, theme)
         await setSceneTheme('dark')
-        await page.waitForFunction(() => window.__storeCity?.litPools === 12)
+        await page.waitForFunction(() => window.__storeCity?.litPools === 6)
         const night = await page.evaluate(() => window.__storeCity)
         assert.ok(night.models.every(model => model.lit))
         assert.ok(night.empty.every(model => !model.lit))
-        assert.ok(night.sceneryWindows > 0)
-        assert.equal(night.litSceneryWindows, night.sceneryWindows)
+        assert.equal(night.plots.filter(plot => plot.occupied).length, 3)
+        for (const plot of night.plots) {
+          assert.ok(plot.windows > 0)
+          assert.equal(plot.litWindows, plot.occupied ? plot.windows : 0)
+          assert.equal(plot.litLamps, plot.occupied ? 2 : 0)
+          assert.equal(plot.litPools, plot.occupied ? 2 : 0)
+        }
         await lastStore.waitFor()
         await page.keyboard.press('Escape')
         await waitForOverview()
