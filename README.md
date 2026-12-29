@@ -5,20 +5,63 @@
 **5인 팀**　|　[10개 영역 수동 테스트 · 피드백 27건 검토](#qa)　|　[AWS 서버 2대 무중단 배포 검증](#deployment)<br>
 Java 21 · Spring Boot · React · MySQL · Redis · Spring AI · AWS
 
-[**👥 팀원별 성과**](#people) · [**▶ 48초 종합 영상 받기**](docs/assets/scenarios/stockflow-demo.mp4?raw=true) · [시연 사이트](https://stockflow-demo.duckdns.org/) · [장면별 설명](#scenarios) · [기술 사례 71건](#troubleshooting) · [아키텍처](#architecture)
+[**👥 팀원별 포트폴리오**](#people) · [**▶ 48초 종합 영상 받기**](docs/assets/scenarios/stockflow-demo.mp4?raw=true) · [시연 사이트](https://stockflow-demo.duckdns.org/) · [장면별 설명](#scenarios) · [기술 사례 71건](docs/troubleshooting/README.md#case-index) · [아키텍처](#architecture)
+
+<a id="walkthroughs"></a>
+
+<details>
+<summary><strong>🎬 실제 시연 영상 ① · 매장 운영</strong> · 3분 58초</summary>
+
+점주가 발주한 쿠키 24개 중 12개만 먼저 도착합니다. 점원이 받은 수량을 등록하고 마감 후 다음 근무자에게 인계하기까지, 하단 자막으로 **담당자와 재고 변화**를 확인할 수 있습니다.
+
+[**▶ 매장 운영 시연 받기 · 한글 자막 · 1080p MP4**](docs/assets/scenarios/stockflow-walkthrough.mp4?raw=true)
+
+[![점포 선택과 판매 순위 확인부터 두 매장의 원두 발주 추천, 쿠키 발주와 실입고, 마감 실사와 인수인계까지 이어지는 실제 조작 화면](docs/assets/scenarios/stockflow-walkthrough.gif)](docs/assets/scenarios/stockflow-walkthrough.mp4?raw=true)
+
+| 시작 | 시연 장면 |
+|---|---|
+| 00:00 | 3D 점포 선택과 대시보드 |
+| 00:18 | 신규 매장과 기존 매장의 원두 발주 추천 |
+| 00:55 | 점주가 쿠키 24개 발주 |
+| 01:25 | 점원이 먼저 도착한 12개 실입고 |
+| 01:45 | 모바일 판매·폐기·마감 실사 |
+| 02:38 | 점주의 재고 부족 알림과 변동 이력 확인 |
+| 03:02 | 마감 점원의 인수인계 글과 다음 근무자의 댓글 |
+
+</details>
+
+<details>
+<summary><strong>🎬 실제 시연 영상 ② · 업무별 기능</strong> · 1분 36초</summary>
+
+판매량 조회부터 발주서 작성, 입고 정정 권한 확인과 폐기 수량 검증까지 여섯 가지 업무를 시연합니다. **추가 발주 0개**와 **산출 불가**가 각각 어떤 상황에서 나오는지도 하단 자막으로 설명합니다.
+
+[**▶ 업무별 기능 시연 받기 · 한글 자막 · 1080p MP4**](docs/assets/scenarios/stockflow-workflow-details.mp4?raw=true)
+
+[![순판매량 조회, 발주 추천 결과와 초안 초기화, 다품목 발주 검색, 실입고 정정 권한, 폐기 수량 경고를 확인하는 실제 조작 화면](docs/assets/scenarios/stockflow-workflow-details.gif)](docs/assets/scenarios/stockflow-workflow-details.mp4?raw=true)
+
+| 시작 | 시연 장면 |
+|---|---|
+| 00:00 | 버터 쿠키 순판매량과 전년 동월 실적 확인 |
+| 00:12 | 추가 발주 0개와 산출 불가의 차이 |
+| 00:28 | 추천량을 발주서로 옮긴 뒤 수량 수정과 초안 초기화 |
+| 00:47 | 여러 품목을 함께 발주한 이력에서 우유만 조회 |
+| 01:02 | 두 점원의 실입고 정정 권한 확인 |
+| 01:18 | 재고 초과 시 저장 차단과 대량 폐기 경고 |
+
+</details>
 
 [![가상 매장 두 곳의 원두 발주 근거 비교와 컵 0개·말차 산출 불가의 차이. 선택하면 장면별 계산 근거로 이동합니다.](docs/assets/scenarios/order-guide.gif)](#order-demo)
 
 <a id="people"></a>
 
-### 👥 팀원별 대표 성과
+### 👥 팀원별 포트폴리오
 
 <p align="center">
-  <a href="docs/contributions/heebaek200.md"><img src="docs/assets/contributions/heebaek200.svg" width="416" alt="heebaek200 개인 기여 보기 · 팀 리딩 · 무중단 배포"></a>
-  <a href="docs/contributions/JinwooLeeDev.md"><img src="docs/assets/contributions/JinwooLeeDev.svg" width="416" alt="JinwooLeeDev 개인 기여 보기 · 인증 · 게시판 성능 최적화"></a>
-  <a href="docs/contributions/a67286268-oss.md"><img src="docs/assets/contributions/a67286268-oss.svg" width="416" alt="a67286268-oss 개인 기여 보기 · 재고 정합성 · 발주 추천"></a>
-  <a href="docs/contributions/life-random.md"><img src="docs/assets/contributions/life-random.svg" width="416" alt="life-random 개인 기여 보기 · 동시성 · 점포 접근성"></a>
-  <a href="docs/contributions/yunah111111.md"><img src="docs/assets/contributions/yunah111111.svg" width="416" alt="yunah111111 개인 기여 보기 · 결제 · 환불 · 비동기 처리"></a>
+  <a href="docs/contributions/heebaek200.md#member-heebaek200"><img src="docs/assets/contributions/heebaek200.svg" width="416" alt="heebaek200 포트폴리오 보기 · 팀 리딩 · 무중단 배포"></a>
+  <a href="docs/contributions/JinwooLeeDev.md#member-jinwooleedev"><img src="docs/assets/contributions/JinwooLeeDev.svg" width="416" alt="JinwooLeeDev 포트폴리오 보기 · 인증 · 게시판 성능 최적화"></a>
+  <a href="docs/contributions/a67286268-oss.md#member-a67286268-oss"><img src="docs/assets/contributions/a67286268-oss.svg" width="416" alt="a67286268-oss 포트폴리오 보기 · 재고 정합성 · 발주 추천"></a>
+  <a href="docs/contributions/life-random.md#member-life-random"><img src="docs/assets/contributions/life-random.svg" width="416" alt="life-random 포트폴리오 보기 · 동시성 · 점포 접근성"></a>
+  <a href="docs/contributions/yunah111111.md#member-yunah111111"><img src="docs/assets/contributions/yunah111111.svg" width="416" alt="yunah111111 포트폴리오 보기 · 결제 · 환불 · 비동기 처리"></a>
   <a href="#team"><img src="docs/assets/contributions/team.svg" width="416" alt="팀 구성과 역할, 팀원별 대표 성과와 구현 PR 보기"></a>
 </p>
 
@@ -98,7 +141,7 @@ StockFlow는 이 질문을 둘로 나눕니다. **다음 달에 얼마나 쓸지
 
 ## 🎬 주요 기능과 사용자 시나리오
 
-[**▶ 48초 종합 영상 받기 · 1080p**](docs/assets/scenarios/stockflow-demo.mp4?raw=true) · 로그인 없이 볼 수 있습니다.
+[**🎬 실제 시연 영상 2편**](#walkthroughs) · [**▶ 48초 종합 영상 받기 · 1080p**](docs/assets/scenarios/stockflow-demo.mp4?raw=true) · [**🎞️ 업무별 추가 시연 6편**](#more-demos) · 로그인 없이 볼 수 있습니다.
 
 아래 다섯 편의 시연을 한 영상으로 엮었습니다. 점주는 **판매 순위**와 **점포별 발주 추천량**을 확인합니다. 점원은 주문한 수량 중 실제로 도착한 만큼만 입고로 기록하고, 마감 재고와 미도착 수량을 다음 근무자에게 전합니다.
 
@@ -156,7 +199,7 @@ StockFlow는 이 질문을 둘로 나눕니다. **다음 달에 얼마나 쓸지
 
 점주가 방금 받은 추천량이 0보다 크면 **발주 등록으로 이동**을 눌러 같은 점포의 새 발주서에 품목과 수량을 한 번만 채울 수 있습니다. 거래처와 실제 발주일은 점주가 선택합니다. 발주서를 저장해도 거래처에 주문이 자동 전송되거나 재고가 늘어나지 않습니다.
 
-[발주 초안 저장 테스트](https://github.com/heebaek200/stockflow/pull/300)에서는 원두 5,600g을 옮겼다가 취소했을 때 발주가 **0건**, 5,000g으로 수정해 저장했을 때 **1건**이었습니다. 두 경우 모두 추천 이력과 현재고는 그대로였습니다. [추천과 발주 사이에서 다시 확인하는 조건](docs/troubleshooting/README.md#case-recommendation-order-draft)
+[발주 초안 저장 테스트](https://github.com/heebaek200/stockflow/pull/300)에서는 원두 5,600g을 옮겼다가 취소했을 때 발주가 **0건**, 5,000g으로 수정해 저장했을 때 **1건**이었습니다. 두 경우 모두 추천 이력과 현재고는 그대로였습니다. [추천과 발주 사이에서 다시 확인하는 조건](docs/contributions/a67286268-oss.md#case-recommendation-order-draft)
 
 ### 📦 주문한 24개 가운데 12개만 도착했다면?
 
@@ -182,7 +225,7 @@ StockFlow는 발주와 실입고를 따로 기록합니다. 점원은 [인수인
 
 폐기한 수량은 발주 추천 수요에서 제외합니다. 음료를 만들 때 쓴 원두와 우유는 **소비 출고**로 따로 입력합니다.
 
-**판매 수량에 0을 하나 더 입력했다면?** 최근 판매량의 중앙값이 2.5개인 품목을 별도로 시험했습니다. 12개를 입력하면 일반 확인창이, 13개부터는 [이상 수량 경고](docs/troubleshooting/README.md#case-quantity-warning)가 나타났습니다. 수량을 확인해도 현재고를 초과하면 저장할 수 없습니다.
+**판매 수량에 0을 하나 더 입력했다면?** 최근 판매량의 중앙값이 2.5개인 품목을 별도로 시험했습니다. 12개를 입력하면 일반 확인창이, 13개부터는 [이상 수량 경고](docs/contributions/a67286268-oss.md#case-quantity-warning)가 나타났습니다. 수량을 확인해도 현재고를 초과하면 저장할 수 없습니다.
 
 [발주와 실입고](docs/business-rules.md#발주와-실입고) · [재고·판매 검증](docs/qa/inventory.md) · [거래처·발주 검증](docs/qa/purchase.md)
 
@@ -196,9 +239,69 @@ StockFlow는 발주와 실입고를 따로 기록합니다. 점원은 [인수인
 
 [▶ 재고 부족 알림·변동 이력·인수인계 영상 받기 · 1분 6초 · 1080p](docs/assets/scenarios/cookie-alert-handover.mp4?raw=true)
 
-패널만 열어 보면 미열람 상태가 유지됩니다. 다른 점포의 재고 알림을 누르면 [접근 권한을 확인하고 읽음 처리를 마친 뒤 점포를 전환](docs/troubleshooting/README.md#case-notification-read-switch)합니다.
+패널만 열어 보면 미열람 상태가 유지됩니다. 다른 점포의 재고 알림을 누르면 [접근 권한을 확인하고 읽음 처리를 마친 뒤 점포를 전환](docs/contributions/yunah111111.md#case-notification-read-switch)합니다.
 
 마감 점원은 **인수인계 게시판**에 주문한 24개 중 절반만 받았다고 적고, **남은 12개**가 도착하면 따로 실입고로 등록해 달라고 요청합니다. 다음 근무자는 마감 재고 15개를 확인했고 내일 오전에 미도착분을 거래처에 문의하겠다고 댓글을 남깁니다.
+
+<a id="more-demos"></a>
+
+### 🎞️ 업무별 추가 시연
+
+질문을 펼쳐 장면을 보고, 영상을 눌러 **1080p MP4**를 받으세요.
+
+<details>
+<summary><strong>📊 쿠키가 작년보다 더 팔렸을까?</strong> · 18초</summary>
+
+전포 로스터리의 월별 매출 차트를 **버터 쿠키 순판매량**으로 바꿉니다. 11월 막대에 마우스를 올리면 순판매량 731개와 전년 동월 733개가 함께 표시됩니다. 상세 표에서는 다른 달의 수량도 확인할 수 있습니다.
+
+[![월별 매출 차트를 버터 쿠키 순판매량으로 바꾸고 11월 판매량과 전년 동월 판매량을 상세 표에서 확인하는 과정](docs/assets/scenarios/monthly-sales-detail.gif)](docs/assets/scenarios/monthly-sales-detail.mp4?raw=true)
+
+</details>
+
+<details>
+<summary><strong>🧋 발주 0개와 산출 불가의 차이는?</strong> · 22초</summary>
+
+노을 본점의 테이크아웃 컵은 **959개**가 남아 14일 예상 소모량과 안전재고를 충당합니다. 테라스점의 말차 파우더는 소비 기록이 부족하고 참고할 상권 자료도 없어 권장량을 제시하지 않습니다.
+
+[![테이크아웃 컵은 추가 발주 0개, 말차 파우더는 산출 불가로 표시되는 이유를 두 점포의 추천 결과에서 확인하는 과정](docs/assets/scenarios/recommendation-zero-vs-unavailable.gif)](docs/assets/scenarios/recommendation-zero-vs-unavailable.mp4?raw=true)
+
+</details>
+
+<details>
+<summary><strong>📝 발주 초안을 초기화하면?</strong> · 25초</summary>
+
+노을 본점 점주가 원두 추천량 **7,800g**을 발주서에 옮기고 거래처와 발주일을 선택합니다. 수량을 7,500g으로 고친 뒤 저장 전에 **초기화**하면 발주 이력은 30건 그대로입니다.
+
+[![추천받은 원두 7,800g을 새 발주서에서 7,500g으로 바꾼 뒤 초기화해 발주 건수가 유지되는 과정](docs/assets/scenarios/recommendation-order-draft.gif)](docs/assets/scenarios/recommendation-order-draft.mp4?raw=true)
+
+</details>
+
+<details>
+<summary><strong>🔎 우유 발주량만 보려면?</strong> · 20초</summary>
+
+발주 이력에서 흰 우유를 조회하고 **검색한 품목만 표시**를 켭니다. 목록 첫 줄에는 우유 4,022mL만 보이지만, 상세 화면을 열면 함께 주문한 원두 872g과 시럽 125mL도 확인할 수 있습니다.
+
+[![흰 우유를 포함한 발주 10건에서 우유만 표시한 뒤 첫 발주서의 상세 화면에서 세 품목을 확인하는 과정](docs/assets/scenarios/order-item-filter.gif)](docs/assets/scenarios/order-item-filter.mp4?raw=true)
+
+</details>
+
+<details>
+<summary><strong>🔐 누가 입고 수량을 고칠 수 있을까?</strong> · 19초</summary>
+
+노을 본점 점원 두 명이 버터 쿠키 **12개**를 받은 기록을 엽니다. 두 사람 모두 입고 수량을 볼 수 있지만 **실입고 정정 권한**이 있는 점원에게만 수량과 사유를 입력하는 메뉴가 보입니다.
+
+[![대시보드 담당과 입고 정정 담당이 같은 입고 기록을 열고 정정 권한이 있는 점원이 수량과 사유 입력란을 펼치는 과정](docs/assets/scenarios/receipt-permissions.gif)](docs/assets/scenarios/receipt-permissions.mp4?raw=true)
+
+</details>
+
+<details>
+<summary><strong>⚠️ 폐기 수량을 잘못 입력하면?</strong> · 24초</summary>
+
+버터 쿠키가 15개 남았을 때 점원이 **16개**를 입력하면 저장 버튼이 비활성화됩니다. **8개**를 입력하면 재고가 53.3% 줄어든다는 경고가 뜹니다. 점원은 수량을 1개로 고쳐 예상 재고 14개를 확인합니다.
+
+[![쿠키 15개 중 16개 폐기는 저장이 차단되고 8개 폐기는 경고가 뜨며 1개로 고치면 예상 재고가 14개로 바뀌는 과정](docs/assets/scenarios/disposal-warning.gif)](docs/assets/scenarios/disposal-warning.mp4?raw=true)
+
+</details>
 
 ### 🗂️ 개점부터 교대까지
 
@@ -234,13 +337,13 @@ StockFlow는 발주와 실입고를 따로 기록합니다. 점원은 [인수인
 
 첫 사흘 동안 다섯 명이 같은 화면을 보며 매장 업무와 완료 기준을 정했습니다. 이후 [공통 기반 구현과 기술 검증](#design)을 병행하고, 수동 테스트에서는 서로의 기능을 교차 검증했습니다.
 
-| 팀원 | 담당 영역과 구현 PR | 대표 기술 성과 |
+| 팀원별 포트폴리오 | 담당 영역과 구현 PR | 대표 기술 성과 |
 |---|---|---|
-| [heebaek200](https://github.com/heebaek200)<br>[📄 개인 기여](docs/contributions/heebaek200.md) | 팀장 · 명세 주도 개발, 온보딩과 일정 관리, 공통 기반, AWS 배포, 공통 UI<br>[공통 기반](https://github.com/heebaek200/stockflow/pull/20) · [순차 배포](https://github.com/heebaek200/stockflow/pull/180) · [세션 격리](https://github.com/heebaek200/stockflow/pull/280) · [점포 관리](https://github.com/heebaek200/stockflow/pull/289) | **① [병렬 개발과 완료 기준](docs/troubleshooting/README.md#case-dependency-management)**<br>점원 인증은 먼저 병합하고 실제 이용권으로 등록 거절까지 검증한 뒤 이슈를 닫았습니다. 계정 관리에서는 이력 보존 설계가 필요한 [탈퇴를 분리](https://github.com/heebaek200/stockflow/issues/286)해 닉네임·비밀번호 변경과 로그아웃을 먼저 마쳤습니다.<br><br>**② [로드 밸런싱과 무중단 배포](docs/troubleshooting/README.md#case-alb-rollout)**<br>AWS 시연 환경에서 내부 ALB로 요청을 분산했습니다. 백엔드 순차 교체 전후 **683/683건**, [상태 검사 실패를 유도한 복구 시험](#deployment)에서 **844/844건**의 HTTPS 요청이 재로그인 없이 성공했습니다. |
-| [JinwooLeeDev](https://github.com/JinwooLeeDev)<br>[📄 개인 기여](docs/contributions/JinwooLeeDev.md) | 소셜 인증과 점원 권한, 거래처·발주, 통계·회전율, 추천 설정·결과 화면, 게시판<br>[점원 권한](https://github.com/heebaek200/stockflow/pull/117) · [발주](https://github.com/heebaek200/stockflow/pull/149) · [게시판](https://github.com/heebaek200/stockflow/pull/183) · [번역 실험](https://github.com/heebaek200/stockflow/issues/141#issuecomment-8135039391) | **① [게시판 조회 성능](docs/troubleshooting/README.md#case-board-query-plan)**<br>게시글 30만 건을 단일 클라이언트로 조회했습니다. 전체 목록 첫 페이지 응답 중앙값은 조회 분리로 **964.33 → 365.80ms**, 복합 인덱스 3개 적용 후 **46.05ms**로 줄었습니다.<br><br>**② [다국어 번역 사전 검증](docs/troubleshooting/README.md#case-translation-validation)**<br>합성 데이터로 Gemini를 **23회 호출**했습니다. 실패 2회에 대응해 응답 형식을 보완하고 이미 성공한 결과를 보존해 세 언어의 **21개 시나리오**를 모두 마쳤습니다. |
-| [a67286268-oss](https://github.com/a67286268-oss)<br>[📄 개인 기여](docs/contributions/a67286268-oss.md) | DB 제약, 품목과 재고 변동, 실입고 화면, 알림 API, 추천 산정·설명과 발주 연계<br>[추천 계산](https://github.com/heebaek200/stockflow/pull/181) · [중복 방지](https://github.com/heebaek200/stockflow/pull/277) · [수량 경고](https://github.com/heebaek200/stockflow/pull/281) · [발주 초안](https://github.com/heebaek200/stockflow/pull/300) | **① [입고·판매·출고 중복 방지](docs/troubleshooting/README.md#case-receipt-retry)**<br>응답이 끊긴 실입고를 재확인해도 입고는 **1건**만 남았습니다. [판매·출고로 확장](https://github.com/heebaek200/stockflow/pull/277)해 같은 요청 키로 10개 차감을 동시에 제출해도 100개 중 **90개**가 남았습니다.<br><br>**② [발주 추천 근거와 산출 불가 안내](docs/troubleshooting/README.md#case-receipt-cancellation)**<br>상권 자료가 없을 때 **입고 9회·관측 7일**과 **입고 10회·관측 6일**을 대조했습니다. 각각 부족한 조건을 실제 값과 함께 안내하고 산출 불가 건은 추천 이력에 남기지 않았습니다. |
-| [life-random](https://github.com/life-random)<br>[📄 개인 기여](docs/contributions/life-random.md) | 점포 관리·첫 설정, Three.js 점포 선택·점원 업무, 알림 발송과 화면, 공통 인가, 점주 계정<br>[3D 점포](https://github.com/heebaek200/stockflow/pull/158) · [알림 메일](https://github.com/heebaek200/stockflow/pull/169) · [점포 권한](https://github.com/heebaek200/stockflow/pull/214) · [점주 계정](https://github.com/heebaek200/stockflow/pull/284) | **① [공통 권한 검사의 DB 연결 관리](docs/troubleshooting/README.md#case-authorization-pool)**<br>권한 검사를 마친 뒤 업무 트랜잭션을 시작하도록 순서를 바꿨습니다. DB 연결 5개로 현재고를 동시에 20회 조회했을 때 실패가 **18건 → 0건**으로 줄었습니다.<br><br>**② [비밀번호 변경 중 인증 복구](docs/troubleshooting/README.md#case-owner-password-recovery)**<br>인증이 만료되면 변경 요청을 재전송하지 않고 인증만 갱신합니다. 변경 성공 시 이전 세션을 차단하고 변경한 브라우저에서만 새 세션을 이어 갑니다. |
-| [yunah111111](https://github.com/yunah111111)<br>[📄 개인 기여](docs/contributions/yunah111111.md) | 결제·이용권·환불, 판매·출고·정정·실사 화면, 공통 API·비동기 요청, 알림 이동<br>[이용권](https://github.com/heebaek200/stockflow/pull/116) · [실사](https://github.com/heebaek200/stockflow/pull/185) · [비동기 조회](https://github.com/heebaek200/stockflow/pull/220) · [자동 읽음](https://github.com/heebaek200/stockflow/pull/285) | **① [중복 환불 방지](docs/troubleshooting/README.md#case-refund-confirmation)**<br>결제사의 환불 결과가 불분명할 때는 기존 요청 번호로 상태를 조회합니다. 환불 성공이 확정되면 이용권 만료 시각을 되돌립니다.<br><br>**② [결제 이력 일괄 조회](docs/troubleshooting/README.md#case-payment-history)**<br>개발 환경에서 결제 이력 20·50·100건 모두 **SQL 5회**로 조회했습니다. 100건 조회 시 SQL은 532회에서 5회로, 응답 시간은 **534.72 → 192.25ms**로 줄었습니다. |
+| [**heebaek200**](https://github.com/heebaek200)<br>[🎯 대표 성과](docs/contributions/heebaek200.md#highlights)<br>[🧩 담당 영역](docs/contributions/heebaek200.md#implementation)<br>[🔗 검증 근거](docs/contributions/heebaek200.md#evidence) | 팀장 · 명세 주도 개발, 온보딩과 일정 관리, 공통 기반, AWS 배포, 공통 UI<br>[공통 기반](https://github.com/heebaek200/stockflow/pull/20) · [순차 배포](https://github.com/heebaek200/stockflow/pull/180) · [세션 격리](https://github.com/heebaek200/stockflow/pull/280) · [점포 관리](https://github.com/heebaek200/stockflow/pull/289) | **① [병렬 개발과 완료 기준](docs/contributions/heebaek200.md#case-dependency-management)**<br>점원 인증은 먼저 병합하고 실제 이용권으로 등록 거절까지 검증한 뒤 이슈를 닫았습니다. 계정 관리에서는 이력 보존 설계가 필요한 [탈퇴를 분리](https://github.com/heebaek200/stockflow/issues/286)해 닉네임·비밀번호 변경과 로그아웃을 먼저 마쳤습니다.<br><br>**② [로드 밸런싱과 무중단 배포](docs/contributions/heebaek200.md#case-alb-rollout)**<br>AWS 시연 환경에서 내부 ALB로 요청을 분산했습니다. 백엔드 순차 교체 전후 **683/683건**, [상태 검사 실패를 유도한 복구 시험](docs/contributions/heebaek200.md#case-alb-recovery)에서 **844/844건**의 HTTPS 요청이 재로그인 없이 성공했습니다. |
+| [**JinwooLeeDev**](https://github.com/JinwooLeeDev)<br>[🎯 대표 성과](docs/contributions/JinwooLeeDev.md#highlights)<br>[🧩 담당 영역](docs/contributions/JinwooLeeDev.md#implementation)<br>[🔗 검증 근거](docs/contributions/JinwooLeeDev.md#evidence) | 소셜 인증과 점원 권한, 거래처·발주, 통계·회전율, 추천 설정·결과 화면, 게시판<br>[점원 권한](https://github.com/heebaek200/stockflow/pull/117) · [발주](https://github.com/heebaek200/stockflow/pull/149) · [게시판](https://github.com/heebaek200/stockflow/pull/183) · [번역 실험](https://github.com/heebaek200/stockflow/issues/141#issuecomment-8135039391) | **① [게시판 조회 성능](docs/contributions/JinwooLeeDev.md#case-board-query-plan)**<br>게시글 30만 건을 단일 클라이언트로 조회했습니다. 전체 목록 첫 페이지 응답 중앙값은 조회 분리로 **964.33 → 365.80ms**, 복합 인덱스 3개 적용 후 **46.05ms**로 줄었습니다.<br><br>**② [다국어 번역 사전 검증](docs/contributions/JinwooLeeDev.md#case-translation-validation)**<br>합성 데이터로 Gemini를 **23회 호출**했습니다. 실패 2회에 대응해 응답 형식을 보완하고 이미 성공한 결과를 보존해 세 언어의 **21개 시나리오**를 모두 마쳤습니다. |
+| [**a67286268-oss**](https://github.com/a67286268-oss)<br>[🎯 대표 성과](docs/contributions/a67286268-oss.md#highlights)<br>[🧩 담당 영역](docs/contributions/a67286268-oss.md#implementation)<br>[🔗 검증 근거](docs/contributions/a67286268-oss.md#evidence) | DB 제약, 품목과 재고 변동, 실입고 화면, 알림 API, 추천 산정·설명과 발주 연계<br>[추천 계산](https://github.com/heebaek200/stockflow/pull/181) · [중복 방지](https://github.com/heebaek200/stockflow/pull/277) · [수량 경고](https://github.com/heebaek200/stockflow/pull/281) · [발주 초안](https://github.com/heebaek200/stockflow/pull/300) | **① [입고·판매·출고 중복 방지](docs/contributions/a67286268-oss.md#case-receipt-retry)**<br>응답이 끊긴 실입고를 재확인해도 입고는 **1건**만 남았습니다. [판매·출고로 확장](https://github.com/heebaek200/stockflow/pull/277)해 같은 요청 키로 10개 차감을 동시에 제출해도 100개 중 **90개**가 남았습니다.<br><br>**② [발주 추천 근거와 산출 불가 안내](docs/contributions/a67286268-oss.md#case-receipt-cancellation)**<br>상권 자료가 없을 때 **입고 9회·관측 7일**과 **입고 10회·관측 6일**을 대조했습니다. 각각 부족한 조건을 실제 값과 함께 안내하고 산출 불가 건은 추천 이력에 남기지 않았습니다. |
+| [**life-random**](https://github.com/life-random)<br>[🎯 대표 성과](docs/contributions/life-random.md#highlights)<br>[🧩 담당 영역](docs/contributions/life-random.md#implementation)<br>[🔗 검증 근거](docs/contributions/life-random.md#evidence) | 점포 관리·첫 설정, Three.js 점포 선택·점원 업무, 알림 발송과 화면, 공통 인가, 점주 계정<br>[3D 점포](https://github.com/heebaek200/stockflow/pull/158) · [알림 메일](https://github.com/heebaek200/stockflow/pull/169) · [점포 권한](https://github.com/heebaek200/stockflow/pull/214) · [점주 계정](https://github.com/heebaek200/stockflow/pull/284) | **① [공통 권한 검사의 DB 연결 관리](docs/contributions/life-random.md#case-authorization-pool)**<br>권한 검사를 마친 뒤 업무 트랜잭션을 시작하도록 순서를 바꿨습니다. DB 연결 5개로 현재고를 동시에 20회 조회했을 때 실패가 **18건 → 0건**으로 줄었습니다.<br><br>**② [비밀번호 변경 중 인증 복구](docs/contributions/life-random.md#case-owner-password-recovery)**<br>인증이 만료되면 변경 요청을 재전송하지 않고 인증만 갱신합니다. 변경 성공 시 이전 세션을 차단하고 변경한 브라우저에서만 새 세션을 이어 갑니다. |
+| [**yunah111111**](https://github.com/yunah111111)<br>[🎯 대표 성과](docs/contributions/yunah111111.md#highlights)<br>[🧩 담당 영역](docs/contributions/yunah111111.md#implementation)<br>[🔗 검증 근거](docs/contributions/yunah111111.md#evidence) | 결제·이용권·환불, 판매·출고·정정·실사 화면, 공통 API·비동기 요청, 알림 이동<br>[이용권](https://github.com/heebaek200/stockflow/pull/116) · [실사](https://github.com/heebaek200/stockflow/pull/185) · [비동기 조회](https://github.com/heebaek200/stockflow/pull/220) · [자동 읽음](https://github.com/heebaek200/stockflow/pull/285) | **① [중복 환불 방지](docs/contributions/yunah111111.md#case-refund-confirmation)**<br>결제사의 환불 결과가 불분명할 때는 기존 요청 번호로 상태를 조회합니다. 환불 성공이 확정되면 이용권 만료 시각을 되돌립니다.<br><br>**② [결제 이력 일괄 조회](docs/contributions/yunah111111.md#case-payment-history)**<br>개발 환경에서 결제 이력 20·50·100건 모두 **SQL 5회**로 조회했습니다. 100건 조회 시 SQL은 532회에서 5회로, 응답 시간은 **534.72 → 192.25ms**로 줄었습니다. |
 
 <a id="stack"></a>
 
@@ -268,7 +371,7 @@ StockFlow는 발주와 실입고를 따로 기록합니다. 점원은 [인수인
 <td width="50%" valign="top">
 <strong>🧾 실입고·판매·출고의 재시도 구분</strong><br><br>
 응답이 끊기면 처음 보낸 요청 번호로 저장 결과를 확인합니다. 같은 품목과 수량이라도 별개의 거래라면 새 번호를 씁니다. 판매와 출고는 요청 번호를 따로 관리합니다.<br><br>
-<a href="src/main/java/com/stockflow/stockflow/inventory/service/StockAttemptService.java">공통 처리</a> · <a href="docs/troubleshooting/README.md#case-receipt-retry">동시 요청 검증</a>
+<a href="src/main/java/com/stockflow/stockflow/inventory/service/StockAttemptService.java">공통 처리</a> · <a href="docs/contributions/a67286268-oss.md#case-receipt-retry">동시 요청 검증</a>
 </td>
 <td width="50%" valign="top">
 <strong>⚖️ 실사하는 동안에도 판매가 이어질 때</strong><br><br>
@@ -292,7 +395,7 @@ StockFlow는 발주와 실입고를 따로 기록합니다. 점원은 [인수인
 <td valign="top">
 <strong>🔑 두 서버가 공유하는 로그인과 권한 회수</strong><br><br>
 두 서버가 Redis 세션의 계정 UUID와 인증 버전을 DB와 대조합니다. 같은 숫자 ID를 새 계정이 받아도 이전 로그인을 이어받지 않습니다. 점포 배정과 권한은 업무 요청마다 확인합니다.<br><br>
-<a href="docs/deployment/issue-85-aws-two-app-servers.md">두 서버 검증</a> · <a href="docs/troubleshooting/README.md#case-account-identity">동일 ID 재사용 시험</a>
+<a href="docs/deployment/issue-85-aws-two-app-servers.md">두 서버 검증</a> · <a href="docs/contributions/heebaek200.md#case-account-identity">동일 ID 재사용 시험</a>
 </td>
 <td valign="top">
 <strong>💳 결제 확인과 이용권 중복 지급 방지</strong><br><br>
@@ -318,101 +421,101 @@ Three.js 장면에서 키보드로 점포를 선택할 수 있습니다. 3D를 �
 
 ## 🧰 트러블슈팅과 기술적 의사 결정
 
-다섯 팀원이 직접 겪은 문제와 구현 방향을 정한 사례를 한 건씩 골랐습니다. 각 카드에서 재현 조건과 검증 결과, 당시 판단의 근거가 된 이슈와 PR을 확인할 수 있습니다.
+팀원마다 직접 해결한 문제와 기술적 의사 결정을 한 건씩 소개합니다. 카드의 링크는 각자 포트폴리오에서 재현 조건과 검증 결과, 관련 이슈와 PR을 정리한 문단으로 이어집니다.
 
 <table>
 <tr>
-<th colspan="2" align="left">👤 <a href="docs/contributions/heebaek200.md">heebaek200</a>　·　설계와 팀 운영</th>
+<th colspan="2" align="left">👤 <a href="docs/contributions/heebaek200.md#member-heebaek200">heebaek200</a>　·　설계와 팀 운영　·　<a href="docs/contributions/heebaek200.md#toc-heebaek200">사례 17건 보기 →</a></th>
 </tr>
 <tr>
 <td width="50%" valign="top">
 <sub>🛠️ 트러블슈팅</sub><br>
 <strong>점포 목록을 고치다 점원 명세가 바뀌었습니다</strong><br><br>
 목록마다 반복되던 페이지 규칙을 한곳에 모았습니다. 이미 개발 중인 기능은 담당 이슈에 남겨 병합 뒤 서버와 화면에 순서대로 적용했습니다.<br><br>
-<a href="docs/troubleshooting/README.md#case-pagination-contract"><strong>명세 충돌과 이관 과정 보기 →</strong></a>
+<a href="docs/contributions/heebaek200.md#case-pagination-contract"><strong>명세 충돌과 이관 과정 보기 →</strong></a>
 </td>
 <td width="50%" valign="top">
 <sub>🧭 기술적 의사 결정</sub><br>
 <strong>이용권이 준비되기 전에 점원 인증을 끝낼 수 있을까?</strong><br><br>
 선행 이슈를 연결하고 인증 구현과 연동 검증을 나눴습니다. 첫 PR을 병합한 뒤에도 실제 이용권으로 등록 거절과 데이터 보존을 확인할 때까지 이슈를 열어 뒀습니다.<br><br>
-<a href="docs/troubleshooting/README.md#case-dependency-management"><strong>병렬 개발과 이슈 종료 기준 보기 →</strong></a>
+<a href="docs/contributions/heebaek200.md#case-dependency-management"><strong>병렬 개발과 이슈 종료 기준 보기 →</strong></a>
 </td>
 </tr>
 <tr>
-<th colspan="2" align="left">👤 <a href="docs/contributions/JinwooLeeDev.md">JinwooLeeDev</a>　·　게시판 성능과 점원 인증</th>
+<th colspan="2" align="left">👤 <a href="docs/contributions/JinwooLeeDev.md#member-jinwooleedev">JinwooLeeDev</a>　·　게시판 성능과 점원 인증　·　<a href="docs/contributions/JinwooLeeDev.md#toc-jinwooleedev">사례 13건 보기 →</a></th>
 </tr>
 <tr>
 <td valign="top">
 <sub>🛠️ 트러블슈팅</sub><br>
 <strong>인덱스를 추가했는데 게시판이 더 느려진 이유</strong><br><br>
 게시글 30만 건을 단일 클라이언트로 조회했습니다. 쿼리를 분리하니 전체 첫 페이지 중앙값은 964.33ms에서 365.80ms로 줄었지만 제목 검색은 느려졌습니다. 실행 계획을 보고 복합 인덱스 3개를 적용하자 전체 첫 페이지가 <strong>46.05ms</strong>로 줄었습니다.<br><br>
-<a href="docs/troubleshooting/README.md#case-board-query-plan"><strong>실행 계획과 전후 측정표 보기 →</strong></a>
+<a href="docs/contributions/JinwooLeeDev.md#case-board-query-plan"><strong>실행 계획과 전후 측정표 보기 →</strong></a>
 </td>
 <td valign="top">
 <sub>🧭 기술적 의사 결정</sub><br>
 <strong>다른 서버에 남은 점원 로그인은 언제 끊을까?</strong><br><br>
 비밀번호 변경은 인증 버전으로 모든 기기에 반영했습니다. 점포 배정이나 업무 권한이 바뀌면 다음 요청에서 해당 업무를 허용할지 다시 판단합니다.<br><br>
-<a href="docs/troubleshooting/README.md#case-staff-token-version"><strong>인증과 업무 권한을 나눈 기준 보기 →</strong></a>
+<a href="docs/contributions/JinwooLeeDev.md#case-staff-token-version"><strong>인증과 업무 권한을 나눈 기준 보기 →</strong></a>
 </td>
 </tr>
 <tr>
-<th colspan="2" align="left">👤 <a href="docs/contributions/a67286268-oss.md">a67286268-oss</a>　·　재고 저장과 수량 판정</th>
+<th colspan="2" align="left">👤 <a href="docs/contributions/a67286268-oss.md#member-a67286268-oss">a67286268-oss</a>　·　재고 저장과 수량 판정　·　<a href="docs/contributions/a67286268-oss.md#toc-a67286268-oss">사례 14건 보기 →</a></th>
 </tr>
 <tr>
 <td valign="top">
 <sub>🛠️ 트러블슈팅</sub><br>
 <strong>응답이 끊긴 입고일까, 같은 수량의 새 배송일까?</strong><br><br>
 배송마다 요청 번호를 부여했습니다. 동료가 서버의 저장 직후 응답을 끊고 브라우저에서 같은 요청을 다시 보냈습니다. 두 요청 뒤에도 <strong>입고는 1건, 재고는 3개</strong>였습니다.<br><br>
-<a href="docs/troubleshooting/README.md#case-receipt-retry"><strong>요청 재전송과 DB 대조 결과 보기 →</strong></a>
+<a href="docs/contributions/a67286268-oss.md#case-receipt-retry"><strong>요청 재전송과 DB 대조 결과 보기 →</strong></a>
 </td>
 <td valign="top">
 <sub>🧭 기술적 의사 결정</sub><br>
 <strong>12개는 확인, 13개는 경고, 언제 저장을 막을까?</strong><br><br>
 판매량이 평소보다 많으면 점원이 수량을 다시 확인할 수 있습니다. 확인창을 띄운 사이 다른 사람이 먼저 70개를 팔았다면 서버가 남은 30개를 기준으로 저장을 거절합니다.<br><br>
-<a href="docs/troubleshooting/README.md#case-quantity-warning"><strong>경고와 저장 거절의 경계 보기 →</strong></a>
+<a href="docs/contributions/a67286268-oss.md#case-quantity-warning"><strong>경고와 저장 거절의 경계 보기 →</strong></a>
 </td>
 </tr>
 <tr>
-<th colspan="2" align="left">👤 <a href="docs/contributions/life-random.md">life-random</a>　·　공통 인가와 점포 진입</th>
+<th colspan="2" align="left">👤 <a href="docs/contributions/life-random.md#member-life-random">life-random</a>　·　공통 인가와 점포 진입　·　<a href="docs/contributions/life-random.md#toc-life-random">사례 14건 보기 →</a></th>
 </tr>
 <tr>
 <td valign="top">
 <sub>🛠️ 트러블슈팅</sub><br>
 <strong>순차 조회는 통과했지만 동시 조회 20건 중 18건이 실패했습니다</strong><br><br>
 업무 처리가 DB 연결 5개를 점유한 채 권한 검사용 연결을 기다렸습니다. 인가를 마친 뒤 업무 트랜잭션을 시작하자 같은 부하에서 <strong>실패가 0건</strong>이 됐습니다.<br><br>
-<a href="docs/troubleshooting/README.md#case-authorization-pool"><strong>연결 대기 원인과 재현 조건 보기 →</strong></a>
+<a href="docs/contributions/life-random.md#case-authorization-pool"><strong>연결 대기 원인과 재현 조건 보기 →</strong></a>
 </td>
 <td valign="top">
 <sub>🧭 기술적 의사 결정</sub><br>
 <strong>3D 장면이 뜨기 전 누른 첫 방향키는 어디로 갈까?</strong><br><br>
 기본 카드가 먼저 키 입력을 받습니다. 3D 장면이 준비되면 선택한 점포와 키보드 포커스를 넘기고, 장면을 띄울 수 없는 기기에서는 카드로 진입합니다.<br><br>
-<a href="docs/troubleshooting/README.md#case-store-selection"><strong>로딩 중에도 선택을 이어 가는 방법 보기 →</strong></a>
+<a href="docs/contributions/life-random.md#case-store-selection"><strong>로딩 중에도 선택을 이어 가는 방법 보기 →</strong></a>
 </td>
 </tr>
 <tr>
-<th colspan="2" align="left">👤 <a href="docs/contributions/yunah111111.md">yunah111111</a>　·　알림 이동과 환불</th>
+<th colspan="2" align="left">👤 <a href="docs/contributions/yunah111111.md#member-yunah111111">yunah111111</a>　·　알림 이동과 환불　·　<a href="docs/contributions/yunah111111.md#toc-yunah111111">사례 13건 보기 →</a></th>
 </tr>
 <tr>
 <td valign="top">
 <sub>🛠️ 트러블슈팅</sub><br>
 <strong>다른 점포로 이동했는데 왜 알림은 미열람일까?</strong><br><br>
 점포를 바꾸자 기존 화면의 읽음 요청이 취소됐습니다. 접근 확인과 읽음 처리를 먼저 끝내고, 뒤늦은 응답이 최신 미열람 수를 덮지 않도록 고쳤습니다.<br><br>
-<a href="docs/troubleshooting/README.md#case-notification-read-switch"><strong>점포 전환과 읽음 처리 순서 보기 →</strong></a>
+<a href="docs/contributions/yunah111111.md#case-notification-read-switch"><strong>점포 전환과 읽음 처리 순서 보기 →</strong></a>
 </td>
 <td valign="top">
 <sub>🧭 기술적 의사 결정</sub><br>
 <strong>환불 응답이 끊기면 이용권은 언제 되돌릴까?</strong><br><br>
 결과가 불분명할 때는 기존 요청 번호로 처리 상태를 확인합니다. 다른 탭의 재확인이 새 환불로 이어지지 않도록 하고, 성공이 확정되면 이용 기간을 되돌립니다.<br><br>
-<a href="docs/troubleshooting/README.md#case-refund-confirmation"><strong>환불 확정과 이용권 복구 조건 보기 →</strong></a>
+<a href="docs/contributions/yunah111111.md#case-refund-confirmation"><strong>환불 확정과 이용권 복구 조건 보기 →</strong></a>
 </td>
 </tr>
 </table>
 
 ### 📚 전체 사례 71건
 
-[팀원별 카드 목차](docs/troubleshooting/README.md#case-index)에서 트러블슈팅 42건과 기술적 의사 결정 29건을 확인할 수 있습니다.
+[팀원별 전체 목차](docs/troubleshooting/README.md#case-index)에서 트러블슈팅 42건과 기술적 의사 결정 29건을 살펴볼 수 있습니다.
 
-[![트러블슈팅 상세 문서 열기 · 문제 재현부터 원인 분석, 개선 전후 측정까지](docs/assets/troubleshooting.svg)](docs/troubleshooting/README.md)
+[![팀원별 트러블슈팅과 기술적 의사 결정 71건 전체 목차 열기](docs/assets/troubleshooting.svg)](docs/troubleshooting/README.md#case-index)
 
 [📚 설계 결정 기록](docs/decision-log.md)
 
@@ -503,7 +606,6 @@ erDiagram
 |---|---|---|
 | 점주 가입 | `/signup` | `POST /api/auth/owners/signup` |
 | 점주·점원 로그인 | `/login` | `POST /api/auth/owners/login` · `POST /api/auth/staff/login` |
-
 | 점주 내 계정 | `/account` · `/account/password` | `PUT /api/auth/owners/me/display-name` · `PUT /api/auth/owners/me/password` |
 | 점포 선택·등록·삭제 | `/stores` · `/stores/new` | `GET /api/stores` · `POST /api/stores` · `DELETE /api/stores/{storeId}` |
 | 첫 설정 | `/stores/:storeId/onboarding` | `GET /api/stores/{storeId}/onboarding` |
@@ -511,7 +613,6 @@ erDiagram
 | 대시보드 | `/stores/:storeId/dashboard` | `GET /api/stores/{storeId}/dashboard` |
 | 품목·재고 | `/stores/:storeId/items` | `GET /api/stores/{storeId}/items` |
 | 실입고 | `/stores/:storeId/receipts` | `POST /api/stores/{storeId}/receipts` |
-
 | 실입고·판매 수량 확인 | 실입고·판매 저장 전 | `POST /api/stores/{storeId}/receipts/quantity-check` · `POST /api/stores/{storeId}/sales/quantity-check` |
 | 판매 | `/stores/:storeId/sales` | `POST /api/stores/{storeId}/sales` |
 | 출고 | `/stores/:storeId/issues` | `POST /api/stores/{storeId}/issues` |
@@ -521,7 +622,6 @@ erDiagram
 | 발주 추천 | `/stores/:storeId/recommendations` | `POST /api/stores/{storeId}/recommendations` |
 | 추천 이력 | `/stores/:storeId/recommendations/history` | `GET /api/stores/{storeId}/recommendations` |
 | 알림 설정 | `/stores/:storeId/settings` | `PUT /api/stores/{storeId}/settings/stock-alerts` |
-
 | 알림 개별 읽음 | 헤더 알림 | `PATCH /api/notifications/{notificationId}/read` |
 | 점주 게시판 | `/owner-posts` | `GET /api/owner-posts` |
 | 인수인계 | `/stores/:storeId/handover-posts` | `GET /api/stores/{storeId}/handover-posts` |
@@ -637,7 +737,7 @@ heebaek200이 <a href="docs/requirements.md#mvp-기능과-완료-기준">완료 
 
 [초기 계획](https://github.com/heebaek200/stockflow/issues/72)에서 2~3주 차 개발 범위를 **8개 도메인의 구현 이슈 43건**으로 나누고, 4주 차 **수동 테스트 이슈 9건**을 미리 등록했습니다. 화면과 API를 나눠 개발하고 다른 팀원이 검증하려면 **누가 무엇을 맡았고, 어떤 작업이 끝나야 다음 사람이 시작할 수 있는지** 알아야 했습니다. 담당자와 일정을 한눈에 보고 각 이슈에서 구현 PR과 리뷰 결과까지 확인할 수 있도록 [GitHub Projects](https://github.com/users/heebaek200/projects/13)를 도입했습니다.
 
-[공통 기반 구축](https://github.com/heebaek200/stockflow/milestone/1), [담당 영역 개발](https://github.com/heebaek200/stockflow/milestone/2), [통합 테스트와 피드백](https://github.com/heebaek200/stockflow/milestone/3)의 세 단계로 일정을 나눴습니다. Projects에서 관리한 **이슈 138건** 중 136건에 마일스톤을 지정했습니다. 선행 작업이 필요한 이슈 67건에는 `Blocked by`로 의존 관계 278개를 표시했습니다.
+[공통 기반 구축](https://github.com/heebaek200/stockflow/milestone/1), [담당 영역 개발](https://github.com/heebaek200/stockflow/milestone/2), [통합 테스트와 피드백](https://github.com/heebaek200/stockflow/milestone/3)의 세 단계로 일정을 나눴습니다. MVP 후속 과제인 [결제 상태 재확인](https://github.com/heebaek200/stockflow/issues/304)까지 포함해 Projects에서 관리한 **이슈 139건** 중 137건에 마일스톤을 지정했습니다. 선행 작업이 필요한 이슈 67건에는 `Blocked by`로 의존 관계 278개를 표시했습니다.
 
 통합 테스트 때는 작업 보드에서 처리 상태를, 도메인별 보드에서 관련 기능을, 일정표에서 다음 담당자의 착수 시점을 확인했습니다.
 
@@ -665,6 +765,15 @@ heebaek200이 <a href="docs/requirements.md#mvp-기능과-완료-기준">완료 
 <code>Blocked by</code>로 연결한 선행 작업의 완료 예정일과 내 작업의 시작일을 비교했습니다.<br><br>
 담당자별 목록에서 <code>Done</code>과 <code>Not Planned</code>를 제외해 남은 일의 우선순위를 확인했습니다.<br><br>
 <a href="https://github.com/users/heebaek200/projects/13/views/4">일정표 열기 ↗</a> · <a href="https://github.com/users/heebaek200/projects/13/views/3">담당자별 목록 열기 ↗</a>
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+<strong>📈 이슈 139건의 상태별 추이</strong><br><br>
+<a href="docs/assets/collaboration/project-issue-trend.png"><img src="docs/assets/collaboration/project-issue-trend.png" width="100%" alt="GitHub Projects에서 열린 이슈, 완료, 계획 제외, 중복 이슈 수의 변화를 보여 주는 누적 영역 차트"></a><br><br>
+🟢 <strong>열린 이슈 4건</strong>　🟣 <strong>완료한 이슈 128건</strong><br>
+⚪ <a href="https://github.com/heebaek200/stockflow/issues?q=is%3Aissue+is%3Aclosed+reason%3A%22not+planned%22">계획 제외 6건</a>　⚪ <a href="https://github.com/heebaek200/stockflow/issues/111">중복 이슈 1건</a><br><br>
+통합 테스트에서 <a href="#qa">QA 피드백</a>을 새 이슈로 등록했습니다. 완료 건수가 86건에서 99건으로 늘어나는 사이 열린 이슈도 15건에서 22건으로 늘었습니다.
 </td>
 </tr>
 </table>
