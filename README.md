@@ -153,7 +153,7 @@ StockFlow는 이 질문을 둘로 나눕니다. **다음 달에 얼마나 쓸지
 
 [![3D 화면에서 전포 로스터리를 열고 버터 쿠키의 순판매량 654개와 현재고 119개를 확인하는 과정](docs/assets/scenarios/store-dashboard.gif)](docs/assets/scenarios/store-dashboard.mp4?raw=true)
 
-[점포 선택 화면](https://github.com/heebaek200/stockflow/pull/299)은 한 판에 여섯 곳을 보여 줍니다. 건물을 누르면 해당 매장이 확대되고, 좌우 버튼이나 스와이프로 옆 매장을 살펴볼 수 있습니다. [점포 정보창](docs/contributions/life-random.md#case-store-focus-panel)에서 동네와 부족한 품목 수를 확인한 뒤 **점포 열기**를 누릅니다.
+> **영상 촬영 이후 [점포 선택 화면](https://github.com/heebaek200/stockflow/pull/299)을 개편했습니다.** 한 화면에 최대 여섯 매장을 보여 줍니다. 건물을 눌러 확대하면 좌우 버튼이나 가로 스와이프로 다른 매장을 살펴볼 수 있습니다. 3D 화면 아래 [점포 정보창](docs/contributions/life-random.md#case-store-focus-panel)에서 동네를 확인한 뒤 **점포 열기**를 누릅니다. 첫 설정을 마친 뒤에는 재고가 부족한 품목이 있을 때만 그 수를 표시합니다.
 
 품목별 재고 회전율 표에서 버터 쿠키를 선택하면 **현재고 119개**와 입고·판매·실사 조정 이력을 함께 볼 수 있습니다. [▶ 점포 대시보드 영상 받기 · 15초 · 1080p](docs/assets/scenarios/store-dashboard.mp4?raw=true)
 
