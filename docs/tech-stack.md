@@ -1068,7 +1068,7 @@ RecommendationAiResponse response = chatClient.prompt()
 ```
 
 1. **형식 확인** · 중복 필드, 알 수 없는 속성, 정수 칸에 들어온 소수처럼 규격을 벗어난 값을 걸러냅니다.
-2. **내용 확인** · [검증기](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationAiValidator.java)는 서버와 수량·단위·출처·경고가 같은지, 필수 설명 항목이 빠지거나 중복되지 않았는지 확인합니다. 예를 들어 위 응답의 수량만 36으로 바꿔도 설명을 버립니다.
+2. **내용 확인** · [검증기](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationAiValidator.java)는 서버와 수량·단위·출처·경고가 같은지, 필수 설명 항목이 빠지거나 중복되지 않았는지 확인합니다. 예를 들어 [위 응답의 수량만 36으로 바꿔도](contributions/a67286268-oss.md#case-ai-json-validation) 설명을 버립니다.
 3. **표시 문장 구성** · [문장 생성기](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationAiExplanationRenderer.java)가 서버 값을 써서 결과를 맨 앞에 둡니다. 나머지 근거는 모델이 고른 순서를 따르고, 양수 추천에서 빠진 주문 규칙과 서버 경고는 코드가 보충합니다.
 
 ### ⏱️ 느린 AI 때문에 다른 점포까지 기다리지 않도록
@@ -1077,11 +1077,13 @@ RecommendationAiResponse response = chatClient.prompt()
 
 | 상황 | 동작 |
 |---|---|
-| 한 점포에서 2건을 기다리는 중이거나 서버 전체에서 4건을 기다리는 중 | 새 호출은 줄을 세우지 않고 기본 추천만 반환합니다. 한도는 **애플리케이션 인스턴스별**로 계산됩니다. |
+| [한 점포에서 2건 또는 서버 전체에서 4건](contributions/a67286268-oss.md#case-ai-store-isolation)을 처리 중 | 새 호출은 줄을 세우지 않고 기본 추천만 반환합니다. 한도는 **애플리케이션 인스턴스별**로 계산됩니다. |
 | 시간 초과·요청 한도 초과·외부 서버 오류·연결 장애가 연속 3회 발생 | 30초 동안 외부 요청을 건너뜁니다. 모델이 잘못된 수량을 보낸 경우는 이 장애 횟수에 포함하지 않습니다. |
 | 30초 경과 후 새 요청 도착 | 한 건만 보내 복구를 확인합니다. 검증된 설명이 오면 정상 동작으로 돌아가고 실패하면 다시 차단합니다. |
 
-이렇게 반복되는 외부 장애가 다른 요청에 미치는 영향을 줄이는 방식을 **서킷 브레이커**라고 합니다. 서버 A와 B는 각자 호출 상태를 관리합니다. [두 서버에 공유되는 로그인 상태](#redis)와 구별하면 어느 범위까지 제한이 적용되는지 이해하기 쉽습니다.
+한 매장이 느린 요청으로 호출 자리를 전부 차지하는 문제는 점포별 동시 호출 한도로 막습니다. 외부 장애가 이어질 때 잠시 호출을 멈추고 한 건으로 복구를 확인하는 장치가 [**서킷 브레이커**](contributions/a67286268-oss.md#case-ai-circuit-breaker)입니다. 두 장치는 서버 A와 B에서 각각 동작합니다.
+
+**복구 확인 중에 도착한 성공 응답을 믿어도 될까요?** 차단 전에 보낸 요청이 뒤늦게 끝날 수 있습니다. StockFlow는 [호출을 시작할 때 기록한 세대 번호](contributions/a67286268-oss.md#case-ai-late-success)를 대조해 이전 요청의 성공이 차단을 해제하지 못하게 합니다.
 
 **🤔 AI를 끈 상태와 실제 시간 초과를 어떻게 구분할까요?** 두 경우 모두 `aiExplanation`이 `null`일 수 있습니다. [시연 서버의 시간 초과 시험](deployment/issue-115-demo-ai-explanation.md)에서는 B의 임시 컨테이너에서 실제 `TIMEOUT` 기록 1건과 HTTP 201 응답을 함께 확인했습니다. 권장량 18,300g, 단위, 출처, 경고, 기본 설명, 계산 근거가 정상 응답과 같았습니다. [호출 제어 테스트](https://github.com/heebaek200/stockflow/blob/main/src/test/java/com/stockflow/stockflow/recommendation/service/RecommendationAiGuardTest.java)는 시간을 제어해 30초 경계에서 한 요청만 통과하는지 확인합니다.
 
