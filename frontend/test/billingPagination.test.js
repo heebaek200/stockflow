@@ -168,7 +168,9 @@ async function mountApprovalRecovery(context, {
   listedAfterFailure = [],
   approvalFailureStatus = 500,
   approvalFailureCode = 'INTERNAL_ERROR',
+  failFallbackList = false,
   failFallbackDetail = false,
+  failPostApprovalRefresh = false,
 } = {}) {
   const account = { accountId: 1, role: 'OWNER' }
   const token = Buffer.from(JSON.stringify({ sid: crypto.randomUUID() })).toString('base64url')
@@ -176,6 +178,7 @@ async function mountApprovalRecovery(context, {
   const pending = { paymentId: 45, provider: 'KAKAOPAY', amount: 9900, status: 'PENDING', refundable: false }
   let serverPayment = pending
   let listReads = 0
+  let entitlementReads = 0
   let detailReads = 0
   let approvalCalls = 0
   sessionStorage.setItem('stockflow.billing.payment.45', JSON.stringify({ provider: 'KAKAOPAY', providerPaymentId: 'pg-45' }))
@@ -187,10 +190,22 @@ async function mountApprovalRecovery(context, {
     if (url === '/api/auth/me') return Response.json({ data: account })
     if (url.startsWith('/api/payments?')) {
       listReads++
+      if (failFallbackList && listReads > 1) {
+        return Response.json({ code: 'INTERNAL_ERROR', message: '목록 재조회 실패', errors: [], traceId: 'qa-fallback-list' }, { status: 500 })
+      }
+      if (failPostApprovalRefresh && approvalCalls > 1 && listReads > 2) {
+        return Response.json({ code: 'INTERNAL_ERROR', message: '목록 재조회 실패', errors: [], traceId: 'qa-followup-list' }, { status: 500 })
+      }
       const items = listReads === 1 ? [] : approvalCalls > 1 ? [serverPayment] : listedAfterFailure
       return Response.json({ data: { items, page: 0, size: 20, totalElements: items.length } })
     }
-    if (url === '/api/entitlements/current') return Response.json({ data: { state: 'ACTIVE' } })
+    if (url === '/api/entitlements/current') {
+      entitlementReads++
+      if (failPostApprovalRefresh && approvalCalls > 1 && entitlementReads > 2) {
+        return Response.json({ code: 'INTERNAL_ERROR', message: '이용권 재조회 실패', errors: [], traceId: 'qa-followup-entitlement' }, { status: 500 })
+      }
+      return Response.json({ data: { state: 'ACTIVE' } })
+    }
     if (url === '/api/payments/45' && method === 'GET') {
       detailReads++
       if (failFallbackDetail && detailReads > 1) return Response.json({ code: 'INTERNAL_ERROR', message: '상세 조회 실패', errors: [] }, { status: 500 })
@@ -262,6 +277,16 @@ test('승인 확인 500 뒤 목록과 상세 재조회가 실패해도 최초 �
   assert.equal(exactButton('같은 결제 결과 다시 확인'), undefined)
 })
 
+test('승인 확인 500 뒤 목록 조회 자체와 상세 조회가 모두 실패해도 최초 오류·추적 ID와 수동 새로고침을 유지한다', async context => {
+  const state = await mountApprovalRecovery(context, { failFallbackList: true, failFallbackDetail: true })
+  assert.equal(state.listReads(), 2)
+  assert.equal(state.detailReads(), 2)
+  assert.match(document.body.textContent, /문의해주세요\./)
+  assert.match(document.body.textContent, /qa-approval-trace/)
+  assert.ok(exactButton('새로고침'))
+  assert.equal(exactButton('같은 결제 결과 다시 확인'), undefined)
+})
+
 test('기존 503 PAYMENT_RESULT_UNCONFIRMED 흐름은 유지되고 자동 승인 재요청을 하지 않는다', async context => {
   const pending = { paymentId: 45, provider: 'KAKAOPAY', amount: 9900, status: 'PENDING', refundable: false }
   const state = await mountApprovalRecovery(context, {
@@ -273,4 +298,20 @@ test('기존 503 PAYMENT_RESULT_UNCONFIRMED 흐름은 유지되고 자동 승인
   assert.equal(state.listReads(), 2)
   assert.match(document.body.textContent, /결제 결과를 확인 중입니다/)
   assert.ok(exactButton('같은 결제 결과 다시 확인'))
+})
+
+test('재확인에서 승인 완료 뒤 목록·이용권 갱신이 실패해도 확정 결제 상세와 새로고침을 유지한다', async context => {
+  const pending = { paymentId: 45, provider: 'KAKAOPAY', amount: 9900, status: 'PENDING', refundable: false }
+  const state = await mountApprovalRecovery(context, { listedAfterFailure: [pending], failPostApprovalRefresh: true })
+  assert.ok(exactButton('같은 결제 결과 다시 확인'))
+
+  await act(async () => exactButton('같은 결제 결과 다시 확인').click())
+  const detail = document.querySelector('dialog.detail-dialog[open]')
+  assert.ok(detail)
+  assert.match(detail.querySelector('.billing-receipt').textContent, /승인 완료/)
+  assert.match(detail.textContent, /qa-followup-list/)
+  assert.match(detail.textContent, /결제 상태는 서버에서 확인했습니다\. 결제 내역을 새로고침해 주세요\./)
+  assert.equal(exactButton('같은 결제 결과 다시 확인'), undefined)
+  assert.ok(exactButton('새로고침'))
+  assert.equal(state.approvalCalls(), 2)
 })

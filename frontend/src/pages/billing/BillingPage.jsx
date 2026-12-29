@@ -238,21 +238,9 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
         setPending(true)
         setError(null)
 
+        let payment
         try {
-            const payment = await confirmPaymentResult(paymentId, action)
-            if (payment.status === 'APPROVED' || payment.status === 'FAILED') {
-                clearPrepareAttempt(paymentId, account?.accountId)
-            }
-            setSelectedPayment(payment)
-            setMessage(
-                payment.status === 'APPROVED'
-                    ? '서버에서 결제 승인을 확인했습니다.'
-                    : payment.status === 'FAILED'
-                        ? getPaymentStatus(payment.status, payment.failureCode)
-                        : '결제 결과를 아직 확정하지 못했습니다. 같은 결제 건을 다시 확인해 주세요.',
-            )
-            await refreshPage()
-            return payment
+            payment = await confirmPaymentResult(paymentId, action)
         } catch (requestError) {
             if (reportAccessError(requestError)) return null
             setError(requestError)
@@ -301,8 +289,30 @@ export function BillingPage({ account, returnParams, invalidReturnPath = false, 
             }
             return null
         } finally {
+            if (!payment) setPending(false)
+        }
+
+        if (payment.status === 'APPROVED' || payment.status === 'FAILED') {
+            clearPrepareAttempt(paymentId, account?.accountId)
+        }
+        setSelectedPayment(payment)
+        setMessage(
+            payment.status === 'APPROVED'
+                ? '서버에서 결제 승인을 확인했습니다.'
+                : payment.status === 'FAILED'
+                    ? getPaymentStatus(payment.status, payment.failureCode)
+                    : '결제 결과를 아직 확정하지 못했습니다. 같은 결제 건을 다시 확인해 주세요.',
+        )
+        try {
+            await refreshPage()
+        } catch (refreshError) {
+            if (reportAccessError(refreshError)) return payment
+            setError(refreshError)
+            setMessage('결제 상태는 서버에서 확인했습니다. 결제 내역을 새로고침해 주세요.')
+        } finally {
             setPending(false)
         }
+        return payment
     }, [account?.accountId, refreshPage, reportAccessError])
 
     useEffect(() => {
