@@ -2,7 +2,7 @@
 
 # 👤 heebaek200 · StockFlow 포트폴리오
 
-[GitHub](https://github.com/heebaek200) · [목차](#contents) · [사례 17건](#toc-heebaek200) · [전체 사례](../troubleshooting/README.md#case-index) · [서비스 소개](../index.md)
+[GitHub](https://github.com/heebaek200) · [목차](#contents) · [사례 19건](#toc-heebaek200) · [전체 사례](../troubleshooting/README.md#case-index) · [서비스 소개](../index.md)
 
 **결제 기능이 완성될 때까지 점원 로그인 개발도 기다려야 할까요?** 5인 팀의 팀장으로서 공통 인증과 데이터 접근 계층을 구현하고, 각자 먼저 개발할 일과 함께 검증할 일을 명세와 [GitHub Projects](https://github.com/users/heebaek200/projects/13)에 구분해 표시했습니다.
 
@@ -10,9 +10,9 @@
 
 ## 🎯 대표 성과
 
-| 🗂️ [먼저 병합할 일과 끝까지 확인할 일](#case-dependency-management) | ☁️ [로그인을 유지한 백엔드 순차 배포](#case-alb-rollout) |
+| 🗂️ [선행 작업과 이슈 종료 기준](#case-dependency-management) | ☁️ [로그인을 유지한 백엔드 순차 배포](#case-alb-rollout) |
 | :--- | :--- |
-| 점원 인증은 실제 이용권으로 등록 거절까지 검증한 뒤 이슈를 닫았습니다. 점주 계정 관리에서는 업무 이력 보존 설계가 필요한 [탈퇴를 분리](https://github.com/heebaek200/stockflow/issues/286)하고 닉네임·비밀번호 변경과 로그아웃을 먼저 마쳤습니다. | 내부 ALB에서 백엔드를 한 대씩 교체했습니다. AWS 시연 환경에서 정상 배포 전후 **683건**, [상태 검사 실패를 유도한 복구 시험](#case-alb-recovery)에서 **844건**의 HTTPS 요청이 모두 재로그인 없이 성공했습니다. |
+| GitHub Projects에서 이슈 **139건**을 관리하고 이 중 **68건에 선행 관계 279개**를 연결했습니다. 점원 인증은 먼저 병합하고 이용권 연동까지 검증한 뒤 이슈를 닫았습니다. [결제 복구와 화면 개선](#case-billing-qa-handoff)은 담당자와 완료 조건을 분리했습니다. | 내부 ALB에서 백엔드를 한 대씩 교체했습니다. AWS 시연 환경에서 정상 배포 전후 **683건**, [상태 검사 실패를 유도한 복구 시험](#case-alb-recovery)에서 **844건**의 HTTPS 요청이 모두 재로그인 없이 성공했습니다. |
 
 <a id="contents"></a>
 
@@ -24,17 +24,17 @@
 
 <a id="toc-heebaek200"></a>
 
-### 🧰 heebaek200 · 사례 목차 17건
+### 🧰 heebaek200 · 사례 목차 19건
 
-[🛠️ 트러블슈팅 11건](#troubleshooting)　·　[🧭 기술적 의사 결정 6건](#decisions)
+[🛠️ 트러블슈팅 12건](#troubleshooting)　·　[🧭 기술적 의사 결정 7건](#decisions)
 
 | 📐 명세와 팀 운영 | ☁️ 배포와 장애 복구 |
 | :--- | :--- |
-| 🧭 [이용권을 기다리지 않고 점원 인증 개발하기](#case-dependency-management)<br><br>🧭 [기술 검증과 공통 구현을 병행한 기준](#case-foundation-delivery)<br><br>🛠️ [점포 목록을 고치다 점원 명세가 바뀐 이유](#case-pagination-contract)<br><br>🛠️ [첫날 위키와 실제 개발 환경의 차이](#case-wiki-onboarding)<br><br>🧭 [빈 점포의 영구 삭제 조건을 정한 기준](#case-store-deletion) | 🧭 [ALB 무중단 배포 전후 683건 연속 성공](#case-alb-rollout)<br><br>🛠️ [상태 검사 실패 후 B만 복구하고 A를 지킨 방법](#case-alb-recovery)<br><br>🛠️ [Redis 중단 시 인증 응답을 60초에서 5초로 단축](#case-redis-timeout)<br><br>🛠️ [RDS에서 기동을 막은 CHECK 제약](#case-rds-check) |
+| 🧭 [이용권을 기다리지 않고 점원 인증 개발하기](#case-dependency-management)<br><br>🧭 [기술 검증과 공통 구현을 병행한 기준](#case-foundation-delivery)<br><br>🛠️ [점포 목록을 고치다 점원 명세가 바뀐 이유](#case-pagination-contract)<br><br>🛠️ [첫날 위키와 실제 개발 환경의 차이](#case-wiki-onboarding)<br><br>🧭 [빈 점포의 영구 삭제 조건을 정한 기준](#case-store-deletion) | 🧭 [ALB 무중단 배포 전후 683건 연속 성공](#case-alb-rollout)<br><br>🛠️ [상태 검사 실패 후 B만 복구하고 A를 지킨 방법](#case-alb-recovery)<br><br>🛠️ [서버 교체를 막은 두 가지 사전 검사](#case-deployment-preflight)<br><br>🛠️ [Redis 중단 시 인증 응답을 60초에서 5초로 단축](#case-redis-timeout)<br><br>🛠️ [RDS에서 기동을 막은 CHECK 제약](#case-rds-check) |
 
 | 🔎 품질 관리와 검증 | 🏪 업무 인수와 화면 보호 |
 | :--- | :--- |
-| 🧭 [재고가 맞아도 동시 판매 검증을 보류한 이유](#case-qa-handoff)<br><br>🧭 [부족 기준과 재고가 같을 때 알림 판정](#case-feedback-triage)<br><br>🛠️ [현재고와 버전이 함께 되돌아간 오류 검출](#case-seed-ledger)<br><br>🛠️ [인증 실패 가설을 나눠 찾은 계정 격리 결함](#case-account-identity) | 🛠️ [추천 이력 화면을 인수하며 찾은 조회 누락](#case-recommendation-handoff)<br><br>🛠️ [퇴사한 점원이 남긴 인수인계 글 관리](#case-board-moderation)<br><br>🛠️ [다른 탭에서 점포를 바꾼 뒤 이전 매장의 저장 차단](#case-store-switch)<br><br>🛠️ [등록 결과를 단정할 수 없는 408과 201](#case-store-create-uncertain) |
+| 🧭 [재고가 맞아도 동시 판매 검증을 보류한 이유](#case-qa-handoff)<br><br>🧭 [복구 검증과 결제 화면 개선을 나눈 기준](#case-billing-qa-handoff)<br><br>🧭 [부족 기준과 재고가 같을 때 알림 판정](#case-feedback-triage)<br><br>🛠️ [현재고와 버전이 함께 되돌아간 오류 검출](#case-seed-ledger)<br><br>🛠️ [인증 실패 가설을 나눠 찾은 계정 격리 결함](#case-account-identity) | 🛠️ [추천 이력 화면을 인수하며 찾은 조회 누락](#case-recommendation-handoff)<br><br>🛠️ [퇴사한 점원이 남긴 인수인계 글 관리](#case-board-moderation)<br><br>🛠️ [다른 탭에서 점포를 바꾼 뒤 이전 매장의 저장 차단](#case-store-switch)<br><br>🛠️ [등록 결과를 단정할 수 없는 408과 201](#case-store-create-uncertain) |
 
 <a id="implementation"></a>
 
@@ -86,13 +86,15 @@
 
 기능별 담당자를 정하고 나니 일정표에 시작일과 마감일만 적어서는 **누구의 작업을 기다리는지, 그동안 무엇을 할 수 있는지** 알기 어려웠습니다. [12월 3일에 선행 관계와 마일스톤을 도입](https://github.com/heebaek200/stockflow/discussions/92#discussioncomment-20103118)하고, 이슈를 작성할 때 다른 사람의 구현이 필요한 조건을 확인해 `Blocked by`로 연결했습니다.
 
-개발 일정을 [공통 기반](https://github.com/heebaek200/stockflow/milestone/1), [담당 영역 개발](https://github.com/heebaek200/stockflow/milestone/2), [통합 테스트와 피드백](https://github.com/heebaek200/stockflow/milestone/3)의 세 단계로 나누고 각각 마감일을 정했습니다. [GitHub Projects](https://github.com/users/heebaek200/projects/13)에서 **이슈 138건**을 관리했습니다. 136건에 마일스톤을 지정하고 이슈 67건에 `Blocked by` 관계 278개를 연결해 담당자가 선행 작업을 직접 확인할 수 있게 했습니다.
+개발 일정을 [공통 기반](https://github.com/heebaek200/stockflow/milestone/1), [담당 영역 개발](https://github.com/heebaek200/stockflow/milestone/2), [통합 테스트와 피드백](https://github.com/heebaek200/stockflow/milestone/3)의 세 단계로 나누고 각각 마감일을 정했습니다. [GitHub Projects](https://github.com/users/heebaek200/projects/13)에서 **이슈 139건**을 관리했습니다. 137건에 마일스톤을 지정하고 이슈 68건에 `Blocked by` 관계 279개를 연결해 담당자가 선행 작업을 직접 확인할 수 있게 했습니다.
 
 | 작업을 결정할 때 필요한 정보 | 제가 구성한 보기 |
 |---|---|
 | 오늘 내게 남은 일과 우선순위 | [담당자별 목록](https://github.com/users/heebaek200/projects/13/views/3)에서 완료하거나 계획에서 제외한 이슈를 걸러냈습니다. |
 | 다른 팀원의 작업이 끝나는 시점 | [프로젝트 일정](https://github.com/users/heebaek200/projects/13/views/4)에 선행 이슈의 완료 예정일과 후속 이슈의 시작일을 나란히 표시했습니다. |
 | 한 기능을 처음부터 끝까지 시험할 수 있는지 | [도메인별 보드](https://github.com/users/heebaek200/projects/13/views/5)에 서버·화면·검증 이슈를 모으고 [작업 보드](https://github.com/users/heebaek200/projects/13/views/2)에서는 각 이슈의 진행 상태를 구분했습니다. |
+
+예를 들어 [결제 복구 검증 #296](https://github.com/heebaek200/stockflow/issues/296)에서 DB에 남은 결제와 화면의 내역이 다르다는 사실이 드러났습니다. [화면 개선 #304](https://github.com/heebaek200/stockflow/issues/304)에 검증 이슈를 선행 작업으로 연결했습니다. 저장 실패를 재현한 팀원과 화면을 고칠 팀원이 같은 결제 ID와 증빙을 보고 [서로 다른 완료 조건](#case-billing-qa-handoff)을 확인할 수 있었습니다.
 
 #### 🔗 점원 인증은 먼저 구현하고 이용권 연동까지 확인한 뒤 종료
 
@@ -128,7 +130,7 @@
 
 오후 5시로 정한 [예약 실행이 누락되거나 퇴근 후에 시작](https://github.com/heebaek200/stockflow/issues/93)돼 [예약 시각을 앞당기고 예비 실행을 추가](https://github.com/heebaek200/stockflow/pull/94)했습니다. 실행할 때마다 당일 글이 있는지 먼저 확인해 중복 게시를 막고, 오후 5시 50분까지 글이 없을 때는 [수동으로 게시하는 절차](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/.github/daily-report-operations.md)를 정리했습니다. [자동 게시 지연 기록](https://github.com/heebaek200/stockflow/discussions/101#discussioncomment-20131364)
 
-[일일 리포트](https://github.com/heebaek200/stockflow/discussions/categories/일일-리포트)에 남긴 80개 이상의 댓글에는 구현 결과와 다음 담당자가 확인할 조건이 함께 담겼습니다. 저도 [통합 테스트 기간의 리포트](https://github.com/heebaek200/stockflow/discussions/287#discussioncomment-20687770)에 병합한 문서와 추가로 점검할 QA 범위를 정리했습니다.
+[일일 리포트](https://github.com/heebaek200/stockflow/discussions/categories/일일-리포트) 20편에 팀원들이 남긴 댓글 88개에는 구현 결과와 다음 담당자가 확인할 조건이 함께 담겼습니다. 저도 [통합 테스트 기간의 리포트](https://github.com/heebaek200/stockflow/discussions/287#discussioncomment-20687770)에 병합한 문서와 추가로 점검할 QA 범위를 정리했습니다.
 
 [🔎 이용권을 기다리지 않고 점원 인증 개발하기](#case-dependency-management) · [↑ 포트폴리오 목차](#contents)
 
@@ -149,11 +151,17 @@
 
 [배포 제어 코드](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/deploy/demo/rollout.py) · [연속 측정 도구](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/deploy/demo/monitor_rollout.py) · [순차 배포 PR #180](https://github.com/heebaek200/stockflow/pull/180) · [검증 PR #184](https://github.com/heebaek200/stockflow/pull/184)
 
+#### 🗃️ 시연 데이터는 왜 서비스를 멈추고 다시 넣었을까?
+
+화면을 배포할 때는 기존 로그인을 이어 가야 했고, 수동 테스트를 끝낸 뒤 시연 데이터를 처음부터 다시 넣을 때는 이전 로그인으로 새 데이터를 볼 수 없어야 했습니다. [시연 환경 초기화](../deployment/aws-demo-operations.md#시연-db-초기화) 때는 두 서버의 쓰기를 모두 멈췄습니다. [Redis에서 로그인·인증 상태를 정리](https://github.com/heebaek200/stockflow/blob/c71a86b643f793ba902f262dbac51adb4b495c08/scripts/demo-data/reset-redis.lua)하고, 대상 DB와 잔여 연결 수 등 [실행 조건을 확인한 뒤에만](https://github.com/heebaek200/stockflow/blob/c71a86b643f793ba902f262dbac51adb4b495c08/scripts/demo-data/reset.sql) 업무 데이터를 비웠습니다. 스키마 적용 이력과 결제사 기준 코드는 남겼습니다.
+
+[시연 데이터 통합 테스트 9건](https://github.com/heebaek200/stockflow/pull/310)에는 평소처럼 적재 파일을 다시 실행했을 때 담당자가 수정한 점포와 추가한 거래처가 유지되는지 확인하는 과정도 넣었습니다. [명시적으로 초기화하고 다시 적재한 시험](https://github.com/heebaek200/stockflow/blob/c71a86b643f793ba902f262dbac51adb4b495c08/src/test/java/com/stockflow/stockflow/demo/DemoSeedIntegrationTest.java#L226-L267)에서는 이전 점주·점원 토큰으로 계정 조회와 재발급이 거절됐습니다. [시연 환경](https://github.com/heebaek200/stockflow/issues/200)에서는 백엔드 두 대와 Nginx를 다시 기동하고 기존 계정으로 새로 로그인해 화면이 열리는지 확인했습니다.
+
 [🔎 ALB 무중단 배포 전후 683건 연속 성공](#case-alb-rollout) · [↑ 포트폴리오 목차](#contents)
 
 <a id="troubleshooting"></a>
 
-## 🛠️ 트러블슈팅 · 11건
+## 🛠️ 트러블슈팅 · 12건
 
 <a id="case-pagination-contract"></a>
 
@@ -430,9 +438,27 @@ git diff 542d197 50ddb60 -- docs/qa/board.md
 
 [↑ 사례 목차](#toc-heebaek200) · [로드 밸런싱과 순차 배포](#deployment) · [포트폴리오 목차](#contents)
 
+<a id="case-deployment-preflight"></a>
+
+### 🛠️ 같은 커밋의 배포가 서버 교체 전에 두 번 멈춘 이유
+
+> [**heebaek200**](#member-heebaek200) [배포 자동화](https://github.com/heebaek200/stockflow/pull/180) · [시연 환경 재적재](https://github.com/heebaek200/stockflow/pull/310) · [배포 실행 기록](https://github.com/heebaek200/stockflow/actions/runs/52428990040)
+
+시연 데이터를 정비한 커밋 `4c1a2c8`을 배포할 때 GitHub Actions에 실패가 두 차례 표시됐습니다. 어느 서버가 새 버전을 받았는지에 따라 대응이 달라집니다. 서버를 한 대라도 교체했다면 이전 이미지로 복구할지 판단해야 하고, 교체 전이라면 먼저 배포를 막은 조건을 확인해야 합니다.
+
+| 실행 | 중단 지점 | 실제로 진행한 작업 |
+|---|---|---|
+| [첫 번째](https://github.com/heebaek200/stockflow/actions/runs/52427681107/job/162179127722) | 대상 커밋의 `main` CI 성공 기록을 찾지 못함 | AWS 접근 검사와 서버 교체를 모두 건너뛰었습니다. |
+| [두 번째](https://github.com/heebaek200/stockflow/actions/runs/52428069010/job/162180537267) | CI 검사는 통과했지만 두 서버의 공통 복구 이미지를 확인하는 사전 명령이 실패 | 빌드는 성공했지만 이미지 게시와 배포는 실행하지 않았습니다. |
+| [세 번째](https://github.com/heebaek200/stockflow/actions/runs/52428990040/job/162184445387) | 두 사전 검사 통과 | B를 교체해 복귀를 확인한 뒤 A를 교체하고 공개 HTTPS 검사를 마쳤습니다. |
+
+두 번째 실행의 기록만으로는 명령이 실패한 원인을 특정할 수 없습니다. 확인할 수 있었던 사실은 두 번 모두 **서버 교체 단계에 진입하지 않았다**는 점입니다. [B를 교체한 뒤 상태 검사가 실패한 시험](#case-alb-recovery)과 구분하면, 같은 실패 표시를 보고도 어느 시점부터 복구가 필요한지 판단할 수 있습니다.
+
+[↑ 사례 목차](#toc-heebaek200) · [순차 배포](#deployment) · [포트폴리오 목차](#contents)
+
 <a id="decisions"></a>
 
-## 🧭 기술적 의사 결정 · 6건
+## 🧭 기술적 의사 결정 · 7건
 
 <a id="case-dependency-management"></a>
 
@@ -444,7 +470,7 @@ git diff 542d197 50ddb60 -- docs/qa/board.md
 
 #### 🗓️ 일정표에 나오지 않는 의존 관계
 
-팀장으로서 [마일스톤과 선행 관계를 도입](https://github.com/heebaek200/stockflow/discussions/92#discussioncomment-20103118)했습니다. 이슈 138건 중 136건을 [공통 기반](https://github.com/heebaek200/stockflow/milestone/1), [담당 영역 개발](https://github.com/heebaek200/stockflow/milestone/2), [통합 테스트와 피드백](https://github.com/heebaek200/stockflow/milestone/3)으로 나눠 마감일을 정했습니다. 선행 작업이 있는 이슈 67건에는 `Blocked by` 관계 278개를 연결했습니다.
+[마일스톤과 선행 관계를 도입](https://github.com/heebaek200/stockflow/discussions/92#discussioncomment-20103118)하면서 먼저 병합할 수 있는 범위와 이슈를 닫기 전에 함께 검증할 범위를 구분했습니다. [작업 보드와 담당자별 일정](#coordination)에 같은 이슈를 표시했습니다.
 
 [작업 보드](https://github.com/users/heebaek200/projects/13/views/2)에서는 단계별 진척을, [담당자별 목록](https://github.com/users/heebaek200/projects/13/views/3)에서는 개인별로 남은 일을 살폈습니다. [일정표](https://github.com/users/heebaek200/projects/13/views/4)로 선후 관계를 확인하고 [도메인별 보드](https://github.com/users/heebaek200/projects/13/views/5)에서 한 기능의 서버·화면·검증이 모두 준비됐는지 비교했습니다.
 
@@ -539,6 +565,26 @@ git diff 542d197 50ddb60 -- docs/qa/board.md
 
 [↑ 사례 목차](#toc-heebaek200) · [코드 리뷰와 교차 검증](#review) · [포트폴리오 목차](#contents)
 
+<a id="case-billing-qa-handoff"></a>
+
+### 🧭 서버 복구 시험은 통과했는데 점주는 왜 다시 결제하려 할까?
+
+> [**heebaek200**](#member-heebaek200) 검증 범위 분리·후속 이슈 설계·재검증 · [a67286268-oss](a67286268-oss.md#case-payment-rollback) 장애 재현 · [yunah111111](yunah111111.md#case-approval-refresh) 화면 수정
+
+시연 환경에서 결제 승인 직후 DB 저장을 실패시키면 다른 팀원의 테스트에도 영향을 줄 수 있습니다. [공통 QA](../qa/billing.md)에서 실행하지 못한 조건을 [별도 검증 과제](https://github.com/heebaek200/stockflow/issues/296)로 분리했습니다. 격리한 DB와 결제사 응답 대역으로 같은 결제를 여러 번 확인해도 이용권이 한 번만 지급되는지 보는 과제였습니다.
+
+#### 🧾 검증 결과를 덮어쓰지 않은 이유
+
+[첫 제출본](https://github.com/heebaek200/stockflow/blob/4277d811089b89b0837e3de8008bee213c94991f/docs/qa/billing.md#L9-L19)에서는 시연 환경의 ‘미실행’이 ‘통과’로 바뀌었습니다. 그대로 두면 나중에 같은 시연 환경에서 장애까지 재현했다고 읽힙니다. 저는 [기존 결과를 복원하고 실행 환경별로 증빙을 나누도록 요청](https://github.com/heebaek200/stockflow/pull/301#issuecomment-8142578213)했습니다. 담당자가 [원본을 복원하고 화면 증빙 5개를 별도 기록으로 분리](https://github.com/heebaek200/stockflow/pull/301#issuecomment-8142631196)했습니다.
+
+#### 🔎 다음 담당자에게 넘긴 완료 조건
+
+[격리 시험](../qa/billing-recovery.md)에서 서버는 같은 결제를 복구했지만, 첫 결제에 실패한 화면은 목록이 **0건**이었습니다. 점주라면 새 결제를 시작할 수 있었습니다. 검증 PR은 그 발견까지 기록해 [승인](https://github.com/heebaek200/stockflow/pull/301#pullrequestreview-6527211740)하고, [화면 개선 #304](https://github.com/heebaek200/stockflow/issues/304)의 선행 작업에 #296을 연결했습니다. 화면 담당자에게는 목록이 비어 있을 때 같은 결제를 찾는 조건과 재확인을 허용할 상태를 명시했습니다.
+
+[화면 리뷰](https://github.com/heebaek200/stockflow/pull/306#issuecomment-8144836908)에서는 재확인으로 승인을 받은 직후 목록 조회마저 실패시키자 승인 결과가 사라졌습니다. 수정 후에는 승인과 실패 두 상태에 목록·이용권·두 조회 동시 실패를 조합했습니다. [여섯 조건 모두](https://github.com/heebaek200/stockflow/pull/306#pullrequestreview-6538387439) 확정 상태가 유지됐고 추가 승인 요청 없이 새로고침으로 복구했습니다.
+
+[↑ 사례 목차](#toc-heebaek200) · [코드 리뷰와 교차 검증](#review) · [포트폴리오 목차](#contents)
+
 <a id="case-feedback-triage"></a>
 
 ### 🧭 재고가 부족 기준과 정확히 같으면 알림을 보내야 할까?
@@ -610,6 +656,8 @@ B가 정상 복귀하고 4초 뒤 A의 등록 해제가 시작됐습니다. 화�
 
 ## 🤝 코드 리뷰와 교차 검증
 
+[일일 리포트](https://github.com/heebaek200/stockflow/discussions/290#discussioncomment-20824730)에 기록한 리뷰 중에는 새 기능의 테스트가 통과해도 기존 화면에서 문제가 남은 경우가 있었습니다. [다국어 PR](https://github.com/heebaek200/stockflow/pull/302#issuecomment-8143190454)에서 신규 통합 테스트 93건을 확인한 뒤 번역 전후의 수량과 단위를 대조했습니다. 부호가 사라지거나 수량과 단위의 짝이 바뀌어도 검사를 통과했습니다. [점포 선택 화면](https://github.com/heebaek200/stockflow/pull/299#pullrequestreview-6527737974)은 정보창이 모델을 가린 너비를 포함해 일곱 가지 크기로 다시 검증했습니다.
+
 - **실입고 리뷰**에서 입력 내용이 같은 별도 배송과 동일 요청의 재전송을 구분하도록 [검토 의견](https://github.com/heebaek200/stockflow/pull/161#issuecomment-7615329735)을 남겼습니다. [a67286268-oss](a67286268-oss.md)가 요청 번호를 적용한 뒤 [재전송 결과](https://github.com/heebaek200/stockflow/pull/161#issuecomment-7685295869)와 [저장 거절 후 입력값 보존](https://github.com/heebaek200/stockflow/pull/161#pullrequestreview-6324573466)을 확인했습니다.
 - **팀 공통 QA**를 준비하며 [구현 이슈 43건과 초기 수동 테스트 이슈 9건](https://github.com/heebaek200/stockflow/issues/72)을 연결했습니다. [영역별 체크리스트](https://github.com/heebaek200/stockflow/pull/73)에 선행 작업과 기대 결과를 적고, 팀원마다 신규 매장과 60일 이력이 있는 본점을 짝지은 [시연 데이터](https://github.com/heebaek200/stockflow/pull/192)를 준비했습니다. 직접 맡은 [품목·재고 검증](https://github.com/heebaek200/stockflow/pull/237)에서는 수동 19건과 화면 자동 테스트 17건이 통과했고, 추가 시나리오 2건은 보류로 기록했습니다.
 - **보류한 검증 인계** — 첫 테스트 때는 [동시 저장과 실제 응답 유실을 확인하지 못했습니다.](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/docs/qa/inventory.md#검증-항목) 두 조건을 [후속 이슈 #242](https://github.com/heebaek200/stockflow/issues/242)로 분리해 life-random에게 맡겼습니다. [다음 날 격리 환경에서 검증한 결과](https://github.com/heebaek200/stockflow/pull/270) 마지막 재고 1개에 대한 동시 판매는 한 건만 성공했고, 입고 응답을 끊은 뒤 같은 요청으로 다시 확인해도 입고 3개가 한 번만 반영됐습니다.
@@ -646,6 +694,7 @@ B가 정상 복귀하고 4초 뒤 A의 등록 해제가 시작됐습니다. 화�
 - [일괄 설계에서 어떤 결정을 먼저 내리고, 어떤 일은 기술 검증과 병행했나요?](#case-foundation-delivery)
 - [마지막 재고 1개가 정확히 팔렸는데도 동시 판매 검증을 보류한 이유는 무엇인가요?](#case-qa-handoff)
 - [배포는 실패했는데 HTTPS 요청 844건은 어떻게 모두 성공했나요?](#case-alb-recovery)
+- [DB 복구 검증과 화면 개선은 왜 다른 팀원에게 맡겼나요?](#case-billing-qa-handoff)
 
 [↑ 포트폴리오 목차](#contents)
 
@@ -662,6 +711,8 @@ B가 정상 복귀하고 4초 뒤 A의 등록 해제가 시작됐습니다. 화�
 | 인증과 점포 운영 | 계정 생성 단위 UUID를 확인하고 점포 등록 결과가 불확실하면 입력값을 보존했습니다. 삭제 시점에는 업무 이력을 다시 검사합니다. | [계정 분리 #280](https://github.com/heebaek200/stockflow/pull/280) · [점포 등록과 삭제 #289](https://github.com/heebaek200/stockflow/pull/289) |
 | 발주 이력 | 검색한 품목만 표시해도 페이지와 발주 건수를 유지하고, 상세·수정에는 모든 품목을 남겼습니다. | [화면 개선 #282](https://github.com/heebaek200/stockflow/pull/282) |
 | AWS 배포 | [ALB에서 서버를 한 대씩 교체](#case-alb-rollout)하고 [상태 검사 실패 시 복구](#case-alb-recovery)를 검증했습니다. | [순차 배포 #180](https://github.com/heebaek200/stockflow/pull/180) |
+| 결제 복구와 교차 검증 | [검증 환경을 분리](#case-billing-qa-handoff)하고 승인 이후의 조회 실패까지 재현했습니다. | [저장 실패 검증 리뷰](https://github.com/heebaek200/stockflow/pull/301#issuecomment-8142578213) · [화면 재검증](https://github.com/heebaek200/stockflow/pull/306#pullrequestreview-6538387439) |
+| 시연 환경과 인수인계 | [데이터 재적재](https://github.com/heebaek200/stockflow/issues/200)와 [배포 전 검사](#case-deployment-preflight)를 구분했습니다. 팀의 구현 근거는 시연 영상과 [개인 포트폴리오](https://github.com/heebaek200/stockflow/pull/309)로 연결했습니다. | [시연 환경 #310](https://github.com/heebaek200/stockflow/pull/310) · [업무별 시연 #307](https://github.com/heebaek200/stockflow/pull/307) · [자막 영상 #308](https://github.com/heebaek200/stockflow/pull/308) |
 
 **교차 검증 기록**　[품목·재고 #237](https://github.com/heebaek200/stockflow/pull/237) · [동시 저장과 응답 유실 #270](https://github.com/heebaek200/stockflow/pull/270)
 

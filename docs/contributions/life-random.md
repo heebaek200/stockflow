@@ -2,7 +2,7 @@
 
 # 👤 life-random · StockFlow 포트폴리오
 
-[GitHub](https://github.com/life-random) · [목차](#contents) · [사례 14건](#toc-life-random) · [전체 사례](../troubleshooting/README.md#case-index) · [서비스 소개](../index.md)
+[GitHub](https://github.com/life-random) · [목차](#contents) · [사례 15건](#toc-life-random) · [전체 사례](../troubleshooting/README.md#case-index) · [서비스 소개](../index.md)
 
 **현재고를 한 건씩 조회하면 모두 성공하는데, 동시에 조회하면 왜 DB 연결이 바닥날까요?** 여러 업무의 점포 접근 검사를 공통화한 뒤 생긴 문제를 DB 연결이 부족한 조건에서 추적했습니다.
 
@@ -12,9 +12,9 @@
 
 ## 🎯 대표 성과
 
-| 🔐 [동시 조회 중 DB 연결 고갈 해소](#case-authorization-pool) | 🔑 [비밀번호 변경 중 인증 복구](#case-owner-password-recovery) |
+| 🔐 [동시 조회 중 DB 연결 고갈 해소](#case-authorization-pool) | 🏪 [3D 점포 선택과 정보창 분리](#case-store-focus-panel) |
 | :--- | :--- |
-| 권한 검사를 마친 뒤 업무 트랜잭션을 시작하도록 바꿨습니다. 리뷰어가 DB 연결 5개로 현재고 20건을 다시 동시 조회한 결과, **실패가 18건에서 0건으로** 줄었습니다. | 점주 비밀번호를 바꾸다 인증이 만료되면 **인증만 갱신**하고 변경 요청은 자동 재전송하지 않습니다. 변경에 성공하면 이전 세션을 차단하고 변경한 브라우저에서만 로그인을 이어 갑니다. |
+| 권한 검사를 마친 뒤 업무 트랜잭션을 시작하도록 바꿨습니다. 리뷰어가 DB 연결 5개로 현재고 20건을 다시 동시 조회한 결과, **실패가 18건에서 0건으로** 줄었습니다. | 여섯 점포씩 보여 주는 3D 화면에서 정보창이 건물을 가렸습니다. 정보창을 장면 아래로 옮기고 확대 중에는 스와이프와 화살표로 이동하게 했습니다. **화면 크기 7종**에서 선택한 매장과 실제 진입한 매장이 일치했습니다. |
 
 <a id="contents"></a>
 
@@ -26,13 +26,13 @@
 
 <a id="toc-life-random"></a>
 
-### 🧰 life-random · 사례 목차 14건
+### 🧰 life-random · 사례 목차 15건
 
-[🛠️ 트러블슈팅 9건](#troubleshooting)　·　[🧭 기술적 의사 결정 5건](#decisions)
+[🛠️ 트러블슈팅 10건](#troubleshooting)　·　[🧭 기술적 의사 결정 5건](#decisions)
 
 | 🏪 점포 선택과 첫 설정 | 🔐 점주 계정과 공통 인가 |
 | :--- | :--- |
-| 🧭 [3D 로딩 중 첫 방향키와 선택한 점포 유지](#case-store-selection)<br><br>🛠️ [점포 등록 성공 후 다시 눌리는 등록 버튼](#case-store-create)<br><br>🧭 [재고 0개 입력과 미입력을 구분한 완료 기준](#case-onboarding-zero-stock)<br><br>🧭 [탈퇴 뒤에도 점포 소유 기록을 보존하는 방법 검토](#case-withdrawal-scope) | 🛠️ [동시 조회 20건 중 실패 18건 → 0건](#case-authorization-pool)<br><br>🧭 [품목 잠금을 기다리는 사이 환불된 이용권](#case-entitlement-after-lock)<br><br>🛠️ [로그인 주소에서 인증 오류와 메서드 오류 구분](#case-public-auth-method)<br><br>🛠️ [비밀번호 변경 중 401과 응답 유실 구분](#case-owner-password-recovery) |
+| 🧭 [3D 로딩 중 첫 방향키와 선택한 점포 유지](#case-store-selection)<br><br>🛠️ [점포 등록 성공 후 다시 눌리는 등록 버튼](#case-store-create)<br><br>🛠️ [3D 점포를 가리던 정보창과 로딩 중 초점](#case-store-focus-panel)<br><br>🧭 [재고 0개 입력과 미입력을 구분한 완료 기준](#case-onboarding-zero-stock)<br><br>🧭 [탈퇴 뒤에도 점포 소유 기록을 보존하는 방법 검토](#case-withdrawal-scope) | 🛠️ [동시 조회 20건 중 실패 18건 → 0건](#case-authorization-pool)<br><br>🧭 [품목 잠금을 기다리는 사이 환불된 이용권](#case-entitlement-after-lock)<br><br>🛠️ [로그인 주소에서 인증 오류와 메서드 오류 구분](#case-public-auth-method)<br><br>🛠️ [비밀번호 변경 중 401과 응답 유실 구분](#case-owner-password-recovery) |
 
 | 🔔 재고 알림과 메일 | 🔄 동시성 및 자동 테스트 |
 | :--- | :--- |
@@ -61,6 +61,8 @@
 
 [팀장의 수동 테스트](https://github.com/heebaek200/stockflow/pull/218)에서 키보드로 점포를 고르려면 먼저 `Tab`을 눌러 3D 영역으로 이동해야 한다는 [피드백](https://github.com/heebaek200/stockflow/issues/228)이 나왔습니다. 다른 버튼이나 입력란에 포커스가 없으면 첫 방향키를 바로 처리하고, 장면 로딩이 끝날 때 이미 선택한 점포를 모델에 반영했습니다. [Chrome 1440px와 390px에서 모듈 응답을 지연](https://github.com/heebaek200/stockflow/pull/251)시켰을 때 **오른쪽 방향키 한 번으로 두 번째 카드가 선택**됐고, 로딩 후 `Enter`와 `Space`로 같은 점포에 진입했습니다.
 
+[점포 선택 화면을 개편](https://github.com/heebaek200/stockflow/discussions/290#discussioncomment-20824563)하면서 한 판에 여섯 매장을 배치했습니다. 점주는 전체 보기에서 건물을 누르고, 확대 보기에서는 좌우로 넘겨 매장을 바꿀 수 있습니다. [정보창을 3D 영역과 분리](#case-store-focus-panel)해 점포를 열기 전에 동네와 재고 부족 품목 수를 확인할 수 있게 했습니다.
+
 [테마 전환 위치를 헤더로 통일](https://github.com/heebaek200/stockflow/pull/279)할 때 상세 창의 중복 선택기와 전용 스타일을 제거했습니다. [리뷰어](https://github.com/heebaek200/stockflow/pull/279#issuecomment-8016729585)는 320·390·1440px에서 두 테마의 적용과 닫기 버튼 위치, 창을 닫은 뒤 원래 버튼으로 포커스가 돌아오는지 확인했습니다.
 
 #### 📋 초기 재고가 0개인 매장도 첫 설정을 마칠 수 있을까?
@@ -71,8 +73,9 @@
 
 | 서버에서 확인한 상태 | 점포를 열었을 때의 동작 |
 |---|---|
-| 다섯 단계 모두 완료 | 선택한 점포를 해당 계정에 기록하고 대시보드로 이동합니다. |
-| 미완료 단계가 있음 | 선택을 기록하고 [첫 설정 화면](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/src/pages/stores/StoreOnboardingGuidePage.jsx)에서 남은 단계를 이어 갑니다. |
+| 점주의 소유 점포 중 한 곳에서 첫 설정을 마침 | [다른 점포도 곧바로 대시보드로 이동](https://github.com/heebaek200/stockflow/blob/a2dd0ae47a4693f2e0ae6ea0d752a7855e002f15/frontend/test/storeSelectionNavigation.test.js)합니다. |
+| 계정의 첫 설정이 끝나지 않았고 선택한 점포의 다섯 단계가 모두 완료됨 | 선택한 점포를 기록하고 대시보드로 이동합니다. |
+| 계정과 선택한 점포에 미완료 단계가 있음 | 선택을 기록하고 [첫 설정 화면](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/src/pages/stores/StoreOnboardingGuidePage.jsx)에서 남은 단계를 이어 갑니다. |
 | 조회 실패 또는 다른 점포의 응답 | 기존 선택 기록과 현재 화면을 유지합니다. |
 
 [화면 테스트](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/test/storeSelectionNavigation.test.js)로 성공·실패 시 이동을 확인했습니다. [점포 운영 교차 검증](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/docs/qa/store.md)에서는 팀장이 초기 재고 0개를 저장한 뒤 다시 로그인해 첫 결제 전 점포의 세 단계와 별도 점포의 다섯 단계가 각각 유지되는 것을 확인했습니다.
@@ -178,7 +181,7 @@
 
 <a id="troubleshooting"></a>
 
-## 🛠️ 트러블슈팅 · 9건
+## 🛠️ 트러블슈팅 · 10건
 
 <a id="case-authorization-pool"></a>
 
@@ -339,11 +342,38 @@ A점과 B점에는 각각 원두가 6개씩 있었습니다. 부족 기준이 5�
 
 **등록 중과 등록 완료를 구분**해 두 상태 모두 입력과 제출을 막았습니다. 생성 이후 점포가 하나라면 새 점포를 선택해 첫 설정으로 보내고, 여러 곳이면 점포 선택 화면을 엽니다. 목록 조회에 실패한 경우에도 등록을 반복하지 않고 목록 화면에서 다시 불러옵니다.
 
-등록 화면 재검토에서는 생성 성공 뒤 재입력과 중복 제출이 차단되는지 확인했습니다. 첫 설정 안내를 연결한 뒤에는 기존 점포의 완료 상태가 새 점포의 안내까지 건너뛰게 하지 않는지 점포별로 확인했습니다. 이 처리는 해당 화면에서의 연속 제출을 막는 범위입니다.
+[기존 점포를 열 때](https://github.com/heebaek200/stockflow/blob/a2dd0ae47a4693f2e0ae6ea0d752a7855e002f15/frontend/src/pages/stores/storeSelectionNavigation.js)는 계정의 첫 설정 완료 여부를 먼저 확인합니다. 소유 점포 중 한 곳에서 완료했다면 다른 매장을 열 때 같은 안내를 반복하지 않습니다.
 
 [초기 검토 #127](https://github.com/heebaek200/stockflow/pull/127#issuecomment-7535506330) · [수정 후 확인](https://github.com/heebaek200/stockflow/pull/127#issuecomment-7541290411) · [첫 설정 재검토 #150](https://github.com/heebaek200/stockflow/pull/150#pullrequestreview-6290786650) · [점포 등록 화면](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/src/pages/stores/StoreCreatePage.jsx)
 
 이후의 [점포 등록 결과 미확정 사례](heebaek200.md#case-store-create-uncertain)는 첫 요청의 성공 여부부터 알 수 없는 경우입니다. 저는 모의 응답으로 두 조건을 재현하고 heebaek200의 수정 후 같은 상황을 다시 확인했습니다.
+
+[↑ 사례 목차](#toc-life-random) · [점포 선택과 첫 설정](#stores) · [포트폴리오 목차](#contents)
+
+<a id="case-store-focus-panel"></a>
+
+### 🛠️ 점포를 확대하면 옆 매장은 왜 터치할 수 없을까?
+
+> [**life-random**](#member-life-random) [점포 선택 화면 구현](https://github.com/heebaek200/stockflow/pull/299) · [heebaek200](heebaek200.md#review) [화면 크기별 재현](https://github.com/heebaek200/stockflow/pull/299#issuecomment-8141536348)과 [재검증](https://github.com/heebaek200/stockflow/pull/299#pullrequestreview-6527737974)
+
+점포 일곱 곳을 등록한 점주가 여섯 번째와 일곱 번째 매장 사이를 오갈 때, 앞줄 건물에 가려진 매장도 바로 찾을 수 있어야 했습니다. 한 판에 여섯 곳을 3열 2행으로 배치하고 선택한 점포의 동네와 첫 설정 진행 상황, 부족 품목 수를 보여 주는 정보창을 붙였습니다.
+
+#### 📱 화면 너비만으로는 가려지는 영역을 알 수 없었습니다
+
+좁은 화면에서 정보창과 캔버스를 나눴지만 [재리뷰](https://github.com/heebaek200/stockflow/pull/299#issuecomment-8141536348)에서 568px·600px·640px에서도 정보창이 모델을 덮었습니다. 점포 이름과 표시할 상태에 따라 정보창의 높이가 달라졌습니다. [정보창을 장면 아래에 배치](https://github.com/heebaek200/stockflow/issues/292#issuecomment-8143247021)하고 보기 방식에 맞춰 이동 동작을 나눴습니다.
+
+| 점주의 조작 | 동작과 이유 |
+|---|---|
+| 전체 보기에서 건물 선택 | 등록된 점포를 정면으로 확대합니다. 빈 모형은 선택 대상에서 뺐습니다. |
+| 확대 상태에서 다른 점포 선택 | 화면 밖의 건물을 맞혀 누를 필요 없이 좌우 버튼이나 가로 스와이프로 한 곳씩 옮깁니다. 카드와 정보창도 같은 점포를 가리킵니다. |
+| 다음 판 버튼 선택 | 도착한 판의 전체 모습을 먼저 보여 줍니다. 점포를 선택하기 전에는 열기 키를 눌러도 이동하지 않습니다. |
+| 점포 열기 응답 대기 | 모델·카드·방향키·판 이동을 함께 잠급니다. 조회가 실패하면 선택한 매장에서 다시 시도할 수 있습니다. |
+
+#### ⌨️ 선택한 매장과 키보드 초점을 따로 관리했습니다
+
+[Three.js 응답을 늦춘 상태](https://github.com/heebaek200/stockflow/issues/292#issuecomment-8143641529)에서 `End`로 마지막 점포를 고르고 `Tab`으로 점포 등록 링크로 옮겼습니다. 이때 장면이 준비돼도 마지막 점포의 선택 표시는 유지하되 초점은 링크에 두고 정보창은 닫아야 합니다. 반대로 외부로 이동하지 않았다면 장면이 초점을 받아 같은 점포의 정보를 보여 줍니다.
+
+[최종 검증](https://github.com/heebaek200/stockflow/pull/299#pullrequestreview-6527737974)에서 문제가 재현됐던 세 너비를 포함한 **일곱 가지 화면 크기**에서 모델과 정보창이 겹치지 않았고, 선택한 매장과 실제 진입한 매장이 일치했습니다. 로딩 중 초점을 옮긴 경우와 그대로 둔 경우도 따로 확인했습니다.
 
 [↑ 사례 목차](#toc-life-random) · [점포 선택과 첫 설정](#stores) · [포트폴리오 목차](#contents)
 
@@ -450,7 +480,7 @@ A점과 B점에는 각각 원두가 6개씩 있었습니다. 부족 기준이 5�
 | --- | --- | --- |
 | 고르기 | [점포 선택 화면](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/src/pages/stores/StoresPage.jsx)이 `focusedStoreId`를 관리합니다. 카드와 모델이 같은 목록과 ID를 씁니다. | 카드를 누르거나 방향키를 눌러도 선택한 점포가 일치합니다. 선택만으로 화면을 이동하지 않습니다. |
 | 3D 준비 | [ThreeStorePicker](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/src/components/three/ThreeStorePicker.jsx)가 모듈 로딩 중에도 탐색 키를 받습니다. 선택한 ID를 보관했다가 준비된 모델에 반영합니다. | 장면이 늦게 떠도 첫 입력이 사라지지 않습니다. 다른 버튼이나 입력란에 포커스가 있으면 빼앗지 않습니다. |
-| 열기 | 카드와 3D 모두 [같은 진입 함수](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/src/pages/stores/storeSelectionNavigation.js)에서 점포별 첫 설정 진행 상태를 조회합니다. | 완료한 점포는 대시보드, 남은 단계가 있는 점포는 첫 설정으로 갑니다. 조회 실패나 다른 점포의 응답에서는 선택을 기록하거나 이동하지 않습니다. |
+| 열기 | 카드와 3D 모두 [같은 진입 함수](https://github.com/heebaek200/stockflow/blob/a2dd0ae47a4693f2e0ae6ea0d752a7855e002f15/frontend/src/pages/stores/storeSelectionNavigation.js)에서 점주의 첫 설정 완료 여부를 먼저 봅니다. | 이미 마쳤다면 대시보드로 이동합니다. 미완료일 때만 선택 점포의 남은 단계를 조회하고, 조회가 실패하거나 다른 점포의 응답이 오면 이동하지 않습니다. |
 
 두 가지 입력 경로를 유지하면 선택 표시와 키보드 포커스를 함께 시험해야 합니다. 그 비용을 감수한 이유는 3D 모듈이 차단되거나 WebGL을 쓸 수 없어도 점주는 카드로 점포를 열 수 있고, 점원은 [배정된 점포의 업무 메뉴](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/src/pages/stores/StoreWorkPage.jsx)를 이용할 수 있기 때문입니다.
 
@@ -631,6 +661,7 @@ A점과 B점에는 각각 원두가 6개씩 있었습니다. 부족 기준이 5�
 - [권한 검사와 업무 조회의 순서를 바꾸면 DB 연결 대기가 어떻게 달라지나요?](#case-authorization-pool)
 - [한 점포에서 일어난 교착이 다음 점포의 재알림까지 막은 이유는 무엇인가요?](#case-reminder-deadlock)
 - [3D 모델이 늦게 도착해도 사용자가 먼저 선택한 점포를 어떻게 유지하나요?](#case-store-selection)
+- [3D 장면을 불러오는 중 다른 링크로 이동하면 초점을 어디에 두나요?](#case-store-focus-panel)
 
 [↑ 포트폴리오 목차](#contents)
 
@@ -644,6 +675,7 @@ A점과 B점에는 각각 원두가 6개씩 있었습니다. 부족 기준이 5�
 | 재고 알림 | [출고와 예약 재알림의 충돌](#case-reminder-deadlock)을 해결하고, [업무 저장과 메일 발송](#case-notification-delivery)을 분리했습니다. | [알림 발송 #169](https://github.com/heebaek200/stockflow/pull/169) · [헤더 알림 #199](https://github.com/heebaek200/stockflow/pull/199) |
 | 점포 권한과 계정 | [권한 검사를 마친 뒤 DB 연결을 반환](#case-authorization-pool)하고, [비밀번호 변경 중 인증 만료](#case-owner-password-recovery)를 처리했습니다. | [공통 인가 #214](https://github.com/heebaek200/stockflow/pull/214) · [점주 계정 #284](https://github.com/heebaek200/stockflow/pull/284) |
 | 재고 통합 테스트 | [예약 작업이 검증 중 알림을 다시 만드는 조건](#case-ci-scheduling)을 찾아 실행 시점을 통제했습니다. | [예약 작업 #190](https://github.com/heebaek200/stockflow/pull/190) |
+| 3D 점포 선택 | [정보창과 모델을 분리](#case-store-focus-panel)하고 키보드·스와이프·카드가 같은 매장을 가리키도록 했습니다. | [점포 화면 #299](https://github.com/heebaek200/stockflow/pull/299) · [모델·초점 검증](https://github.com/heebaek200/stockflow/pull/299#pullrequestreview-6527737974) |
 
 **교차 검증 기록**　[계정·인증 #219](https://github.com/heebaek200/stockflow/pull/219) · [거래처·발주 #224](https://github.com/heebaek200/stockflow/pull/224) · [결제·이용권 #240](https://github.com/heebaek200/stockflow/pull/240) · [입고 재시도 #270](https://github.com/heebaek200/stockflow/pull/270)
 

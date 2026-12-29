@@ -127,7 +127,7 @@ flowchart TB
 | 로그인 상태 확인 | [App.jsx](https://github.com/heebaek200/stockflow/blob/main/frontend/src/app/App.jsx) | `useSyncExternalStore`로 세션 모듈의 변경을 구독합니다. 계정 확인 중에는 보호된 업무 화면을 바로 열지 않습니다. |
 | 점포와 업무 구분 | [routes.js](https://github.com/heebaek200/stockflow/blob/main/frontend/src/app/routes.js) | `/stores/3/receipts`를 점포 ID `"3"`과 화면 이름 `receipts`로 나눕니다. 점원과 점주의 첫 화면도 구분합니다. |
 | 점포 선택 | [StoresPage.jsx](https://github.com/heebaek200/stockflow/blob/main/frontend/src/pages/stores/StoresPage.jsx) | 카드와 3D 장면이 같은 선택 동작을 호출합니다. 읽어 온 점포 정보와 현재 초점을 기준으로 화면을 다시 그립니다. |
-| 선택한 점포 열기 | [storeSelectionNavigation.js](https://github.com/heebaek200/stockflow/blob/main/frontend/src/pages/stores/storeSelectionNavigation.js) | 서버의 설정 체크리스트가 해당 점포 것인지 확인합니다. 필수 단계를 마쳤으면 대시보드, 남은 단계가 있으면 첫 설정으로 이동합니다. |
+| 선택한 점포 열기 | [storeSelectionNavigation.js](https://github.com/heebaek200/stockflow/blob/main/frontend/src/pages/stores/storeSelectionNavigation.js) | 점주가 이미 한 점포에서 첫 설정을 마쳤다면 대시보드로 이동합니다. 그렇지 않으면 선택한 점포의 체크리스트로 진입 경로를 정합니다. |
 
 `openStoreSelection`의 순서를 읽어 보세요. 서버 확인이 실패하면 첫 줄의 `await`에서 예외가 전달됩니다. 선택 기록과 주소가 먼저 바뀌는 일을 막습니다.
 
@@ -222,7 +222,7 @@ const status = isEmpty(data) ? 'empty' : 'success'
 
 **페이지를 열자마자 빈 목록이 보이면 데이터가 0건일까요?** 조회가 시작됐는지, 응답이 도착했는지부터 봅니다. [조회 상태 테스트](https://github.com/heebaek200/stockflow/blob/main/frontend/test/asyncRequest.test.js)는 초기·로딩·성공·빈 결과·실패·취소를 구분합니다. [페이지 보정 테스트](https://github.com/heebaek200/stockflow/blob/main/frontend/test/pageRequest.test.js)는 빈 페이지를 다시 읽어야 하는 경우까지 확인합니다.
 
-**3D에서 점포를 열면 설정이 끝나지 않은 점포에도 들어갈 수 있나요?** 두 진입 방식 모두 같은 체크리스트 검사를 거칩니다. [점포 진입 테스트](https://github.com/heebaek200/stockflow/blob/main/frontend/test/storeSelectionNavigation.test.js)에서 설정 단계가 남았거나 체크리스트 조회에 실패한 경우의 동작을 확인할 수 있습니다.
+**3D 화면에서 점포를 열면 카드와 다른 곳으로 갈까요?** 두 경로 모두 같은 함수를 사용합니다. 이미 한 곳에서 첫 설정을 마친 점주는 다른 점포의 대시보드도 바로 열 수 있습니다. 아직 마치지 않았다면 선택한 점포의 체크리스트를 확인합니다. [점포 진입 테스트](https://github.com/heebaek200/stockflow/blob/a2dd0ae47a4693f2e0ae6ea0d752a7855e002f15/frontend/test/storeSelectionNavigation.test.js)에서 조회 실패 시 이동하지 않는 조건을, [정보창 검증](contributions/life-random.md#case-store-focus-panel)에서 3D 로딩 중 초점을 옮긴 경우를 확인할 수 있습니다.
 
 [↑ 목차](#contents) · [다음 장 ― 03 인증과 인가 →](#security)
 
@@ -933,6 +933,8 @@ ownerOperations.clearPendingPayment(ownerId, paymentId);
 - [서버](https://github.com/heebaek200/stockflow/blob/main/src/main/java/com/stockflow/stockflow/billing/service/PaymentService.java)는 새 환불 시도에 외부 취소 요청용 키를 따로 부여합니다. 응답을 잃으면 취소 요청을 즉시 반복하는 대신 결제 내역에서 같은 취소 ID 또는 해당 시도에 붙인 식별 표식을 찾습니다.
 - 취소 성공과 결제 전체 취소 상태, 금액이 일치해야 기간을 원복합니다. 미확정 시도는 시간이 지나도 기존 키로 재확인합니다. 실패가 확정되면 이용권을 유지하고, 자격을 다시 충족할 때 새 키로 재시도합니다.
 
+**결제창이 닫혔는데 HTTP 500을 받았다면?** 승인 확인과 목록 갱신은 별개입니다. [저장 실패 시험](contributions/a67286268-oss.md#case-payment-rollback)처럼 DB에 대기 건이 남을 수 있어 목록부터 다시 읽고, 해당 결제가 없거나 목록 조회가 실패하면 상세를 확인합니다. 대기 상태일 때만 점주가 같은 ID로 결과를 재확인합니다. [이미 받은 승인 결과](contributions/yunah111111.md#case-approval-refresh)는 이후 이용권 조회가 실패해도 유지합니다.
+
 **🤔 앱을 닫으면 서버가 알아서 모든 거래를 복구할까요?** 현재 흐름은 기존 거래에 대한 재조회에 의존합니다. 재확인이 늦어지면 이용권 반영도 늦어질 수 있습니다. [결제 서비스 테스트](https://github.com/heebaek200/stockflow/blob/main/src/test/java/com/stockflow/stockflow/billing/service/PaymentServiceTest.java)는 시간 초과와 거절을, [동시성 통합 테스트](https://github.com/heebaek200/stockflow/blob/main/src/test/java/com/stockflow/stockflow/billing/service/PaymentTransactionsConcurrencyIntegrationTest.java)는 같은 점주의 중복 승인·환불 경합을 검증합니다. [시연 채널 기록](deployment/issue-114-demo-pg-testing.md)과 [화면 수동 테스트](qa/billing.md)에서 두 수단의 승인·취소와 실제 재현하지 못한 PG 승인 거절을 구분해 볼 수 있습니다.
 
 ### 🧾 환불이 끝난 결제의 승인 기록은 지워야 할까요?
@@ -973,7 +975,7 @@ static boolean useStoreHistory(long receiptCount, long observedDays) {
 | 새 매장 에스프레소 원두 · 입고 0회, 관측 0일 | `AREA_REFERENCE` · 41,700g | 다른 매장의 조건을 참고한 추정치라는 경고가 필요합니다. |
 | 새 매장 말차 파우더 · 사용할 표본 없음 | `NONE` · 산출 불가 | 근거가 부족한 이유를 표시하고 새 추천 이력을 저장하지 않습니다. |
 
-**실입고 9회·관측 7일과 실입고 10회·관측 6일을 비교해 보세요.** 첫 매장은 입고 횟수, 두 번째 매장은 관측일이 부족합니다. 같은 상권 자료도 없다면 두 경우 모두 `NONE`입니다. [산출 불가 설명](https://github.com/heebaek200/stockflow/pull/293)은 `explanation`에 담긴 매장별 사유를 보여 줍니다. 참조 기간을 6일로 설정하면 그 안에 관측일 7일을 채울 수 없다는 점도 결과를 해석할 때 중요합니다.
+**실입고 9회·관측 7일과 실입고 10회·관측 6일을 비교해 보세요.** 첫 매장은 입고 횟수, 두 번째 매장은 관측일이 부족합니다. 같은 상권 자료도 없다면 두 경우 모두 `NONE`입니다. [산출 불가 설명](https://github.com/heebaek200/stockflow/pull/293)은 `explanation`에 담긴 매장별 사유를 보여 줍니다. 참조 기간을 6일로 설정하면 관측일 7일을 확보할 수 없어 [설정 화면에서 먼저 안내](contributions/yunah111111.md#case-observation-window)합니다. 상권 자료로 추천받을 수 있으므로 설정은 저장할 수 있습니다.
 
 ### 📅 일평균을 모든 날에 똑같이 적용할까요?
 
@@ -1087,7 +1089,7 @@ RecommendationAiResponse response = chatClient.prompt()
 
 발주 추천은 설명이 늦어도 서버가 계산한 수량을 보여 줄 수 있습니다. 게시판에서는 원문이 그 역할을 합니다. [다국어 사전 검증](https://github.com/heebaek200/stockflow/issues/141#issuecomment-8135039391)에서 합성 문장을 실제 Gemini에 23회 요청해 21회 성공했고 성공한 응답은 평균 2,497ms가 걸렸습니다.
 
-원문을 먼저 보여 주고, 번역은 별도로 받아 원문 ID에 맞춰 표시하는 방안을 검토했습니다. 이미 성공한 번역을 재사용하면 일부가 실패해도 목록 전체를 다시 보낼 필요가 없습니다. [번역 실험과 호출 한도 결정](contributions/JinwooLeeDev.md#case-translation-validation)은 사전 검증 단계이며 배포된 발주 설명의 응답 시간이나 서비스 이용자의 측정값과 구분합니다.
+[실제 모델을 호출한 사전 검증](contributions/JinwooLeeDev.md#case-translation-validation)에서 같은 목록을 매번 번역할 때의 비용을 확인했습니다. [다국어 기능 브랜치](contributions/JinwooLeeDev.md#case-translation-budget)에서는 두 서버가 Redis로 추천과 번역의 호출량을 합산했습니다. 로컬 공급자 대역에서 번역을 재사용할 때 추가 호출이 없음을 확인했습니다. 실제 모델의 응답 시간과 대역으로 검증한 호출 횟수는 서로 다른 실험 결과입니다.
 
 [↑ 목차](#contents) · [다음 장 ― 12 Docker →](#docker)
 
