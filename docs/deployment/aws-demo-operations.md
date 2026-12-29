@@ -25,10 +25,10 @@ DB 변경 시 [배포 DB 스키마 운영](db-schema-operations.md)을 따릅니
 
 ## 시연 DB 초기화
 
-1. [공통 수동 테스트](../qa/README.md#환경과-증빙) 종료 후 인프라 담당자가 [조원·예비 계정의 임시 SSH·MySQL 접근을 회수](https://github.com/heebaek200/stockflow/blob/main/docs/deployment/issue-130-demo-db-access-setup.md#08-테스트-종료-후-접근-회수)하고 남은 QA 연결이 없는지 확인한다.
+1. [공통 수동 테스트](../qa/README.md#환경과-증빙) 종료 후 [기존 SSH 키와 MySQL 계정·권한을 유지](https://github.com/heebaek200/stockflow/issues/200#issuecomment-8169266312)한다. 조원에게 Workbench와 SSH 터널을 닫고 완료 공지 전까지 시연 사이트와 DB에 접속하지 않도록 안내한다. QA 연결이 남아 있거나 작업 중 다시 접속하면 초기화를 중단한다.
 2. 로그인·토큰 갱신·소셜 인증을 포함한 모든 외부 요청을 차단한다. 진행 중인 요청이 끝나면 A·B의 백엔드를 모두 중지하고 쓰기와 예약 작업이 종료됐는지 확인한다. A의 공유 Redis는 계속 가동한다.
 3. 대상이 [시연 RDS](#적용-환경)의 `stockflow` DB인지, A·B의 Redis 접속 주소가 같은 시연 전용 인스턴스와 논리 DB를 가리키는지 확인한다. 대상이 불명확하거나 미확정 결제·환불이 있으면 중단한다. RDS 백업 완료와 복구 방법을 확인한 뒤 다음 단계로 진행한다.
-4. 아래 표에 따라 Redis 인증 상태를 정리한다. 폐기 대상이 0건일 때만 초기화 전용 스크립트로 계정·점포·상권 자료를 포함한 업무 데이터를 비운다. 스키마·제약·적용 이력과 결제사 기준 코드(`payment_provider_code`)는 보존한다.
+4. [초기화 스크립트](#demo-reset-scripts)로 Redis 인증 상태를 정리한다. 폐기 대상이 0건일 때만 계정·점포·상권 자료를 포함한 업무 데이터를 비운다. 스키마·제약·적용 이력과 결제사 기준 코드(`payment_provider_code`)는 보존한다.
 5. 수동 테스트 전과 동일한 `accounts.sql`과 `data.sql`로 [초기 데이터를 재적재](../qa/README.md#초기-데이터-적재)한다. DB 전체 점주·매장 수와 조원별 배정이 초기 구성과 일치하고 테스트 중 추가한 기록이 없는지 확인한다.
 6. 외부 요청을 차단한 채 A·B에 같은 상권 품목 설정을 적용하고 두 백엔드를 기동한다. 양쪽에서 초기화 전 테스트 계정의 액세스 토큰 인증과 갱신 토큰 재발급이 각각 `401 UNAUTHENTICATED`로 거절되는지 확인한다. 점주·점원의 새 로그인, 권한, 매장 전환과 [추천 출처 세 가지](../database-design.md#초기-데이터-검증-기준)를 확인한 뒤 서비스를 재개한다.
 
@@ -43,6 +43,38 @@ DB 변경 시 [배포 DB 스키마 운영](db-schema-operations.md)을 따릅니
 | 그 외 키와 다른 논리 DB | 보존 |
 
 정리·적재·검증이 실패하면 외부 요청을 계속 차단한다. 백업 복구 시에도 이전 인증 상태를 복원하지 않는다. 백엔드 기동 전 폐기 대상 0건을 다시 확인하고 6단계 검증을 통과한 뒤에만 서비스를 재개한다.
+
+<a id="demo-reset-scripts"></a>
+
+### 초기화 스크립트
+
+1~3단계 완료 후 시연 RDS 관리자 연결에서 `SELECT DATABASE(), @@GLOBAL.server_uuid;`로 `stockflow`와 서버 UUID를 확인한다. A·B의 Redis가 모두 A의 DB 0인지 확인한다. A의 QA SSH 터널과 아래 MySQL 연결이 모두 0건이어야 한다. `PROCESS` 권한이 있는 관리자 연결에서 Redis 정리 전과 DB 초기화 직전에 조회한다.
+
+```sql
+SELECT COUNT(*) AS qa_connections
+  FROM information_schema.processlist
+ WHERE user IN ('stockflow_qa_01', 'stockflow_qa_02', 'stockflow_qa_03', 'stockflow_qa_04', 'stockflow_qa_05');
+```
+
+**Redis** — A의 [reset-redis.lua](https://github.com/heebaek200/stockflow/blob/main/scripts/demo-data/reset-redis.lua) 디렉터리에서 `run_id`를 대조하고 `check`로 폐기 대상 건수를 확인한다. 같은 명령의 `check`를 `clear`로 바꿔 실행한 뒤 `check`를 반복한다. 두 결과가 모두 `0`이어야 한다.
+
+```bash
+redis_demo() {
+    sudo docker compose --project-directory /home/ubuntu/stockflow-demo exec -T redis redis-cli -e --raw "$@"
+}
+redis_demo INFO server | grep '^run_id:'
+redis_demo EVAL "$(cat reset-redis.lua)" 0 check '<확인한 run_id>' 0
+```
+
+**MySQL** — 시연 DB 전용 새 연결에서 아래 `NULL`을 확인 결과로 교체한다. 접속 중단 안내·쓰기 중지·백업 완료·복구 방법 확인은 각각 `1`, QA 연결과 Redis 잔여 건수는 각각 마지막 조회 결과를 사용한다. [reset.sql](https://github.com/heebaek200/stockflow/blob/main/scripts/demo-data/reset.sql) 전체를 실행하고 오류 없이 `reset_complete = 1`일 때만 같은 연결에서 5단계로 진행한다.
+
+```sql
+SET @sf200_environment = 'demo', @sf200_server_uuid = '<확인한 서버 UUID>'
+  , @sf200_qa_notified = NULL, @sf200_qa_connections = NULL
+  , @sf200_writes_stopped = NULL
+  , @sf200_backup_ready = NULL, @sf200_restore_ready = NULL
+  , @sf200_redis_remaining = NULL;
+```
 
 ## 퇴근 직전 · 서비스 중지
 
