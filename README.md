@@ -5,7 +5,7 @@
 **5인 팀**　|　[10개 영역 수동 테스트 · 피드백 27건 검토](#qa)　|　[AWS 서버 2대 무중단 배포 검증](#deployment)<br>
 Java 21 · Spring Boot · React · MySQL · Redis · Spring AI · AWS
 
-[**👥 팀원별 포트폴리오**](#people) · [**▶ 48초 종합 영상 받기**](docs/assets/scenarios/stockflow-demo.mp4?raw=true) · [시연 사이트](https://stockflow-demo.duckdns.org/) · [장면별 설명](#scenarios) · [기술 사례 78건](docs/troubleshooting/README.md#case-index) · [아키텍처](#architecture)
+[**👥 팀원별 포트폴리오**](#people) · [**▶ 48초 종합 영상 받기**](docs/assets/scenarios/stockflow-demo.mp4?raw=true) · [시연 사이트](https://stockflow-demo.duckdns.org/) · [장면별 설명](#scenarios) · [기술 사례 82건](docs/troubleshooting/README.md#case-index) · [아키텍처](#architecture)
 
 <a id="walkthroughs"></a>
 
@@ -391,9 +391,9 @@ StockFlow는 발주와 실입고를 따로 기록합니다. 점원은 [인수인
 <a href="docs/business-rules.md#카페-발주량-산정">수요 계산 기준</a>
 </td>
 <td valign="top">
-<strong>💡 추천 수량을 확정한 뒤 붙이는 AI 설명</strong><br><br>
-서버가 수량과 근거를 먼저 저장합니다. Gemini가 제안한 설명 구성을 검증하고 서버의 값으로 문장을 만듭니다. 응답이 늦거나 검증에 실패하면 기본 근거를 제공합니다.<br><br>
-<a href="src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationFacade.java">처리 순서</a> · <a href="docs/deployment/issue-115-demo-ai-explanation.md">시연 검증</a>
+<strong>💡 Gemini가 응답하지 않아도 발주량을 보여 주는 방법</strong><br><br>
+서버가 <a href="src/main/java/com/stockflow/stockflow/recommendation/service/RecommendationFacade.java">수량과 계산 근거를 먼저 저장</a>합니다. Gemini가 다른 수량을 보내면 설명을 버립니다. <a href="docs/deployment/issue-115-demo-ai-explanation.md">시연 서버에서 시간 초과를 유도했을 때</a>도 권장량 <strong>18,300g</strong>을 그대로 반환했습니다.<br><br>
+<a href="docs/contributions/a67286268-oss.md#case-ai-circuit-breaker">서킷 브레이커</a> · <a href="docs/contributions/a67286268-oss.md#case-ai-json-validation">JSON 검증</a> · <a href="docs/contributions/a67286268-oss.md#case-ai-store-isolation">점포별 호출 제한</a> · <a href="docs/contributions/a67286268-oss.md#case-ai-late-success">늦은 성공 응답</a>
 </td>
 </tr>
 <tr>
@@ -464,7 +464,7 @@ StockFlow는 발주와 실입고를 따로 기록합니다. 점원은 [인수인
 </td>
 </tr>
 <tr>
-<th colspan="2" align="left">👤 <a href="docs/contributions/a67286268-oss.md#member-a67286268-oss">a67286268-oss</a>　·　재고 저장과 수량 판정　·　<a href="docs/contributions/a67286268-oss.md#toc-a67286268-oss">사례 15건 보기 →</a></th>
+<th colspan="2" align="left">👤 <a href="docs/contributions/a67286268-oss.md#member-a67286268-oss">a67286268-oss</a>　·　재고 정합성과 발주 추천 AI　·　<a href="docs/contributions/a67286268-oss.md#toc-a67286268-oss">사례 19건 보기 →</a></th>
 </tr>
 <tr>
 <td valign="top">
@@ -516,11 +516,11 @@ StockFlow는 발주와 실입고를 따로 기록합니다. 점원은 [인수인
 </tr>
 </table>
 
-### 📚 전체 사례 78건
+### 📚 전체 사례 82건
 
-[팀원별 전체 목차](docs/troubleshooting/README.md#case-index)에서 트러블슈팅 46건과 기술적 의사 결정 32건을 살펴볼 수 있습니다.
+[팀원별 전체 목차](docs/troubleshooting/README.md#case-index)에서 트러블슈팅 50건과 기술적 의사 결정 32건을 살펴볼 수 있습니다.
 
-[![팀원별 트러블슈팅과 기술적 의사 결정 78건 전체 목차 열기](docs/assets/troubleshooting.svg)](docs/troubleshooting/README.md#case-index)
+[![팀원별 트러블슈팅과 기술적 의사 결정 82건 전체 목차 열기](docs/assets/troubleshooting.svg)](docs/troubleshooting/README.md#case-index)
 
 [📚 설계 결정 기록](docs/decision-log.md)
 
