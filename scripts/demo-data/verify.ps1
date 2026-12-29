@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 <#
 .SYNOPSIS
-전용 임시 MySQL과 Redis에서 data.sql의 트랜잭션, 로그인, 권한과 추천을 검사한다.
+전용 임시 MySQL과 Redis에서 최초 적재, 시연 초기화, 재적재와 인증·추천을 검사한다.
 .DESCRIPTION
 프로세스 전용 환경 변수를 설정하므로 pwsh -NoProfile -File로 실행한다.
 #>
@@ -28,6 +28,16 @@ try {
         Start-Sleep -Seconds 1
     }
     if ($i -eq 90) { throw 'MySQL startup timeout' }
+    # 포트가 잘못 전달되더라도 이번 실행에서 만든 컨테이너에서만 초기화를 허용한다.
+    $env:SEED_TEST_SERVER_UUID = docker exec $mysqlId sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --user=sf88 stockflow_seed_88 -Nse "SELECT @@GLOBAL.server_uuid"'
+    $server = docker exec $redisId redis-cli --raw INFO server
+    $env:SEED_TEST_REDIS_RUN_ID = ($server | Where-Object { $_ -match '^run_id:' }) -replace '^run_id:', ''
+    if ($env:SEED_TEST_SERVER_UUID -notmatch '^[0-9a-f-]{36}$' -or $env:SEED_TEST_REDIS_RUN_ID -notmatch '^[0-9a-f]{40}$') {
+        throw 'Missing temporary MySQL or Redis identity'
+    }
+    if ((docker exec $redisId redis-cli -n 1 SET stockflow:login:other-db keep) -ne 'OK') {
+        throw 'Failed to prepare Redis DB 1'
+    }
     $wrapper = if ($IsWindows) { './gradlew.bat' } else { './gradlew' }
     $testClass = 'com.stockflow.stockflow.demo.DemoSeedIntegrationTest'
     & $wrapper test --tests $testClass --rerun
@@ -38,6 +48,9 @@ try {
     $suite = $report.testsuite
     if ([int]$suite.tests -lt 1 -or [int]$suite.skipped -ne 0) {
         throw "DemoSeedIntegrationTest incomplete (tests=$($suite.tests), skipped=$($suite.skipped))"
+    }
+    if ((docker exec $redisId redis-cli -n 1 GET stockflow:login:other-db) -ne 'keep') {
+        throw 'Reset changed Redis DB 1'
     }
     Write-Output "DemoSeedIntegrationTest passed (tests=$($suite.tests), skipped=$($suite.skipped))"
 } finally {

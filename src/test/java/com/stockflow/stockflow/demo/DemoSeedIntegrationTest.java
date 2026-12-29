@@ -3,12 +3,19 @@ package com.stockflow.stockflow.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.stockflow.stockflow.inventory.entity.StockBalance;
+import com.stockflow.stockflow._core.config.AuthSettings;
 import com.stockflow.stockflow.account.dto.CurrentAccount;
+import com.stockflow.stockflow.account.security.AccessTokens;
 import com.stockflow.stockflow.account.security.AccountPrincipal;
+import com.stockflow.stockflow.account.security.LoginSessions;
 import com.stockflow.stockflow.account.service.AccountService;
 import com.stockflow.stockflow.inventory.dto.StockReceiptRequest;
+import com.stockflow.stockflow.inventory.entity.StockBalance;
 import com.stockflow.stockflow.inventory.enums.MovementType;
 import com.stockflow.stockflow.inventory.repository.StockBalanceRepository;
 import com.stockflow.stockflow.inventory.repository.StockMovementRepository;
@@ -19,16 +26,18 @@ import com.stockflow.stockflow.recommendation.dto.RecommendationResponse;
 import com.stockflow.stockflow.recommendation.enums.RecommendationDataSource;
 import com.stockflow.stockflow.recommendation.service.RecommendationExecutionService;
 import com.stockflow.stockflow.recommendation.service.RecommendationSettings;
-import java.sql.ResultSet;
+import jakarta.servlet.http.Cookie;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -48,13 +57,20 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 별도 로컬 컨테이너에만 연결해 실제 적재 트랜잭션과 로그인·추천을 함께 검증한다. */
@@ -66,6 +82,7 @@ import org.springframework.transaction.support.TransactionTemplate;
         "spring.data.redis.url=redis://127.0.0.1:${SEED_TEST_REDIS_PORT}"
 })
 @ActiveProfiles("ci")
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @EnabledIfEnvironmentVariable(named = "SEED_TEST_MYSQL_PORT", matches = "[0-9]+")
 class DemoSeedIntegrationTest {
     private static final LocalDate SEED_DAY = LocalDate.of(2027, 1, 30);
@@ -108,6 +125,10 @@ class DemoSeedIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate transaction;
     @Autowired AccountService accounts;
+    @Autowired AccessTokens tokens;
+    @Autowired AuthSettings auth;
+    @Autowired MockMvc mvc;
+    @Autowired StringRedisTemplate redis;
     @Autowired StockBalanceRepository balances;
     @Autowired StockMovementRepository movements;
     @Autowired StockReceiptService receipts;
@@ -202,22 +223,19 @@ class DemoSeedIntegrationTest {
     }
 
     @Test
-    void rollbackThenSeedAndReplayWithoutTouchingManualChanges(@TempDir Path dir) throws Exception {
+    void replayPreservesManualChangesAndOnlyVerifiedResetReplacesThem(@TempDir Path dir) throws Exception {
         DemoSeedInputs.write(dir, IntStream.rangeClosed(1, 7)
                 .mapToObj(n -> "owner" + n + "@example.test").toList());
         List<String> logins = Files.readAllLines(dir.resolve("logins.tsv"));
         try (Connection db = dataSource.getConnection(); Statement sql = db.createStatement()) {
-            sql.execute(Files.readString(dir.resolve("accounts.sql")).strip());
+            String inputs = Files.readString(dir.resolve("accounts.sql")).strip();
+            sql.execute(inputs);
             sql.execute("SET @sf88_environment = 'ci', @sf88_database = DATABASE()");
             verifyRollback(sql);
+            // 최초 적재일과 재적재일을 구분해 이력과 이용권이 새로 산정되는지 검사한다.
+            sql.execute("SET SESSION timestamp = " + SEED_TIME.minus(7, ChronoUnit.DAYS).getEpochSecond());
             seed(sql);
             assertThat(procedureDefinition()).isNull();
-            verifyInventory();
-            verifyDailySupply();
-            verifyMappings();
-            verifyAccounts(logins);
-            // 매장별 당일 추천 52건과 여울 정원점의 다음 날 입고 추천 1건.
-            assertThat(number("SELECT COUNT(*) FROM recommendation_snapshot")).isEqualTo(53);
 
             // 담당자가 초기 데이터를 바꾸고 새 기록도 만든 상태에서 전체 파일을 다시 실행한다.
             sql.execute("UPDATE store SET name = '담당자 수정' WHERE id = 880005");
@@ -235,6 +253,14 @@ class DemoSeedIntegrationTest {
                     .isEqualTo(initial);
             assertThat(number("SELECT COUNT(*) FROM owner")).isEqualTo(8);
             assertThat(number("SELECT COUNT(*) FROM store")).isEqualTo(13);
+
+            verifyResetAndReload(sql, inputs, logins.getFirst().split("\t"));
+            verifyInventory();
+            verifyDailySupply();
+            verifyMappings();
+            verifyAccounts(logins);
+            // 매장별 당일 추천 52건과 여울 정원점의 다음 날 입고 추천 1건.
+            assertThat(number("SELECT COUNT(*) FROM recommendation_snapshot")).isEqualTo(53);
         }
         verifySourceTransitions(logins.getFirst().split("\t"));
     }
@@ -245,9 +271,12 @@ class DemoSeedIntegrationTest {
         }
     }
 
-    /** MySQL 클라이언트의 DELIMITER 지시문만 분리하고 루틴 본문은 그대로 실행한다. */
     private List<String> seedStatements() throws Exception {
-        String file = new ClassPathResource("db/data.sql").getContentAsString(StandardCharsets.UTF_8);
+        return statements(new ClassPathResource("db/data.sql").getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    /** MySQL 클라이언트의 DELIMITER 지시문만 분리하고 루틴 본문은 그대로 실행한다. */
+    private List<String> statements(String file) {
         String[] blocks = file.split("(?m)^DELIMITER [^\\r\\n]+");
         assertThat(blocks).hasSize(3);
         List<String> statements = new ArrayList<>();
@@ -277,6 +306,197 @@ class DemoSeedIntegrationTest {
         assertThat(number("SELECT COUNT(*) FROM area_usage_reference")).isZero();
         assertThat(number("SELECT COUNT(*) FROM stock_movement")).isZero();
         sql.execute("UPDATE payment SET merchant_order_id = 'existing' WHERE owner_id = 1");
+    }
+
+    /** 시연용 두 스크립트를 실행하고 동일한 계정 파일로 재적재한 뒤 이전 인증을 확인한다. */
+    private void verifyResetAndReload(Statement sql, String inputs, String[] row) throws Exception {
+        assertThat(jdbc.queryForObject("SELECT @@GLOBAL.server_uuid", String.class))
+                .isEqualTo(System.getenv("SEED_TEST_SERVER_UUID"));
+        List<String> reset = statements(Files.readString(Path.of("scripts/demo-data/reset.sql")));
+        prepareResetData(sql);
+        verifyResetGuards(sql, reset);
+
+        var owner = accounts.loginOwner(row[0], row[1]);
+        var staff = accounts.loginStaff(row[2], row[3]);
+        String ownerAccess = tokens.issue(owner.principal()).accessToken();
+        String staffAccess = tokens.issue(staff.principal()).accessToken();
+        me(ownerAccess).andExpect(status().isOk());
+        me(staffAccess).andExpect(status().isOk());
+        verifyRedisReset();
+        verifyAtomicReset(sql, reset);
+
+        sql.execute("SET SESSION timestamp = " + SEED_TIME.getEpochSecond());
+        sql.execute(inputs);
+        seed(sql);
+        assertThat(number("SELECT COUNT(*) FROM owner")).isEqualTo(7);
+        assertThat(number("""
+                SELECT COUNT(DISTINCT e.owner_id)
+                  FROM entitlement e
+                 WHERE e.starts_at <= UTC_TIMESTAMP()
+                   AND e.expires_at > UTC_TIMESTAMP()
+                   AND DATE(e.starts_at) = DATE(UTC_TIMESTAMP() + INTERVAL 9 HOUR) - INTERVAL 3 DAY
+                   AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.payment_id = e.payment_id AND r.status = 'SUCCEEDED')
+                """)).isEqualTo(7);
+        verifyRejected(owner, ownerAccess);
+        verifyRejected(staff, staffAccess);
+    }
+
+    private void prepareResetData(Statement sql) throws SQLException {
+        sql.execute("CREATE TABLE common_schema_history (version INT PRIMARY KEY)");
+        sql.execute("INSERT INTO common_schema_history VALUES (7)");
+        sql.execute("""
+                INSERT INTO email_delivery (notification_id, status)
+                SELECT MIN(id), 'PENDING' FROM notification
+                """);
+        sql.execute("""
+                INSERT INTO stock_movement (
+                    stock_balance_id, balance_version, movement_type, quantity_before, quantity_delta
+                  , quantity_after, business_date, occurred_at, actor_type, actor_owner_id, revises_movement_id, reason
+                )
+                SELECT stock_balance_id, balance_version + 1, 'CORRECTION', quantity_after, 1
+                     , quantity_after + 1, business_date, occurred_at, 'OWNER', 880001, id, 'QA'
+                  FROM stock_movement
+                 WHERE stock_balance_id = 880501
+                 ORDER BY balance_version DESC LIMIT 1
+                """);
+        assertThat(number("SELECT COUNT(*) FROM stock_movement WHERE revises_movement_id IS NOT NULL")).isOne();
+    }
+
+    private void verifyAtomicReset(Statement sql, List<String> reset) throws SQLException {
+        String constraints = "SELECT COUNT(*) FROM information_schema.table_constraints WHERE table_schema = DATABASE()";
+        long before = number(constraints);
+        // 마지막 DELETE가 실패해도 앞서 제거한 메일·재고와 세션 설정이 복구되어야 한다.
+        sql.execute("SET SESSION sql_safe_updates = TRUE");
+        sql.execute("""
+                CREATE TRIGGER reject_reset BEFORE DELETE ON owner FOR EACH ROW
+                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Injected reset failure'
+                """);
+        try {
+            SQLException failure = assertThrows(SQLException.class, () -> executeReset(sql, reset));
+            assertThat(failure.getMessage()).contains("Injected reset failure");
+            assertThat(number("SELECT COUNT(*) FROM email_delivery")).isOne();
+            assertThat(number("SELECT COUNT(*) FROM stock_movement WHERE revises_movement_id IS NOT NULL")).isOne();
+            assertThat(number("SELECT COUNT(*) FROM supplier WHERE name = '담당자 추가'")).isOne();
+            verifySessionSettings(sql, false);
+        } finally {
+            sql.execute("DROP TRIGGER reject_reset");
+        }
+        // 이전 시도의 확인값은 실패 후에도 재사용할 수 없다.
+        assertThat(assertThrows(SQLException.class, () -> {
+            for (String statement : reset) sql.execute(statement);
+        }).getErrorCode()).isEqualTo(3819);
+        executeReset(sql, reset);
+        verifySessionSettings(sql, true);
+        sql.execute("SET SESSION sql_safe_updates = FALSE");
+        assertThat(number("SELECT COUNT(*) FROM common_schema_history WHERE version = 7")).isOne();
+        assertThat(number(constraints)).isEqualTo(before);
+        assertThat(jdbc.queryForList("SELECT code FROM payment_provider_code", String.class))
+                .containsExactlyInAnyOrder("KAKAOPAY", "TOSS_PAY", "TOSS_PAYMENTS");
+        for (String table : jdbc.queryForList("""
+                SELECT table_name FROM information_schema.tables
+                 WHERE table_schema = DATABASE()
+                   AND table_type = 'BASE TABLE'
+                   AND table_name NOT IN ('common_schema_history', 'payment_provider_code')
+                """, String.class)) {
+            assertThat(number("SELECT COUNT(*) FROM " + table)).as(table).isZero();
+        }
+    }
+
+    private void verifyResetGuards(Statement sql, List<String> reset) throws SQLException {
+        for (String invalid : List.of(
+                "SET @sf200_environment = 'prod'", "SET @sf200_environment = 'demo'",
+                "SET @sf200_server_uuid = UUID()", "SET @sf200_qa_notified = 0",
+                "SET @sf200_qa_connections = NULL", "SET @sf200_qa_connections = 1",
+                "SET @sf200_qa_connections = 'unknown'",
+                "SET @sf200_writes_stopped = NULL", "SET @sf200_backup_ready = NULL",
+                "SET @sf200_restore_ready = 0", "SET @sf200_redis_remaining = 1",
+                "SET @sf200_redis_remaining = NULL", "SET @sf200_redis_remaining = 'unknown'")) {
+            SQLException failure = assertThrows(SQLException.class, () -> executeReset(sql, reset, invalid));
+            assertThat(failure.getErrorCode()).as(invalid).isEqualTo(3819);
+            assertThat(number("SELECT COUNT(*) FROM store WHERE name = '담당자 수정'")).isOne();
+        }
+        // 최초 적재 롤백 검증에 사용한 기존 미확정 결제와 점주 참조, 환불을 각각 검사한다.
+        expectResetRefusal(sql, reset, "Unresolved");
+        sql.execute("UPDATE payment SET status = 'FAILED', failure_code = 'PAYMENT_DECLINED' WHERE owner_id = 1");
+        sql.execute("UPDATE owner SET pending_payment_id = (SELECT id FROM payment WHERE owner_id = 1) WHERE id = 1");
+        expectResetRefusal(sql, reset, "Unresolved");
+        sql.execute("UPDATE owner SET pending_payment_id = NULL WHERE id = 1");
+        sql.execute("UPDATE refund SET status = 'PENDING' WHERE request_key = 'sf88-refund'");
+        expectResetRefusal(sql, reset, "Unresolved");
+        sql.execute("UPDATE refund SET status = 'SUCCEEDED' WHERE request_key = 'sf88-refund'");
+        sql.execute("""
+                UPDATE owner
+                   SET pending_refund_id = (SELECT id FROM refund WHERE request_key = 'sf88-refund')
+                 WHERE id = 880007
+                """);
+        expectResetRefusal(sql, reset, "Unresolved");
+        sql.execute("UPDATE owner SET pending_refund_id = NULL WHERE id = 880007");
+        sql.execute("UPDATE payment SET merchant_order_id = 'missing' WHERE merchant_order_id = 'sf88-v1-plan-880001-0'");
+        expectResetRefusal(sql, reset, "Missing demo seed markers");
+        sql.execute("UPDATE payment SET merchant_order_id = 'sf88-v1-plan-880001-0' WHERE merchant_order_id = 'missing'");
+    }
+
+    private void expectResetRefusal(Statement sql, List<String> reset, String reason) {
+        SQLException failure = assertThrows(SQLException.class, () -> executeReset(sql, reset));
+        assertThat(failure.getMessage()).contains(reason);
+        assertThat(number("SELECT COUNT(*) FROM email_delivery")).isOne();
+        assertThat(number("SELECT COUNT(*) FROM owner")).isEqualTo(8);
+    }
+
+    private void executeReset(Statement sql, List<String> statements, String... overrides) throws SQLException {
+        sql.execute("""
+                SET @sf200_environment = 'ci', @sf200_server_uuid = @@GLOBAL.server_uuid
+                  , @sf200_qa_notified = 1, @sf200_qa_connections = 0, @sf200_writes_stopped = 1
+                  , @sf200_backup_ready = 1, @sf200_restore_ready = 1, @sf200_redis_remaining = 0
+                """);
+        for (String override : overrides) sql.execute(override);
+        for (String statement : statements) sql.execute(statement);
+    }
+
+    private void verifySessionSettings(Statement sql, boolean completed) throws SQLException {
+        try (ResultSet result = sql.executeQuery("""
+                SELECT @@SESSION.sql_safe_updates, @@SESSION.foreign_key_checks, @sf200_reset_complete
+                """)) {
+            assertThat(result.next()).isTrue();
+            assertThat(result.getBoolean(1)).isTrue();
+            assertThat(result.getBoolean(2)).isTrue();
+            assertThat(result.getBoolean(3)).isEqualTo(completed);
+        }
+    }
+
+    private void verifyRedisReset() throws Exception {
+        var script = new DefaultRedisScript<>(Files.readString(Path.of("scripts/demo-data/reset-redis.lua")), Long.class);
+        var expiry = new DefaultRedisScript<>("return redis.call('PEXPIRETIME', KEYS[1])", Long.class);
+        String runId = System.getenv("SEED_TEST_REDIS_RUN_ID");
+        String verify = "stockflow:verify:{qa}:";
+        String cooldown = verify + "cooldown";
+        for (String key : List.of(verify + "challenge", verify + "proof:qa", "stockflow:social:qa",
+                cooldown, verify + "other", "stockflow:other:qa", "other:login:qa")) {
+            redis.opsForValue().set(key, "qa", Duration.ofMinutes(5));
+        }
+        Long deadline = redis.execute(expiry, List.of(cooldown));
+        assertThat(deadline).isPositive();
+        assertThrows(DataAccessException.class, () -> redis.execute(script, List.of(), "clear", "wrong", "0"));
+        assertThrows(DataAccessException.class, () -> redis.execute(script, List.of(), "clear", runId, "1"));
+        assertThat(redis.execute(script, List.of(), "check", runId, "0")).isEqualTo(5);
+        assertThat(redis.execute(script, List.of(), "clear", runId, "0")).isZero();
+        assertThat(redis.execute(script, List.of(), "check", runId, "0")).isZero();
+        assertThat(redis.execute(expiry, List.of(cooldown))).isEqualTo(deadline);
+        for (String key : List.of(cooldown, verify + "other", "stockflow:other:qa", "other:login:qa")) {
+            assertThat(redis.opsForValue().get(key)).isEqualTo("qa");
+        }
+    }
+
+    private ResultActions me(String token) throws Exception {
+        return mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token));
+    }
+
+    private void verifyRejected(LoginSessions.Login login, String token) throws Exception {
+        assertThat(redis.hasKey("stockflow:login:" + login.principal().sessionId())).isFalse();
+        me(token).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        mvc.perform(post("/api/auth/refresh").header("Origin", auth.origin().toString())
+                        .cookie(new Cookie("stockflow_refresh", login.refreshCookie())))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
     }
 
     private void verifyInventory() {
@@ -359,6 +579,10 @@ class DemoSeedIntegrationTest {
             assertThat(jdbc.update("UPDATE stock_balance SET quantity = quantity + 1 WHERE item_id = 881302")).isOne();
             assertThat(jdbc.update("UPDATE stock_balance SET version = version - 1 WHERE item_id = 881303")).isOne();
             assertThat(number(mismatches)).as("수량 또는 버전만 다른 두 품목 포함").isEqualTo(3);
+            assertThat(jdbc.update("UPDATE stock_balance SET version = version + 1 WHERE item_id = 881304")).isOne();
+            assertThat(number(mismatches)).as("마지막 원장보다 높은 버전").isEqualTo(4);
+            assertThat(jdbc.update("DELETE FROM stock_movement WHERE stock_balance_id = 881305")).isPositive();
+            assertThat(number(mismatches)).as("원장 전체 누락").isEqualTo(5);
         });
         assertThat(number(mismatches)).isZero();
     }
