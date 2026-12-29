@@ -2,7 +2,7 @@
 
 # 👤 JinwooLeeDev · StockFlow 포트폴리오
 
-[GitHub](https://github.com/JinwooLeeDev) · [목차](#contents) · [사례 13건](#toc-jinwooleedev) · [전체 사례](../troubleshooting/README.md#case-index) · [서비스 소개](../index.md)
+[GitHub](https://github.com/JinwooLeeDev) · [목차](#contents) · [사례 14건](#toc-jinwooleedev) · [전체 사례](../troubleshooting/README.md#case-index) · [서비스 소개](../index.md)
 
 **글 목록을 읽는 SQL은 1.22ms까지 줄었는데, 왜 API 응답에는 651.82ms가 걸렸을까요?** 게시판을 구현하면서 첫 페이지에 표시할 글 20건과 전체 글 수를 구하는 비용을 따로 측정했습니다.
 
@@ -12,9 +12,9 @@
 
 ## 🎯 대표 성과
 
-| 🔬 [목록 조회 뒤에 남은 건수 계산 비용](#case-board-query-plan) | 🌐 [다국어 번역 사전 검증](#case-translation-validation) |
+| 🔬 [목록 조회 뒤에 남은 건수 계산 비용](#case-board-query-plan) | 🌐 [번역과 발주 추천의 호출량 관리](#case-translation-budget) |
 | :--- | :--- |
-| 가상 게시글 30만 건을 단일 클라이언트로 조회했습니다. 전체 목록 첫 페이지 응답 중앙값이 **964.33ms**에서 작성자 조회와 건수 계산을 분리한 뒤 **365.80ms**, 복합 인덱스 3개를 적용한 뒤 **46.05ms**로 줄었습니다. | 합성 데이터로 Gemini를 **23회 호출**했습니다. 응답 필드 불일치를 보완하고 이미 성공한 번역을 보존한 채 실패한 작업을 재개해 **세 언어 21개 시나리오**를 마쳤습니다. |
+| 가상 게시글 30만 건을 단일 클라이언트로 조회했습니다. 전체 목록 첫 페이지 응답 중앙값이 **964.33ms**에서 작성자 조회와 건수 계산을 분리한 뒤 **365.80ms**, 복합 인덱스 3개를 적용한 뒤 **46.05ms**로 줄었습니다. | 외부 모델로 **세 언어 21개 시나리오**를 검증했습니다. 다국어 PR에서는 두 서버의 사용량을 Redis에 합산하고, 대역 시험에서 이미 처리한 제목을 다시 표시할 때 추가 번역 호출이 **0회**임을 확인했습니다. |
 
 <a id="contents"></a>
 
@@ -26,13 +26,13 @@
 
 <a id="toc-jinwooleedev"></a>
 
-### 🧰 JinwooLeeDev · 사례 목차 13건
+### 🧰 JinwooLeeDev · 사례 목차 14건
 
-[🛠️ 트러블슈팅 8건](#troubleshooting)　·　[🧭 기술적 의사 결정 5건](#decisions)
+[🛠️ 트러블슈팅 8건](#troubleshooting)　·　[🧭 기술적 의사 결정 6건](#decisions)
 
 | 📊 게시판과 다국어 검증 | 🔐 로그인과 점원 권한 |
 | :--- | :--- |
-| 🛠️ [게시판 응답 중앙값 964.33ms → 46.05ms](#case-board-query-plan)<br><br>🛠️ [조회 방식 변경 후 9시간 밀린 작성 시각](#case-board-utc)<br><br>🛠️ [타 점포 접근 거절 후 사라진 복귀 메뉴](#case-handover-access)<br><br>🧭 [번역 한 건이 실패해도 이미 받은 결과를 지키는 방법](#case-translation-validation) | 🧭 [비밀번호 변경 후 다른 서버의 로그인 무효화](#case-staff-token-version)<br><br>🧭 [같은 이메일로 만든 세 계정의 매장과 이용권 분리](#case-social-identity)<br><br>🧭 [다른 탭에서 갱신한 뒤 도착한 인증 실패 처리](#case-session-renewal) |
+| 🛠️ [게시판 응답 중앙값 964.33ms → 46.05ms](#case-board-query-plan)<br><br>🛠️ [조회 방식 변경 후 9시간 밀린 작성 시각](#case-board-utc)<br><br>🛠️ [타 점포 접근 거절 후 사라진 복귀 메뉴](#case-handover-access)<br><br>🧭 [번역 한 건이 실패해도 이미 받은 결과를 지키는 방법](#case-translation-validation)<br><br>🧭 [두 서버의 번역 호출과 추천 예산 분리](#case-translation-budget) | 🧭 [비밀번호 변경 후 다른 서버의 로그인 무효화](#case-staff-token-version)<br><br>🧭 [같은 이메일로 만든 세 계정의 매장과 이용권 분리](#case-social-identity)<br><br>🧭 [다른 탭에서 갱신한 뒤 도착한 인증 실패 처리](#case-session-renewal) |
 
 | 📦 거래처와 발주 | 📈 판매 분석과 발주 추천 |
 | :--- | :--- |
@@ -170,6 +170,8 @@ a67286268-oss가 구현한 [추천량 산정 API](https://github.com/heebaek200/
 영어·일본어·중국어 간체를 일곱 조건씩 시험했습니다. 성공한 21회의 평균 응답 시간은 **2,497ms**였습니다. 최초 JSON 필드 불일치는 응답 스키마를 지정해 바로잡았고, 일본어 목록 요청이 실패했을 때는 기존 성공 결과를 남겨 둔 채 재개했습니다. 후자의 HTTP 상태와 원인은 당시 기록에서 확인할 수 없었습니다.
 
 원문을 먼저 제공하고 번역은 비동기로 받아 재사용하는 안을 제안했습니다. [팀장과 합의한 초기 기준](https://github.com/heebaek200/stockflow/issues/141#issuecomment-8135167707)은 실패·재시도를 포함해 두 서버의 호출량을 합산하는 것입니다. 이 결과는 **사전 기술 검증**이며 실제 사용자 데이터나 서비스 운영 부하를 대상으로 측정하지 않았습니다.
+
+[다국어 구현 브랜치](https://github.com/heebaek200/stockflow/pull/302)에서는 화면 고정 문구와 사용자 데이터를 나눴습니다. 한국어·영어·일본어·중국어 간체로 제공할 고정 문구는 언어별 리소스에서 찾습니다. 게시글과 품목명은 원문 버전별로 번역을 보관합니다. 다른 언어로 바꾼 뒤 늦게 도착한 응답은 버리고, 번역이 없으면 원문으로 업무를 이어 가도록 했습니다. [추천과 번역이 공유하는 호출량](#case-translation-budget)은 별도로 검증했습니다.
 
 [🔎 번역 한 건이 실패해도 이미 받은 결과를 지키는 방법](#case-translation-validation) · [↑ 포트폴리오 목차](#contents)
 
@@ -423,7 +425,7 @@ MySQL의 `DATETIME(6)`에 UTC로 저장했고 DB 세션과 Hibernate JDBC의 시
 
 <a id="decisions"></a>
 
-## 🧭 기술적 의사 결정 · 5건
+## 🧭 기술적 의사 결정 · 6건
 
 <a id="case-staff-token-version"></a>
 
@@ -579,9 +581,33 @@ MySQL의 `DATETIME(6)`에 UTC로 저장했고 DB 세션과 Hibernate JDBC의 시
 
 [↑ 사례 목차](#toc-jinwooleedev) · [다국어 번역 검증](#translations) · [포트폴리오 목차](#contents)
 
+<a id="case-translation-budget"></a>
+
+### 🧭 두 서버가 번역을 요청해도 발주 추천에 쓸 호출량을 남기려면?
+
+> [**JinwooLeeDev**](#member-jinwooleedev) [다국어 구현 PR #302](https://github.com/heebaek200/stockflow/pull/302) · [기능별 호출 한도 구현](https://github.com/heebaek200/stockflow/blob/4fe00f7a59d469b5c7839592f343bd4009689198/src/main/java/com/stockflow/stockflow/_core/ai/ProjectAiBudget.java) · [검증 범위와 리뷰](https://github.com/heebaek200/stockflow/pull/302#issuecomment-8143190454)
+
+게시판에서 번역 요청이 몰리는 시간에 점주가 발주 추천 설명을 요청할 수 있습니다. 서버마다 분당 10회씩 번역을 허용하면 두 대에서 20회까지 요청할 수 있습니다. 프로젝트 전체에 정한 분당 15회를 번역만으로 넘깁니다.
+
+[다국어 기능 브랜치](https://github.com/heebaek200/stockflow/pull/302)에서 두 서버가 Redis의 같은 카운터를 쓰도록 구현했습니다. 요청을 보내기 직전에 전체 한도와 기능별 한도를 함께 확인하고, 실제 전송한 요청은 실패하거나 재시도하더라도 사용량에 포함했습니다. 번역이 한도에 도달하면 이미 성공한 번역을 재사용하고, 없는 항목은 원문으로 읽을 수 있게 했습니다.
+
+| PR에서 검증한 설정 | 분당 요청 | 하루 요청 | 분당 입력 토큰 |
+|---|---:|---:|---:|
+| 프로젝트 전체 | 15 | 500 | 250,000 |
+| 번역 | 10 | 400 | 200,000 |
+| 발주 추천 | 5 | 100 | 50,000 |
+
+**게시판 번역과 추천 설명에 필요한 호출을 따로 셌습니다.** 로컬 공급자 대역으로 게시글 제목 20건을 묶어 처리했습니다. 성공한 결과를 다시 표시할 때 추가 번역 호출은 0회였습니다. 추천 이력의 표시 언어를 바꿔도 저장한 수량과 원문을 유지했고 추천 AI를 다시 호출하지 않았습니다. 새 언어의 품목명 번역 요청은 이 집계에서 분리했습니다.
+
+[리뷰어가 별도로 실행한 신규 통합 테스트 93건](https://github.com/heebaek200/stockflow/pull/302#issuecomment-8143190454)은 통과했습니다. 같은 리뷰에서 `-12 EA`를 `12 EA`로 바꾼 번역과 수량·단위의 짝이 바뀐 번역도 검사를 통과했고 기존 화면 테스트에서도 실패가 확인됐습니다. 호출 예산 검증으로 번역의 정확성까지 보장할 수 없었습니다. 이 결과의 범위는 **PR #302의 구현과 검증**입니다.
+
+[↑ 사례 목차](#toc-jinwooleedev) · [다국어 번역 검증](#translations) · [포트폴리오 목차](#contents)
+
 <a id="review"></a>
 
 ## 🤝 코드 리뷰와 통합 검증
+
+[일일 리포트](https://github.com/heebaek200/stockflow/discussions/290#discussioncomment-20824689)에 다국어 구현과 리뷰 대응을 구분해 기록했습니다. [PR #302의 검증](https://github.com/heebaek200/stockflow/pull/302#issuecomment-8143190454)에서는 한 번에 요청한 품목 중 하나가 삭제됐을 때 나머지 품목명에도 영향을 주는 문제가 드러났습니다. 번역 요청의 성공 여부와 별개로 사용자가 원래 보던 품목 목록을 유지하는지 살펴봐야 하는 사례입니다.
 
 - **순차 배포 리뷰**에서 [heebaek200](heebaek200.md)이 구현한 서버 교체 순서, 이전 버전 복구 조건과 DB·Redis 준비 상태 검사를 검토했습니다. 해당 커밋의 [모의 배포 테스트 17건](https://github.com/heebaek200/stockflow/pull/180#pullrequestreview-6344870853)을 별도로 실행해 모두 통과한 것을 확인했습니다.
 - **점원 권한 검증**에서 [yunah111111](yunah111111.md)의 이용권 서비스에 연결한 뒤 [PR #124](https://github.com/heebaek200/stockflow/pull/124)에 검증 범위를 명시했습니다. 당시 두 서버에서는 공통 권한 검사 경로를 호출했습니다. 실제 대시보드와 실입고 정정 API의 통합 검증은 각 기능 구현 이후로 남겼습니다.
@@ -601,6 +627,7 @@ MySQL의 `DATETIME(6)`에 UTC로 저장했고 DB 세션과 Hibernate JDBC의 시
 - [제목 검색은 어느 단계에서 더 느려졌고 어떤 인덱스가 도움이 됐나요?](#case-board-query-plan)
 - [DB에 저장된 값은 그대로인데 응답의 작성 시각이 달라진 원인은 무엇인가요?](#case-board-utc)
 - [발주 품목의 잠금 순서를 바꾸면서 화면의 입력 순서는 어떻게 보존했나요?](#case-item-lock-order)
+- [번역 요청이 몰려도 발주 추천에 쓸 호출량을 어떻게 남기나요?](#case-translation-budget)
 
 [↑ 포트폴리오 목차](#contents)
 
@@ -615,6 +642,7 @@ MySQL의 `DATETIME(6)`에 UTC로 저장했고 DB 세션과 Hibernate JDBC의 시
 | 판매 통계와 회전율 | 매출과 순판매량을 차트와 표로 표시하고 품목별 기본 수식과 사용자 수식을 설정할 수 있게 했습니다. | [통계 #153](https://github.com/heebaek200/stockflow/pull/153) · [회전율 #173](https://github.com/heebaek200/stockflow/pull/173) |
 | 발주 추천 | 품목별 설정과 소비 마감, 추천 요청 폼과 [추천 결과 화면](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/frontend/src/pages/recommendations/RecommendationResult.jsx)을 구현했습니다. | [설정 #202](https://github.com/heebaek200/stockflow/pull/202) · [결과 #207](https://github.com/heebaek200/stockflow/pull/207) |
 | 게시판 | 점주 게시판과 [인수인계 게시판](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/src/main/java/com/stockflow/stockflow/board/service/HandoverBoardService.java)의 글·댓글 API와 화면을 연결했습니다. | [점주 화면 #191](https://github.com/heebaek200/stockflow/pull/191) · [인수인계 #193](https://github.com/heebaek200/stockflow/pull/193) · [화면 #196](https://github.com/heebaek200/stockflow/pull/196) |
+| 다국어 기능 브랜치 | 계정별 언어 설정, 원문과 번역의 분리, [두 서버의 공통 호출 한도](#case-translation-budget)를 구현했습니다. | [기능 PR #302](https://github.com/heebaek200/stockflow/pull/302) · [검증 범위](https://github.com/heebaek200/stockflow/pull/302#issuecomment-8143190454) |
 
 **교차 검증 기록**　[점원 등록과 이용권 #122](https://github.com/heebaek200/stockflow/pull/122) · [판매 통계 #222](https://github.com/heebaek200/stockflow/pull/222) · [게시판 성능 측정 원자료](#점주-전체-게시판-트러블슈팅)
 
