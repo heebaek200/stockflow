@@ -824,8 +824,14 @@ heebaek200이 <a href="docs/requirements.md#mvp-기능과-완료-기준">완료 
 </tr>
 </table>
 
+[12월 29일, 21번째 일일 리포트](https://github.com/heebaek200/stockflow/discussions/313)에는 다섯 명이 시연 데이터 검증과 기술 문서 정리, 포트폴리오 작성, 최종 발표 준비 과정을 남겼습니다.
+
+> 각자의 ‘오늘 한 일’을 한 달간 모아 놓고 보니 그게 StockFlow군요.
+>
+> — [heebaek200의 ‘오늘의 한 마디’](https://github.com/heebaek200/stockflow/discussions/313#discussioncomment-20864987)
+
 <details>
-<summary><strong>🗓️ 일일 리포트 20편과 댓글 88개, 관련 작업을 주차별로 보기</strong></summary>
+<summary><strong>🗓️ 일일 리포트 21편과 댓글 93개, 관련 작업을 주차별로 보기</strong></summary>
 
 ### 🗓️ 1주 차 · 도메인 설계와 기술 검증
 
@@ -858,10 +864,12 @@ heebaek200이 <a href="docs/requirements.md#mvp-기능과-완료-기준">완료 
 - [2026-12-23 (수)](https://github.com/heebaek200/stockflow/discussions/276) · [재고 동시 저장·응답 유실 검증](https://github.com/heebaek200/stockflow/discussions/276#discussioncomment-20653831), [알림 메일과 게시판 관리](https://github.com/heebaek200/stockflow/discussions/276#discussioncomment-20653893), [발주 추천 검증](https://github.com/heebaek200/stockflow/discussions/276#discussioncomment-20654038), [통계·재고 개선](https://github.com/heebaek200/stockflow/discussions/276#discussioncomment-20654060)
 - [2026-12-24 (목)](https://github.com/heebaek200/stockflow/discussions/287) · [점주 계정과 테마](https://github.com/heebaek200/stockflow/discussions/287#discussioncomment-20687624), [문서 중간 병합과 인증·점포 작업](https://github.com/heebaek200/stockflow/discussions/287#discussioncomment-20687770), [이용권·환불·알림 개선](https://github.com/heebaek200/stockflow/discussions/287#discussioncomment-20687837)
 
-### 🗓️ 5주 차 · 추천 설정과 결제 복구, 점포 선택
+### 🗓️ 5주 차 · 추천 설정과 결제 복구, 점포 선택과 최종 발표 준비
 
 - [2026-12-28 (월)](https://github.com/heebaek200/stockflow/discussions/290) · [3D 점포 선택](https://github.com/heebaek200/stockflow/discussions/290#discussioncomment-20824563) · [다국어 구현과 리뷰 과제](https://github.com/heebaek200/stockflow/discussions/290#discussioncomment-20824689) · [점포 관리·코드 리뷰와 시연 구성](https://github.com/heebaek200/stockflow/discussions/290#discussioncomment-20824730) · [발주 연계와 결제 복구 검증](https://github.com/heebaek200/stockflow/discussions/290#discussioncomment-20825009) · [추천 설정과 결제 화면 개선](https://github.com/heebaek200/stockflow/discussions/290#discussioncomment-20825520)
   - 관련 PR · [산출 불가 안내](https://github.com/heebaek200/stockflow/pull/293) · [추천량으로 발주 초안 작성](https://github.com/heebaek200/stockflow/pull/300) · [저장 실패 재현](https://github.com/heebaek200/stockflow/pull/301) · [참조 기간 안내](https://github.com/heebaek200/stockflow/pull/303)
+- [2026-12-29 (화)](https://github.com/heebaek200/stockflow/discussions/313) · [프로젝트와 포트폴리오 재검토](https://github.com/heebaek200/stockflow/discussions/313#discussioncomment-20864482) · [포트폴리오와 발표 자료 작성](https://github.com/heebaek200/stockflow/discussions/313#discussioncomment-20864506) · [발표 준비](https://github.com/heebaek200/stockflow/discussions/313#discussioncomment-20864654) · [시연 DB 재적재와 기술 문서 정리](https://github.com/heebaek200/stockflow/discussions/313#discussioncomment-20864987) · [포트폴리오 작성과 입사 지원 계획](https://github.com/heebaek200/stockflow/discussions/313#discussioncomment-20865166)
+  - 관련 이슈 · [시연 DB 초기화와 최종 데이터 재적재](https://github.com/heebaek200/stockflow/issues/200) · [트러블슈팅 사례 정리와 교차 리뷰](https://github.com/heebaek200/stockflow/issues/90)
 
 </details>
 

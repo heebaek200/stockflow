@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>2차 팀 프로젝트 | 개발 일정</title>
+  <style>
+    /* 화면 공유용: 한 화면에서 전체 일정과 역할을 읽을 수 있도록 구성 */
+    :root {
+      color-scheme: light;
+      --ink: #18263a;
+      --muted: #58677a;
+      --line: #dce4ec;
+      --surface: #f4f7fb;
+      --topic: #e3e9f1;
+      --design: #dce9fc;
+      --foundation: #f9e8c8;
+      --research: #f8efdd;
+      --development: #d9eee8;
+      --integration: #e8e1f7;
+      font-family: 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans CJK KR', sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--surface); color: var(--ink); word-break: keep-all; }
+    main { max-width: 1700px; margin: 0 auto; padding: clamp(24px, 4vw, 60px); }
+    .eyebrow { font-size: 13px; letter-spacing: .14em; font-weight: 800; color: #49617e; margin: 0 0 12px; }
+    h1 { margin: 0; font-size: clamp(29px, 3.2vw, 46px); letter-spacing: -.055em; line-height: 1.25; }
+    .subtitle { margin: 12px 0 28px; font-size: clamp(15px, 1.35vw, 19px); color: var(--muted); line-height: 1.6; }
+    .panel { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: clamp(16px, 2.4vw, 32px); box-shadow: 0 12px 36px #172d4d09; }
+    .panel-header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 22px; }
+    .panel-header h2 { font-size: 21px; margin: 0; letter-spacing: -.035em; }
+    .panel-header span { color: var(--muted); font-size: 13px; font-weight: 600; }
+    .scroll { overflow-x: auto; padding-bottom: 3px; }
+    /* 1열 담당자 + 20개 작업일. 전체 협업 구간은 5개 역할 행을 관통한다. */
+    .gantt { display: grid; grid-template-columns: 100px repeat(20, minmax(39px, 1fr)); grid-template-rows: 37px 33px repeat(5, 70px); min-width: 920px; position: relative; isolation: isolate; }
+    .week, .day, .corner, .role { display: flex; align-items: center; justify-content: center; }
+    .week { font-size: 15px; font-weight: 800; background: #edf2f8; border-left: 1px solid #fff; border-bottom: 1px solid var(--line); }
+    .week.first { border-radius: 8px 0 0 0; }
+    .week.last { border-radius: 0 8px 0 0; }
+    .corner { grid-column: 1; grid-row: 1 / 3; font-size: 13px; color: var(--muted); font-weight: 700; border-bottom: 1px solid var(--line); }
+    .day { grid-row: 2; font-size: 12px; color: #637185; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--line); }
+    .day.week-start { border-left: 1px solid #cbd6e2; }
+    .role { grid-column: 1; font-size: 15px; font-weight: 700; justify-content: flex-start; padding-left: 12px; border-bottom: 1px solid var(--line); }
+    .role.lead { color: #274c78; }
+    /* 주 경계와 일 경계는 막대보다 뒤에 배치하여 시간축을 유지 */
+    .grid-column { grid-row: 3 / 8; border-left: 1px solid #edf1f5; border-bottom: 1px solid var(--line); z-index: -1; }
+    .grid-column.week-start { border-left: 1px solid #cbd6e2; }
+    .grid-row { grid-column: 2 / 22; border-bottom: 1px solid #edf1f5; z-index: -1; }
+    .bar { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; margin: 5px 3px; padding: 7px 3px; border: 1px solid transparent; border-radius: 8px; line-height: 1.4; font-size: 15px; font-weight: 800; letter-spacing: -.035em; }
+    .bar small { font-size: 12px; font-weight: 600; color: inherit; opacity: .85; letter-spacing: -.02em; }
+    .topic { background: var(--topic); color: #34465d; border-color: #c5d0df; grid-column: 2 / 3; grid-row: 3 / 8; font-size: 14px; }
+    .design { background: var(--design); color: #244a81; border-color: #b4cbee; grid-column: 3 / 5; grid-row: 3 / 8; }
+    .foundation { background: var(--foundation); color: #80531a; border-color: #e9c78e; grid-column: 5 / 7; grid-row: 3; }
+    .research { background: var(--research); color: #80531a; border-color: #ead8b9; grid-column: 5 / 7; }
+    .development { background: var(--development); color: #23594b; border-color: #b0d7cb; grid-column: 7 / 17; flex-direction: row; gap: 9px; }
+    .integration { background: var(--integration); color: #563c83; border-color: #cdbce9; grid-column: 17 / 22; grid-row: 3 / 8; font-size: 21px; }
+    .integration small { font-size: 14px; }
+    .shared { display: block; font-size: 12px; font-weight: 700; margin-bottom: 7px; }
+    .topic .shared { font-size: 10px; margin-bottom: 4px; }
+    .notes { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px; }
+    .note { border-left: 3px solid #a4b8d1; padding-left: 12px; font-size: 14px; line-height: 1.65; color: var(--muted); }
+    .note strong { display: block; color: var(--ink); font-size: 15px; margin-bottom: 3px; }
+    .foot { margin: 18px 0 0; font-size: 12px; color: var(--muted); line-height: 1.55; }
+    @media (max-width: 760px) { .notes { grid-template-columns: 1fr; gap: 14px; } .panel-header { align-items: flex-start; flex-direction: column; } }
+    @media print { @page { size: A4 landscape; margin: 12mm; } body { background: #fff; } main { padding: 0; max-width: none; } .panel { box-shadow: none; padding: 10px; } .gantt { min-width: 0; grid-template-columns: 75px repeat(20, minmax(0,1fr)); grid-template-rows: 30px 25px repeat(5,55px); } .bar { font-size: 11px; margin: 3px 1px; } .bar small { font-size: 10px; } .integration { font-size: 16px; } .notes { margin-top: 12px; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">TEAM PROJECT 02 · ROADMAP</p>
+    <h1>2차 팀 프로젝트 개발 일정</h1>
+    <p class="subtitle">함께 설계하고, 각자의 역할에 따라 개발한 뒤, 마지막 일주일은 팀 전체가 검증합니다.</p>
+  </header>
+  <section class="panel" aria-labelledby="schedule-title">
+    <div class="panel-header"><h2 id="schedule-title">전체 일정</h2><span>약 4주 · 5인 · 20 작업일 기준</span></div>
+    <div class="scroll" tabindex="0" aria-label="20 작업일 간트차트, 좁은 화면에서는 가로 스크롤">
+      <div class="gantt" role="group" aria-label="1일차 주제 선정, 2~3일차 공동 설계 초안 작성, 4~5일차 기반 제작 및 개인별 기술 검증, 6~15일차 역할별 개발과 교차 PR 리뷰, 16~20일차 공동 통합 테스트 및 피드백">
+        <div class="corner">담당</div>
+        <div class="week first" style="grid-column:2/7;grid-row:1">1주차</div>
+        <div class="week" style="grid-column:7/12;grid-row:1">2주차</div>
+        <div class="week" style="grid-column:12/17;grid-row:1">3주차</div>
+        <div class="week last" style="grid-column:17/22;grid-row:1">4주차</div>
+        <div class="day week-start" style="grid-column:2">D1</div>
+        <div class="grid-column week-start" style="grid-column:2" aria-hidden="true"></div>
+        <div class="day" style="grid-column:3">D2</div>
+        <div class="grid-column" style="grid-column:3" aria-hidden="true"></div>
+        <div class="day" style="grid-column:4">D3</div>
+        <div class="grid-column" style="grid-column:4" aria-hidden="true"></div>
+        <div class="day" style="grid-column:5">D4</div>
+        <div class="grid-column" style="grid-column:5" aria-hidden="true"></div>
+        <div class="day" style="grid-column:6">D5</div>
+        <div class="grid-column" style="grid-column:6" aria-hidden="true"></div>
+        <div class="day week-start" style="grid-column:7">D6</div>
+        <div class="grid-column week-start" style="grid-column:7" aria-hidden="true"></div>
+        <div class="day" style="grid-column:8">D7</div>
+        <div class="grid-column" style="grid-column:8" aria-hidden="true"></div>
+        <div class="day" style="grid-column:9">D8</div>
+        <div class="grid-column" style="grid-column:9" aria-hidden="true"></div>
+        <div class="day" style="grid-column:10">D9</div>
+        <div class="grid-column" style="grid-column:10" aria-hidden="true"></div>
+        <div class="day" style="grid-column:11">D10</div>
+        <div class="grid-column" style="grid-column:11" aria-hidden="true"></div>
+        <div class="day week-start" style="grid-column:12">D11</div>
+        <div class="grid-column week-start" style="grid-column:12" aria-hidden="true"></div>
+        <div class="day" style="grid-column:13">D12</div>
+        <div class="grid-column" style="grid-column:13" aria-hidden="true"></div>
+        <div class="day" style="grid-column:14">D13</div>
+        <div class="grid-column" style="grid-column:14" aria-hidden="true"></div>
+        <div class="day" style="grid-column:15">D14</div>
+        <div class="grid-column" style="grid-column:15" aria-hidden="true"></div>
+        <div class="day" style="grid-column:16">D15</div>
+        <div class="grid-column" style="grid-column:16" aria-hidden="true"></div>
+        <div class="day week-start" style="grid-column:17">D16</div>
+        <div class="grid-column week-start" style="grid-column:17" aria-hidden="true"></div>
+        <div class="day" style="grid-column:18">D17</div>
+        <div class="grid-column" style="grid-column:18" aria-hidden="true"></div>
+        <div class="day" style="grid-column:19">D18</div>
+        <div class="grid-column" style="grid-column:19" aria-hidden="true"></div>
+        <div class="day" style="grid-column:20">D19</div>
+        <div class="grid-column" style="grid-column:20" aria-hidden="true"></div>
+        <div class="day" style="grid-column:21">D20</div>
+        <div class="grid-column" style="grid-column:21" aria-hidden="true"></div>
+        <div class="grid-row" style="grid-row:3" aria-hidden="true"></div>
+        <div class="role lead" style="grid-row:3">조장</div>
+        <div class="grid-row" style="grid-row:4" aria-hidden="true"></div>
+        <div class="role" style="grid-row:4">조원 A</div>
+        <div class="grid-row" style="grid-row:5" aria-hidden="true"></div>
+        <div class="role" style="grid-row:5">조원 B</div>
+        <div class="grid-row" style="grid-row:6" aria-hidden="true"></div>
+        <div class="role" style="grid-row:6">조원 C</div>
+        <div class="grid-row" style="grid-row:7" aria-hidden="true"></div>
+        <div class="role" style="grid-row:7">조원 D</div>
+        <div class="bar topic"><span class="shared">전원</span><span>주제<br>선정</span><small>1일</small></div>
+        <div class="bar design"><span class="shared">5인 공동</span><span>설계 초안<br>작성</span><small>2일</small></div>
+        <div class="bar foundation">기반 제작</div>
+        <div class="bar research" style="grid-row:4">기술 검증</div>
+        <div class="bar research" style="grid-row:5">기술 검증</div>
+        <div class="bar research" style="grid-row:6">기술 검증</div>
+        <div class="bar research" style="grid-row:7">기술 검증</div>
+        <div class="bar development" style="grid-row:3">담당 영역 개발 <small>· 교차 PR 리뷰</small></div>
+        <div class="bar development" style="grid-row:4">담당 영역 개발 <small>· 교차 PR 리뷰</small></div>
+        <div class="bar development" style="grid-row:5">담당 영역 개발 <small>· 교차 PR 리뷰</small></div>
+        <div class="bar development" style="grid-row:6">담당 영역 개발 <small>· 교차 PR 리뷰</small></div>
+        <div class="bar development" style="grid-row:7">담당 영역 개발 <small>· 교차 PR 리뷰</small></div>
+        <div class="bar integration"><span class="shared">5인 공동 · 마지막 1주</span><span>통합 테스트<br>및 피드백</span><small>문제 수정 · 재검증</small></div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note"><strong>1주차 — 공동 설계 후 병렬 준비</strong>조장은 개발 기반을 제작하고, 나머지 4명은 각자 담당할 기술을 검증합니다.</div>
+      <div class="note"><strong>2~3주차 — 역할별 개발 및 협업</strong>구현, 테스트, 다른 팀원의 PR 리뷰 등을 병행합니다. 마지막 1주는 통합 검증과 피드백에 집중합니다.</div>
+    </div>
+    <p class="foot">※ 주 5일, 총 20 작업일을 가정한 개략 일정입니다. 실제 날짜와 개인별 담당 영역은 추후 확정합니다.</p>
+  </section>
+</main>
+</body>
+</html>

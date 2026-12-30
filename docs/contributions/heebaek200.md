@@ -130,7 +130,7 @@
 
 오후 5시로 정한 [예약 실행이 누락되거나 퇴근 후에 시작](https://github.com/heebaek200/stockflow/issues/93)돼 [예약 시각을 앞당기고 예비 실행을 추가](https://github.com/heebaek200/stockflow/pull/94)했습니다. 실행할 때마다 당일 글이 있는지 먼저 확인해 중복 게시를 막고, 오후 5시 50분까지 글이 없을 때는 [수동으로 게시하는 절차](https://github.com/heebaek200/stockflow/blob/50ddb60af9910dfd8fe81e804981432d3a4b5e03/.github/daily-report-operations.md)를 정리했습니다. [자동 게시 지연 기록](https://github.com/heebaek200/stockflow/discussions/101#discussioncomment-20131364)
 
-[일일 리포트](https://github.com/heebaek200/stockflow/discussions/categories/일일-리포트) 20편에 팀원들이 남긴 댓글 88개에는 구현 결과와 다음 담당자가 확인할 조건이 함께 담겼습니다. 저도 [통합 테스트 기간의 리포트](https://github.com/heebaek200/stockflow/discussions/287#discussioncomment-20687770)에 병합한 문서와 추가로 점검할 QA 범위를 정리했습니다.
+[일일 리포트](https://github.com/heebaek200/stockflow/discussions/categories/일일-리포트) 21편에 팀원들이 남긴 댓글 93개에는 구현 결과와 다음 담당자가 확인할 조건이 함께 담겼습니다. 저도 [통합 테스트 기간의 리포트](https://github.com/heebaek200/stockflow/discussions/287#discussioncomment-20687770)에 병합한 문서와 추가로 점검할 QA 범위를 정리했습니다. [12월 29일 리포트](https://github.com/heebaek200/stockflow/discussions/313#discussioncomment-20864987)에는 시연 DB 재적재와 검증, 기술 문서 정리, 최종 발표 준비 상황을 남겼습니다.
 
 [🔎 이용권을 기다리지 않고 점원 인증 개발하기](#case-dependency-management) · [↑ 포트폴리오 목차](#contents)
 
