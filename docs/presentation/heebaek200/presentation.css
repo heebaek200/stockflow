@@ -713,6 +713,24 @@ dialog::backdrop { background: #0c2019c9; }
 }
 .body .visual .phone-shot img { border-radius: 0; }
 
+/* 공통 UI를 결정한 두 차례의 시안과 PC·모바일 적용 결과를 같은 순서로 보여 준다. */
+.ui-lead { font-size: 1.8cqw; margin-bottom: 2.15cqw; letter-spacing: -.035em; }
+.ui-rounds { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 2.1cqw; }
+.ui-rounds .visual { justify-content: flex-start; }
+.ui-rounds .browser-shot { font-size: .84cqw; }
+.ui-rounds figcaption { font-size: 1.43cqw; margin-top: 1.6cqw; padding-top: 1cqw; }
+.ui-rounds figcaption b {
+  display: block;
+  color: var(--ink);
+  font-size: 1.43em;
+  line-height: 1.35;
+  letter-spacing: -.04em;
+  margin-bottom: .25em;
+}
+.ui-rounds figcaption strong { margin-right: .3em; }
+.ui-result { position: relative; padding-bottom: 3.2%; }
+.ui-result .phone-shot { position: absolute; bottom: 0; right: 0; width: 22%; font-size: .61cqw; }
+
 /* 발췌 화면은 원래 문서에서 지정한 위치를 보존하고 같은 문서의 캡처는 한 창으로 묶는다. */
 .snippets, .excerpt {
   --bar: 2.6em;
@@ -729,6 +747,10 @@ dialog::backdrop { background: #0c2019c9; }
 @media (max-aspect-ratio: 6/5) {
   .visual .framed-shot, .snippets, .excerpt { font-size: clamp(11px, 2.93vw, 19px); }
   .visual .framed-shot { max-height: 53dvh; }
+  .ui-lead { font-size: inherit; margin-bottom: 5vw; }
+  .ui-rounds { grid-template-columns: minmax(0,1fr); gap: 7vw; }
+  .ui-rounds figcaption { font-size: max(15px,3.4vw); margin-top: 3vw; padding-top: 2vw; }
+  .ui-result .phone-shot { font-size: min(1.9vw, 1.7dvh); width: min(22%, 19dvh); }
 }
 
 /* 확대 창은 출처만 제목 옆에 남겨 원본의 확대·스크롤 영역을 확보한다. */
