@@ -6,6 +6,8 @@
   const slides = Array.from(deck.querySelectorAll('.slide'))
   const cookies = deck.querySelectorAll('#stock i')
   const toc = document.querySelector('#contents')
+  const tocPosition = toc.querySelector('#toc-position')
+  const pageLinks = slides.map(slide => toc.querySelector(`.chapters a[href="#${slide.id}"]`))
   const viewer = document.querySelector('#viewer')
   const canvas = viewer.querySelector('.canvas')
   const zoom = viewer.querySelector('#zoom')
@@ -14,15 +16,26 @@
   const fullscreen = document.querySelector('#full')
   const number = document.querySelector('#position')
   const pad = n => String(n).padStart(2, '0')
+  const decisionPage = deck.querySelector('#three-1')
+  const decisions = Array.from(decisionPage.querySelectorAll('[data-decision]'))
+  let decisionStep = 1
   let current = -1
   let swipe = null
+
+  // 한 장에서 순차 공개하는 내용은 쪽수에 더하지 않고 실제 슬라이드 순서를 따른다.
+  pageLinks.forEach((link, index) => {
+    if (!link) return
+    const page = document.createElement('span')
+    page.textContent = pad(index + 1)
+    link.prepend(page)
+  })
 
   /** 자료의 출처에 맞춰 캡처 위에 표시할 도구 모음과 제목을 고른다. */
   function captureInfo(path) {
     if (!path.endsWith('.png') || path === 'captures/mail.png') return null
     const name = path.split('/').pop().slice(0, -4)
     if (name.startsWith('doc-wiki')) return ['github', 'Wiki']
-    if (name.startsWith('doc-') || name === 'case-list') return ['github', 'README.md']
+    if (name.startsWith('doc-')) return ['github', 'README.md']
     if (name.startsWith('project-')) return ['github', 'Projects']
     if (name === 'daily-reports') return ['github', 'Discussions']
     if (name === 'actions') return ['github', 'Actions']
@@ -39,7 +52,7 @@
     if (path.startsWith('media/')) return ['browser', 'stockflow-demo.duckdns.org']
     if (name === 'mkdocs') return ['browser', 'MkDocs · StockFlow']
     if (name === 'design-log' || name.startsWith('three-')) return ['browser', 'MkDocs · 설계 결정 기록']
-    if (['deploy-index', 'redis', 'auth', 'requests', 'roll', 'timeout'].includes(name)) {
+    if (['deploy-index', 'redis', 'requests', 'roll', 'timeout'].includes(name)) {
       return ['browser', 'MkDocs · 배포 기록']
     }
     return ['github', 'docs/contributions']
@@ -71,27 +84,39 @@
 
   // 팀원 배너처럼 확대 자료와 미리보기가 다른 경우도 있어 실제로 보이는 이미지를 기준으로 한다.
   deck.querySelectorAll('.shot > img[src$=".png"]').forEach(frameShot)
-  // 명세의 세 발췌문은 하나의 화면이며 원래의 행별 확대 버튼을 유지한다.
-  deck.querySelectorAll('.snippets, .excerpt').forEach(group => {
-    const source = group.dataset.view ?? group.querySelector('[data-view]').dataset.view
-    group.prepend(captureBar(captureInfo(source)))
+  // 문서에서 일부를 발췌한 화면에도 원문과 같은 도구 모음을 붙인다.
+  deck.querySelectorAll('.excerpt, .decision-extract').forEach(button => {
+    button.prepend(captureBar(captureInfo(button.dataset.view)))
   })
 
   /** 외부 주소 대신 각 슬라이드의 고유 ID로 현재 위치를 복원한다. */
   function fromHash() {
     // 통합한 장의 기존 주소도 같은 내용을 담은 새 화면으로 연결한다.
     const aliases = {
-      '#week': '#plan', '#boards': '#projects', '#domains': '#projects',
-      '#fullstack': '#team', '#reviews-start': '#reviews', '#access': '#boards-access',
-      '#spec': '#sdd', '#reports': '#collaboration', '#discussion': '#report-log',
-      '#receipt-review': '#reviews',
-      '#stack-server': '#stack', '#stack-tests': '#stack', '#tree-ops': '#tree',
-      '#erd-stock': '#erd', '#api': '#erd', '#retry': '#features',
-      '#stocktake': '#features', '#gemini': '#observation', '#identity': '#revoke',
-      '#billing': '#features', '#stores': '#three-3', '#recovery': '#rolling'
+      '#decisions': '#friday', '#service': '#demo', '#recommendation-policy': '#videos',
+      '#outcomes': '#demo', '#butter-cookie': '#receipt', '#opening': '#receipt',
+      '#alert': '#closing-count', '#handover': '#closing-count',
+      '#compare': '#videos', '#zero': '#videos', '#draft': '#videos',
+      '#staff': '#roles', '#permission': '#roles', '#boards-access': '#roles', '#access': '#roles',
+      '#week': '#goal', '#plan': '#goal', '#trouble-goal': '#wiki',
+      '#boards': '#projects', '#domains': '#projects', '#blocked': '#projects',
+      '#fullstack': '#team', '#owners': '#team',
+      '#spec': '#sdd', '#stocktake-spec': '#sdd', '#foundation': '#fourth-day',
+      '#reports': '#collaboration', '#discussion': '#collaboration', '#report-log': '#collaboration',
+      '#reviews-start': '#review', '#reviews': '#review', '#receipt-review': '#review',
+      '#peer-tests': '#order-review',
+      '#mail': '#qa', '#feedback': '#qa',
+      '#stack': '#architecture', '#stack-server': '#architecture', '#stack-tests': '#ci',
+      '#tree': '#sdd', '#tree-ops': '#deployment', '#erd': '#sdd', '#erd-stock': '#closing-count',
+      '#api': '#demo', '#features': '#review', '#retry': '#review', '#stocktake': '#sdd',
+      '#observation': '#demo', '#gemini': '#demo', '#billing': '#fourth-day', '#cases': '#closing',
+      '#balance': '#architecture', '#revoke': '#session', '#identity': '#session',
+      '#cd': '#ci', '#stores': '#three-3', '#recovery': '#rolling'
     }
     const hash = aliases[location.hash] ?? location.hash
-    return Math.max(0, slides.findIndex(slide => '#' + slide.id === hash))
+    const step = decisions.findIndex(item => '#' + item.dataset.decision === hash) + 1
+    if (step) go(slides.indexOf(decisionPage), false, step)
+    else go(slides.findIndex(slide => '#' + slide.id === hash), false)
   }
 
   /** 긴 GIF는 보이는 장이나 펼친 항목에서만 불러와 재생한다. */
@@ -116,17 +141,47 @@
     deck.style.setProperty('--done', progress)
   }
 
+  /** 앞선 결정은 남기고 현재 날짜의 기록과 구현 화면을 보여 준다. */
+  function showDecision(step) {
+    decisionStep = step
+    decisions.forEach((item, index) => {
+      item.hidden = index + 1 > step
+      if (index + 1 === step) item.setAttribute('aria-current', 'step')
+      else item.removeAttribute('aria-current')
+    })
+    decisionPage.querySelectorAll('[data-at]').forEach(figure => {
+      figure.hidden = !figure.dataset.at.split(' ').includes(String(step))
+    })
+  }
+
+  /** 같은 페이지에서 결정을 하나씩 펼치거나 되짚은 뒤 옆 페이지로 이동한다. */
+  function move(direction) {
+    const step = decisionStep + direction
+    if (slides[current] === decisionPage && step >= 1 && step <= decisions.length) {
+      go(current, true, step)
+    } else {
+      go(current + direction)
+    }
+  }
+
   /** 문단 안에서는 본문만 전환하고, 현재 페이지의 요소만 키보드 포커스를 받게 한다. */
-  function go(index, save = true) {
+  function go(index, save = true, step) {
     const target = Math.max(0, Math.min(slides.length - 1, index))
+    const slide = slides[target]
+    let anchor = slide.id
+    if (slide === decisionPage) {
+      showDecision(step ?? (target < current ? decisions.length : 1))
+      anchor = decisions[decisionStep - 1].dataset.decision
+    }
+    if (save) history.replaceState(null, '', '#' + anchor)
     if (target === current) return
     const previous = slides[current] ?? slides[0]
-    const slide = slides[target]
     // 독립 장면을 오갈 때는 고정할 제목이 없으므로 화면 전체를 전환한다.
     const keepTitle = current >= 0 && previous.dataset.chapter === slide.dataset.chapter
       && !previous.matches('.scene') && !slide.matches('.scene')
     deck.classList.toggle('within-chapter', keepTitle)
     deck.style.setProperty('--direction', target > current ? 1 : -1)
+    pageLinks[current]?.removeAttribute('aria-current')
     current = target
     if (previous !== slides[current]) {
       previous.inert = true
@@ -139,19 +194,13 @@
     slide.classList.add('active')
     deck.classList.toggle('ink', slide.matches('.forest, .film, .roast'))
     number.textContent = pad(current + 1) + ' / ' + slides.length
+    tocPosition.textContent = number.textContent
+    pageLinks[current]?.setAttribute('aria-current', 'page')
     prev.disabled = current === 0
     next.disabled = current === slides.length - 1
-    toc.querySelectorAll('a').forEach(link => {
-      if (document.querySelector(link.hash).dataset.chapter === slide.dataset.chapter) {
-        link.setAttribute('aria-current', 'location')
-      } else {
-        link.removeAttribute('aria-current')
-      }
-    })
     updateStock()
     syncMovies(slide)
     slide.querySelectorAll('img[src]').forEach(img => { img.loading = 'eager' })
-    if (save) history.replaceState(null, '', '#' + slide.id)
   }
 
   /** 긴 캡처는 열자마자 너비에 맞춰 세로로 읽고, 확대하면 원본까지 살펴볼 수 있다. */
@@ -211,14 +260,16 @@
     }
   }
 
-  /** 목차의 현재 문단으로 포커스를 옮긴다. */
+  /** 목차가 길어도 발표 중인 쪽을 바로 볼 수 있게 한다. */
   function openIndex() {
     toc.showModal()
-    toc.querySelector('[aria-current]')?.focus()
+    const link = pageLinks[current]
+    link?.focus({ preventScroll: true })
+    link?.scrollIntoView({ block: 'center' })
   }
 
-  prev.addEventListener('click', () => go(current - 1))
-  next.addEventListener('click', () => go(current + 1))
+  prev.addEventListener('click', () => move(-1))
+  next.addEventListener('click', () => move(1))
   document.querySelector('#index').addEventListener('click', openIndex)
   fullscreen.hidden = !document.fullscreenEnabled
   fullscreen.addEventListener('click', toggleFull)
@@ -232,7 +283,7 @@
     if (!anchor) return
     event.preventDefault()
     toc.close()
-    go(slides.indexOf(document.querySelector(anchor.hash)))
+    go(pageLinks.indexOf(anchor), true, 1)
   })
   deck.addEventListener('click', event => {
     const button = event.target.closest('[data-view]')
@@ -262,7 +313,7 @@
     syncMovies(group.closest('.slide'))
   }))
 
-  window.addEventListener('hashchange', () => go(fromHash(), false))
+  window.addEventListener('hashchange', fromHash)
   window.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return
     if (event.key.toLowerCase() === 'm' && toc.open && !viewer.open) { toc.close(); return }
@@ -270,9 +321,9 @@
     if (event.key === ' ' && event.target.closest('button:focus-visible, a, summary')) return
     switch (event.key.toLowerCase()) {
       case 'arrowright': case 'pagedown': case ' ':
-        go(current + (event.shiftKey ? -1 : 1))
+        move(event.shiftKey ? -1 : 1)
         break
-      case 'arrowleft': case 'pageup': go(current - 1); break
+      case 'arrowleft': case 'pageup': move(-1); break
       case 'home': go(0); break
       case 'end': go(slides.length - 1); break
       case 'm': openIndex(); break
@@ -288,9 +339,9 @@
     if (!swipe || window.visualViewport?.scale > 1) return
     const dx = event.changedTouches[0].clientX - swipe.clientX
     const dy = event.changedTouches[0].clientY - swipe.clientY
-    if (Math.abs(dx) > 52 && Math.abs(dx) > Math.abs(dy) * 1.6) go(current + (dx < 0 ? 1 : -1))
+    if (Math.abs(dx) > 52 && Math.abs(dx) > Math.abs(dy) * 1.6) move(dx < 0 ? 1 : -1)
     swipe = null
   }, { passive: true })
   deck.addEventListener('touchcancel', () => { swipe = null })
-  go(fromHash(), false)
+  fromHash()
 })()

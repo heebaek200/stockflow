@@ -11,7 +11,7 @@
 </head>
 <body>
   <main id="deck" aria-label="StockFlow 최종 발표" aria-roledescription="슬라이드 쇼">
-    <section id="cover" class="slide cover active" data-chapter="0" aria-label="1 / 66 표지">
+    <section id="cover" class="slide cover active" data-chapter="0" aria-label="1 / 30 표지">
       <div class="body">
         <div class="cover-art">
           <img src="media/roastery.webp" alt="카페에서 원두 재고를 확인하는 바리스타">
@@ -30,7 +30,7 @@
       </div>
     </section>
 
-    <section id="demand" class="slide film" data-chapter="1" aria-label="2 / 66 프로젝트 개요" inert>
+    <section id="demand" class="slide film" data-chapter="1" aria-label="2 / 30 프로젝트 개요" inert>
       <header>
         <div class="topic"><b>Stock<i>Flow</i></b><span>01</span> 프로젝트 개요 · 소상공인을 위한 재고 관리 SaaS</div>
         <div class="sources"></div>
@@ -57,9 +57,9 @@
       </div>
     </section>
 
-    <section id="friday" class="slide film" data-chapter="1" aria-label="3 / 66 프로젝트 개요" inert>
+    <section id="friday" class="slide film" data-chapter="1" aria-label="3 / 30 프로젝트 개요" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>01</span> 본점의 발주 결정 · 금요일 주문과 월요일 입고</div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>01</span> 본점의 원두 주문 · 수요 예측과 발주량 산정</div>
         <div class="sources"></div>
       </header>
       <h2>다음 달 원두 소비량을 100% 정확하게 예측해도, 오늘 몇 봉지를 주문해야 할지는 모릅니다.</h2>
@@ -71,7 +71,10 @@
             <p>일주일간 쓸 양과 안전재고를 합친 목표량. 한 봉지씩 주문할 수 있는 본점의 예시.</p>
             <div class="bags" aria-hidden="true"><span class="object bag held" aria-hidden="true"></span><span class="object bag held" aria-hidden="true"></span><span class="object bag" aria-hidden="true"></span><span class="object bag" aria-hidden="true"></span><span class="object bag" aria-hidden="true"></span><span class="object bag" aria-hidden="true"></span><span class="object bag" aria-hidden="true"></span><span class="object bag" aria-hidden="true"></span></div>
             <p class="legend"><strong>2봉지</strong> 입고 직전 재고　+　<strong>6봉지</strong> 새로 받을 양</p>
-            <p class="note">현재고만 빼면 8 − 6 = 2봉지로 계산해 <strong>주말 소비량 4봉지</strong>를 놓치게 된다.</p>
+            <dl class="records">
+              <div><dt>수요 예측</dt><dd>주말에 쓸 원두 <strong>4봉지</strong></dd></div>
+              <div><dt>발주량 산정</dt><dd>금요일에 주문할 원두 <strong>6봉지</strong></dd></div>
+            </dl>
           </article>
           <div class="receipt">
             <h3>본점 원두 발주량 산정</h3>
@@ -87,291 +90,35 @@
       </div>
     </section>
 
-    <section id="decisions" class="slide film" data-chapter="1" aria-label="4 / 66 프로젝트 개요" inert>
+    <section id="roles" class="slide sage" data-chapter="2" aria-label="4 / 30 사용자 역할과 권한" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>01</span> 수요 예측과 발주량 산정 · 품목마다 다른 준비 기간</div>
-        <div class="sources"></div>
-      </header>
-      <h2>다음 달 원두 소비량을 100% 정확하게 예측해도, 오늘 몇 봉지를 주문해야 할지는 모릅니다.</h2>
-      <div class="body">
-        <div class="spread cinema">
-          <figure class="visual">
-            <button class="shot" type="button" data-view="media/stockflow-workflow-details.gif" aria-label="업무별 기능과 발주량 산정 확대" title="업무별 기능과 발주량 산정">
-              <img data-src="media/stockflow-workflow-details.gif" alt="업무별 기능과 발주량 산정" decoding="async" loading="lazy">
-            </button>
-            <figcaption>매장 판매 통계와 발주량 산정에 쓰이는 업무 기록</figcaption>
-          </figure>
-          <article class="brief">
-            <h3>예상 소비량에서 주문 수량까지</h3>
-            <dl class="records">
-              <div><dt>수요 예측</dt><dd>요일·공휴일·시즌별 소비 패턴으로 앞으로 쓸 양을 추정</dd></div>
-              <div><dt>발주량 산정</dt><dd>입고일부터 준비할 기간을 품목별로 설정<br>우유는 3일, 원두는 7일 등</dd></div>
-            </dl>
-            <p class="formula"><strong>기간 내 예상 소모량 + 안전재고<br>− 입고일 아침 예상 재고</strong></p>
-            <p class="note">부족분을 거래처의 <strong>최소 주문량과 발주 단위</strong>에 맞춰 올림</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="service" class="slide film" data-chapter="1" aria-label="5 / 66 프로젝트 개요" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>01</span> 발주 시점 · 품절과 폐기 위험</div>
-        <div class="sources"></div>
-      </header>
-      <h2>다음 달 원두 소비량을 100% 정확하게 예측해도, 오늘 몇 봉지를 주문해야 할지는 모릅니다.</h2>
-      <div class="body">
-        <div class="spread story-left">
-          <article class="brief">
-            <h3>추천량과 함께 표시하는 두 위험</h3>
-            <dl class="records">
-              <div><dt>입고 전 품절</dt><dd>원두가 일요일에 바닥나면 월요일 배송으로 전날 놓친 매출을 회복할 수 없음</dd></div>
-              <div><dt>입고 후 폐기</dt><dd>우유를 한 번에 많이 받으면 유통기한 안에 소진하기 어려움</dd></div>
-            </dl>
-            <p class="note">본점과 소비 속도가 다른 신규 매장에 똑같이 6봉지를 주문하면 다음 주문일까지 원두가 남을 수 있다.</p>
-          </article>
-          <figure class="visual">
-            <button class="shot" type="button" data-view="media/order-guide.gif" aria-label="발주 추천의 근거와 주의 사항 확대" title="발주 추천의 근거와 주의 사항">
-              <img data-src="media/order-guide.gif" alt="발주 추천의 근거와 주의 사항" decoding="async" loading="lazy">
-            </button>
-            <figcaption>주문할 수량을 정할 때는 배송 전후의 위험과 <strong>매장별 계산 근거</strong>를 함께 확인</figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section id="recommendation-policy" class="slide film" data-chapter="1" aria-label="6 / 66 프로젝트 개요" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>01</span> 추천 근거 · 본점과 새 매장에서 확인할 수 있는 정보</div>
-        <div class="sources"><button type="button" class="ref" data-view="media/recommendation-unavailable.png" aria-label="산출 불가 확대" title="산출 불가">산출 불가<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>다음 달 원두 소비량을 100% 정확하게 예측해도, 오늘 몇 봉지를 주문해야 할지는 모릅니다.</h2>
-      <div class="body">
-        <div class="spread front">
-          <div class="side-by-side">
-            <figure class="visual">
-              <button class="shot" type="button" data-view="media/recommendation-store.png" aria-label="매장 소비 이력에 따른 발주 추천 확대" title="매장 소비 이력에 따른 발주 추천">
-                <img src="media/recommendation-store.png" alt="매장 소비 이력에 따른 발주 추천" decoding="async" loading="lazy">
-              </button>
-              <figcaption><strong>본점</strong>　매장 소비 이력</figcaption>
-            </figure>
-            <figure class="visual">
-              <button class="shot" type="button" data-view="media/recommendation-area.png" aria-label="상권 참고량에 따른 발주 추천 확대" title="상권 참고량에 따른 발주 추천">
-                <img src="media/recommendation-area.png" alt="상권 참고량에 따른 발주 추천" decoding="async" loading="lazy">
-              </button>
-              <figcaption><strong>신규 매장</strong>　상권 참고량</figcaption>
-            </figure>
-          </div>
-          <article class="brief">
-            <h3>기록이 부족한 매장의 추천 기준</h3>
-            <dl class="records">
-              <div><dt>기록 충분</dt><dd>실제 관측일과 예상 소모량, 안전재고, 발주 단위에 맞춰 올린 양을 공개</dd></div>
-              <div><dt>기록 부족</dt><dd>품목과 단위가 일치하는 유사 상권의 집계 자료를 사용하고 출처 표시</dd></div>
-              <div><dt>근거 부족</dt><dd>어떤 기록이 모자라는지 안내하고 추천 보류</dd></div>
-            </dl>
-            <p class="note">축제·임시 휴업 등 매장 사정을 반영해 <strong>점주가 최종 수량을 정하고 거래처에 주문</strong></p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="outcomes" class="slide film" data-chapter="1" aria-label="7 / 66 프로젝트 개요" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>01</span> 프로젝트 개요 · 목표와 검증 범위</div>
-        <div class="sources"></div>
-      </header>
-      <h2>다음 달 원두 소비량을 100% 정확하게 예측해도, 오늘 몇 봉지를 주문해야 할지는 모릅니다.</h2>
-      <div class="body">
-        <div class="spread front">
-          <article class="brief">
-            <h3>매장 기록에 근거한 매입 결정</h3>
-            <p>과잉 매입으로 묶이는 운영 자금과 식재료 폐기를 줄이고, 품절로 인한 판매 기회 손실을 줄이는 것이 목표.</p>
-            <dl class="records">
-              <div><dt>검증 완료</dt><dd>가상 매장에서 추천 자료를 선택하는 조건과 발주량 계산 검증</dd></div>
-              <div><dt>미측정</dt><dd>실제 매장의 예측 정확도와 품절·폐기 감소 효과</dd></div>
-            </dl>
-            <p class="note">같은 장부를 여러 사람이 쓰는 만큼 <strong>조회와 변경 권한</strong>을 업무별로 분리</p>
-          </article>
-          <figure class="visual">
-            <button class="shot" type="button" data-view="media/store-dashboard.png" aria-label="매출과 재고를 확인하는 매장 대시보드 확대" title="매출과 재고를 확인하는 매장 대시보드">
-              <img src="media/store-dashboard.png" alt="매출과 재고를 확인하는 매장 대시보드" decoding="async" loading="lazy">
-            </button>
-            <figcaption>점원은 매장별 인수인계로 재고와 남은 일을 공유하고, 점주는 별도 게시판에서 운영 경험을 공유</figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section id="roles" class="slide sage" data-chapter="2" aria-label="8 / 66 사용자 역할과 권한" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>02</span> 사용자 역할과 권한 · 점주</div>
-        <div class="sources"></div>
-      </header>
-      <h2>등장인물은 단둘입니다. 점주와 점원.</h2>
-      <div class="body">
-        <div class="spread front">
-          <figure class="visual">
-            <button class="shot" type="button" data-view="captures/doc-roles.png" aria-label="점주와 점원의 업무별 접근 범위 확대" title="점주와 점원의 업무별 접근 범위">
-              <img src="captures/doc-roles.png" alt="점주와 점원의 업무별 접근 범위" decoding="async" loading="lazy">
-            </button>
-            <figcaption>거래처는 점주가 관리하는 납품 업체로, 별도의 로그인 계정 없이 등록</figcaption>
-          </figure>
-          <article class="brief">
-            <h3>점주 한 명이 여러 매장을 운영</h3>
-            <dl class="records">
-              <div><dt>점포 운영</dt><dd>매장 등록, 점원 배정, 매출 조회와 입고 정정 권한 설정</dd></div>
-              <div><dt>매입 결정</dt><dd>품목과 거래처 등록, 매출·추천 근거 확인, 발주서 작성</dd></div>
-              <div><dt>재고 관리</dt><dd>직접 입고와 재고 변동 기록, 오류 정정, 품목별 알림 기준 설정</dd></div>
-              <div><dt>서비스 이용</dt><dd>점주 계정의 이용권 결제 및 환불</dd></div>
-            </dl>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="staff" class="slide sage" data-chapter="2" aria-label="9 / 66 사용자 역할과 권한" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>02</span> 사용자 역할과 권한 · 점원</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/doc-roles.png" aria-label="권한표 확대" title="권한표">권한표<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>등장인물은 단둘입니다. 점주와 점원.</h2>
-      <div class="body">
-        <div class="spread story-left">
-          <article class="brief">
-            <h3>점원의 장부는 배정된 한 점포로 한정</h3>
-            <p>같은 점주가 운영해도 다른 매장의 기록에는 접근할 수 없다.</p>
-            <ol class="sequence">
-              <li><b>아침 · 실입고</b><span>거래처에서 실제로 받은 수량 입력</span></li>
-              <li><b>영업 중 · 판매와 소비</b><span>판매한 상품과 음료 제조에 쓴 재료를 구분</span></li>
-              <li><b>마감 · 실사와 교대</b><span>직접 센 수량을 장부와 대조하고 남은 업무를 글과 댓글로 인계</span></li>
-            </ol>
-          </article>
-          <figure class="visual">
-            <button class="shot" type="button" data-view="media/cookie-mobile-shift.gif" aria-label="휴대전화에서 기록하는 판매와 실사 확대" title="휴대전화에서 기록하는 판매와 실사">
-              <img data-src="media/cookie-mobile-shift.gif" alt="휴대전화에서 기록하는 판매와 실사" decoding="async" loading="lazy">
-            </button>
-            <figcaption>점원이 남긴 판매·소비 기록은 다음 발주량을 계산하는 근거</figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section id="permission" class="slide sage" data-chapter="2" aria-label="10 / 66 사용자 역할과 권한" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>02</span> 점원에게 개별로 부여하는 두 가지 권한</div>
-        <div class="sources"></div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>02</span> 사용자 역할과 권한 · 매장별 접근 범위와 점원별 권한</div>
+        <div class="sources"><button type="button" class="ref" data-view="captures/doc-roles.png" aria-label="점주와 점원의 권한표 확대" title="점주와 점원의 업무별 접근 범위">권한표<span aria-hidden="true">＋</span></button></div>
       </header>
       <h2>등장인물은 단둘입니다. 점주와 점원.</h2>
       <div class="body">
         <div class="spread cinema">
           <figure class="visual">
             <button class="shot" type="button" data-view="media/receipt-permissions.gif" aria-label="같은 실입고를 보는 점원 두 명의 화면 확대" title="같은 실입고를 보는 점원 두 명의 화면">
-              <img data-src="media/receipt-permissions.gif" alt="같은 실입고를 보는 점원 두 명의 화면" decoding="async" loading="lazy">
+              <img data-src="media/receipt-permissions.gif" alt="같은 입고 기록을 연 두 점원 중 한 명에게만 수량 정정 메뉴가 보이는 화면" decoding="async" loading="lazy">
             </button>
-            <figcaption>노을 본점의 점원 두 명이 같은 <strong>버터 쿠키 12개</strong> 입고 내역을 연 화면</figcaption>
+            <figcaption>노을 본점의 두 점원이 각각 확인한 <strong>버터 쿠키 12개</strong> 입고 내역</figcaption>
           </figure>
           <article class="brief">
-            <h3>매출 조회와 입고 정정은 별도 권한</h3>
-            <p>매출을 확인하는 직원과 입고 오류를 고치는 직원이 다를 수 있어 두 권한을 독립적으로 설정.</p>
-            <table class="matrix">
-              <thead><tr><th scope="col">업무</th><th scope="col">점원 기본 권한</th><th scope="col">추가 권한</th></tr></thead>
-              <tbody>
-                <tr><th scope="row">실입고 수량 조회</th><td>가능</td><td>불필요</td></tr>
-                <tr><th scope="row">매출 대시보드</th><td>제한</td><td>매출 조회</td></tr>
-                <tr><th scope="row">저장한 수량 정정</th><td>제한</td><td>입고 정정</td></tr>
-              </tbody>
-            </table>
-            <p class="note">정정 권한을 받은 점원에게만 <strong>수량과 사유를 입력하는 메뉴</strong> 표시</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="boards-access" class="slide sage" data-chapter="2" aria-label="11 / 66 사용자 역할과 권한" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>02</span> 게시판과 점포 접근 권한</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/doc-roles.png" aria-label="접근 범위 확대" title="접근 범위">접근 범위<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>등장인물은 단둘입니다. 점주와 점원.</h2>
-      <div class="body">
-        <div class="spread side-doc">
-          <article class="brief">
-            <h3>다음 근무자에게 남긴 글은<br>그 매장에서만 공개</h3>
+            <h3>같은 입고 내역, 다른 권한</h3>
             <dl class="records">
-              <div><dt>점주 게시판</dt><dd>다른 점주들과 매장 운영 경험을 공유</dd></div>
-              <div><dt>인수인계</dt><dd>해당 점포의 점주와 점원이 글과 댓글로 업무 인계</dd></div>
-              <div><dt>접근 회수</dt><dd>배정이 해제되거나 이용권이 만료된 점원은 점포에 접근 불가</dd></div>
+              <div><dt>점주</dt><dd>여러 매장을 관리하고 점원별로 <strong>매출 조회</strong>와 <strong>실입고 정정</strong> 권한을 각각 설정</dd></div>
+              <div><dt>점원</dt><dd>자신이 배정된 <strong>한 매장</strong>의 장부에만 접근</dd></div>
             </dl>
-            <p class="note">매출 조회 권한이 없는 점원도 <strong>자기 매장의 인수인계</strong>는 확인 가능</p>
-          </article>
-          <figure class="visual">
-            <button class="shot" type="button" data-view="media/cookie-handover.png" aria-label="점주와 점원이 함께 보는 인수인계 확대" title="점주와 점원이 함께 보는 인수인계">
-              <img src="media/cookie-handover.png" alt="점주와 점원이 함께 보는 인수인계" decoding="async" loading="lazy">
-            </button>
-            <figcaption>노을 본점의 근무자 사이에서 이어지는 마감 기록과 다음 근무자의 답변</figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section id="butter-cookie" class="slide film" data-chapter="3" aria-label="12 / 66 점주와 점원의 하루" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>03</span> 점주와 점원의 하루 · 첫 설정과 점포 선택</div>
-        <div class="sources"></div>
-      </header>
-      <h2>오늘 저희는 버터 쿠키 한 품목으로 매장의 하루를 시연하겠습니다.</h2>
-      <div class="body">
-        <div class="spread front">
-          <article class="brief">
-            <h3>점주가 처음 설정할 네 가지</h3>
-            <dl class="records">
-              <div><dt>품목과 단위</dt><dd>버터 쿠키 · 개</dd></div>
-              <div><dt>초기 재고</dt><dd>처음 보유한 수량을 장부에 반영</dd></div>
-              <div><dt>발주 조건</dt><dd>거래처에 주문할 때 적용할 기준</dd></div>
-              <div><dt>알림 기준</dt><dd>재고 부족 알림을 받을 수량</dd></div>
-            </dl>
-            <p class="note">3D 거리의 건물 또는 점포 카드에서 매장 선택</p>
-          </article>
-          <figure class="visual">
-            <button class="shot" type="button" data-view="media/store-selection.png" aria-label="3D 거리와 점포 카드에서 선택하는 점포 확대" title="3D 거리와 점포 카드에서 선택하는 점포">
-              <img src="media/store-selection.png" alt="3D 거리와 점포 카드에서 선택하는 점포" decoding="async" loading="lazy">
-            </button>
-            <figcaption><strong>전포 로스터리</strong>의 판매 순위에서 시작해 <strong>노을 본점</strong>의 하루를 추적</figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section id="opening" class="slide film" data-chapter="3" aria-label="13 / 66 점주와 점원의 하루" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>03-1</span> 영업 준비 · 점주가 이번 달 판매 1위 품목을 확인합니다.</div>
-        <div class="sources"><button type="button" class="ref" data-view="media/store-dashboard.png" aria-label="매출 대시보드 확대" title="매출 대시보드">매출 대시보드<span aria-hidden="true">＋</span></button>
-          <button type="button" class="ref" data-view="media/monthly-sales-detail.gif" aria-label="월별 판매량 확대" title="월별 판매량">월별 판매량<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>오늘 저희는 버터 쿠키 한 품목으로 매장의 하루를 시연하겠습니다.</h2>
-      <div class="body">
-        <div class="spread cinema">
-          <figure class="visual">
-            <button class="shot" type="button" data-view="media/store-dashboard.gif" aria-label="전포 로스터리 대시보드 확대" title="전포 로스터리 대시보드">
-              <img data-src="media/store-dashboard.gif" alt="전포 로스터리 대시보드" decoding="async" loading="lazy">
-            </button>
-            <figcaption><strong>전포 로스터리</strong>　월별 매출과 순판매량 순위</figcaption>
-          </figure>
-          <article class="brief">
-            <p class="label">이번 달 순판매량 1위</p>
-            <p class="amount"><strong>654개</strong><span>버터 쿠키</span></p>
-            <div class="bar"><p><span>버터 쿠키</span><b>654개</b></p><div aria-hidden="true"><i style="width:100%"></i></div></div>
-            <div class="bar pale"><p><span>드립백</span><b>464개</b></p><div aria-hidden="true"><i style="width:70.95%"></i></div></div>
-            <p>2위 드립백보다 <strong>190개</strong> 더 판매</p>
-            <p class="note">재고 회전율 표에서 품목을 선택하면 현재고 <strong>119개</strong>와 입고·판매·마감 조정 이력 확인</p>
+            <p class="note">두 점원 모두 입고 수량을 확인할 수 있지만, <strong>정정 메뉴</strong>는 권한을 받은 점원에게만 표시</p>
           </article>
         </div>
       </div>
     </section>
 
-    <section id="receipt" class="slide film" data-chapter="3" aria-label="14 / 66 점주와 점원의 하루" inert>
+    <section id="receipt" class="slide film" data-chapter="3" aria-label="5 / 30 점주와 점원의 하루" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>03-2</span> 발주와 입고 · 점주는 24개를 주문했고, 점원은 12개를 받았습니다.</div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>03-1</span> 발주와 입고 · 점주는 24개를 주문했고, 점원은 12개를 받았습니다.</div>
         <div class="sources"><button type="button" class="ref" data-view="media/cookie-order.png" aria-label="점주 발주서 확대" title="점주 발주서">점주 발주서<span aria-hidden="true">＋</span></button>
           <button type="button" class="ref" data-view="media/cookie-receipt.png" aria-label="점원 실입고 확대" title="점원 실입고">점원 실입고<span aria-hidden="true">＋</span></button></div>
       </header>
@@ -394,18 +141,18 @@
                 <tr><th scope="row">점원 입고</th><td>12개 수령</td><td><strong>20개</strong></td></tr>
               </tbody>
             </table>
-            <p class="note">아직 도착하지 않은 <strong>12개</strong>는 판매 가능한 재고에서 제외하고 다음 근무자에게 인계</p>
+            <p class="note">배송 중인 <strong>나머지 12개</strong>는 도착한 날 따로 입고 처리</p>
           </article>
         </div>
       </div>
     </section>
 
-    <section id="closing-count" class="slide film" data-chapter="3" aria-label="15 / 66 점주와 점원의 하루" inert>
+    <section id="closing-count" class="slide film" data-chapter="3" aria-label="6 / 30 점주와 점원의 하루" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>03-3</span> 판매와 마감 실사 · 쿠키는 다섯 개가 줄었는데, 팔린 건 세 개입니다.</div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>03-2</span> 판매와 마감 실사 · 쿠키는 다섯 개가 줄었는데, 팔린 건 세 개입니다.</div>
         <div class="sources"><button type="button" class="ref" data-view="media/cookie-sale.png" aria-label="판매 확대" title="판매">판매<span aria-hidden="true">＋</span></button>
           <button type="button" class="ref" data-view="media/cookie-stocktake.png" aria-label="실사 확대" title="실사">실사<span aria-hidden="true">＋</span></button>
-          <button type="button" class="ref" data-view="media/disposal-warning.gif" aria-label="폐기 경고 확대" title="폐기 경고">폐기 경고<span aria-hidden="true">＋</span></button></div>
+          <button type="button" class="ref" data-view="media/cookie-alert-handover.gif" aria-label="재고 부족 알림과 인수인계 확대" title="재고 부족 알림과 인수인계">부족 알림·인수인계<span aria-hidden="true">＋</span></button></div>
       </header>
       <h2>오늘 저희는 버터 쿠키 한 품목으로 매장의 하루를 시연하겠습니다.</h2>
       <div class="body">
@@ -414,7 +161,7 @@
             <button class="shot" type="button" data-view="media/cookie-mobile-shift.gif" aria-label="점원의 판매와 폐기, 마감 실사 확대" title="점원의 판매와 폐기, 마감 실사">
               <img data-src="media/cookie-mobile-shift.gif" alt="점원의 판매와 폐기, 마감 실사" decoding="async" loading="lazy">
             </button>
-            <figcaption><strong>노을 본점</strong>　판매 금액은 쿠키 세 개를 판매한 순간에만 9,600원 증가</figcaption>
+            <figcaption><strong>노을 본점</strong>　재고는 5개 줄었지만 수요 예측에는 판매한 <strong>3개</strong>만 반영</figcaption>
           </figure>
           <article class="brief">
             <p class="label">마감 재고</p>
@@ -427,68 +174,48 @@
                 <tr><th scope="row">마감 실사 조정</th><td>−1개</td><td><strong>15개</strong></td></tr>
               </tbody>
             </table>
-            <p class="note">장부 16개와 직접 센 15개의 차이 <strong>−1개</strong>는 별도의 실사 조정 이력으로 보존</p>
+            <p class="note">부족 기준 24개보다 <strong>9개 부족</strong> · 점주가 알림 확인<br>배송 중인 <strong>12개</strong>는 추천량에서 자동 차감되지 않아 따로 인계</p>
           </article>
         </div>
       </div>
     </section>
 
-    <section id="alert" class="slide film" data-chapter="3" aria-label="16 / 66 점주와 점원의 하루" inert>
+    <section id="demo" class="slide film" data-chapter="3" aria-label="7 / 30 발주 추천 시연" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>03-4</span> 재고 부족 알림 · 점주는 매장 밖에서도 쿠키 다섯 개가 줄어든 내역을 확인합니다.</div>
-        <div class="sources"><button type="button" class="ref" data-view="media/stock-alerts.png" aria-label="부족 알림 확대" title="부족 알림">부족 알림<span aria-hidden="true">＋</span></button>
-          <button type="button" class="ref" data-view="media/cookie-history.png" aria-label="변동 이력 확대" title="변동 이력">변동 이력<span aria-hidden="true">＋</span></button></div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>03-3</span> 발주 추천 · 모래 본점의 버터 쿠키</div>
+        <div class="sources"><a class="ref" target="_blank" rel="noopener noreferrer" href="https://stockflow-demo.duckdns.org/">시연 서버 · 새 탭<span aria-hidden="true">↗</span></a></div>
       </header>
       <h2>오늘 저희는 버터 쿠키 한 품목으로 매장의 하루를 시연하겠습니다.</h2>
       <div class="body">
-        <div class="spread cinema">
-          <figure class="visual">
-            <button class="shot" type="button" data-view="media/cookie-alert-handover.gif" aria-label="재고 알림에서 변동 이력까지 확대" title="재고 알림에서 변동 이력까지">
-              <img data-src="media/cookie-alert-handover.gif" alt="재고 알림에서 변동 이력까지" decoding="async" loading="lazy">
-            </button>
-            <figcaption><strong>재고 변동 이력</strong>　판매 3개 · 폐기 1개 · 실사 조정 1개</figcaption>
-          </figure>
+        <div class="spread">
           <article class="brief">
-            <p class="label">재고 부족 알림을 눌러 확인한 노을 본점의 장부</p>
-            <h3>버터 쿠키 <strong>9개 부족</strong></h3>
-            <p class="formula">부족 기준 24개 − 마감 재고 15개</p>
+            <p class="label">판매 이력이 쌓인 모래 본점</p>
+            <h3>카페 사장님의 ‘이 정도면 일주일은 쓰겠다’라는 감을 코드로 구현해 봤습니다.</h3>
             <dl class="records">
-              <div><dt>마감 후</dt><dd>재고 변동 이력에서 20개가 15개로 줄어든 이유 확인</dd></div>
-              <div><dt>추가 주문 전</dt><dd>발주서와 입고 이력을 대조해 미도착 수량 확인</dd></div>
+              <div><dt>추천 품목</dt><dd>버터 쿠키 · 1개 단위</dd></div>
+              <div><dt>예정 입고일</dt><dd>모레</dd></div>
+              <div><dt>커버 기간</dt><dd>입고일부터 7일</dd></div>
+              <div><dt>예측 근거</dt><dd>매장 소비 이력 우선, 부족하면 상권 참고량</dd></div>
             </dl>
-            <p class="note">앞서 주문한 쿠키 중 <strong>12개가 아직 배송 중</strong></p>
+            <p>재고가 충분하면 <strong>0개</strong> · 예측 근거가 부족하면 <strong>산출 불가</strong></p>
           </article>
+          <div class="stacked">
+            <div class="receipt">
+              <h3>버터 쿠키 · 권장 추가 발주량</h3>
+              <dl>
+                <div><dt>예상 판매량</dt><dd>입고일부터 7일 치</dd></div>
+                <div><dt>＋ 안전재고</dt><dd>하루 평균 예상 판매량의 40%</dd></div>
+                <div><dt>− 예상 재고</dt><dd>입고일 아침에 남을 수량</dd></div>
+              </dl>
+              <div class="result"><span>부족분</span><strong>1개 단위로 올림</strong></div>
+            </div>
+            <p class="note">가상 매장에서 <strong>추천 근거 선택과 발주량 계산</strong>을 검증<br>실제 매장의 예측 정확도와 품절·폐기 감소 효과는 미측정</p>
+          </div>
         </div>
       </div>
     </section>
 
-    <section id="handover" class="slide film" data-chapter="3" aria-label="17 / 66 점주와 점원의 하루" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>03-5</span> 근무 교대 · 내일 아침 첫 업무가 댓글 한 줄에 남습니다.</div>
-        <div class="sources"><button type="button" class="ref" data-view="media/cookie-handover.png" aria-label="인수인계 글 확대" title="인수인계 글">인수인계 글<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>오늘 저희는 버터 쿠키 한 품목으로 매장의 하루를 시연하겠습니다.</h2>
-      <div class="body">
-        <div class="spread cinema">
-          <figure class="visual">
-            <button class="shot" type="button" data-view="media/cookie-shift.gif" aria-label="마감 인수인계와 다음 근무자의 댓글 확대" title="마감 인수인계와 다음 근무자의 댓글">
-              <img data-src="media/cookie-shift.gif" alt="마감 인수인계와 다음 근무자의 댓글" decoding="async" loading="lazy">
-            </button>
-            <figcaption><strong>매장 인수인계 게시판</strong>　발주한 24개 중 절반은 오늘 입고, 절반은 내일 확인</figcaption>
-          </figure>
-          <article class="brief">
-            <h3>미도착 수량을 다음 근무자에게</h3>
-            <dl class="records">
-              <div><dt>마감 점원</dt><dd>주문 24개 중 12개 수령. 나머지는 도착한 날 별도 입고 처리</dd></div>
-              <div><dt>다음 근무자</dt><dd>마감 재고 15개 확인. 오전에 거래처에 남은 12개의 배송 일정 문의</dd></div>
-            </dl>
-            <p class="note">재고는 5개 감소했지만 다음 발주량 계산에 반영할 수요는 <strong>손님이 구매한 3개</strong></p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="goal" class="slide roast" data-chapter="4" aria-label="18 / 66 프로젝트 목표" inert>
+    <section id="goal" class="slide roast" data-chapter="4" aria-label="8 / 30 프로젝트 목표" inert>
       <header>
         <div class="topic"><b>Stock<i>Flow</i></b><span>04</span> 프로젝트 목표 · 기획 단계에서 만든 4주 일정표</div>
         <div class="sources"></div>
@@ -515,37 +242,7 @@
       </div>
     </section>
 
-    <section id="plan" class="slide roast" data-chapter="4" aria-label="19 / 66 프로젝트 목표" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>04</span> 프로젝트 목표 · 마지막 일주일을 확보한 이유</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/plan.png" aria-label="4주 일정표 확대" title="4주 일정표">4주 일정표<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>절대 실패할 수 없는 프로젝트를 기획하려 했습니다.</h2>
-      <div class="body">
-        <div class="spread divide">
-          <article class="brief">
-            <p class="label">버그를 발견한 시점</p>
-            <h3>발표 전날 밤과<br>일주일 전의 차이</h3>
-            <dl class="records">
-              <div><dt>전날 밤</dt><dd>시연을 위해 당장 드러난 증상부터 수정</dd></div>
-              <div><dt>일주일 전</dt><dd>재현 조건을 좁히고 대안을 비교한 뒤 같은 조건으로 다시 검증</dd></div>
-            </dl>
-          </article>
-          <article class="brief">
-            <p class="label">팀이 정한 좋은 트러블슈팅의 기준</p>
-            <ol class="sequence">
-              <li><b>재현</b><span>어떤 입력과 순서에서 문제가 발생했는가</span></li>
-              <li><b>분석</b><span>어느 단계에서 예상한 결과와 달라졌는가</span></li>
-              <li><b>선택</b><span>여러 해결책 중 왜 이 방법을 택했는가</span></li>
-              <li><b>검증</b><span>수정 전후의 차이를 무엇으로 확인했는가</span></li>
-            </ol>
-            <p class="note"><strong>다섯 명 모두</strong> 자신이 내린 판단을 근거와 함께 설명하는 것이 목표</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="question" class="slide scene night film" data-chapter="4" aria-label="20 / 66 개발자의 역할" inert>
+    <section id="question" class="slide scene night film" data-chapter="4" aria-label="9 / 30 개발자의 역할" inert>
       <div class="body">
         <div class="poem">
           <p>AI가 코드와 테스트를 모두 작성할 수 있다면,</p>
@@ -554,7 +251,7 @@
       </div>
     </section>
 
-    <section id="wiki" class="slide" data-chapter="5" aria-label="21 / 66 위키 온보딩" inert>
+    <section id="wiki" class="slide" data-chapter="5" aria-label="10 / 30 위키 온보딩" inert>
       <header>
         <div class="topic"><b>Stock<i>Flow</i></b><span>05</span> 첫날 함께 읽은 GitHub Wiki · 프로젝트 관리 온보딩</div>
         <div class="sources"><button type="button" class="ref" data-view="captures/doc-wiki-check.png" aria-label="트러블슈팅 목표 확대" title="트러블슈팅 목표">트러블슈팅 목표<span aria-hidden="true">＋</span></button></div>
@@ -570,51 +267,21 @@
           </figure>
           <article class="brief">
             <h3>“AI가 구현하고, 인간이 책임진다.”</h3>
-            <p>발주서 저장과 동시에 재고를 늘리도록 AI가 코드와 테스트를 작성한다면, <strong>모든 테스트를 통과해도 장부는 틀린다.</strong></p>
+            <p class="label">가정 · 버터 쿠키 8개 보유, 24개 발주</p>
+            <p>발주만 해도 재고가 늘도록 AI가 코드와 테스트를 작성하면, <strong>테스트는 통과해도 장부는 틀린다.</strong></p>
+            <p class="amount"><span>장부 재고</span><strong>32개</strong><span>실제 재고</span><strong>8개</strong></p>
             <dl class="records">
-              <div><dt>팀의 책임</dt><dd>구현 전 기대 결과를 먼저 합의하고 실제 동작을 확인할 증거를 남기는 것</dd></div>
-              <div><dt>개인별 목표</dt><dd>직접 재현하고 검증한 트러블슈팅 <strong>2건 이상</strong></dd></div>
+              <div><dt>팀의 책임</dt><dd>기대 결과를 먼저 합의하고 직접 검증</dd></div>
+              <div><dt>개인별 목표</dt><dd>직접 재현하고 해결한 트러블슈팅 <strong>2건 이상</strong></dd></div>
             </dl>
           </article>
         </div>
       </div>
     </section>
 
-    <section id="trouble-goal" class="slide" data-chapter="5" aria-label="22 / 66 위키 온보딩" inert>
+    <section id="design" class="slide butter" data-chapter="6" aria-label="11 / 30 공동 설계" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>05</span> 온보딩 · 첫 이슈부터 시연 DB 검증까지</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/doc-wiki-check.png" aria-label="검증 기준 확대" title="검증 기준">검증 기준<span aria-hidden="true">＋</span></button>
-          <button type="button" class="ref" data-view="captures/doc-wiki.png" aria-label="온보딩 문서 확대" title="온보딩 문서">온보딩 문서<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>위키 온보딩 · 양질의 트러블슈팅 소재를 각자 2개 이상 제공하는 것을 목표로 했습니다.</h2>
-      <div class="body">
-        <div class="spread">
-          <article class="brief">
-            <h3>개발자와 리뷰어가 공유한 입고 예시</h3>
-            <p>다섯 명이 업무 규칙을 정하고 이슈에 요청과 응답 예시를 명시. 개발과 리뷰에서 같은 예시로 화면과 시연 DB를 대조.</p>
-            <table class="matrix">
-              <thead><tr><th scope="col">동작</th><th scope="col">발주 수량</th><th scope="col">현재고</th></tr></thead>
-              <tbody>
-                <tr><th scope="row">기존 재고</th><td>—</td><td>8개</td></tr>
-                <tr><th scope="row">발주서 저장</th><td>24개</td><td><strong>8개</strong></td></tr>
-                <tr><th scope="row">12개 실입고</th><td>24개</td><td><strong>20개</strong></td></tr>
-              </tbody>
-            </table>
-            <p class="note">이런 업무 규칙을 한곳에서 관리하기 위해 <strong>공동 설계 문서</strong> 작성</p>
-          </article>
-          <figure class="visual">
-            <button class="shot" type="button" data-view="captures/doc-work.png" aria-label="첫 이슈와 개발 환경, 시연 환경 검증 안내 확대" title="첫 이슈와 개발 환경, 시연 환경 검증 안내">
-              <img src="captures/doc-work.png" alt="첫 이슈와 개발 환경, 시연 환경 검증 안내" decoding="async" loading="lazy">
-            </button>
-            <figcaption>Wiki에 첫 이슈 진행 방법과 로컬 환경 구성, 시연 DB 조회 절차를 공유</figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section id="design" class="slide butter" data-chapter="6" aria-label="23 / 66 공동 설계" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>06</span> 1주 차 공동 설계 · MkDocs에서 한 화면으로 확인한 문서</div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>06</span> 1주 차 공동 설계 · MkDocs</div>
         <div class="sources">
           <button type="button" class="ref" data-view="captures/design-log.png" aria-label="설계 결정 기록 확대" title="설계 결정 기록">설계 결정 기록<span aria-hidden="true">＋</span></button>
           <a class="local-docs" href="http://192.168.7.237:8000/" target="_blank" rel="noopener noreferrer">
@@ -633,108 +300,66 @@
             <figcaption><strong>MkDocs</strong>　마크다운을 웹페이지로 변환해 다섯 명이 같은 설계를 보며 토론</figcaption>
           </figure>
           <article class="brief">
-            <h3>점주와 점원이 일하는 순서를 기준으로</h3>
+            <h3>점주와 점원의 업무 순서에 맞춰 설계</h3>
             <dl class="records">
-              <div><dt>무엇을</dt><dd>요구사항과 업무 규칙으로 기능 범위 확정</dd></div>
-              <div><dt>어떻게</dt><dd>화면 설계, API 계약, DB 구조를 연결</dd></div>
-              <div><dt>공통 기준</dt><dd>코드 컨벤션으로 구현 규칙 통일</dd></div>
+              <div><dt>기능 범위</dt><dd>요구사항과 업무 규칙</dd></div>
+              <div><dt>구현 기준</dt><dd>화면 설계, API 계약, DB 구조, 코드 컨벤션</dd></div>
             </dl>
-            <p class="note">최종 명세와 함께 <strong>설계 결정 기록</strong>을 관리했다. 논의한 대안과 결론, 그 결론을 바꾼 이유까지 남겼다.</p>
+            <p class="note"><strong>설계 결정 기록</strong>에는 토론에서 나온 대안과 결론, 결정을 바꾼 이유까지 남겼다.</p>
           </article>
         </div>
       </div>
     </section>
 
-    <section id="three-1" class="slide butter" data-chapter="6" aria-label="24 / 66 공동 설계" inert>
+    <section id="three-1" class="slide butter" data-chapter="6" aria-label="12 / 30 공동 설계" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>06</span> 설계 결정 기록 · 11월 30일 첫 번째 결정</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/mkdocs.png" aria-label="설계 문서 목차 확대" title="설계 문서 목차">설계 문서 목차<span aria-hidden="true">＋</span></button></div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>06</span> 설계 결정 기록 · Three.js</div>
+        <div class="sources"><button type="button" class="ref" data-view="captures/design-log.png" aria-label="설계 결정 기록 확대" title="설계 결정 기록">설계 결정 기록<span aria-hidden="true">＋</span></button></div>
       </header>
       <h2>공동 설계 · 사흘 동안 같은 설계 문서를 띄워놓았습니다.</h2>
       <div class="body decision-page">
         <div class="stacked">
           <div class="spread front">
-            <figure class="visual">
-              <button class="shot" type="button" data-view="captures/design-log.png" aria-label="MkDocs 설계 결정 기록의 실제 문서 첫 화면 확대" title="MkDocs 설계 결정 기록의 실제 문서 첫 화면">
+            <figure class="visual" data-at="1 2">
+              <button class="shot" type="button" data-view="captures/design-log.png" aria-label="MkDocs 설계 결정 기록 확대" title="MkDocs 설계 결정 기록">
                 <img src="captures/design-log.png" alt="MkDocs 설계 결정 기록의 실제 문서 첫 화면" decoding="async" loading="lazy">
               </button>
             </figure>
-            <article class="brief">
-              <p class="label">설계 결정 기록의 한 사례</p>
-              <h3>웹에서 3D 매장을 보여 줄 기술, Three.js</h3>
-              <p>브라우저에서 3D 장면을 구현하는 라이브러리. 점포를 고르는 경험에 3D를 적용할지 논의.</p>
-              <dl class="records">
-                <div><dt>11월 30일</dt><dd><strong>“넣자.”</strong>　프런트엔드 기술로 채택</dd></div>
-                <div><dt>남은 쟁점</dt><dd>적용할 화면과 검증 방법은 화면 설계에서 확정</dd></div>
-              </dl>
-            </article>
-          </div>
-          <figure class="visual ribbon">
-            <button class="shot" type="button" data-view="captures/three-1.png" aria-label="Three.js 1차 결정 · 도입 확대" title="Three.js 1차 결정 · 도입">
-              <img src="captures/three-1.png" alt="Three.js 1차 결정 · 도입" decoding="async" loading="lazy">
-            </button>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section id="three-2" class="slide butter" data-chapter="6" aria-label="25 / 66 공동 설계" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>06</span> 설계 결정 기록 · 12월 1일 두 번째 결정</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/design-log.png" aria-label="설계 결정 기록 확대" title="설계 결정 기록">설계 결정 기록<span aria-hidden="true">＋</span></button>
-          <button type="button" class="ref" data-view="captures/three-1.png" aria-label="첫 결정 확대" title="첫 결정">첫 결정<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>공동 설계 · 사흘 동안 같은 설계 문서를 띄워놓았습니다.</h2>
-      <div class="body decision-page">
-        <div class="stacked">
-          <div class="spread">
-            <div class="step">
-              <b>11월 30일 · 기술 선택</b>
-              <h3>“넣자.”</h3>
-              <p>브라우저에서 3D 화면을 구현할 기술로 Three.js 채택</p>
-            </div>
-            <div class="step">
-              <b>12월 1일 · 첫 버전의 범위</b>
-              <h3>“빼자.”</h3>
-              <p>카페 시연에 꼭 필요한 최소 기능인 MVP의 범위를 정하면서 전날 채택한 Three.js를 제외</p>
-            </div>
-          </div>
-          <figure class="visual ribbon">
-            <button class="shot" type="button" data-view="captures/three-2.png" aria-label="Three.js 2차 결정 · MVP 제외 확대" title="Three.js 2차 결정 · MVP 제외">
-              <img src="captures/three-2.png" alt="Three.js 2차 결정 · MVP 제외" decoding="async" loading="lazy">
-            </button>
-          </figure>
-          <p class="note">다음 날 논의할 대상은 <strong>점포를 고르는 첫 화면과 점원의 업무 동선</strong></p>
-        </div>
-      </div>
-    </section>
-
-    <section id="three-3" class="slide butter" data-chapter="6" aria-label="26 / 66 공동 설계" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>06</span> 설계 결정 기록 · 12월 2일 세 번째 결정</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/design-log.png" aria-label="설계 결정 기록 확대" title="설계 결정 기록">설계 결정 기록<span aria-hidden="true">＋</span></button>
-          <button type="button" class="ref" data-view="captures/three-2.png" aria-label="두 번째 결정 확대" title="두 번째 결정">두 번째 결정<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>공동 설계 · 사흘 동안 같은 설계 문서를 띄워놓았습니다.</h2>
-      <div class="body decision-page">
-        <div class="stacked">
-          <div class="spread side-doc">
-            <figure class="visual">
+            <figure class="visual" data-at="3" hidden>
               <button class="shot" type="button" data-view="media/store-selection.png" aria-label="3D 점포 선택 화면과 일반 카드 확대" title="3D 점포 선택 화면과 일반 카드">
                 <img src="media/store-selection.png" alt="3D 점포 선택 화면과 일반 카드" decoding="async" loading="lazy">
               </button>
             </figure>
             <article class="brief">
-              <p class="label">12월 2일 · MVP 재포함</p>
-              <h3>“역시 넣는 게 좋겠어!”</h3>
-              <dl class="records">
-                <div><dt>적용 범위</dt><dd>점포 선택과 점원 전용 화면에 공통 Three.js 컴포넌트 적용</dd></div>
-                <div><dt>검증 기준</dt><dd>3D를 불러오지 못해도 카드와 버튼으로 같은 업무를 끝낼 수 있어야 함</dd></div>
+              <h3>3D 점포 선택에 Three.js를 쓸 것인가</h3>
+              <dl class="decision-log" aria-live="polite">
+                <div>
+                  <dt>11월 30일</dt>
+                  <dd data-decision="three-1" aria-current="step"><b>“넣자.”</b>웹에서 3D 매장을 구현할 기술로 채택</dd>
+                </div>
+                <div>
+                  <dt>12월 1일</dt>
+                  <dd data-decision="three-2" hidden><b>“빼자.”</b>첫 버전은 카페 운영에 꼭 필요한 기능만 포함</dd>
+                </div>
+                <div>
+                  <dt>12월 2일</dt>
+                  <dd data-decision="three-3" hidden><b>“역시 넣는 게 좋겠어!”</b>3D가 뜨지 않아도 카드로 점포를 선택할 수 있게 구현</dd>
+                </div>
               </dl>
-              <p class="note">사흘 동안 Three.js 하나에 <strong>세 번의 최종 결정</strong></p>
             </article>
           </div>
-          <figure class="visual ribbon">
+          <figure class="visual ribbon" data-at="1">
+            <button class="shot" type="button" data-view="captures/three-1.png" aria-label="Three.js 1차 결정 · 도입 확대" title="Three.js 1차 결정 · 도입">
+              <img src="captures/three-1.png" alt="Three.js 1차 결정 · 도입" decoding="async" loading="lazy">
+            </button>
+          </figure>
+          <figure class="visual ribbon" data-at="2" hidden>
+            <button class="decision-extract" type="button" data-view="captures/three-2.png" aria-label="Three.js 2차 결정 · MVP 제외 원문 확대" title="Three.js 2차 결정 · MVP 제외">
+              <b>Three.js 2차 결정 · MVP 제외</b>
+              <span><b>결정과 근거</b> 2026-11-30의 도입 결정을 바꿔 MVP에서 제외했다. […]</span>
+            </button>
+          </figure>
+          <figure class="visual ribbon" data-at="3" hidden>
             <button class="shot" type="button" data-view="captures/three-3.png" aria-label="Three.js 3차 결정 · MVP 재포함 확대" title="Three.js 3차 결정 · MVP 재포함">
               <img src="captures/three-3.png" alt="Three.js 3차 결정 · MVP 재포함" decoding="async" loading="lazy">
             </button>
@@ -743,26 +368,27 @@
       </div>
     </section>
 
-    <section id="sdd" class="slide roast" data-chapter="7" aria-label="27 / 66 명세 주도 개발" inert>
+    <section id="sdd" class="slide roast" data-chapter="7" aria-label="13 / 30 명세 주도 개발" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>07</span> 명세 주도 개발 · 사흘간 나란히 만든 두 종류의 문서</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/mkdocs.png" aria-label="설계 문서 확대" title="설계 문서">설계 문서<span aria-hidden="true">＋</span></button></div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>07</span> 명세 주도 개발 · 팀 설계 문서와 AI용 스펙</div>
+        <div class="sources"><button type="button" class="ref" data-view="captures/mkdocs.png" aria-label="설계 문서 확대" title="설계 문서">설계 문서<span aria-hidden="true">＋</span></button>
+          <button type="button" class="ref" data-view="media/sdd-masked.png" aria-label="재고 실사 명세 공개본 확대" title="재고 실사 명세 공개본">재고 실사 명세<span aria-hidden="true">＋</span></button></div>
       </header>
-      <h2>3일 동안 설계만 했습니다. 4일 째에는 회원가입부터 로그아웃까지 동작했습니다.</h2>
+      <h2>사흘 동안 설계에 집중했습니다. 나흘째에는 회원가입부터 로그아웃까지 동작했습니다.</h2>
       <div class="body">
         <div class="spread media-first">
           <figure class="visual">
             <button class="shot" type="button" data-view="captures/doc-protocol.png" aria-label="README 첫 사흘의 공동 설계에서 기능별 개발까지 확대" title="README 첫 사흘의 공동 설계에서 기능별 개발까지">
               <img src="captures/doc-protocol.png" alt="README 첫 사흘의 공동 설계에서 기능별 개발까지" decoding="async" loading="lazy">
             </button>
-            <figcaption>공동 설계와 기술 검증, 공통 기반 구현을 연결한 <strong>명세 주도 개발(SDD)</strong> 절차</figcaption>
+            <figcaption>공동 설계부터 공통 기반 구현까지 이어진 <strong>명세 주도 개발(SDD)</strong></figcaption>
           </figure>
           <article class="brief">
             <h3>하나의 결정에서 두 문서로</h3>
-            <p>코드를 작성하기 전에 기대 동작을 확정하고 <strong>구현과 검증에 같은 명세</strong>를 사용.</p>
+            <p>팀이 먼저 기대 동작을 정하고 <strong>구현과 검증에 같은 명세</strong>를 사용</p>
             <dl class="records">
-              <div><dt>팀 설계 문서</dt><dd>다섯 명이 합의한 업무 규칙을 화면·API·DB 설계에 반영해 MkDocs로 공유</dd></div>
-              <div><dt>AI용 스펙</dt><dd>공통 기반에 필요한 기능과 선행 조건, 완료 기준을 YAML에 정리</dd></div>
+              <div><dt>팀 설계 문서</dt><dd>합의한 업무 규칙을 화면·API·DB 설계에 반영하고 MkDocs로 공유</dd></div>
+              <div><dt>AI용 스펙</dt><dd>로컬 프로토콜에 따라 공통 기능의 선행 조건과 완료 기준을 YAML로 정리</dd></div>
             </dl>
             <p class="note">Three.js처럼 결정이 바뀌면 <strong>설계 문서와 스펙을 함께 갱신</strong></p>
           </article>
@@ -770,84 +396,21 @@
       </div>
     </section>
 
-    <section id="stocktake-spec" class="slide roast" data-chapter="7" aria-label="28 / 66 명세 주도 개발" inert>
+    <section id="fourth-day" class="slide roast" data-chapter="7" aria-label="14 / 30 명세 주도 개발" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>07</span> 설계 기록 164줄 · 실사 도중 다른 사람이 재고를 바꾼 경우</div>
-        <div class="sources"><button type="button" class="ref" data-view="media/sdd-masked.png" aria-label="공개용 설계 기록 164줄 확대" title="공개용 설계 기록 164줄">공개용 설계 기록 164줄<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>3일 동안 설계만 했습니다. 4일 째에는 회원가입부터 로그아웃까지 동작했습니다.</h2>
-      <div class="body">
-        <div class="spread story-left">
-          <div class="snippets"><button type="button" class="snippet" data-view="media/sdd-masked.png" aria-label="재고 실사 설계 기록 29행 확대" title="재고 실사 설계 기록 29행">
-                <img loading="lazy" src="media/sdd-masked.png" alt="데이터베이스 명세의 강조 표시" style="--line:19.4%">
-              </button>
-              <button type="button" class="snippet" data-view="media/sdd-masked.png" aria-label="재고 실사 설계 기록 55행 확대" title="재고 실사 설계 기록 55행">
-                <img loading="lazy" src="media/sdd-masked.png" alt="실사 화면 명세의 강조 표시" style="--line:34.6%">
-              </button>
-              <button type="button" class="snippet" data-view="media/sdd-masked.png" aria-label="재고 실사 설계 기록 94행 확대" title="재고 실사 설계 기록 94행">
-                <img loading="lazy" src="media/sdd-masked.png" alt="저장 API 명세의 강조 표시" style="--line:58.3%">
-              </button></div>
-          <article class="brief">
-            <p class="label">일괄 설계 프로토콜 · 재고 실사</p>
-            <h3>점주가 재고를 세는 동안<br>점원이 원두를 사용했다면</h3>
-            <p>최신 재고와 변경 내역을 보여 주고 <strong>재확인한 뒤에만 저장</strong>하도록 합의.</p>
-            <dl class="records">
-              <div><dt>DB</dt><dd>실사를 시작한 시점의 재고 버전 기록</dd></div>
-              <div><dt>화면</dt><dd>점주가 입력한 수량은 유지하고 새로 발생한 소비 내역 표시</dd></div>
-              <div><dt>저장 API</dt><dd>버전이 다르면 저장을 거절하고 재확인 후 반영</dd></div>
-            </dl>
-            <p class="note">왼쪽은 당시 설계 기록을 공개용으로 재구성한 세 줄</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="foundation" class="slide roast" data-chapter="7" aria-label="29 / 66 명세 주도 개발" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>07</span> 고속 구현 프로토콜 · 선행 작업과 병행할 수 있는 작업</div>
-        <div class="sources"></div>
-      </header>
-      <h2>3일 동안 설계만 했습니다. 4일 째에는 회원가입부터 로그아웃까지 동작했습니다.</h2>
-      <div class="body">
-        <div class="spread front">
-          <figure class="visual">
-            <button class="shot" type="button" data-view="captures/doc-protocol.png" aria-label="기술 검증 분담과 고속 구현 프로토콜 확대" title="기술 검증 분담과 고속 구현 프로토콜">
-              <img src="captures/doc-protocol.png" alt="기술 검증 분담과 고속 구현 프로토콜" decoding="async" loading="lazy">
-            </button>
-            <figcaption>기반 코드의 선행 조건을 분리해 결제 검증 중에도 <strong>가입 폼과 데이터 접근 코드</strong> 구현</figcaption>
-          </figure>
-          <article class="brief">
-            <h3>기술 검증과 구현을 동시에</h3>
-            <dl class="records">
-              <div><dt>4명 · 검증</dt><dd>인증, 발주 추천 수식, AI 설명과 상권 데이터, 결제·환불, 3D 점포 선택</dd></div>
-              <div><dt>1명 · 구현</dt><dd>로컬에 설정한 고속 구현 프로토콜로 공통 기반 구현</dd></div>
-            </dl>
-            <ol class="sequence">
-              <li><b>최신 설계와 AI용 스펙 대조</b></li>
-              <li><b>선행 조건에 따라 구현 순서 결정</b></li>
-              <li><b>확정된 공통 기능 구현 후 빌드·테스트</b></li>
-            </ol>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="fourth-day" class="slide roast" data-chapter="7" aria-label="30 / 66 명세 주도 개발" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>07</span> 12월 3일 · 다섯 명이 사용할 공통 기반 병합</div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>07</span> 12월 3일 · 기술 검증과 공통 기반 구현</div>
         <div class="sources"><button type="button" class="ref" data-view="captures/doc-protocol.png" aria-label="공통 기반 기록 확대" title="공통 기반 기록">공통 기반 기록<span aria-hidden="true">＋</span></button></div>
       </header>
-      <h2>3일 동안 설계만 했습니다. 4일 째에는 회원가입부터 로그아웃까지 동작했습니다.</h2>
+      <h2>사흘 동안 설계에 집중했습니다. 나흘째에는 회원가입부터 로그아웃까지 동작했습니다.</h2>
       <div class="body">
         <div class="spread">
           <article class="brief">
-            <p class="label">12월 3일 · 설계 착수 나흘째</p>
-            <h3>인증 메일 수신부터 로그아웃까지</h3>
-            <p>실제 점주 계정을 만들어 <strong>공통 화면과 서버, 저장소</strong>가 연결되는지 확인.</p>
+            <h3>기술 검증과 공통 기반 구현을 동시에</h3>
             <dl class="records">
-              <div><dt>함께 병합</dt><dd>공통 오류 응답 처리, 자동 빌드와 테스트</dd></div>
-              <div><dt>다음 단계</dt><dd>다섯 명이 메인 브랜치의 같은 기반 위에서 도메인별 개발 시작</dd></div>
+              <div><dt>4명 · 기술 검증</dt><dd>결제 승인, 발주 추천 수식, 3D 점포 선택 등의 동작 확인</dd></div>
+              <div><dt>1명 · 기반 구현</dt><dd>고속 구현 프로토콜로 공통 기능을 순서대로 구현하고 빌드·테스트 실행</dd></div>
             </dl>
+            <p class="note">결제 승인을 검증하는 동안에도 <strong>회원가입 화면과 계정 저장 코드</strong>는 구현할 수 있었다.</p>
           </article>
           <div class="receipt">
             <h3>공통 기반 검증 기록</h3>
@@ -863,153 +426,81 @@
       </div>
     </section>
 
-    <section id="team" class="slide" data-chapter="8" aria-label="31 / 66 팀 구성과 역할" inert>
+    <section id="team" class="slide" data-chapter="8" aria-label="15 / 30 팀 구성과 역할" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>08</span> 팀 구성 · 도메인별 풀스택 개발과 동료 검토</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/doc-team.png" aria-label="팀 구성과 역할 확대" title="팀 구성과 역할">팀 구성과 역할<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>저희 팀에는 개발자가 다섯 명이고, 코드 리뷰어도 다섯 명입니다.</h2>
-      <div class="body">
-        <div class="spread front">
-          <article class="brief">
-            <h3>한 업무의 화면부터 DB까지<br>같은 담당자가 구현</h3>
-            <p>인증과 공통 화면을 먼저 만들어 두고 발주·재고·결제 담당자가 각자 맡은 기능을 동시에 개발.</p>
-            <dl class="records">
-              <div><dt>발주 담당</dt><dd>점주가 주문한 수량과 거래처를 발주 이력에 저장</dd></div>
-              <div><dt>재고 담당</dt><dd>점원이 받은 수량을 입고로 기록하고 현재고에 반영</dd></div>
-            </dl>
-            <p class="note">담당자는 화면에서 장부까지 직접 확인하고, <strong>동료는 두 업무가 연결되는 지점</strong>을 검토</p>
-          </article>
-          <div class="stacked">
-            <div class="side-by-side">
-              <figure class="visual">
-                <button class="shot" type="button" data-view="media/cookie-order.png" aria-label="점주의 발주 내역 확대" title="점주의 발주 내역">
-                  <img src="media/cookie-order.png" alt="점주의 발주 내역" decoding="async" loading="lazy">
-                </button>
-              </figure>
-              <figure class="visual">
-                <button class="shot" type="button" data-view="media/cookie-receipt.png" aria-label="점원의 실입고 화면 확대" title="점원의 실입고 화면">
-                  <img src="media/cookie-receipt.png" alt="점원의 실입고 화면" decoding="async" loading="lazy">
-                </button>
-              </figure>
-            </div>
-            <p class="note">발주서를 작성하는 <strong>점주</strong>와 실제 도착한 수량을 기록하는 <strong>점원</strong></p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="owners" class="slide" data-chapter="8" aria-label="32 / 66 팀 구성과 역할" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>08</span> 팀원별 담당 영역 · 다섯 명의 풀스택 개발자</div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>08</span> 팀 구성과 역할</div>
         <div class="sources"><button type="button" class="ref" data-view="captures/doc-team.png" aria-label="업무 분담표 확대" title="업무 분담표">업무 분담표<span aria-hidden="true">＋</span></button></div>
       </header>
       <h2>저희 팀에는 개발자가 다섯 명이고, 코드 리뷰어도 다섯 명입니다.</h2>
       <div class="body">
+        <p class="team-method"><strong>도메인별 풀스택 개발</strong>　각자 화면부터 DB까지 맡되, 발주 추천은 화면과 수량 계산을 나눠 담당</p>
         <div class="people">
           <div>
-            <button type="button" class="shot" data-view="captures/heebaek200.png" aria-label="heebaek200의 담당 업무 확대" title="heebaek200의 담당 업무">
-              <img src="media/heebaek200.svg" alt="heebaek200의 담당 업무" decoding="async" loading="lazy">
+            <button type="button" class="shot" data-view="captures/heebaek200.png" aria-label="이희백 담당 업무 확대" title="이희백 담당 업무">
+              <img src="media/heebaek200.svg" alt="heebaek200 기여 보기" decoding="async" loading="lazy">
             </button>
-            <h3>팀 운영과 공통 기반</h3>
-            <p>온보딩·일정 관리·명세 주도 개발<br>공통 인증, 데이터 접근과 화면, AWS 시연 환경 구축</p>
+            <h3>이희백</h3>
+            <p>팀 운영 · 공통 기반 · AWS 배포</p>
           </div>
           <div>
-            <button type="button" class="shot" data-view="captures/JinwooLeeDev.png" aria-label="JinwooLeeDev의 담당 업무 확대" title="JinwooLeeDev의 담당 업무">
-              <img src="media/JinwooLeeDev.svg" alt="JinwooLeeDev의 담당 업무" decoding="async" loading="lazy">
+            <button type="button" class="shot" data-view="captures/JinwooLeeDev.png" aria-label="이진우 담당 업무 확대" title="이진우 담당 업무">
+              <img src="media/JinwooLeeDev.svg" alt="JinwooLeeDev 기여 보기" decoding="async" loading="lazy">
             </button>
-            <h3>발주와 매출 분석</h3>
-            <p>소셜 로그인, 점원 권한, 거래처·발주, 게시판<br>추천 조건·결과 화면, 판매 통계와 재고 회전율</p>
+            <h3>이진우</h3>
+            <p>발주 추천 화면 · 거래처와 발주 · 매출 분석</p>
           </div>
           <div>
-            <button type="button" class="shot" data-view="captures/a67286268-oss.png" aria-label="a67286268-oss의 담당 업무 확대" title="a67286268-oss의 담당 업무">
-              <img src="media/a67286268-oss.svg" alt="a67286268-oss의 담당 업무" decoding="async" loading="lazy">
+            <button type="button" class="shot" data-view="captures/a67286268-oss.png" aria-label="양현재 담당 업무 확대" title="양현재 담당 업무">
+              <img src="media/a67286268-oss.svg" alt="a67286268-oss 기여 보기" decoding="async" loading="lazy">
             </button>
-            <h3>재고와 추천 계산</h3>
-            <p>품목·실입고·재고 변동, DB 제약, 알림 API<br>발주량 산정, 추천 근거 설명과 발주서 연계</p>
+            <h3>양현재</h3>
+            <p>추천 수량 계산 · 품목 관리 · 입고와 재고 변동</p>
           </div>
           <div>
-            <button type="button" class="shot" data-view="captures/life-random.png" aria-label="life-random의 담당 업무 확대" title="life-random의 담당 업무">
-              <img src="media/life-random.svg" alt="life-random의 담당 업무" decoding="async" loading="lazy">
+            <button type="button" class="shot" data-view="captures/life-random.png" aria-label="최병권 담당 업무 확대" title="최병권 담당 업무">
+              <img src="media/life-random.svg" alt="life-random 기여 보기" decoding="async" loading="lazy">
             </button>
-            <h3>계정과 매장 운영</h3>
-            <p>점주 계정, 점포 관리와 접근 권한, 초기 설정<br>3D 점포 선택, 점원 업무 화면, 재고 알림·메일 발송</p>
+            <h3>최병권</h3>
+            <p>계정과 점포 관리 · 3D 점포 선택 · 재고 알림</p>
           </div>
           <div>
-            <button type="button" class="shot" data-view="captures/yunah111111.png" aria-label="yunah111111의 담당 업무 확대" title="yunah111111의 담당 업무">
-              <img src="media/yunah111111.svg" alt="yunah111111의 담당 업무" decoding="async" loading="lazy">
+            <button type="button" class="shot" data-view="captures/yunah111111.png" aria-label="정윤아 담당 업무 확대" title="정윤아 담당 업무">
+              <img src="media/yunah111111.svg" alt="yunah111111 기여 보기" decoding="async" loading="lazy">
             </button>
-            <h3>결제와 재고 업무 화면</h3>
-            <p>결제·이용권·환불 전 과정, 판매·출고·정정·실사 화면<br>공통 API 요청과 비동기 처리</p>
+            <h3>정윤아</h3>
+            <p>결제와 환불 · 판매와 출고 · 재고 실사 화면</p>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="projects" class="slide sage" data-chapter="9" aria-label="33 / 66 GitHub Projects" inert>
+    <section id="projects" class="slide sage" data-chapter="9" aria-label="16 / 30 GitHub Projects" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>09</span> 2~3주 차 · GitHub Projects에서 본 전체 일정과 도메인별 작업</div>
-        <div class="sources"><button type="button" class="ref" data-view="media/project-issue-trend.png" aria-label="이슈 추이 확대" title="이슈 추이">이슈 추이<span aria-hidden="true">＋</span></button>
-          <button type="button" class="ref" data-view="media/project-roadmap.png" aria-label="로드맵 확대" title="로드맵">로드맵<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>저희는 GitHub에 누가 누구를 기다리고 있는지까지 기록했습니다.</h2>
-      <div class="body broad">
-        <div class="stacked">
-          <div class="side-by-side">
-            <figure class="visual">
-              <button class="shot" type="button" data-view="media/project-board.png" aria-label="GitHub Projects 마일스톤별 보드 확대" title="GitHub Projects 마일스톤별 보드">
-                <img src="media/project-board.png" alt="GitHub Projects 마일스톤별 보드" decoding="async" loading="lazy">
-              </button>
-              <figcaption><strong>마일스톤별 보드</strong>　전체 일정과 진행 상태</figcaption>
-            </figure>
-            <figure class="visual">
-              <button class="shot" type="button" data-view="media/project-domains.png" aria-label="GitHub Projects 도메인별 보드 확대" title="GitHub Projects 도메인별 보드">
-                <img src="media/project-domains.png" alt="GitHub Projects 도메인별 보드" decoding="async" loading="lazy">
-              </button>
-              <figcaption><strong>도메인별 보드</strong>　같은 업무의 화면·서버·테스트</figcaption>
-            </figure>
-          </div>
-          <div class="spread">
-            <article class="brief">
-              <h3>일정을 판단하는 두 가지 기준</h3>
-              <p>2~3주 차에는 전체 보드에서 일정을, 도메인 보드에서 내 업무의 진행 상태를 확인.</p>
-            </article>
-            <article class="brief">
-              <h3>Blocked by로 선행 이슈 연결</h3>
-              <p>담당자가 <strong>먼저 끝나야 할 일</strong>과 <strong>자신을 기다리는 동료의 일</strong>을 직접 확인.</p>
-            </article>
-          </div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>09</span> 2~3주 차 · GitHub Projects</div>
+        <div class="sources">
+          <button type="button" class="ref" data-view="media/project-roadmap.png" aria-label="전체 일정표 확대" title="전체 일정표">전체 일정표<span aria-hidden="true">＋</span></button>
+          <button type="button" class="ref" data-view="media/project-board.png" aria-label="마일스톤별 보드 확대" title="마일스톤별 보드">마일스톤별 보드<span aria-hidden="true">＋</span></button>
+          <button type="button" class="ref" data-view="media/project-issue-trend.png" aria-label="이슈 추이 확대" title="이슈 추이">이슈 추이<span aria-hidden="true">＋</span></button>
         </div>
-      </div>
-    </section>
-
-    <section id="blocked" class="slide sage" data-chapter="9" aria-label="34 / 66 GitHub Projects" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>09</span> GitHub Projects · 후속 작업 네 건이 걸린 두 화면</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/doc-blocked.png" aria-label="인계 기록 확대" title="인계 기록">인계 기록<span aria-hidden="true">＋</span></button>
-          <button type="button" class="ref" data-view="media/project-issue-trend.png" aria-label="이슈 추이 확대" title="이슈 추이">이슈 추이<span aria-hidden="true">＋</span></button></div>
       </header>
       <h2>저희는 GitHub에 누가 누구를 기다리고 있는지까지 기록했습니다.</h2>
       <div class="body">
-        <div class="spread front">
+        <div class="spread media-first">
           <figure class="visual">
-            <button class="shot" type="button" data-view="media/project-roadmap.png" aria-label="GitHub Projects에서 본 개발 일정과 작업 순서 확대" title="GitHub Projects에서 본 개발 일정과 작업 순서">
-              <img src="media/project-roadmap.png" alt="GitHub Projects에서 본 개발 일정과 작업 순서" decoding="async" loading="lazy">
+            <button class="shot" type="button" data-view="media/project-domains.png" aria-label="GitHub Projects 도메인별 보드 확대" title="GitHub Projects 도메인별 보드">
+              <img src="media/project-domains.png" alt="GitHub Projects 도메인별 보드" decoding="async" loading="lazy">
             </button>
-            <figcaption>GitHub Projects에서 작업 일정과 담당자를 함께 확인</figcaption>
+            <figcaption><strong>도메인별 보드</strong>　Blocked by로 이슈를 연결해 각자 먼저 끝나야 할 작업을 확인</figcaption>
           </figure>
           <div class="stacked">
             <article class="brief">
-              <h3>발주 추세·추천 이력을 기다린 작업 4건</h3>
-              <p>화면 개발이 지연되면 공통 코드로 전환하는 후속 리팩터링 네 건도 함께 밀리는 상황.</p>
-              <dl class="records">
-                <div><dt>12월 18일 금</dt><dd>팀장이 발주 추세·추천 이력 화면을 넘겨받아 당일 구현·병합</dd></div>
-                <div><dt>12월 21일 월</dt><dd>공통 목록과 페이지 이동 코드 적용</dd></div>
-              </dl>
+              <p class="label">발주 추세 · 추천 이력 화면 인계</p>
+              <h3>두 화면을 기다리던 후속 작업 4건</h3>
+              <p>기존 담당자와 완료 조건을 확인하고 두 화면을 넘겨받아 <strong>당일 구현과 병합까지 완료</strong></p>
             </article>
             <figure class="visual inline-shot">
-              <button class="shot" type="button" data-view="captures/doc-blocked.png" aria-label="README 추천 이력 화면 인계 기록 확대" title="README 추천 이력 화면 인계 기록">
-                <img src="captures/doc-blocked.png" alt="README 추천 이력 화면 인계 기록" decoding="async" loading="lazy">
+              <button class="shot" type="button" data-view="captures/doc-blocked.png" aria-label="발주 추세와 추천 이력 화면 인계 기록 확대" title="발주 추세와 추천 이력 화면 인계 기록">
+                <img src="captures/doc-blocked.png" alt="README에 남긴 발주 추세와 추천 이력 화면의 인계 기록" decoding="async" loading="lazy">
               </button>
             </figure>
           </div>
@@ -1017,26 +508,26 @@
       </div>
     </section>
 
-    <section id="ui-design" class="slide sage" data-chapter="9" aria-label="35 / 66 공통 UI 개편" inert>
+    <section id="ui-design" class="slide sage" data-chapter="9" aria-label="17 / 30 공통 UI 개편" inert>
       <header>
         <div class="topic"><b>Stock<i>Flow</i></b><span>09</span> 후속 작업 네 건 중 하나 · 공통 UI 개편</div>
         <div class="sources"><button type="button" class="ref" data-view="captures/ui-compare.png" aria-label="모바일 판매 화면 개편 전후 확대" title="판매 입력 · 개편 전과 최종안의 라이트·다크 모드">판매 화면 개편 전후<span aria-hidden="true">＋</span></button></div>
       </header>
       <h2>저희는 GitHub에 누가 누구를 기다리고 있는지까지 기록했습니다.</h2>
       <div class="body">
-        <p class="ui-lead">발주 추세·추천 이력 화면을 개발하는 동안 <strong>공통 디자인을 먼저 확정</strong>하고, 코드 병합 후 전체 화면에 적용</p>
+        <p class="ui-lead">발주 추세와 추천 이력 화면을 개발하는 동안 <strong>시안을 확정</strong>하고 병합 후 공통 디자인 적용</p>
         <div class="ui-rounds">
           <figure class="visual">
             <button class="shot" type="button" data-view="captures/ui-round1.png" aria-label="대시보드 시안 여섯 가지 확대" title="1차 시안 · 같은 대시보드의 여섯 가지 구성">
               <img src="captures/ui-round1.png" alt="A안 네이비 클래식부터 F안 팝 스튜디오까지 서로 다른 메뉴, 표, 차트 배치" decoding="async" loading="lazy">
             </button>
-            <figcaption><b><strong>1차</strong> 대시보드 6종</b>같은 매출과 재고를 놓고 메뉴 위치와 한눈에 보이는 정보량을 비교</figcaption>
+            <figcaption><b><strong>1차</strong> 대시보드 시안</b>메뉴 위치와 한눈에 보이는 정보량을 비교</figcaption>
           </figure>
           <figure class="visual">
             <button class="shot" type="button" data-view="captures/ui-round2.png" aria-label="판매 화면 세 가지 시안의 라이트·다크 모드 확대" title="2차 시안 · 판매 입력 화면의 라이트·다크 모드">
               <img src="captures/ui-round2.png" alt="G안 네이비 데스크, H안 코발트 웨이브, I안 포레스트 스튜디오의 판매 입력 화면" decoding="async" loading="lazy">
             </button>
-            <figcaption><b><strong>2차</strong> 판매 화면 3종</b>세 가지 시안에서 라이트·다크 모드를 바꿔 가며 판매와 출고를 직접 입력</figcaption>
+            <figcaption><b><strong>2차</strong> 판매 화면 시안</b>라이트·다크 모드에서 판매와 출고를 직접 입력</figcaption>
           </figure>
           <figure class="visual">
             <div class="ui-result">
@@ -1047,15 +538,15 @@
                 <img src="captures/ui-sales.png" alt="소금빵 2개를 입력하면 현재 재고 42개와 판매 후 40개가 나란히 표시되는 모바일 화면" decoding="async" loading="lazy">
               </button>
             </div>
-            <figcaption><b><strong>최종</strong> 네이비 플로우</b>소금빵 2개를 입력하면 저장하기 전에 재고 변화(42개 → 40개)를 확인</figcaption>
+            <figcaption><b><strong>최종</strong> 공통 디자인 적용</b>점주와 점원이 쓰는 화면의 메뉴와 입력 양식을 통일</figcaption>
           </figure>
         </div>
       </div>
     </section>
 
-    <section id="collaboration" class="slide butter" data-chapter="10" aria-label="36 / 66 일일 리포트" inert>
+    <section id="collaboration" class="slide butter" data-chapter="10" aria-label="18 / 30 일일 리포트" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>10</span> 일일 리포트 · 동료가 이어서 확인할 조건</div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>10</span> 일일 리포트 · 11월 30일 ~ 12월 29일</div>
         <div class="sources"><button type="button" class="ref" data-view="media/daily-reports.png" aria-label="일일 리포트 목록 확대" title="일일 리포트 목록">일일 리포트 목록<span aria-hidden="true">＋</span></button>
           <button type="button" class="ref" data-view="captures/doc-daily-log.png" aria-label="주차별 기록 확대" title="주차별 기록">주차별 기록<span aria-hidden="true">＋</span></button></div>
       </header>
@@ -1069,42 +560,11 @@
             <figcaption>GitHub Discussions의 날짜별 일일 리포트와 참여자</figcaption>
           </figure>
           <article class="brief">
-            <p class="label">GitHub Actions → GitHub Discussions</p>
-            <h3>작업일마다 리포트 한 편,<br>다섯 명이 이어 쓰는 댓글</h3>
-            <p>당일 글이 없으면 GitHub Actions가 공통 양식으로 게시하고, 팀원은 각자 댓글로 진행 상황을 공유.</p>
+            <p class="amount"><span>일일 리포트</span><strong>21편</strong><span>댓글</span><strong>93개</strong></p>
             <dl class="records">
-              <div><dt>오늘 한 일</dt><dd>완료한 범위와 검증 결과를 이슈·PR에 연결</dd></div>
-              <div><dt>다음 작업</dt><dd>내일 누구와 무엇을 확인할지 기록</dd></div>
-              <div><dt>오늘의 한 마디</dt><dd>새로 알게 된 점이나 시행착오를 짧게 회고</dd></div>
-            </dl>
-            <p class="note">하루가 끝나기 전에 <strong>막힌 일을 공유</strong>하고 도움을 요청하거나 작업 순서를 조정</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="report-log" class="slide butter" data-chapter="10" aria-label="37 / 66 일일 리포트" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>10</span> 일일 리포트 · 5주간 이어진 개발과 검증 기록</div>
-        <div class="sources"><button type="button" class="ref" data-view="media/daily-reports.png" aria-label="게시글 목록 확대" title="게시글 목록">게시글 목록<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>“협업을 잘했다는 근거가 있습니까?” 저희는 있습니다.</h2>
-      <div class="body">
-        <div class="spread side-doc">
-          <figure class="visual">
-            <button class="shot" type="button" data-view="captures/doc-daily-log.png" aria-label="일일 리포트 21편과 주차별 작업 확대" title="일일 리포트 21편과 주차별 작업">
-              <img src="captures/doc-daily-log.png" alt="11월 30일부터 12월 29일까지 일일 리포트 21편과 주차별 작업" decoding="async" loading="lazy">
-            </button>
-            <figcaption>일일 리포트의 주차별 작업과 검증 기록</figcaption>
-          </figure>
-          <article class="brief">
-            <p class="label">GitHub Discussions · 11월 30일 ~ 12월 29일</p>
-            <p class="amount"><strong>21편</strong><span>댓글 93개</span></p>
-            <dl class="records">
-              <div><dt>1주 차</dt><dd>공동 설계, 업무 규칙 확정, 기술 검증</dd></div>
-              <div><dt>2~3주 차</dt><dd>도메인별 구현, 의존 기능 연결과 교차 검증</dd></div>
-              <div><dt>4주 차</dt><dd>다른 팀원의 기능을 직접 써 본 수동 테스트</dd></div>
-              <div><dt>5주 차</dt><dd>피드백 반영, 시연 DB 재적재와 검증, 최종 발표 준비</dd></div>
+              <div><dt>자동 게시</dt><dd>GitHub Actions가 작업일마다 리포트 게시</dd></div>
+              <div><dt>팀원 댓글</dt><dd>오늘 한 일과 내일 확인할 작업을 공유</dd></div>
+              <div><dt>작업 조율</dt><dd>막힌 작업은 당일에 도움을 요청하거나 순서를 조정</dd></div>
             </dl>
             <p class="note">12월 29일 · 21번째 리포트의 ‘오늘의 한 마디’<br><strong>“각자의 ‘오늘 한 일’을 한 달간 모아 놓고 보니 그게 StockFlow군요.”</strong></p>
           </article>
@@ -1112,156 +572,81 @@
       </div>
     </section>
 
-    <section id="review" class="slide" data-chapter="11" aria-label="38 / 66 코드 리뷰와 협업" inert>
+    <section id="review" class="slide" data-chapter="11" aria-label="19 / 30 코드 리뷰와 협업" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>11</span> 코드 리뷰와 협업 · 동료가 승인한 뒤 병합한 Pull Request</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/doc-review-all.png" aria-label="동료 검증 사례 확대" title="동료 검증 사례">동료 검증 사례<span aria-hidden="true">＋</span></button></div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>11</span> 코드 리뷰와 협업 · 동료 승인과 역할 교대</div>
+        <div class="sources">
+          <button type="button" class="ref" data-view="captures/doc-review-a.png" aria-label="실입고 리뷰 기록 확대" title="실입고 리뷰 기록">실입고 리뷰<span aria-hidden="true">＋</span></button>
+          <button type="button" class="ref" data-view="captures/doc-review-all.png" aria-label="다른 팀원들의 검토 기록 확대" title="다른 팀원들의 검토 기록">다른 팀원들의 리뷰<span aria-hidden="true">＋</span></button>
+        </div>
       </header>
       <h2>입고 기능에서 팀장의 리뷰를 받았던 팀원이, 발주 기능에서는 팀장의 버그를 찾아냈습니다.</h2>
       <div class="body">
         <div class="spread divide">
           <article class="brief">
-            <p class="label">2026년 12월 29일 · 시연 데이터 재적재 PR #310까지</p>
+            <p class="label">2026년 12월 29일 · PR #310까지</p>
             <p class="amount"><strong>131건</strong><span>메인에 병합한 PR 145건 중</span></p>
             <p>병합 전에 <strong>작성자 외 팀원 한 명 이상</strong>이 승인한 PR</p>
             <div class="bar"><p><span>동료 승인 후 병합</span><b>131 / 145</b></p><div aria-hidden="true"><i style="width:90.34%"></i></div></div>
             <p class="note">자기 도메인의 개발자가 다른 도메인에서는 리뷰어로 참여</p>
           </article>
           <article class="brief">
-            <h3>같은 PR에서 수정과 재검증까지</h3>
-            <ol class="sequence">
-              <li><b>작성자 · 완료 조건과 결과 공유</b><span>직접 검증한 부분과 아직 확인하지 못한 부분을 구분</span></li>
-              <li><b>리뷰어 · 입력과 결과 대조</b><span>점주·점원의 동작을 재현하고 화면, API 응답, DB 기록을 비교</span></li>
-              <li><b>최초 리뷰어 · 수정 확인</b><span>재현 조건을 댓글로 남기고 수정 후 같은 조건에서 재검증</span></li>
-            </ol>
+            <h3>두 PR에서 바뀐 작성자와 리뷰어</h3>
+            <table class="matrix" aria-label="실입고와 발주 추세의 작성자와 리뷰어">
+              <thead>
+                <tr><th scope="col">기능</th><th scope="col">작성자</th><th scope="col">리뷰어</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">실입고 #161</th><td>팀원</td><td>팀장</td></tr>
+                <tr><th scope="row">발주 추세 #211</th><td>팀장</td><td>팀원</td></tr>
+              </tbody>
+            </table>
+            <p class="note"><strong>실입고 리뷰</strong>　시각·품목·수량이 같으면 서로 다른 두 배송이 한 건으로 처리될 수 있음을 발견</p>
           </article>
         </div>
       </div>
     </section>
 
-    <section id="reviews" class="slide" data-chapter="11" aria-label="39 / 66 코드 리뷰와 협업" inert>
+    <section id="order-review" class="slide" data-chapter="11" aria-label="20 / 30 코드 리뷰와 협업" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>11</span> 실입고 화면 PR #161 · 새 배송과 저장 재시도 구분</div>
-        <div class="sources"></div>
-      </header>
-      <h2>입고 기능에서 팀장의 리뷰를 받았던 팀원이, 발주 기능에서는 팀장의 버그를 찾아냈습니다.</h2>
-      <div class="body">
-        <div class="spread front">
-          <figure class="visual">
-            <button class="shot" type="button" data-view="captures/doc-review-a.png" aria-label="같은 PR에서 입고 문제를 수정하고 재검증한 사례 확대" title="같은 PR에서 입고 문제를 수정하고 재검증한 사례">
-              <img src="captures/doc-review-a.png" alt="같은 PR에서 입고 문제를 수정하고 재검증한 사례" decoding="async" loading="lazy">
-            </button>
-            <figcaption>실입고 화면 PR #161　<strong>a67286268-oss</strong> 작성 · <strong>heebaek200</strong> 검토</figcaption>
-          </figure>
-          <article class="brief">
-            <p class="label">실입고 리뷰에서 발견한 문제</p>
-            <h3>같은 시각, 같은 품목, 같은 수량도<br>서로 다른 배송일 수 있다</h3>
-            <dl class="records">
-              <div><dt>기존 기준</dt><dd>시각·품목·수량이 같으면 새 배송도 중복으로 처리할 위험</dd></div>
-              <div><dt>수정 기준</dt><dd>새 입고마다 새 요청 번호 발급<br>재시도에는 첫 번호 유지</dd></div>
-            </dl>
-            <p class="note">원두 2g으로 재검증　두 번 배송 <strong>+4g</strong> · 한 건 재시도 <strong>+2g</strong></p>
-          </article>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>11</span> 발주 추세 화면 PR #211 · 수정과 재검증</div>
+        <div class="sources">
+          <button type="button" class="ref" data-view="captures/doc-review-b.png" aria-label="발주 추세 리뷰와 재검증 기록 확대" title="발주 추세 리뷰와 재검증 기록">발주 추세 리뷰<span aria-hidden="true">＋</span></button>
+          <button type="button" class="ref" data-view="captures/doc-review-all.png" aria-label="다른 팀원들의 검토 기록 확대" title="다른 팀원들의 검토 기록">다른 팀원들의 리뷰<span aria-hidden="true">＋</span></button>
         </div>
-      </div>
-    </section>
-
-    <section id="order-review" class="slide" data-chapter="11" aria-label="40 / 66 코드 리뷰와 협업" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>11</span> 발주 추세 화면 PR #211 · 작성자와 리뷰어의 역할 교대</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/doc-review-a.png" aria-label="실입고 리뷰 확대" title="실입고 리뷰">실입고 리뷰<span aria-hidden="true">＋</span></button></div>
       </header>
       <h2>입고 기능에서 팀장의 리뷰를 받았던 팀원이, 발주 기능에서는 팀장의 버그를 찾아냈습니다.</h2>
       <div class="body">
         <div class="spread front">
-          <div class="stacked">
-            <figure class="visual">
-              <button class="shot" type="button" data-view="captures/doc-review-b.png" aria-label="발주 추세 화면의 작성자와 리뷰어, 수정과 검증 기록 확대" title="발주 추세 화면의 작성자와 리뷰어, 수정과 검증 기록">
-                <img src="captures/doc-review-b.png" alt="발주 추세 화면의 작성자와 리뷰어, 수정과 검증 기록" decoding="async" loading="lazy">
-              </button>
-            </figure>
-            <dl class="records">
-              <div><dt>입고 PR #161</dt><dd>a67286268-oss 작성 · heebaek200 검토</dd></div>
-              <div><dt>발주 PR #211</dt><dd>heebaek200 작성 · a67286268-oss 검토</dd></div>
-            </dl>
-          </div>
           <article class="brief">
-            <p class="label">작성자와 리뷰어가 바뀐 두 번째 사례</p>
+            <p class="label">팀장 작성 · 팀원 검토</p>
             <h3>삭제한 원두의 지난달 주문량이<br>검색에서 사라진 이유</h3>
             <dl class="records">
-              <div><dt>증상</dt><dd>과거 발주량 API는 정상인데 화면에서 삭제한 품목을 선택할 수 없음</dd></div>
-              <div><dt>원인</dt><dd>신규 발주 추천용 품목 목록을 이력 검색에도 사용</dd></div>
-              <div><dt>수정</dt><dd>추천과 과거 조회의 검색 기준을 분리하고 화면 설계와 API 명세도 함께 변경</dd></div>
+              <div><dt>증상</dt><dd>API로는 지난달 주문량을 조회할 수 있지만 화면에서는 삭제한 원두를 선택할 수 없음</dd></div>
+              <div><dt>원인</dt><dd>신규 발주 추천용 품목 목록을 과거 이력 검색에도 사용</dd></div>
+              <div><dt>수정</dt><dd>신규 추천과 과거 이력 조회의 검색 기준을 분리</dd></div>
             </dl>
           </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="peer-tests" class="slide" data-chapter="11" aria-label="41 / 66 코드 리뷰와 협업" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>11</span> 발주 추세 재검증과 나머지 세 명의 검토 기록</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/doc-review-b.png" aria-label="발주 추세 검증 확대" title="발주 추세 검증">발주 추세 검증<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>입고 기능에서 팀장의 리뷰를 받았던 팀원이, 발주 기능에서는 팀장의 버그를 찾아냈습니다.</h2>
-      <div class="body">
-        <div class="spread">
-          <article class="brief">
-            <p class="label">발주 추세 PR #211 · 재검증</p>
-            <h3>추천 없이 직접 주문한 뒤<br>삭제한 품목으로 검증</h3>
-            <p>추천 이력이 없어도 과거의 실제 발주 기록은 조회할 수 있어야 한다.</p>
-            <dl class="records">
-              <div><dt>과거 주문 조회</dt><dd>삭제한 품목 검색과 지난달 발주량 조회 <strong>성공</strong></dd></div>
-              <div><dt>신규 추천</dt><dd>삭제한 품목은 추천 대상에서 <strong>제외</strong></dd></div>
+          <div class="receipt">
+            <h3>같은 원두로 다시 확인한 결과</h3>
+            <dl>
+              <div><dt>검증 품목</dt><dd>발주 후 삭제한 원두</dd></div>
+              <div><dt>지난달 발주량</dt><dd>조회 성공</dd></div>
+              <div><dt>신규 발주 추천</dt><dd>추천 대상에서 제외</dd></div>
             </dl>
-            <p class="note">서버가 정상 응답해도 점주가 기록을 찾을 수 없던 문제를 병합 전에 수정</p>
-          </article>
-          <div class="stacked">
-            <figure class="visual">
-              <button class="shot" type="button" data-view="captures/doc-review-all.png" aria-label="공통 기능을 다른 팀원이 검증한 사례 확대" title="공통 기능을 다른 팀원이 검증한 사례">
-                <img src="captures/doc-review-all.png" alt="공통 기능을 다른 팀원이 검증한 사례" decoding="async" loading="lazy">
-              </button>
-            </figure>
-            <dl class="records">
-              <div><dt>다른 세 명의 검토</dt><dd>화면 너비 5종과 키보드 조작, 환불 중복 전송 여부, 모의 배포 테스트 17건</dd></div>
-            </dl>
+            <div class="result"><span>재검증</span><strong>버그를 발견한 팀원</strong></div>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="qa" class="slide butter" data-chapter="12" aria-label="42 / 66 수동 테스트와 피드백" inert>
+    <section id="qa" class="slide butter" data-chapter="12" aria-label="21 / 30 수동 테스트와 피드백" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>12</span> 4주 차 QA · 서로가 만든 기능을 사용자 입장에서 확인</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/doc-feedback.png" aria-label="영역별 테스트 확대" title="영역별 테스트">영역별 테스트<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>수동 테스트와 피드백 · 저희가 첫 주에 그렇게 서두른 이유는 마지막 일주일에 있습니다.</h2>
-      <div class="body">
-        <div class="spread side-doc">
-          <article class="brief">
-            <p class="label">4주 차 · 교차 수동 테스트</p>
-            <h3>메일은 도착했지만,<br>무엇을 보충해야 할까?</h3>
-            <p>다른 팀원이 구현한 기능을 점주와 점원 계정으로 번갈아 확인.</p>
-            <dl class="records">
-              <div><dt>명세 기준</dt><dd>점주·점포 정보가 담긴 재고 부족 메일 수신 성공</dd></div>
-              <div><dt>업무 기준</dt><dd>메일만으로는 <strong>어떤 품목이 얼마나 부족한지</strong> 판단할 수 없어 추가 조회 필요</dd></div>
-            </dl>
-            <p class="note">동작 여부와 사용자가 다음 일을 할 수 있는지 따로 검증</p>
-          </article>
-          <figure class="visual">
-            <button class="shot" type="button" data-view="media/stock-alerts.png" aria-label="점주가 본 재고 부족 알림 확대" title="점주가 본 재고 부족 알림">
-              <img src="media/stock-alerts.png" alt="점주가 본 재고 부족 알림" decoding="async" loading="lazy">
-            </button>
-            <figcaption>서비스 안에서 확인할 수 있는 재고 정보를 메일에서도 볼 수 있도록 개선</figcaption>
-          </figure>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>12</span> 4주 차 · 점주와 점원 계정으로 교차 테스트</div>
+        <div class="sources">
+          <button type="button" class="ref" data-view="captures/doc-feedback.png" aria-label="영역별 수동 테스트 기록 확대" title="영역별 수동 테스트 기록">영역별 테스트<span aria-hidden="true">＋</span></button>
+          <button type="button" class="ref" data-view="media/stock-alerts.png" aria-label="서비스 내 재고 부족 알림 확대" title="서비스 내 재고 부족 알림">재고 부족 알림<span aria-hidden="true">＋</span></button>
         </div>
-      </div>
-    </section>
-
-    <section id="mail" class="slide butter" data-chapter="12" aria-label="43 / 66 수동 테스트와 피드백" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>12</span> 수동 테스트 피드백 · 재고 부족 알림 메일 개선</div>
-        <div class="sources"><button type="button" class="ref" data-view="media/stock-alerts.png" aria-label="재고 부족 알림 확대" title="재고 부족 알림">재고 부족 알림<span aria-hidden="true">＋</span></button></div>
       </header>
       <h2>수동 테스트와 피드백 · 저희가 첫 주에 그렇게 서두른 이유는 마지막 일주일에 있습니다.</h2>
       <div class="body">
@@ -1290,431 +675,39 @@
             <figcaption><strong>StockFlow 브랜드를 적용한 알림 메일 시안</strong>　매장과 품목별 재고 정보 표시</figcaption>
           </figure>
           <article class="brief">
-            <h3>메일을 열면 보충할 품목과 수량까지</h3>
+            <h3>메일만 열어도 부족한 품목과 수량까지</h3>
             <dl class="records">
-              <div><dt>기존 메일</dt><dd>점주와 점포 정보, 재고 부족 발생 사실</dd></div>
-              <div><dt>추가 항목</dt><dd>품목명 · 현재고 · 부족 기준 · 단위</dd></div>
-              <div><dt>재검증</dt><dd>발송 시점에 재고가 바뀌어도 <strong>알림 발생 당시의 수량</strong>이 표시되는지 확인</dd></div>
+              <div><dt>개선 전</dt><dd>재고 부족 메일을 받은 뒤 서비스에서 품목과 수량을 따로 조회</dd></div>
+              <div><dt>개선 후</dt><dd>메일에서 품목별 현재고와 부족 기준을 바로 확인</dd></div>
             </dl>
-            <p class="note">시안 속 종이컵 12oz　현재고 2개 / 기준 3개<br>메일에서 <strong>1개 부족</strong>을 바로 확인</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="feedback" class="slide butter" data-chapter="12" aria-label="44 / 66 수동 테스트와 피드백" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>12</span> 수동 테스트 · 10개 영역에서 주고받은 피드백</div>
-        <div class="sources"></div>
-      </header>
-      <h2>수동 테스트와 피드백 · 저희가 첫 주에 그렇게 서두른 이유는 마지막 일주일에 있습니다.</h2>
-      <div class="body">
-        <div class="spread story-left">
-          <article class="brief">
-            <p class="label">10개 영역의 교차 테스트</p>
-            <p class="amount"><strong>27건</strong><span>4주 차 피드백</span></p>
-            <div class="bar"><p><span>반영</span><b>24건</b></p><div aria-hidden="true"><i style="width:88.89%"></i></div></div>
-            <div class="bar pale"><p><span>보류</span><b>3건</b></p><div aria-hidden="true"><i style="width:11.11%"></i></div></div>
-            <dl class="records">
-              <div><dt>반영</dt><dd>기능 개선, 명세 보완 또는 추가 검증으로 마무리</dd></div>
-              <div><dt>보류</dt><dd>변경 비용과 기존 사용자의 불편을 검토해 보류 이유를 기록</dd></div>
-            </dl>
-          </article>
-          <figure class="visual">
-            <button class="shot" type="button" data-view="captures/doc-feedback.png" aria-label="README 팀원들이 역할을 바꿔 진행한 수동 테스트 확대" title="README 팀원들이 역할을 바꿔 진행한 수동 테스트">
-              <img src="captures/doc-feedback.png" alt="README 팀원들이 역할을 바꿔 진행한 수동 테스트" decoding="async" loading="lazy">
-            </button>
-            <figcaption>원래 담당자와 테스트를 맡은 동료, 점주·점원 역할별로 확인한 내용</figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section id="demo" class="slide film" data-chapter="13" aria-label="45 / 66 발주 추천 시연" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>13</span> 발주 추천 실시간 시연 · 모래 공방점과 모래 본점</div>
-        <div class="sources">
-          <a class="ref" href="#stack">주요 기술 스택으로 <span aria-hidden="true">→</span></a>
-        </div>
-      </header>
-      <h2>발주 추천 시연 · 카페 사장님의 ‘이 정도면 일주일은 쓰겠다’라는 감을 코드로 구현해 봤습니다.</h2>
-      <div class="body">
-        <div class="spread">
-          <article class="brief">
-            <p class="label">AWS 실시간 시연 · 시연용 가상 데이터</p>
-            <h3>모레 들어올 원두,<br>그날부터 일주일 치</h3>
-            <dl class="records">
-              <div><dt>추천 품목</dt><dd>에스프레소 원두 · g</dd></div>
-              <div><dt>예정 입고일</dt><dd>모레</dd></div>
-              <div><dt>품목별 설정</dt><dd>커버 기간 7일 · 입고일부터 계산</dd></div>
-            </dl>
-            <a class="demo" target="_blank" rel="noopener noreferrer" href="https://stockflow-demo.duckdns.org/">시연 서버 열기 <span aria-hidden="true">↗</span></a>
-          </article>
-          <div class="receipt">
-            <h3>두 매장의 원두 소비량을 예측하는 근거</h3>
-            <dl>
-              <div><dt>모래 공방점</dt><dd>상권 참고량</dd></div>
-              <div><dt>모래 본점</dt><dd>매장 소비 이력</dd></div>
-            </dl>
-            <div class="result"><span>비교할 값</span><strong>권장 추가 발주량</strong></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="compare" class="slide film" data-chapter="13" aria-label="46 / 66 발주 추천 시연" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>13</span> 녹화 시연 · 노을 테라스점과 노을 본점의 추천 근거</div>
-        <div class="sources"><button type="button" class="ref" data-view="media/order-guide.gif" aria-label="노을 카페 추천 결과 요약 확대" title="노을 카페 추천 결과 요약">추천 결과 요약<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>발주 추천 시연 · 카페 사장님의 ‘이 정도면 일주일은 쓰겠다’라는 감을 코드로 구현해 봤습니다.</h2>
-      <div class="body">
-        <div class="spread cinema">
-          <figure class="visual">
-            <button class="shot" type="button" data-view="media/recommendation-compare.gif" aria-label="노을 테라스점과 노을 본점의 추천 근거 비교 확대" title="노을 테라스점과 노을 본점의 추천 근거 비교">
-              <img data-src="media/recommendation-compare.gif" alt="노을 테라스점과 노을 본점의 원두 추천량 비교" decoding="async" loading="lazy">
-            </button>
-            <figcaption><strong>2026년 12월 28일 입고</strong>　에스프레소 원두 7일 치 · 시연용 가상 데이터</figcaption>
-          </figure>
-          <article class="brief">
-            <h3>같은 원두 7일 치, 두 매장의 추천량</h3>
-            <dl class="records">
-              <div><dt>노을 테라스점</dt><dd><strong>41,700g</strong> · 상권 참고량<br>소비 기록이 없어 유사 상권의 하루 평균 소비량에 7을 곱해 소모량 예측</dd></div>
-              <div><dt>노을 본점</dt><dd><strong>7,800g</strong> · 매장 소비 이력<br>28일간의 소비 기록에서 시즌과 요일을 반영해 하루씩 예측한 뒤 7일 치 합산</dd></div>
-            </dl>
-            <p class="note">커피를 내릴 때 사용한 양은 포함하고 <strong>폐기한 원두는 제외</strong></p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="zero" class="slide film" data-chapter="13" aria-label="47 / 66 발주 추천 시연" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>13</span> 녹화 시연 · 노을 카페의 추천량 0개와 산출 불가</div>
-        <div class="sources"><button type="button" class="ref" data-view="media/recommendation-zero.png" aria-label="12월 24일 입고 예시 · 0개 확대" title="12월 24일 입고 예시 · 0개">0개 예시<span aria-hidden="true">＋</span></button>
-          <button type="button" class="ref" data-view="media/recommendation-unavailable.png" aria-label="12월 24일 입고 예시 · 산출 불가 확대" title="12월 24일 입고 예시 · 산출 불가">산출 불가 예시<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>발주 추천 시연 · 카페 사장님의 ‘이 정도면 일주일은 쓰겠다’라는 감을 코드로 구현해 봤습니다.</h2>
-      <div class="body">
-        <div class="spread cinema">
-          <figure class="visual">
-            <button class="shot" type="button" data-view="media/recommendation-zero-vs-unavailable.gif" aria-label="0개와 산출 불가 비교 확대" title="0개와 산출 불가 비교">
-              <img data-src="media/recommendation-zero-vs-unavailable.gif" alt="0개와 산출 불가 비교" decoding="async" loading="lazy">
-            </button>
-            <figcaption>API의 응답에 따라 화면에서도 산출 불가와 추천량 0을 구분</figcaption>
-          </figure>
-          <article class="brief">
-            <h3>계산 근거가 없을 때와 부족분이 없을 때</h3>
-            <dl class="records">
-              <div><dt><code>0</code></dt><dd><strong>노을 본점 · 테이크아웃 컵</strong><br>입고일에 남을 재고로 14일 치를 충당할 수 있어 추가 발주 불필요</dd></div>
-              <div><dt><code>null</code></dt><dd><strong>노을 테라스점 · 말차 파우더</strong><br>매장 기록도 상권 자료도 부족해 산출 불가</dd></div>
-            </dl>
-            <p class="note">근거가 없는 품목을 <strong>주문할 필요가 없는 품목</strong>으로 오해하지 않도록 구분</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="draft" class="slide film" data-chapter="13" aria-label="48 / 66 발주 추천 시연" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>13</span> 녹화 시연 · 노을 본점의 원두 추천량과 발주서 초안</div>
-        <div class="sources"><button type="button" class="ref" data-view="media/recommendation-compare.gif" aria-label="노을 카페 두 매장의 계산 근거 확대" title="노을 카페 두 매장의 계산 근거">계산 근거<span aria-hidden="true">＋</span></button>
-          <button type="button" class="ref" data-view="media/order-item-filter.gif" aria-label="품목 검색 확대" title="품목 검색">품목 검색<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>발주 추천 시연 · 카페 사장님의 ‘이 정도면 일주일은 쓰겠다’라는 감을 코드로 구현해 봤습니다.</h2>
-      <div class="body">
-        <div class="spread cinema">
-          <figure class="visual">
-            <button class="shot" type="button" data-view="media/recommendation-order-draft.gif" aria-label="추천 결과에서 발주 등록으로 이동 확대" title="추천 결과에서 발주 등록으로 이동">
-              <img data-src="media/recommendation-order-draft.gif" alt="추천 결과에서 발주 등록으로 이동" decoding="async" loading="lazy">
-            </button>
-            <figcaption><strong>로컬 검증 버전</strong>　발주서 초안에 품목과 추천량을 채우고 점주가 수량을 수정</figcaption>
-          </figure>
-          <article class="brief">
-            <h3>원두 7,800g을 추천한 근거</h3>
-            <ol class="sequence">
-              <li><b>입고 후 7일간 필요한 양</b><span>예상 소모량 약 8,855g + 안전재고 약 506g</span></li>
-              <li><b>입고일 아침에 남을 재고 차감</b><span>필요한 양 약 9,361g − 예상 재고 1,651g ≈ 7,710g</span></li>
-              <li><b>100g 단위로 올려 7,800g 추천</b><span>점주가 초안에서 7,500g으로 수정한 뒤 초기화</span></li>
-            </ol>
-            <p class="note">초안을 저장하지 않아 <strong>발주 이력은 30건 그대로</strong></p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="stack" class="slide sage" data-chapter="14" aria-label="49 / 66 주요 기술 스택" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>14</span> 주요 기술 스택 · 발주 추천 요청 한 건의 처리 과정</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/doc-stack.png" aria-label="기술 스택 전체 확대" title="기술 스택 전체">기술 스택 전체<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>주요 기술 스택</h2>
-      <div class="body">
-        <div class="spread front">
-          <figure class="visual">
-            <button class="shot" type="button" data-view="media/recommendation-store.png" aria-label="12월 24일 입고 기준 원두 발주 추천 예시 확대" title="12월 24일 입고 기준 원두 발주 추천 예시">
-              <img src="media/recommendation-store.png" alt="12월 24일 입고 기준 원두 추천량 7,400g과 계산 근거" decoding="async" loading="lazy">
-            </button>
-            <figcaption><strong>별도 화면 예시</strong>　2026년 12월 24일 입고 기준 · 원두 7,400g</figcaption>
-          </figure>
-          <article class="brief">
-            <h3>‘발주 추천 받기’를 누르면</h3>
-            <dl class="records">
-              <div><dt>React 19</dt><dd>점포 번호는 URL에, 품목 번호와 예정 입고일은 요청 본문에 담아 전송</dd></div>
-              <div><dt>Spring Boot</dt><dd>Java 21 서버에서 점포 접근 권한을 확인하고 품목별 설정에 따라 추천량 계산</dd></div>
-              <div><dt>JPA · MySQL</dt><dd>저장된 커버 기간과 재고·소비 이력을 조회하고 산출한 추천량과 근거를 저장</dd></div>
-              <div><dt>Spring AI</dt><dd>Gemini에 계산 근거 설명 요청</dd></div>
-            </dl>
-            <p class="note">JUnit으로 서버의 계산 규칙을, Playwright로 브라우저에서의 동작을 검증</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="tree" class="slide" data-chapter="15" aria-label="50 / 66 프로젝트 구조" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>15-1</span> 폴더 트리</div>
-        <div class="sources"></div>
-      </header>
-      <h2>프로젝트 구조</h2>
-      <div class="body">
-        <div class="spread side-doc">
-          <figure class="visual">
-            <button class="shot" type="button" data-view="captures/doc-tree.png" aria-label="프런트엔드와 백엔드의 주요 폴더 트리 확대" title="프런트엔드와 백엔드의 주요 폴더 트리">
-              <img src="captures/doc-tree.png" alt="프런트엔드와 백엔드의 주요 폴더 트리" decoding="async" loading="lazy">
-            </button>
-            <figcaption>프런트엔드와 서버에서 업무별 코드가 위치한 폴더</figcaption>
-          </figure>
-          <article class="brief">
-            <h3>추천한 수량과 주문한 수량,<br>실제로 받은 수량</h3>
-            <dl class="records">
-              <div><dt><code>recommendation</code></dt><dd>매장별 추천량과 계산 근거 보관</dd></div>
-              <div><dt><code>ordering</code></dt><dd>점주가 최종 결정한 주문량을 발주서에 저장</dd></div>
-              <div><dt><code>inventory</code></dt><dd>점원이 확인한 실입고량을 현재고에 반영</dd></div>
-            </dl>
-            <p class="note">발주서 작성과 입고 처리를 분리해 <strong>도착한 물량만</strong> 재고에 반영</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="erd" class="slide" data-chapter="15" aria-label="51 / 66 프로젝트 구조" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>15-2</span> ERD <span>15-3</span> URL과 API 매핑</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/doc-api.png" aria-label="URL과 API 매핑 확대" title="URL과 API 매핑">URL과 API 매핑<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>프로젝트 구조</h2>
-      <div class="body broad diagram">
-        <div class="stacked">
-          <button class="map-open" type="button" title="재고 관리 ERD" aria-label="재고 관리 ERD 확대">
-              <svg class="map" viewBox="0 0 1200 510" role="img" aria-label="점주, 점포, 점원 배정, 품목을 중심으로 연결한 README의 13개 테이블">
-                <defs>
-                  <marker id="erd-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto">
-                    <path fill="currentColor" d="M0 0 6 3 0 6Z"/>
-                  </marker>
-                </defs>
-                <path d="M170 45H240M408 45H500M755 45H830M322 76V255H394M570 255H612V135H660M612 255H660M612 255V360H660M612 255V468H660M910 135H950V100H982M950 135V180H982M910 360H982M910 468H982" fill="none" class="edge"/>
-                <g class="node" transform="translate(10 14)">
-                  <rect width="160" height="62" rx="6"/>
-                  <text x="80" y="37">owner</text>
-                </g>
-                <g class="node green" transform="translate(240 14)">
-                  <rect width="168" height="62" rx="6"/>
-                  <text x="84" y="37">store</text>
-                </g>
-                <g class="node" transform="translate(500 14)">
-                  <rect width="255" height="62" rx="6"/>
-                  <text x="127.5" y="37">staff_assignment</text>
-                </g>
-                <g class="node" transform="translate(830 14)">
-                  <rect width="100" height="62" rx="6"/>
-                  <text x="50" y="37">staff</text>
-                </g>
-                <g class="node green" transform="translate(394 224)">
-                  <rect width="176" height="62" rx="6"/>
-                  <text x="88" y="37">item</text>
-                </g>
-                <g class="node gold" transform="translate(660 104)">
-                  <rect width="250" height="62" rx="6"/>
-                  <text x="125" y="37">stock_balance</text>
-                </g>
-                <g class="node" transform="translate(982 69)">
-                  <rect width="212" height="62" rx="6"/>
-                  <text x="106" y="37">stock_movement</text>
-                </g>
-                <g class="node" transform="translate(982 149)">
-                  <rect width="212" height="62" rx="6"/>
-                  <text x="106" y="37">stocktake</text>
-                </g>
-                <g class="node" transform="translate(660 224)">
-                  <rect width="250" height="62" rx="6"/>
-                  <text x="125" y="37">recommendation_snapshot</text>
-                </g>
-                <g class="node gold" transform="translate(660 329)">
-                  <rect width="250" height="62" rx="6"/>
-                  <text x="125" y="37">purchase_order_line</text>
-                </g>
-                <g class="node gold" transform="translate(660 437)">
-                  <rect width="250" height="62" rx="6"/>
-                  <text x="125" y="37">stock_receipt_line</text>
-                </g>
-                <g class="node" transform="translate(982 329)">
-                  <rect width="212" height="62" rx="6"/>
-                  <text x="106" y="37">purchase_order</text>
-                </g>
-                <g class="node" transform="translate(982 437)">
-                  <rect width="212" height="62" rx="6"/>
-                  <text x="106" y="37">stock_receipt</text>
-                </g>
-                <text x="204" y="32" class="label">1 ∶ N</text>
-                <text x="455" y="32" class="label">1 ∶ N</text>
-                <text x="791" y="32" class="label">1 ∶ 1</text>
-                <text x="357" y="241" class="label">1 ∶ N</text>
-                <text x="634" y="125" class="label">1 ∶ 1</text>
-                <text x="959" y="87" class="label">1 ∶ N</text>
-                <text x="959" y="205" class="label">1 ∶ N</text>
-                <text x="637" y="242" class="label">1 ∶ N</text>
-                <text x="637" y="345" class="label">1 ∶ N</text>
-                <text x="637" y="451" class="label">1 ∶ N</text>
-                <text x="946" y="347" class="label">N ∶ 1</text>
-                <text x="946" y="452" class="label">N ∶ 1</text>
-                <text x="152" y="255" class="label">품목별 재고 장부</text>
-                <text x="151" y="300" class="label">점포마다 별도 관리</text>
-              </svg>
-            </button>
-          <div class="spread">
-            <article class="brief">
-              <h3>ERD · 점포별로 구분하는 장부</h3>
-              <p>같은 원두도 점포별로 품목을 등록하고 각 품목에 <strong>현재고와 추천 이력</strong>을 연결.</p>
-            </article>
-            <article class="brief">
-              <h3>점포 3번의 발주 추천 API 예시</h3>
-              <p><code>/api/stores/3/recommendations</code><br><strong>POST</strong> 계산 성공 시에만 저장　<strong>GET</strong> 이력 조회</p>
-            </article>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="features" class="slide forest" data-chapter="16" aria-label="52 / 66 프로젝트 특화 기술" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>16</span> 재고와 결제 · 두 요청이 겹쳤을 때</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/test-retry.png" aria-label="중복 요청 확대" title="중복 요청">중복 요청<span aria-hidden="true">＋</span></button><button type="button" class="ref" data-view="captures/test-stocktake.png" aria-label="실사 확대" title="실사">실사<span aria-hidden="true">＋</span></button><button type="button" class="ref" data-view="captures/test-bill.png" aria-label="결제 복구 확대" title="결제 복구">결제 복구<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>시연이 순조롭게 진행될수록, 저희가 공들인 기술들은 눈에 띄지 않습니다.</h2>
-      <div class="body">
-        <div class="spread front">
-          <article class="brief">
-            <p class="label">동시 요청 검증</p>
-            <h3>같은 차감 요청 두 건,<br>재고 변동은 한 건</h3>
-            <dl class="records">
-              <div><dt>저장 재시도</dt><dd>재고 100개에서 10개를 빼는 요청 두 건을 같은 번호로 동시 전송</dd></div>
-              <div><dt>장부 대조</dt><dd>두 응답의 재고 변동 번호가 일치하고 최종 재고는 <strong>90개</strong></dd></div>
-            </dl>
-            <p class="note">결제 복구도 같은 결제 기록에 잠금을 걸어 동시 요청 두 건에 <strong>이용권 한 번 지급</strong></p>
-          </article>
-          <div class="receipt">
-            <h3>재고 버전이 바뀌면 실측량 재확인</h3>
-            <dl>
-              <div><dt>실사를 시작한 시점</dt><dd>100g</dd></div>
-              <div><dt>점원의 소비 출고</dt><dd>−2g</dd></div>
-              <div><dt>저장 직전 최신 재고</dt><dd>98g</dd></div>
-              <div><dt>점주가 재확인한 실측량</dt><dd>97g</dd></div>
-            </dl>
-            <div class="result"><span>DB에서 확인한 실사 조정</span><strong>−1g</strong></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="observation" class="slide forest" data-chapter="16" aria-label="53 / 66 프로젝트 특화 기술" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>16</span> 발주 추천 · 소비 기록과 AI 설명 검증</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/test-days.png" aria-label="관측 일수 확대" title="관측 일수">관측 일수<span aria-hidden="true">＋</span></button><button type="button" class="ref" data-view="captures/test-ai.png" aria-label="수량 대조 확대" title="수량 대조">수량 대조<span aria-hidden="true">＋</span></button><button type="button" class="ref" data-view="captures/timeout.png" aria-label="응답 지연 확대" title="응답 지연">응답 지연<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>시연이 순조롭게 진행될수록, 저희가 공들인 기술들은 눈에 띄지 않습니다.</h2>
-      <div class="body">
-        <div class="spread front">
-          <div class="stacked">
-            <div class="receipt">
-              <h3>실입고 횟수 조건을 충족한 매장</h3>
-              <dl>
-                <div><dt>소비량 관측 6일</dt><dd>상권 자료 참고</dd></div>
-                <div><dt>기록이 빈 날을 0g으로 마감</dt><dd>관측 7일</dd></div>
-                <div><dt>추천 근거 변경</dt><dd>매장 소비 이력</dd></div>
-                <div><dt>마감 취소</dt><dd>다시 상권 자료</dd></div>
-              </dl>
-              <div class="result"><span>관측일 변화</span><strong>6일 → 7일 → 6일</strong></div>
-            </div>
-            <figure class="visual inline-shot">
-              <button class="shot" type="button" data-view="captures/test-days.png" aria-label="관측일 경계값 검증 확대" title="관측일 경계값 검증">
-                <img src="captures/test-days.png" alt="관측일 경계값 검증" decoding="async" loading="lazy">
-              </button>
-            </figure>
-          </div>
-          <article class="brief">
-            <p class="label">추천의 근거와 수량을 지키는 두 가지 기준</p>
-            <h3>마감한 날의 0g과<br>기록이 없는 날의 차이</h3>
-            <p>소비 기록이 비어 있어도 마감을 마친 날은 <strong>0g</strong>으로 집계. 마감 전이면 평균에서 제외.</p>
-            <dl class="records">
-              <div><dt>AI 설명 오류</dt><dd>Gemini가 추천량을 36개로 바꿔 설명하면 해당 문구를 제외하고 <strong>서버가 계산한 24개</strong> 유지</dd></div>
-              <div><dt>응답 지연</dt><dd>제한 시간을 넘겨도 추천량과 계산 근거는 점주에게 표시</dd></div>
+            <p class="note">12온스 종이컵　현재고 2개 / 기준 3개 → <strong>1개 부족</strong></p>
+            <dl class="feedback-counts" aria-label="4주 차 피드백 처리 결과">
+              <div><dt>피드백</dt><dd>27건</dd></div>
+              <div><dt>반영</dt><dd>24건</dd></div>
+              <div><dt>보류</dt><dd>3건</dd></div>
             </dl>
           </article>
         </div>
       </div>
     </section>
 
-    <section id="cases" class="slide" data-chapter="17" aria-label="54 / 66 기술 사례" inert>
+    <section id="architecture" class="slide sage" data-chapter="13" aria-label="22 / 30 시스템 아키텍처" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>17</span> 기술 사례 · 다섯 명이 남긴 기록</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/case-list.png" aria-label="팀원별 대표 사례 확대" title="팀원별 대표 사례">팀원별 대표 사례<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>트러블슈팅과 기술적 의사 결정 · 팀이 남긴 기록을 두 가지로 나눴습니다.</h2>
-      <div class="body">
-        <div class="spread">
-          <article class="brief">
-            <p class="label">프로젝트 전체 기간</p>
-            <p class="amount"><strong>82건</strong><span>팀이 남긴 기술 기록</span></p>
-            <dl class="records">
-              <div><dt>트러블슈팅 50건</dt><dd>재현 조건, 원인과 수정 전후의 검증 결과<br>예시　같은 입고의 재시도와 새 배송 구분</dd></div>
-              <div><dt>의사 결정 32건</dt><dd>검토한 선택지와 채택 근거, 변경 이력<br>예시　Three.js 적용 범위와 카드 대체 동선</dd></div>
-            </dl>
-            <p class="note">팀원별 기록에 재현 절차와 검증 자료를 함께 수록</p>
-          </article>
-          <div class="stacked">
-            <figure class="visual">
-              <button class="shot" type="button" data-view="captures/case-list.png" aria-label="다섯 명의 대표 기술 사례 확대" title="다섯 명의 대표 기술 사례">
-                <img src="captures/case-list.png" alt="다섯 명의 대표 기술 사례" decoding="async" loading="lazy">
-              </button>
-            </figure>
-            <figure class="visual inline-shot">
-              <button class="shot" type="button" data-view="media/troubleshooting.svg" aria-label="팀원별 트러블슈팅과 의사 결정 82건 확대" title="팀원별 트러블슈팅과 의사 결정 82건">
-                <img src="media/troubleshooting.svg" alt="팀원별 트러블슈팅과 의사 결정 82건" decoding="async" loading="lazy">
-              </button>
-            </figure>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="architecture" class="slide sage" data-chapter="18" aria-label="55 / 66 시스템 아키텍처" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>18</span> 시스템 아키텍처 · 추천 버튼을 눌렀을 때의 요청 경로</div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>13-1</span> 로드 밸런싱 · 발주 추천 요청을 두 서버에 분산</div>
         <div class="sources"><button type="button" class="ref" data-view="captures/doc-load.png" aria-label="구성 요소별 역할 확대" title="구성 요소별 역할">구성 요소별 역할<span aria-hidden="true">＋</span></button></div>
       </header>
       <h2>시스템 아키텍처 · 세 가지 기술은 처음부터 그냥 써 보고 싶었습니다.</h2>
       <div class="body broad diagram">
         <div class="stacked">
           <button class="map-open" type="button" title="배포 구성도" aria-label="배포 구성도 확대">
-              <svg class="map" viewBox="0 0 1200 370" role="img" aria-label="React가 보낸 HTTPS 요청을 Nginx와 ALB가 A 또는 B에 전달합니다. 두 서버는 Redis 세션과 RDS 장부를 공유합니다.">
+              <svg class="map" viewBox="0 0 1200 370" role="img" aria-label="ALB가 서버 A와 B의 상태를 확인하고 발주 추천 요청을 정상인 서버 한 대에 전달합니다.">
                 <defs>
                   <marker id="alb-arrow-intro" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto">
                     <path fill="currentColor" d="M0 0 6 3 0 6Z"/>
                   </marker>
                 </defs>
-                <path d="M162 185H243" class="edge pulse" marker-end="url(#alb-arrow-intro)"/>
-                <path d="M413 185H497" class="edge pulse" marker-end="url(#alb-arrow-intro)"/>
+                <path d="M162 185H243" class="edge" marker-end="url(#alb-arrow-intro)"/>
+                <path d="M413 185H497" class="edge" marker-end="url(#alb-arrow-intro)"/>
                 <path d="M637 185H675V95H716" class="edge pulse" marker-end="url(#alb-arrow-intro)"/>
                 <path d="M637 185H675V275H716" class="edge pulse" marker-end="url(#alb-arrow-intro)"/>
                 <path d="M896 95H989" class="edge" marker-end="url(#alb-arrow-intro)"/>
@@ -1762,104 +755,28 @@
             </button>
           <div class="spread">
             <article class="brief">
-              <h3>구축한 AWS 시연 환경</h3>
-              <p>로드 밸런싱 · Redis · 무중단 배포<br><strong>두 서버가 같은 점주의 요청을 이어서 처리</strong>하는 환경을 목표로 채택.</p>
+              <h3>AWS 시연 환경 · 백엔드 서버 두 대</h3>
+              <p>로드 밸런싱 · Redis · 무중단 배포<br>서버 A와 B에서 <strong>같은 Spring Boot 앱</strong> 실행</p>
             </article>
             <article class="brief">
-              <h3>브라우저는 같은 HTTPS 주소로 접속</h3>
-              <p>서버 A의 <strong>Nginx</strong>가 React 파일을 직접 전달하고, <code>/api/</code>로 시작하는 발주 추천 요청은 내부 ALB로 전달.</p>
+              <h3>로드 밸런싱 · ALB의 역할</h3>
+              <p>애플리케이션 로드 밸런서(ALB)가 두 서버의 상태를 주기적으로 확인하고, 요청이 들어올 때마다 <strong>정상인 서버 한 대</strong>로 전달.</p>
             </article>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="balance" class="slide sage" data-chapter="18" aria-label="56 / 66 시스템 아키텍처" inert>
+    <section id="session" class="slide sage" data-chapter="13" aria-label="23 / 30 시스템 아키텍처" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>18-1</span> 로드 밸런싱 · 두 매장의 추천 요청을 서로 다른 서버가 처리할 수 있습니다.</div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>13-2</span> Redis · 서버 두 대가 로그인 상태를 공유합니다.</div>
         <div class="sources"><button type="button" class="ref" data-view="captures/doc-load.png" aria-label="구성 요소별 역할 확대" title="구성 요소별 역할">구성 요소별 역할<span aria-hidden="true">＋</span></button></div>
       </header>
       <h2>시스템 아키텍처 · 세 가지 기술은 처음부터 그냥 써 보고 싶었습니다.</h2>
       <div class="body broad diagram">
         <div class="stacked">
           <button class="map-open" type="button" title="배포 구성도" aria-label="배포 구성도 확대">
-              <svg class="map" viewBox="0 0 1200 370" role="img" aria-label="React가 보낸 HTTPS 요청을 Nginx와 ALB가 A 또는 B에 전달합니다. 두 서버는 Redis 세션과 RDS 장부를 공유합니다.">
-                <defs>
-                  <marker id="alb-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto">
-                    <path fill="currentColor" d="M0 0 6 3 0 6Z"/>
-                  </marker>
-                </defs>
-                <path d="M162 185H243" class="edge pulse" marker-end="url(#alb-arrow)"/>
-                <path d="M413 185H497" class="edge pulse" marker-end="url(#alb-arrow)"/>
-                <path d="M637 185H675V95H716" class="edge pulse" marker-end="url(#alb-arrow)"/>
-                <path d="M637 185H675V275H716" class="edge pulse" marker-end="url(#alb-arrow)"/>
-                <path d="M896 95H989" class="edge" marker-end="url(#alb-arrow)"/>
-                <path d="M896 275H989" class="edge" marker-end="url(#alb-arrow)"/>
-                <path d="M896 113H941V254H989" class="edge" marker-end="url(#alb-arrow)"/>
-                <path d="M896 257H927V112H989" class="edge" marker-end="url(#alb-arrow)"/>
-                <text x="202" y="169" class="label">HTTPS</text>
-                <text x="456" y="169" class="label">/api/</text>
-                <g class="node" transform="translate(2 137)">
-                  <rect width="160" height="96" rx="6"/>
-                  <text x="80" y="46">React</text>
-                  <text class="sub" x="80" y="71">브라우저</text>
-                </g>
-                <g class="node" transform="translate(243 137)">
-                  <rect width="170" height="96" rx="6"/>
-                  <text x="85" y="46">Nginx</text>
-                  <text class="sub" x="85" y="71">서버 A</text>
-                </g>
-                <g class="node gold" transform="translate(497 137)">
-                  <rect width="140" height="96" rx="6"/>
-                  <text x="70" y="46">내부 ALB</text>
-                  <text class="sub" x="70" y="71">요청 분산</text>
-                </g>
-                <g class="node green" transform="translate(716 47)">
-                  <rect width="180" height="96" rx="6"/>
-                  <text x="90" y="46">Spring Boot</text>
-                  <text class="sub" x="90" y="71">서버 A</text>
-                </g>
-                <g class="node green" transform="translate(716 227)">
-                  <rect width="180" height="96" rx="6"/>
-                  <text x="90" y="46">Spring Boot</text>
-                  <text class="sub" x="90" y="71">서버 B</text>
-                </g>
-                <g class="node" transform="translate(989 47)">
-                  <rect width="207" height="96" rx="6"/>
-                  <text x="103.5" y="46">RDS MySQL</text>
-                  <text class="sub" x="103.5" y="71">매장 업무 기록</text>
-                </g>
-                <g class="node" transform="translate(989 227)">
-                  <rect width="207" height="96" rx="6"/>
-                  <text x="103.5" y="46">Redis</text>
-                  <text class="sub" x="103.5" y="71">서버 A의 공유 세션</text>
-                </g>
-              </svg>
-            </button>
-          <div class="spread">
-            <article class="brief">
-              <h3>로드 밸런싱 · 요청을 나누는 방식</h3>
-              <p>AWS 가상 서버인 <strong>EC2 두 대</strong>에 같은 Spring Boot 앱을 실행해 여러 매장의 계산 요청을 분산.</p>
-            </article>
-            <article class="brief">
-              <h3>ALB · 요청을 받을 서버 선택</h3>
-              <p>애플리케이션 로드 밸런서가 양쪽 상태를 주기적으로 확인. <strong>정상 서버 중 한 곳</strong>을 선택해 첫 요청은 A, 다음 요청은 B에서 처리 가능.</p>
-            </article>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="session" class="slide sage" data-chapter="18" aria-label="57 / 66 시스템 아키텍처" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>18-2</span> Redis · 서버 두 대가 로그인 상태를 공유합니다.</div>
-        <div class="sources"></div>
-      </header>
-      <h2>시스템 아키텍처 · 세 가지 기술은 처음부터 그냥 써 보고 싶었습니다.</h2>
-      <div class="body broad diagram">
-        <div class="stacked">
-          <button class="map-open" type="button" title="배포 구성도" aria-label="배포 구성도 확대">
-              <svg class="map" viewBox="0 0 1200 370" role="img" aria-label="React가 보낸 HTTPS 요청을 Nginx와 ALB가 A 또는 B에 전달합니다. 두 서버는 Redis 세션과 RDS 장부를 공유합니다.">
+              <svg class="map" viewBox="0 0 1200 370" role="img" aria-label="서버 A와 B가 같은 Redis에서 로그인 세션을 조회합니다. A에서 로그인한 점주가 B에서 재로그인 없이 계정을 조회했습니다.">
                 <defs>
                   <marker id="shared-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto">
                     <path fill="currentColor" d="M0 0 6 3 0 6Z"/>
@@ -1869,10 +786,10 @@
                 <path d="M413 185H497" class="edge" marker-end="url(#shared-arrow)"/>
                 <path d="M637 185H675V95H716" class="edge" marker-end="url(#shared-arrow)"/>
                 <path d="M637 185H675V275H716" class="edge" marker-end="url(#shared-arrow)"/>
-                <path d="M896 95H989" class="edge pulse" marker-end="url(#shared-arrow)"/>
+                <path d="M896 95H989" class="edge" marker-end="url(#shared-arrow)"/>
                 <path d="M896 275H989" class="edge pulse" marker-end="url(#shared-arrow)"/>
                 <path d="M896 113H941V254H989" class="edge pulse" marker-end="url(#shared-arrow)"/>
-                <path d="M896 257H927V112H989" class="edge pulse" marker-end="url(#shared-arrow)"/>
+                <path d="M896 257H927V112H989" class="edge" marker-end="url(#shared-arrow)"/>
                 <text x="202" y="169" class="label">HTTPS</text>
                 <text x="456" y="169" class="label">/api/</text>
                 <g class="node" transform="translate(2 137)">
@@ -1900,7 +817,7 @@
                   <text x="90" y="46">Spring Boot</text>
                   <text class="sub" x="90" y="71">서버 B</text>
                 </g>
-                <g class="node gold" transform="translate(989 47)">
+                <g class="node" transform="translate(989 47)">
                   <rect width="207" height="96" rx="6"/>
                   <text x="103.5" y="46">RDS MySQL</text>
                   <text class="sub" x="103.5" y="71">매장 업무 기록</text>
@@ -1914,52 +831,22 @@
             </button>
           <div class="spread">
             <article class="brief">
-              <h3>RDS MySQL · 두 서버가 읽는 매장 장부</h3>
-              <p>A가 실입고를 저장한 뒤 B가 추천량을 계산해도 <strong>방금 바뀐 현재고</strong>를 반영.</p>
+              <h3>Redis · 로그인 세션 공유</h3>
+              <p>메모리 저장소인 Redis에 <strong>로그인 세션</strong>을 보관.<br>서버 A와 B가 같은 기록으로 로그인 상태를 확인.</p>
             </article>
             <article class="brief">
-              <h3>Redis · 두 서버가 공유하는 로그인 상태</h3>
-              <p>세션은 로그인 상태를 담은 기록. 서버 A의 Redis가 메모리에 보관하고 두 앱은 <strong>세션 ID를 키로</strong> 같은 기록을 조회.</p>
+              <h3>검증 결과 · 서버가 바뀌어도 로그인 유지</h3>
+              <p><strong>서버 A</strong>　점주 계정으로 로그인 성공<br><strong>서버 B</strong>　같은 인증 정보로 ‘내 계정’ 조회 성공</p>
             </article>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="revoke" class="slide sage" data-chapter="18" aria-label="58 / 66 시스템 아키텍처" inert>
+    <section id="ci" class="slide" data-chapter="14" aria-label="24 / 30 CI/CD" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>18-2</span> Redis · 서버 두 대가 로그인 상태를 공유합니다.</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/test-id.png" aria-label="계정 재생성 검증 확대" title="계정 재생성 검증">계정 재생성 검증<span aria-hidden="true">＋</span></button></div>
-      </header>
-      <h2>시스템 아키텍처 · 세 가지 기술은 처음부터 그냥 써 보고 싶었습니다.</h2>
-      <div class="body broad">
-        <div class="stacked">
-          <figure class="visual">
-            <button class="shot" type="button" data-view="captures/auth.png" aria-label="MkDocs에서 확인한 동일 JWT의 두 서버 권한 비교 결과 확대" title="MkDocs에서 확인한 동일 JWT의 두 서버 권한 비교 결과">
-              <img src="captures/auth.png" alt="MkDocs에서 확인한 동일 JWT의 두 서버 권한 비교 결과" decoding="async" loading="lazy">
-            </button>
-          </figure>
-          <div class="spread">
-            <article class="brief">
-              <h3>서버를 바꿔도 로그인은 유지</h3>
-              <p>점주가 A에서 로그인한 뒤 같은 인증 정보로 B에서 ‘내 계정’ 조회 성공. 계정을 삭제하고 같은 숫자 ID로 다시 만들면 UUID가 달라져 이전 로그인은 거절.</p>
-            </article>
-            <article class="brief">
-              <h3>점원 권한은 다음 요청부터 다시 확인</h3>
-              <dl class="records">
-                <div><dt>회수 전</dt><dd>같은 점원 JWT로 두 서버 모두 <strong>200 허용</strong></dd></div>
-                <div><dt>회수 후</dt><dd>두 서버 모두 다음 조회부터 <strong>403 거절</strong></dd></div>
-              </dl>
-            </article>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="ci" class="slide" data-chapter="19" aria-label="59 / 66 CI/CD" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>19</span> GitHub Actions · PR과 메인 브랜치 병합 직후의 검사</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/doc-ci.png" aria-label="검사 항목 확대" title="검사 항목">검사 항목<span aria-hidden="true">＋</span></button></div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>14</span> GitHub Actions · 코드 검사부터 두 서버 배포까지</div>
+        <div class="sources"></div>
       </header>
       <h2>CI/CD · 배포할 버전과 시점은 담당자가 정했습니다.</h2>
       <div class="body">
@@ -1968,52 +855,25 @@
             <button class="shot" type="button" data-view="captures/actions.png" aria-label="GitHub Actions 빌드와 테스트 실행 기록 확대" title="GitHub Actions 빌드와 테스트 실행 기록">
               <img src="captures/actions.png" alt="GitHub Actions 빌드와 테스트 실행 기록" decoding="async" loading="lazy">
             </button>
-            <figcaption>GitHub Actions에서 실행한 빌드와 테스트</figcaption>
+            <figcaption><strong>GitHub Actions</strong>　백엔드와 프런트엔드 모두 검사 통과</figcaption>
           </figure>
           <article class="brief">
-            <h3>CI · 코드가 합쳐진 뒤에도 다시 검사</h3>
-            <p>PR을 올릴 때와 메인 브랜치에 병합한 직후에 같은 검사를 반복하는 <strong>지속적 통합</strong>.</p>
-            <dl class="records">
-              <div><dt>서버</dt><dd>MySQL과 Redis를 연결해 서버 테스트</dd></div>
-              <div><dt>DB</dt><dd>별도 환경에서 구조와 시연용 초기 데이터 검사</dd></div>
-              <div><dt>화면</dt><dd>화면 테스트와 배포용 빌드 실행</dd></div>
-            </dl>
-            <p class="note"><strong>병합 후 523건 중 6건 실패</strong>　테스트가 데이터를 지우는 동안 예약 작업이 재고 알림을 다시 생성.<br>CI에서만 자동 실행을 끄고 회귀 테스트 2건 추가.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="cd" class="slide" data-chapter="19" aria-label="60 / 66 CI/CD" inert>
-      <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>19</span> 배포 자동화 · 담당자가 검증한 커밋 선택부터 서버 적용까지</div>
-        <div class="sources"></div>
-      </header>
-      <h2>CI/CD · 배포할 버전과 시점은 담당자가 정했습니다.</h2>
-      <div class="body">
-        <div class="spread">
-          <article class="brief">
-            <h3>구버전과 새 버전이 같은 DB를 쓰는 시간</h3>
-            <p>담당자가 <strong>두 버전의 DB 호환성</strong>을 확인한 뒤 검사를 통과한 커밋과 배포 시점을 선택.</p>
             <ol class="sequence">
-              <li><b>Docker 이미지 두 개 빌드</b><span>같은 커밋에서 프런트엔드와 백엔드를 각각 패키징</span></li>
-              <li><b>Amazon ECR에 두 이미지 등록</b><span>배포할 버전을 고정하기 위해 이미지별 식별자 기록</span></li>
-              <li><b>AWS Systems Manager로 순차 적용</b><span>같은 백엔드 이미지는 B → A 순서로, 화면 파일은 A에 배포</span></li>
+              <li><b>CI · 자동</b><span>PR을 올릴 때와 메인 브랜치에 병합한 직후 빌드와 테스트 실행</span></li>
+              <li>
+                <strong>배포 결정 · 수동</strong>
+                <span>서버를 한 대씩 교체하는 동안 구버전과 새 버전이 같은 DB를 사용. 담당자가 <strong>DB 호환성</strong>을 확인하고 배포할 버전과 시점을 선택.</span>
+              </li>
+              <li><b>CD · 자동</b><span>선택한 버전으로 Docker 이미지를 만들어 두 서버에 순차 적용</span></li>
             </ol>
           </article>
-          <figure class="visual">
-            <button class="shot" type="button" data-view="captures/doc-cd.png" aria-label="검증한 커밋을 두 서버에 배포하는 순서 확대" title="검증한 커밋을 두 서버에 배포하는 순서">
-              <img src="captures/doc-cd.png" alt="검증한 커밋을 두 서버에 배포하는 순서" decoding="async" loading="lazy">
-            </button>
-            <figcaption><strong>배포 자동화</strong>　버전과 시점은 담당자가 결정하고 이미지 발행과 순차 교체는 자동으로 실행</figcaption>
-          </figure>
         </div>
       </div>
     </section>
 
-    <section id="deployment" class="slide sage" data-chapter="20" aria-label="61 / 66 배포 문서화" inert>
+    <section id="deployment" class="slide sage" data-chapter="15" aria-label="25 / 30 배포 문서화" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>20</span> 배포 문서화 · 첫 배포 기록 35개 항목 중 27번째 단계</div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>15</span> 배포 문서화 · 첫 배포 기록 35개 항목 중 27번째 단계</div>
         <div class="sources"><button type="button" class="ref" data-view="captures/deploy-index.png" aria-label="첫 배포 전체 목차 확대" title="첫 배포 전체 목차">첫 배포 전체 목차<span aria-hidden="true">＋</span></button></div>
       </header>
       <h2>배포 문서화 · 다음 사람도 각 단계의 성공 여부를 판단할 수 있게 했습니다.</h2>
@@ -2038,15 +898,14 @@
                 <img src="captures/terminal.png" alt="백엔드가 Redis에 PING을 전송해 +PONG을 받은 기록" decoding="async" loading="lazy">
               </button>
             </figure>
-            <p class="foot">첫 배포 이후의 자동화, 두 번째 서버 추가, 무중단 배포 절차도 각각 문서화.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="rolling" class="slide" data-chapter="21" aria-label="62 / 66 무중단 배포" inert>
+    <section id="rolling" class="slide" data-chapter="16" aria-label="26 / 30 무중단 배포" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>21</span> 무중단 배포 · 정상 복귀와 다음 서버의 등록 해제 시각</div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>16</span> 무중단 배포 · 서버 교체 순서와 통과 기준</div>
         <div class="sources"></div>
       </header>
       <h2>무중단 배포 · B가 요청을 받기 시작한 뒤에 A를 교체했습니다.</h2>
@@ -2059,14 +918,14 @@
           </figure>
           <div class="spread">
             <article class="brief">
-              <h3>A가 요청을 받는 동안 B 교체</h3>
-              <p>무중단 배포는 사용자가 서비스를 계속 쓰는 동안 새 버전을 적용하는 방식. B로 가는 새 요청을 막고 진행 중인 요청을 마친 뒤 교체.</p>
+              <h3>한 대씩 교체하는 기준</h3>
+              <p>A가 요청을 받는 동안 B에 새 버전을 적용.<br>B가 <strong>로드 밸런서의 상태 검사를 통과하면</strong> A를 교체.</p>
             </article>
             <article class="brief">
-              <h3>B의 정상 복귀를 확인한 뒤 A 교체</h3>
+              <h3>실제 배포 기록</h3>
               <dl class="records">
-                <div><dt>15시 26분 08초</dt><dd>B가 상태 검사를 통과해 요청 처리 재개</dd></div>
-                <div><dt>15시 26분 12초</dt><dd><strong>4초 뒤</strong> A 등록 해제 요청. B가 서비스하는 동안 A 교체</dd></div>
+                <div><dt>15시 26분 08초</dt><dd>B 정상 복귀 · 요청 처리 재개</dd></div>
+                <div><dt>15시 26분 12초</dt><dd><strong>4초 뒤</strong> A 등록 해제 요청</dd></div>
               </dl>
             </article>
           </div>
@@ -2074,9 +933,9 @@
       </div>
     </section>
 
-    <section id="measurement" class="slide" data-chapter="21" aria-label="63 / 66 무중단 배포" inert>
+    <section id="measurement" class="slide" data-chapter="16" aria-label="27 / 30 무중단 배포" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>21</span> 무중단 배포 검증 · 연속 조회 결과와 시연 환경의 한계</div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>16</span> 무중단 배포 검증 · 연속 조회 결과와 시연 환경의 한계</div>
         <div class="sources"></div>
       </header>
       <h2>무중단 배포 · B가 요청을 받기 시작한 뒤에 A를 교체했습니다.</h2>
@@ -2089,36 +948,31 @@
           </figure>
           <div class="spread">
             <article class="brief">
-              <p class="amount"><strong>683건</strong><span>전체 요청 성공</span></p>
-              <p>점주 한 계정으로 배포 전·중·후 연속 측정. 재로그인, 연결 실패, 시간 초과, 5xx 응답 <strong>모두 0건</strong>.</p>
+              <p class="amount"><strong>683건</strong><span>재로그인 없이 모두 성공</span></p>
+              <p>점주 계정 하나로 배포 전·중·후에 로그인 화면과 대시보드를 반복 조회.</p>
             </article>
             <article class="brief">
-              <h3>측정 범위와 한계</h3>
-              <p>로그인 화면과 대시보드 각 340회에 최초 로그인·계정 조회·세션 갱신 3건을 포함.</p>
-              <p class="note">Nginx와 Redis가 있는 <strong>서버 A 장비 전체의 장애</strong>까지 견디는 구성은 아님</p>
+              <h3>검증 범위와 한계</h3>
+              <p>두 서버의 백엔드 프로그램을 한 대씩 교체하며 측정.</p>
+              <p class="note">Nginx와 Redis가 있는 <strong>서버 A 전체가 멈추면 서비스도 중단</strong>.</p>
             </article>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="closing" class="slide forest" data-chapter="22" aria-label="64 / 66 마무리" inert>
+    <section id="closing" class="slide forest" data-chapter="17" aria-label="28 / 30 마무리" inert>
       <header>
-        <div class="topic"><b>Stock<i>Flow</i></b><span>22</span> 처음 세운 목표와 프로젝트를 마친 뒤의 결과</div>
-        <div class="sources"><button type="button" class="ref" data-view="captures/case-list.png" aria-label="팀원별 사례 확대" title="팀원별 사례">팀원별 사례<span aria-hidden="true">＋</span></button></div>
+        <div class="topic"><b>Stock<i>Flow</i></b><span>17</span> 처음 세운 목표와 프로젝트를 마친 뒤의 결과</div>
+        <div class="sources"></div>
       </header>
       <h2>마무리</h2>
       <div class="body">
         <div class="spread front">
           <article class="brief">
-            <p class="label">‘절대 실패할 수 없는 프로젝트’의 달성 기준</p>
-            <h3>처음에 확보하려던 마지막 한 주</h3>
-            <dl class="records">
-              <div><dt>첫 주</dt><dd>공동 설계 후 기술 검증과 기반 구현 병행</dd></div>
-              <div><dt>2~3주 차</dt><dd>정확한 기간 예측에는 한계가 있었지만 선행 작업의 병목을 보고 담당자 조정</dd></div>
-              <div><dt>4주 차</dt><dd>예정대로 동료 기능 테스트와 수정·재검증</dd></div>
-            </dl>
-            <p class="note">판단 근거와 검증 과정을 기록해 <strong>다음 사람도 같은 결과를 확인</strong>할 수 있도록 공유</p>
+            <p class="label">‘실패할 수 없는 프로젝트’ · 처음 세운 4주 계획</p>
+            <h3 class="amount"><strong>마지막 일주일을<br>지켰습니다.</strong></h3>
+            <p>서로의 기능을 직접 테스트하고<br>피드백을 반영한 뒤 다시 검증했습니다.</p>
           </article>
           <div class="stacked">
             <figure class="visual">
@@ -2137,7 +991,7 @@
       </div>
     </section>
 
-    <section id="handoff" class="slide scene night handoff forest" data-chapter="22" aria-label="65 / 66 팀원별 개별 발표 안내" inert>
+    <section id="handoff" class="slide scene night handoff forest" data-chapter="17" aria-label="29 / 30 팀원별 개별 발표 안내" inert>
       <div class="body">
         <div class="poem">
           <p><strong>“AI가 구현하고, 인간이 책임진다.”</strong></p>
@@ -2147,7 +1001,7 @@
       </div>
     </section>
 
-    <section id="videos" class="slide gallery" data-chapter="23" aria-label="66 / 66 시연 영상 모음" inert>
+    <section id="videos" class="slide gallery" data-chapter="18" aria-label="30 / 30 시연 영상 모음" inert>
       <header>
         <div class="topic"><b>Stock<i>Flow</i></b><span>부록</span> 시연 영상 모음</div>
         <div class="sources"></div>
@@ -2300,7 +1154,7 @@
 
     <div id="stock" aria-hidden="true"><div class="plate"></div><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><i style="--n:4"></i><i style="--n:5"></i><i style="--n:6"></i><i style="--n:7"></i><i style="--n:8"></i><i style="--n:9"></i><i style="--n:10"></i><i style="--n:11"></i></div>
     <nav aria-label="발표 조작">
-      <button id="index" type="button" aria-label="목차" title="목차 (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h3m4 0h11M3 12h3m4 0h11M3 19h3m4 0h11"/></svg><span>목차</span></button><button id="back" type="button" aria-label="이전 장" title="이전 장 (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><output id="position" aria-live="polite">01 / 66</output><button id="next" type="button" aria-label="다음 장" title="다음 장 (→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button id="full" type="button" aria-label="전체 화면" title="전체 화면 (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg></button>
+      <button id="index" type="button" aria-label="목차" title="목차 (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h3m4 0h11M3 12h3m4 0h11M3 19h3m4 0h11"/></svg><span>목차</span></button><button id="back" type="button" aria-label="이전 장" title="이전 장 (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><output id="position" aria-live="polite">01 / 30</output><button id="next" type="button" aria-label="다음 장" title="다음 장 (→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button id="full" type="button" aria-label="전체 화면" title="전체 화면 (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg></button>
     </nav>
     <div class="track" aria-hidden="true"></div>
   </main>
@@ -2340,39 +1194,60 @@
   </template>
 
   <dialog id="contents" aria-labelledby="toc-title">
-    <div class="dialog-bar"><h2 id="toc-title">발표 목차</h2><button class="close" type="button" aria-label="닫기" title="닫기 (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button></div>
+    <div class="dialog-bar">
+      <b aria-hidden="true">Stock<i>Flow</i></b>
+      <h2 id="toc-title">발표 목차</h2>
+      <span id="toc-position"></span>
+      <button class="close" type="button" aria-label="목차 닫기" title="닫기 (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+    </div>
     <div class="chapters">
-      <a href="#cover"><span>00</span>표지</a>
-      <a href="#demand"><span>01</span>프로젝트 개요</a>
-      <a href="#roles"><span>02</span>사용자 역할과 권한</a>
-      <a href="#butter-cookie"><span>03</span>점주와 점원의 하루</a>
-      <a href="#goal"><span>04</span>프로젝트 목표</a>
-      <a href="#wiki"><span>05</span>위키 온보딩</a>
-      <a href="#design"><span>06</span>공동 설계</a>
-      <a href="#sdd"><span>07</span>명세 주도 개발</a>
-      <a href="#team"><span>08</span>팀 구성과 역할</a>
-      <a href="#projects"><span>09</span>GitHub Projects와 공통 UI</a>
-      <a href="#collaboration"><span>10</span>일일 리포트</a>
-      <a href="#review"><span>11</span>코드 리뷰와 협업</a>
-      <a href="#qa"><span>12</span>수동 테스트와 피드백</a>
-      <a href="#demo"><span>13</span>발주 추천 시연</a>
-      <a href="#stack"><span>14</span>주요 기술 스택</a>
-      <a href="#tree"><span>15</span>프로젝트 구조</a>
-      <a href="#features"><span>16</span>프로젝트 특화 기술</a>
-      <a href="#cases"><span>17</span>기술 사례</a>
-      <a href="#architecture"><span>18</span>시스템 아키텍처</a>
-      <a href="#ci"><span>19</span>CI/CD</a>
-      <a href="#deployment"><span>20</span>배포 문서화</a>
-      <a href="#rolling"><span>21</span>무중단 배포</a>
-      <a href="#closing"><span>22</span>마무리</a>
-      <a href="#videos"><span>＋</span>시연 영상 모음</a>
+      <section>
+        <h3>서비스와 프로젝트 목표</h3>
+        <a href="#cover">표지</a>
+        <a href="#demand">프로젝트 개요</a>
+        <a href="#friday">수요 예측과 발주량 산정</a>
+        <a href="#roles">사용자 역할과 권한</a>
+        <a href="#receipt">버터 쿠키 발주와 입고</a>
+        <a href="#closing-count">판매와 마감 실사</a>
+        <a href="#demo">버터 쿠키 발주 추천<small>시연</small></a>
+        <a href="#goal">프로젝트 목표와 4주 일정</a>
+        <a href="#question">AI와 개발자의 역할</a>
+        <a href="#wiki">GitHub Wiki 온보딩</a>
+      </section>
+      <section>
+        <h3>설계와 협업</h3>
+        <a href="#design">MkDocs로 공동 설계</a>
+        <a href="#three-1">Three.js 도입 결정 과정</a>
+        <a href="#sdd">명세 주도 개발</a>
+        <a href="#fourth-day">기술 검증과 공통 기반 구현</a>
+        <a href="#team">팀 구성과 역할</a>
+        <a href="#projects">GitHub Projects와 병목 관리</a>
+        <a href="#ui-design">공통 UI 시안과 개편</a>
+        <a href="#collaboration">일일 리포트</a>
+        <a href="#review">코드 리뷰와 동료 승인</a>
+        <a href="#order-review">리뷰 사례 · 삭제 품목 조회</a>
+      </section>
+      <section>
+        <h3>검증과 배포</h3>
+        <a href="#qa">수동 테스트와 피드백</a>
+        <a href="#architecture">시스템 구성과 로드 밸런싱</a>
+        <a href="#session">Redis와 로그인 세션 공유</a>
+        <a href="#ci">CI/CD와 배포 시점</a>
+        <a href="#deployment">배포 과정 문서화</a>
+        <a href="#rolling">무중단 배포 절차</a>
+        <a href="#measurement">무중단 배포 검증 결과</a>
+        <a href="#closing">마무리 · 목표와 성과</a>
+        <a href="#handoff">팀원별 발표 안내</a>
+        <a href="#videos">시연 영상 모음<small>부록</small></a>
+      </section>
     </div>
-    <div class="extras">
-      <button type="button" data-view="captures/doc-team.png" title="팀 구성과 역할"><img src="media/team.svg" alt="팀 구성과 역할"></button>
-      <button type="button" data-view="captures/doc-load.png" title="배포 구성과 요청 흐름"><img src="media/architecture.svg" alt="기술과 아키텍처 해설"></button>
-      <button type="button" data-view="captures/case-list.png" title="다섯 명의 대표 기술 사례"><img src="media/troubleshooting.svg" alt="트러블슈팅과 기술적 의사 결정"></button>
-    </div>
-    <footer>← → 페이지 이동 &nbsp; / &nbsp; M 목차 &nbsp; / &nbsp; F 전체 화면 &nbsp; / &nbsp; Esc 닫기</footer>
+    <footer>
+      <div class="extras">
+        <button type="button" data-view="captures/doc-team.png" title="업무 분담표">업무 분담표 <span aria-hidden="true">＋</span></button>
+        <button type="button" data-view="captures/doc-load.png" title="배포 구성 요소별 역할">배포 구성 요소별 역할 <span aria-hidden="true">＋</span></button>
+      </div>
+      <div class="toc-keys"><kbd>Tab</kbd> 이동 <kbd>Enter</kbd> 선택 <kbd>M</kbd> / <kbd>Esc</kbd> 닫기</div>
+    </footer>
   </dialog>
 
   <dialog id="viewer" aria-labelledby="viewer-title">
