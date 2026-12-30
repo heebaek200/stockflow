@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="202" viewBox="0 0 1000 202" role="img" aria-labelledby="title desc">
+  <title id="title">StockFlow 최종 발표 자료 보기</title>
+  <desc id="desc">공동 설계부터 발주 추천 시연과 무중단 배포까지</desc>
+  <defs>
+    <linearGradient id="surface" x2="1" y2=".35">
+      <stop stop-color="#1d5442"/><stop offset=".5" stop-color="#102f28"/><stop offset="1" stop-color="#174335"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".25" y2="1">
+      <stop stop-color="#ffe2a3"/><stop offset="1" stop-color="#ffb74f"/>
+    </linearGradient>
+    <linearGradient id="porcelain" x2=".63" y2="1">
+      <stop stop-color="#fffdf1"/><stop offset=".55" stop-color="#ffebbd"/><stop offset="1" stop-color="#cd935d"/>
+    </linearGradient>
+    <radialGradient id="coffee" cx=".46" cy=".53" r=".51">
+      <stop stop-color="#df8c3d"/><stop offset=".76" stop-color="#b45a23"/><stop offset=".9" stop-color="#d78136"/><stop offset="1" stop-color="#73341a"/>
+    </radialGradient>
+    <pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#e4d699" opacity=".18"/>
+    </pattern>
+    <clipPath id="frame"><rect x="1" y="1" width="998" height="196" rx="26"/></clipPath>
+    <g id="bean">
+      <ellipse rx="12" ry="8" cy="2" fill="#112921"/>
+      <ellipse rx="12" ry="8" fill="#aa5627" stroke="#e2914a" stroke-width="1.4"/>
+      <path d="M-11 0C-2-5 0 5 11 0" fill="none" stroke="#572915" stroke-width="2.6"/>
+    </g>
+  </defs>
+  <rect x="1" y="5" width="998" height="196" rx="26" fill="#0e241e"/>
+  <g clip-path="url(#frame)">
+    <rect width="1000" height="198" fill="url(#surface)"/>
+    <path d="M0 0h226L93 198H0zM795 0h205v198H664z" fill="url(#dots)"/>
+    <g fill="none" stroke="#ffe2a3" stroke-width="1.5" opacity=".19">
+      <circle cx="859" cy="99" r="105"/><circle cx="859" cy="99" r="132"/><circle cx="859" cy="99" r="159"/>
+    </g>
+    <g transform="translate(114 97)">
+      <circle cx="3" cy="6" r="77" fill="#0d261e" opacity=".6"/>
+      <circle r="76" fill="url(#porcelain)" stroke="#fff1c7" stroke-width="2"/>
+      <circle r="69" fill="none" stroke="#ba7333" stroke-width="1.6"/>
+      <circle cx="3" cy="5" r="57" fill="#8b532f" opacity=".4"/>
+      <g transform="rotate(-27)">
+        <rect x="43" y="-10" width="35" height="20" rx="10" fill="url(#porcelain)" stroke="#be854d" stroke-width="2"/>
+        <rect x="47" y="-8" width="30" height="13" rx="6.5" fill="#fff9e5"/>
+        <circle r="56" fill="#fff9e6" stroke="#ebc187" stroke-width="2"/>
+        <circle r="50" fill="url(#coffee)" stroke="#aa612f" stroke-width="1.5"/>
+        <g fill="#fff2d0">
+          <path d="M0-24C-14-42-32-22 0-7C32-22 14-42 0-24Z"/>
+          <path d="M-26-22Q-24-10 0-4Q24-10 26-22C32-1 8 0 0 7C-8 0-32-1-26-22Z"/>
+          <path d="M-34-13Q-33 2 0 10Q33 2 34-13C36 11 9 11 0 20C-9 11-36 11-34-13Z"/>
+          <path d="M-34 5Q-31 16 0 23Q31 16 34 5C31 28 6 24 0 35C-6 24-31 28-34 5Z"/>
+          <path d="M-2-16Q-6 15 0 39Q4 6 2-16Z"/>
+        </g>
+      </g>
+    </g>
+    <use href="#bean" transform="translate(186 155) rotate(-45)"/>
+    <use href="#bean" transform="translate(164 175) rotate(16) scale(.87)"/>
+    <path d="M39 23v17m-8.5-8.5h17M201 76v12m-6-6h12" fill="none" stroke="#ffe2a3" stroke-width="2.6" stroke-linecap="round"/>
+    <g font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif">
+      <g transform="translate(239 34)" fill="#ffcd7c">
+        <path d="M10 0 20 5 10 10 0 5ZM0 8l10 5 10-5v3l-10 5-10-5ZM0 14l10 5 10-5v3l-10 5-10-5Z"/>
+        <text x="32" y="17" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="2.3">STOCKFLOW  /  FINAL PRESENTATION</text>
+      </g>
+      <text x="235" y="114" fill="#fff8e8" font-weight="800" font-size="46" letter-spacing="-2">최종 발표 자료</text>
+      <text x="238" y="159" fill="#e0eddd" font-size="20" font-weight="500" letter-spacing="-.65">공동 설계부터 발주 추천 시연과 무중단 배포까지</text>
+      <g transform="translate(757 62)">
+        <rect width="204" height="76" rx="21" y="4" fill="#0e241e"/>
+        <rect width="204" height="75" rx="20" y="2" fill="#b47632"/>
+        <rect width="204" height="72" rx="20" fill="url(#gold)" stroke="#ffedbc" stroke-width="1.5"/>
+        <text x="25" y="46" fill="#132f26" font-size="26" font-weight="800" letter-spacing="-1">발표 보기</text>
+        <circle cx="163" cy="36" r="23" fill="#132f26"/>
+        <path d="M153 36h19m-8-8 8 8-8 8" fill="none" stroke="#ffdc91" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+  </g>
+  <rect x="1" y="1" width="998" height="196" rx="26" fill="none" stroke="#d5af6c" stroke-opacity=".65" stroke-width="2"/>
+</svg>

@@ -1,3 +1,5 @@
+[![StockFlow 최종 발표 자료 보기 · 공동 설계부터 발주 추천 시연과 무중단 배포까지](docs/assets/final-presentation.svg)](https://heebaek200.github.io/stockflow/presentation/heebaek200/)
+
 # 📦 StockFlow — 소상공인 재고 관리 SaaS
 
 **이번 주에 쓸 원두를 매장마다 얼마나 주문해야 할까요?** StockFlow는 입고일에 남을 재고와 예상 소모량을 계산해 발주량을 제안합니다. 새 매장에는 상권 자료를 참고한 이유를 보여 주고, 근거가 부족하면 추천을 보류합니다.

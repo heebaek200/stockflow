@@ -1,0 +1,74 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="1000" height="202" viewBox="0 0 1000 202" role="img" aria-labelledby="title desc">
+  <title id="title">기술과 아키텍처 해설 · 해설 읽기</title>
+  <desc id="desc">StockFlow · 한 번의 요청으로 따라가는 두 서버와 무중단 배포</desc>
+  <defs>
+    <linearGradient id="base" x2="1" y2="0.22">
+      <stop stop-color="#092e41"/><stop offset=".51" stop-color="#102539"/><stop offset="1" stop-color="#084144"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".65" y2="1">
+      <stop stop-color="#adffe7"/><stop offset=".42" stop-color="#42e9d3"/><stop offset="1" stop-color="#047e7e"/>
+    </linearGradient>
+    <linearGradient id="action" x2=".25" y2="1">
+      <stop stop-color="#adffe7"/><stop offset="1" stop-color="#1bc5ae"/>
+    </linearGradient>
+    <radialGradient id="aura"><stop stop-color="#42e9d3" stop-opacity=".32"/><stop offset="1" stop-color="#42e9d3" stop-opacity="0"/></radialGradient>
+    <pattern id="dots" x="0" y="0" width="15" height="15" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#adffe7" opacity=".26"/>
+    </pattern>
+    <clipPath id="frame"><rect x="1" y="1" width="998" height="196" rx="26"/></clipPath>
+    <linearGradient id="panel" x1=".1" x2=".74" y2=".8"><stop stop-color="#387499"/><stop offset=".55" stop-color="#275579"/><stop offset="1" stop-color="#122d54"/></linearGradient>
+    <linearGradient id="edge" x2="1" y2="0"><stop stop-color="#174560"/><stop offset=".5" stop-color="#216081"/><stop offset=".51" stop-color="#143955"/><stop offset="1" stop-color="#07253e"/></linearGradient>
+    <g id="server">
+      <path d="M-71 0v13q0 5 7 9l56 28q8 4 16 0l56-28q7-4 7-9V0Z" fill="url(#edge)" stroke="#5ad7e1" stroke-width="1.4"/>
+      <path d="M-67 -4l59-29q8-4 16 0L67-4q9 5 0 10L8 36q-8 4-16 0L-67 6q-9-5 0-10Z" fill="url(#panel)" stroke="#95ebea" stroke-width="1.6"/>
+      <path d="M-57 15l34 17" fill="none" stroke="#112b45" stroke-width="4" stroke-linecap="round"/>
+      <path d="M-57 15l27 13.5" fill="none" stroke="#7bf4f3" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="56" cy="16" r="2.7" fill="#88ffca"/><circle cx="46" cy="21" r="2.7" fill="#f8d270"/>
+    </g>
+  </defs>
+  <rect x="1" y="4" width="998" height="197" rx="26" fill="#102539"/>
+  <g clip-path="url(#frame)">
+    <rect width="1000" height="197" fill="url(#base)"/>
+    <ellipse cx="113" cy="93" rx="170" ry="157" fill="url(#aura)"/>
+    <path fill="url(#dots)" d="M0 0h198L94 197H0zM718 0h282v197H810z" opacity=".62"/>
+    <g fill="none" stroke="#42e9d3" stroke-width="1.6" opacity=".21">
+      <path d="M679 -9l77 74h63M739 -11l51 48h134l34-34h60M695 218l68-66h118l78 75M887 63l72-68M941 153l69 64M793 219l49-48h49"/>
+      <circle cx="924" cy="37" r="4"/><circle cx="891" cy="171" r="4"/>
+    </g>
+    <g stroke="#6de4d9" stroke-width="1.5" fill="none" opacity=".72">
+      <path d="M3 124l56 28 24-12M118 158v27l35 18M212 45l-32 16v20M-4 78l27 13v18l51 25M167 137l34 17 31-16"/>
+      <circle cx="201" cy="154" r="4" fill="#c0fff3"/><circle cx="212" cy="45" r="4" fill="#c0fff3"/><circle cx="23" cy="91" r="3" fill="#c0fff3"/>
+    </g>
+    <g transform="translate(116 60)">
+      <ellipse cy="99" rx="72" ry="21" fill="#061d32" opacity=".48"/>
+      <use xlink:href="#server" y="65"/>
+      <use xlink:href="#server" y="33"/>
+      <path d="M-71 0v13q0 5 7 9l56 28q8 4 16 0l56-28q7-4 7-9V0Z" fill="url(#rim)" stroke="#7fffee" stroke-width="1.3"/>
+      <path d="M0 39v13l63-30q8-4 8-9V0Z" fill="#037777" opacity=".62"/>
+      <path d="M-67 -4l59-29q8-4 16 0L67-4q9 5 0 10L8 36q-8 4-16 0L-67 6q-9-5 0-10Z" fill="url(#action)" stroke="#d3fff9" stroke-width="2"/>
+      <path d="M-51 2 0-23 51 2 0 27Z" stroke="#108888" stroke-width="1.5" fill="none"/>
+      <path d="M0-14 28 0 0 14-28 0Z" fill="#124860"/>
+      <path d="M-15 0 0-7 15 0 0 7Z" fill="#afffe9"/>
+      <path d="M-56 15l32 16" stroke="#0b6f73" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="56" cy="16" r="2.5" fill="#c0fff3"/><circle cx="46" cy="21" r="2.5" fill="#c0fff3"/>
+    </g>
+    <path d="M43 25v18m-9-9h18M204 103v13m-6.5-6.5h13" stroke="#c0fff3" stroke-width="2.6" stroke-linecap="round"/>
+    <g font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif">
+      <g transform="translate(239 34)" fill="#83f9e2">
+        <path d="M10 0 20 5 10 10 0 5ZM0 8l10 5 10-5v3l-10 5-10-5ZM0 14l10 5 10-5v3l-10 5-10-5Z"/>
+        <text x="32" y="17" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="2.3">STOCKFLOW  /  SYSTEM GUIDE</text>
+      </g>
+      <text x="235" y="114" fill="#fff" font-weight="800" font-size="46" letter-spacing="-2">기술과 아키텍처 해설</text>
+      <text x="238" y="159" fill="#c3dee9" font-size="20" font-weight="500" letter-spacing="-.65">한 번의 요청으로 따라가는 두 서버와 무중단 배포</text>
+      <g transform="translate(757 62)">
+        <rect width="204" height="76" rx="21" y="4" fill="#071229" opacity=".55"/>
+        <rect width="204" height="75" rx="20" y="2" fill="#047e7e"/>
+        <rect width="204" height="72" rx="20" fill="url(#action)" stroke="#adffe7" stroke-width="1.5"/>
+        <text x="25" y="46" fill="#102335" font-size="26" font-weight="800" letter-spacing="-1">해설 읽기</text>
+        <circle cx="163" cy="36" r="23" fill="#102335"/>
+        <path d="M153 36h19m-8-8 8 8-8 8" fill="none" stroke="#adffe7" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+  </g>
+  <rect x="1" y="1" width="998" height="196" rx="26" fill="none" stroke="url(#rim)" stroke-opacity=".6" stroke-width="2"/>
+</svg>

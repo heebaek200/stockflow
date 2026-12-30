@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="108" viewBox="0 0 432 108" role="img" aria-labelledby="title desc">
+  <title id="title">yunah111111 · 기여 보기</title>
+  <desc id="desc">결제 · 환불 · 비동기 처리</desc>
+  <defs>
+    <linearGradient id="surface" x2="1" y2=".35">
+      <stop stop-color="#512e4a"/><stop offset=".55" stop-color="#122941"/><stop offset="1" stop-color="#0c1d33"/>
+    </linearGradient>
+    <linearGradient id="accent" x2=".2" y2="1">
+      <stop stop-color="#ffc9d9"/><stop offset="1" stop-color="#ff86ab"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".65" y2="1">
+      <stop stop-color="#ffc9d9"/><stop offset="1" stop-color="#9f416e"/>
+    </linearGradient>
+    <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#ffc9d9" opacity=".16"/>
+    </pattern>
+  </defs>
+  <rect x="4" y="8" width="424" height="96" rx="20" fill="#07162a"/>
+  <rect x="4" y="4" width="424" height="96" rx="20" fill="url(#surface)" stroke="url(#rim)" stroke-width="1.5"/>
+  <path d="M286 5h122a19 19 0 0 1 19 19v56a19 19 0 0 1-19 19h-78Z" fill="url(#dots)"/>
+  <g transform="translate(19 19)" color="#ffc9d9">
+    <rect x="1" y="1" width="64" height="64" rx="18" fill="#0a172a" fill-opacity=".39" stroke="currentColor" stroke-opacity=".28"/>
+    <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="8" y="15" width="46" height="31" rx="5" transform="rotate(-12 31 30.5)" fill="#97496e" stroke="currentColor" stroke-width="1.6"/>
+      <rect x="11" y="21" width="46" height="31" rx="5" fill="url(#accent)" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M11 28h46v6H11z" fill="#482e49"/>
+      <rect x="17" y="40" width="11" height="5" rx="1.5" fill="#fff"/>
+      <circle cx="49" cy="46" r="11.5" fill="#30253f" stroke="currentColor" stroke-width="2.4"/>
+      <path d="m44 46 3.5 3.5 7-7.5" stroke="#fff" stroke-width="2.8"/>
+    </g>
+  </g>
+  <g font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif">
+    <text x="99" y="48" font-size="23" font-family="Segoe UI, Arial, sans-serif" font-weight="700" letter-spacing="-.45" fill="#fff">yunah111111</text>
+    <text x="99" y="74" font-size="16.5" letter-spacing="-.55" font-weight="500" fill="#deebf8">결제 · 환불 · 비동기 처리</text>
+    <g transform="translate(309 31)">
+      <rect y="3" width="102" height="42" rx="14" fill="#9f416e"/>
+      <rect width="102" height="42" rx="14" fill="url(#accent)" stroke="#ffc9d9"/>
+      <text x="38.5" y="27" fill="#0a1e32" font-size="15.5" letter-spacing="-.7" font-weight="800" text-anchor="middle">기여 보기</text>
+      <path d="M75 21h14m-6-6 6 6-6 6" fill="none" stroke="#0a1e32" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

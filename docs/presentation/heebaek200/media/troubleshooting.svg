@@ -1,0 +1,73 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="1000" height="202" viewBox="0 0 1000 202" role="img" aria-labelledby="title desc">
+  <title id="title">트러블슈팅 상세 문서 · 사례 보기</title>
+  <desc id="desc">StockFlow · 문제 재현부터 원인 분석, 개선 전후 측정까지</desc>
+  <defs>
+    <linearGradient id="base" x2="1" y2="0.22">
+      <stop stop-color="#302a4c"/><stop offset=".51" stop-color="#241e36"/><stop offset="1" stop-color="#4a2837"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".65" y2="1">
+      <stop stop-color="#ffe1a5"/><stop offset=".42" stop-color="#ff9547"/><stop offset="1" stop-color="#d16935"/>
+    </linearGradient>
+    <linearGradient id="action" x2=".25" y2="1">
+      <stop stop-color="#ffe1a5"/><stop offset="1" stop-color="#ffad57"/>
+    </linearGradient>
+    <radialGradient id="aura"><stop stop-color="#ff9547" stop-opacity=".32"/><stop offset="1" stop-color="#ff9547" stop-opacity="0"/></radialGradient>
+    <pattern id="dots" x="0" y="0" width="15" height="15" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#ffe1a5" opacity=".26"/>
+    </pattern>
+    <clipPath id="frame"><rect x="1" y="1" width="998" height="196" rx="26"/></clipPath>
+    <linearGradient id="pane" x2=".7" y2="1"><stop stop-color="#605682"/><stop offset="1" stop-color="#29243d"/></linearGradient>
+    <linearGradient id="lens" x2=".45" y2="1"><stop stop-color="#8f789a"/><stop offset=".4" stop-color="#443953"/><stop offset="1" stop-color="#181729"/></linearGradient>
+    <linearGradient id="grip" x2="0" y2="1"><stop stop-color="#897796"/><stop offset=".38" stop-color="#69547a"/><stop offset="1" stop-color="#291d3c"/></linearGradient>
+  </defs>
+  <rect x="1" y="4" width="998" height="197" rx="26" fill="#241e36"/>
+  <g clip-path="url(#frame)">
+    <rect width="1000" height="197" fill="url(#base)"/>
+    <ellipse cx="113" cy="93" rx="170" ry="157" fill="url(#aura)"/>
+    <path fill="url(#dots)" d="M0 0h198L94 197H0zM718 0h282v197H810z" opacity=".62"/>
+    <g fill="none" stroke="#ff9547" stroke-width="1.6" opacity=".21">
+      <path d="M679 -9l77 74h63M739 -11l51 48h134l34-34h60M695 218l68-66h118l78 75M887 63l72-68M941 153l69 64M793 219l49-48h49"/>
+      <circle cx="924" cy="37" r="4"/><circle cx="891" cy="171" r="4"/>
+    </g>
+    <g transform="translate(33 44) rotate(-9 67 56)">
+      <rect width="140" height="111" rx="15" y="7" fill="#171531" stroke="#988ccc" stroke-width="1.5"/>
+      <rect width="140" height="111" rx="15" fill="url(#pane)" stroke="#d2bde1" stroke-width="1.8"/>
+      <path d="M1 27h138" stroke="#beb3dc" stroke-width="1.3"/>
+      <circle cx="16" cy="14" r="3.6" fill="#ff9181"/><circle cx="28" cy="14" r="3.6" fill="#ffda90"/><circle cx="40" cy="14" r="3.6" fill="#8ee2cf"/>
+      <path d="M16 45l9 7-9 7M32 59h13" fill="none" stroke="#fff2d0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M17 77h30m-30 14h56" stroke="#cab8ed" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(134 93)">
+      <g transform="rotate(45)">
+        <rect x="37" y="-7" width="33" height="14" rx="3" fill="#f39e58"/>
+        <rect x="52" y="-12" width="53" height="24" rx="9" fill="url(#grip)" stroke="#dfbcda" stroke-width="1.7"/>
+        <rect x="52" y="-12" width="9" height="24" rx="3" fill="url(#rim)"/>
+        <path d="M70-5h24" stroke="#d8cbe2" stroke-width="2.8" stroke-linecap="round"/>
+      </g>
+      <circle r="50" cy="5" fill="#844039" stroke="#ffab67" stroke-width="1.4"/>
+      <circle r="50" fill="url(#rim)" stroke="#ffe2ae" stroke-width="2"/>
+      <circle r="41" fill="url(#lens)" stroke="#a8562a" stroke-width="2"/>
+      <path d="M-30-12a33 33 0 0 1 27-20" stroke="#e4d5f4" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M-32 7h12l7-11 10 24L8-20l7 27h17" stroke="#ffa855" stroke-width="9" opacity=".15" fill="none"/>
+      <path d="M-32 7h12l7-11 10 24L8-20l7 27h17" stroke="#ffcc81" stroke-width="4" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+    </g>
+    <path d="M193 26v21m-10-10h20M84 20v9m-4-4h8M43 169v10m-5-5h10" stroke="#ffe1a5" stroke-width="2.8" stroke-linecap="round"/>
+    <g font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif">
+      <g transform="translate(239 34)" fill="#ffc485">
+        <path d="M10 0 20 5 10 10 0 5ZM0 8l10 5 10-5v3l-10 5-10-5ZM0 14l10 5 10-5v3l-10 5-10-5Z"/>
+        <text x="32" y="17" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="2.3">STOCKFLOW  /  DEBUG NOTES</text>
+      </g>
+      <text x="235" y="114" fill="#fff" font-weight="800" font-size="46" letter-spacing="-2">트러블슈팅 상세 문서</text>
+      <text x="238" y="159" fill="#e3d5e1" font-size="20" font-weight="500" letter-spacing="-.65">문제 재현부터 원인 분석, 개선 전후 측정까지</text>
+      <g transform="translate(757 62)">
+        <rect width="204" height="76" rx="21" y="4" fill="#071229" opacity=".55"/>
+        <rect width="204" height="75" rx="20" y="2" fill="#d16935"/>
+        <rect width="204" height="72" rx="20" fill="url(#action)" stroke="#ffe1a5" stroke-width="1.5"/>
+        <text x="25" y="46" fill="#102335" font-size="26" font-weight="800" letter-spacing="-1">사례 보기</text>
+        <circle cx="163" cy="36" r="23" fill="#102335"/>
+        <path d="M153 36h19m-8-8 8 8-8 8" fill="none" stroke="#ffe1a5" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+  </g>
+  <rect x="1" y="1" width="998" height="196" rx="26" fill="none" stroke="url(#rim)" stroke-opacity=".6" stroke-width="2"/>
+</svg>
