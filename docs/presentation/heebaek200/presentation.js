@@ -6,8 +6,6 @@
   const slides = Array.from(deck.querySelectorAll('.slide'))
   const cookies = deck.querySelectorAll('#stock i')
   const toc = document.querySelector('#contents')
-  const tocPosition = toc.querySelector('#toc-position')
-  const pageLinks = slides.map(slide => toc.querySelector(`.chapters a[href="#${slide.id}"]`))
   const viewer = document.querySelector('#viewer')
   const canvas = viewer.querySelector('.canvas')
   const zoom = viewer.querySelector('#zoom')
@@ -21,14 +19,6 @@
   let decisionStep = 1
   let current = -1
   let swipe = null
-
-  // 한 장에서 순차 공개하는 내용은 쪽수에 더하지 않고 실제 슬라이드 순서를 따른다.
-  pageLinks.forEach((link, index) => {
-    if (!link) return
-    const page = document.createElement('span')
-    page.textContent = pad(index + 1)
-    link.prepend(page)
-  })
 
   /** 자료의 출처에 맞춰 캡처 위에 표시할 도구 모음과 제목을 고른다. */
   function captureInfo(path) {
@@ -111,7 +101,7 @@
       '#api': '#demo', '#features': '#review', '#retry': '#review', '#stocktake': '#sdd',
       '#observation': '#demo', '#gemini': '#demo', '#billing': '#fourth-day', '#cases': '#closing',
       '#balance': '#architecture', '#revoke': '#session', '#identity': '#session',
-      '#cd': '#ci', '#stores': '#three-3', '#recovery': '#rolling'
+      '#cd': '#ci', '#stores': '#three-3', '#recovery': '#rolling', '#measurement': '#rolling'
     }
     const hash = aliases[location.hash] ?? location.hash
     const step = decisions.findIndex(item => '#' + item.dataset.decision === hash) + 1
@@ -181,7 +171,6 @@
       && !previous.matches('.scene') && !slide.matches('.scene')
     deck.classList.toggle('within-chapter', keepTitle)
     deck.style.setProperty('--direction', target > current ? 1 : -1)
-    pageLinks[current]?.removeAttribute('aria-current')
     current = target
     if (previous !== slides[current]) {
       previous.inert = true
@@ -194,10 +183,15 @@
     slide.classList.add('active')
     deck.classList.toggle('ink', slide.matches('.forest, .film, .roast'))
     number.textContent = pad(current + 1) + ' / ' + slides.length
-    tocPosition.textContent = number.textContent
-    pageLinks[current]?.setAttribute('aria-current', 'page')
     prev.disabled = current === 0
     next.disabled = current === slides.length - 1
+    toc.querySelectorAll('a').forEach(link => {
+      if (document.querySelector(link.hash).dataset.chapter === slide.dataset.chapter) {
+        link.setAttribute('aria-current', 'location')
+      } else {
+        link.removeAttribute('aria-current')
+      }
+    })
     updateStock()
     syncMovies(slide)
     slide.querySelectorAll('img[src]').forEach(img => { img.loading = 'eager' })
@@ -260,12 +254,10 @@
     }
   }
 
-  /** 목차가 길어도 발표 중인 쪽을 바로 볼 수 있게 한다. */
+  /** 목차의 현재 문단으로 포커스를 옮긴다. */
   function openIndex() {
     toc.showModal()
-    const link = pageLinks[current]
-    link?.focus({ preventScroll: true })
-    link?.scrollIntoView({ block: 'center' })
+    toc.querySelector('[aria-current]')?.focus()
   }
 
   prev.addEventListener('click', () => move(-1))
@@ -283,7 +275,7 @@
     if (!anchor) return
     event.preventDefault()
     toc.close()
-    go(pageLinks.indexOf(anchor), true, 1)
+    go(slides.indexOf(document.querySelector(anchor.hash)))
   })
   deck.addEventListener('click', event => {
     const button = event.target.closest('[data-view]')
