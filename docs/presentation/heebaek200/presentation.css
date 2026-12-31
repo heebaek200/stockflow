@@ -474,7 +474,11 @@ details[open] .playing { animation: dissolve .4s both; }
 #stock i.used { opacity: 0; transform: translate(.9cqw,-1.9cqw) rotate(14deg); }
 #deck:has(.cover.active) #stock { right: 53.6cqw; }
 @media (min-aspect-ratio: 1.201) {
-  #deck:has(.night.active) #stock { right: 13.3cqw; bottom: 6.41cqw; transform: scale(1.32); transform-origin: bottom; }
+  /* 질문 장면에서는 배경 접시의 오른쪽 부스러기 옆에 쿠키를 놓는다. */
+  #deck:has(#question.active) #stock {
+    right: 15.7cqw; bottom: 5.4cqw; transform: scale(1.32); transform-origin: bottom;
+    filter: drop-shadow(.11cqw .2cqw .17cqw #3a1c0870);
+  }
   #deck:has(.night.active) .plate { opacity: 0; }
   #deck:has(.handoff.active) #stock { visibility: hidden; }
 }
